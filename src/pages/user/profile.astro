@@ -33,12 +33,12 @@ const gstin = party?.gstin || '';
   </div>
 
   <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 2rem; max-width: 600px;">
-    <form onsubmit="event.preventDefault(); alert('Profile details updated successfully!');">
+    <form id="profile-form">
       <div style="margin-bottom: 1.25rem;">
-        <label style="display: block; font-weight: 600; font-size: 0.85rem; color: #334155; margin-bottom: 0.4rem;">
+        <label for="prof-name" style="display: block; font-weight: 600; font-size: 0.85rem; color: #334155; margin-bottom: 0.4rem;">
           Full Legal Name (As per RC)
         </label>
-        <input type="text" value={fullName} class="text-input" style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.92rem;" />
+        <input id="prof-name" type="text" required value={fullName} class="text-input" style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.92rem;" />
       </div>
 
       <div style="margin-bottom: 1.25rem;">
@@ -50,22 +50,69 @@ const gstin = party?.gstin || '';
       </div>
 
       <div style="margin-bottom: 1.25rem;">
-        <label style="display: block; font-weight: 600; font-size: 0.85rem; color: #334155; margin-bottom: 0.4rem;">
+        <label for="prof-email" style="display: block; font-weight: 600; font-size: 0.85rem; color: #334155; margin-bottom: 0.4rem;">
           Email Address (Optional for GST Invoices)
         </label>
-        <input type="email" value={email} placeholder="name@example.com" style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.92rem;" />
+        <input id="prof-email" type="email" value={email} placeholder="name@example.com" style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.92rem;" />
       </div>
 
       <div style="margin-bottom: 1.5rem;">
-        <label style="display: block; font-weight: 600; font-size: 0.85rem; color: #334155; margin-bottom: 0.4rem;">
+        <label for="prof-gstin" style="display: block; font-weight: 600; font-size: 0.85rem; color: #334155; margin-bottom: 0.4rem;">
           Business GSTIN (For Fleet / Agency Invoicing)
         </label>
-        <input type="text" value={gstin} placeholder="06AAAAA0000A1Z5" style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.92rem; text-transform: uppercase;" />
+        <input id="prof-gstin" type="text" value={gstin} placeholder="06AAAAA0000A1Z5" style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.92rem; text-transform: uppercase;" />
       </div>
 
-      <button type="submit" style="background: #166534; color: #fff; padding: 0.75rem 1.5rem; border: none; border-radius: 8px; font-weight: 700; font-size: 0.9rem; cursor: pointer;">
+      <div id="prof-feedback" role="status" hidden style="margin-bottom: 1rem; padding: 0.7rem 0.9rem; border-radius: 8px; font-size: 0.88rem; font-weight: 600;"></div>
+
+      <button type="submit" id="btn-save-profile" style="background: #166534; color: #fff; padding: 0.75rem 1.5rem; border: none; border-radius: 8px; font-weight: 700; font-size: 0.9rem; cursor: pointer;">
         Save Changes
       </button>
     </form>
   </div>
+
+  <script is:inline>
+    (function () {
+      const form = document.getElementById('profile-form');
+      const feedback = document.getElementById('prof-feedback');
+      const btn = document.getElementById('btn-save-profile');
+      if (!form || !feedback) return;
+
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        feedback.hidden = true;
+        if (btn) btn.disabled = true;
+
+        const fullName = document.getElementById('prof-name')?.value?.trim() || '';
+        const email = document.getElementById('prof-email')?.value?.trim() || '';
+        const gstin = document.getElementById('prof-gstin')?.value?.trim()?.toUpperCase() || '';
+
+        try {
+          const res = await fetch('/api/user/profile/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fullName, email, gstin }),
+          });
+          const json = await res.json().catch(() => ({}));
+          feedback.hidden = false;
+          if (!res.ok || !json.success) {
+            feedback.style.background = '#fee2e2';
+            feedback.style.color = '#991b1b';
+            feedback.textContent = json?.error?.message || 'Could not update profile.';
+            return;
+          }
+          feedback.style.background = '#dcfce7';
+          feedback.style.color = '#166534';
+          feedback.textContent = 'Profile saved to your account successfully.';
+        } catch {
+          feedback.hidden = false;
+          feedback.style.background = '#fee2e2';
+          feedback.style.color = '#991b1b';
+          feedback.textContent = 'Network error saving profile.';
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    })();
+  </script>
 </CustomerLayout>

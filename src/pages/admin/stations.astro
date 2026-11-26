@@ -185,6 +185,10 @@ const stations = await queryAll<any>(
               <option value="STATION_OWNER">STATION_OWNER</option>
             </select>
           </label>
+          <label class="check">
+            <input type="checkbox" id="sf-default" checked />
+            Set as staff member's default station preference
+          </label>
           <button type="submit" class="btn-secondary">Assign Station Staff</button>
           <div id="sf-msg" class="msg" hidden></div>
         </form>
@@ -321,11 +325,12 @@ const stations = await queryAll<any>(
           stationId: (document.getElementById('sf-station') as unknown as HTMLSelectElement | null)?.value || '',
           staffEmailOrPhone: (document.getElementById('sf-user') as HTMLInputElement).value.trim(),
           staffRole: (document.getElementById('sf-role') as unknown as HTMLSelectElement | null)?.value || 'STATION_OPERATOR',
+          setAsDefaultStation: (document.getElementById('sf-default') as HTMLInputElement | null)?.checked ?? true,
         }),
       });
       const j: any = await res.json();
       sfMsg.className = res.ok ? 'msg ok' : 'msg err';
-      sfMsg.textContent = res.ok ? 'Staff operator scoped to station.' : (j?.error?.message || 'Failed');
+      sfMsg.textContent = res.ok ? 'Staff operator scoped & default station saved.' : (j?.error?.message || 'Failed');
     });
   </script>
 
@@ -338,6 +343,11 @@ const stations = await queryAll<any>(
     .btn-outline { border: 1px solid #0a1128; color: #0a1128; padding: 0.5rem 0.9rem; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 0.85rem; }
     .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1rem; }
     .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.25rem; }
+    :global(html.dark) .st-head h1 { color: #f8fafc; }
+    :global(html.dark) .btn-outline { border-color: #475569; color: #e2e8f0; }
+    :global(html.dark) .field, :global(html.dark) .check { color: #cbd5e1; }
+    :global(html.dark) .card h2, :global(html.dark) .card h3 { color: #f8fafc; }
+    :global(html.dark) .st-table th, :global(html.dark) .st-table td { border-color: #1e293b; }
     .card h2 { margin: 0 0 0.75rem; font-size: 1.12rem; color: #0a1128; }
     .card h3 { margin: 0 0 0.5rem; font-size: 0.96rem; color: #0f172a; }
     .stack { display: flex; flex-direction: column; gap: 0.65rem; }

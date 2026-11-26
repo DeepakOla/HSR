@@ -31,15 +31,19 @@
     '<form id="hsr-form">' +
     '<div class="hsr-field"><span>Date (Mon–Fri)</span><input type="date" id="hsr-date" class="hsr-inp" required /></div>' +
     '<div class="hsr-field"><span>Vehicle Class</span><select id="hsr-class" class="hsr-inp"><option value="CAR">Car / Taxi</option><option value="TRUCK_BUS">Truck / Bus</option></select></div>' +
+    '<div class="hsr-field"><span>Cylinders (1–6 Self-Service)</span><input type="number" id="hsr-cyls" class="hsr-inp" min="1" max="6" value="1" required /></div>' +
     '<div class="hsr-field"><span>Slot Window</span><select id="hsr-slot" class="hsr-inp" required></select></div>' +
     '<div class="hsr-field"><span>Vehicle Reg No.</span><input type="text" id="hsr-reg" placeholder="HR47X1234" class="hsr-inp" required /></div>' +
-    '<div class="hsr-field"><label><input type="checkbox" id="hsr-terms" required /> I accept empty-tank (&lt;10%) arrival, gate tariff vs fee split, and <a href="' + baseUrl + '/en/terms/" target="_blank" rel="noopener">Terms</a>.</label></div>' +
+    '<div class="hsr-field"><span>Owner Name (as per RC)</span><input type="text" id="hsr-name" placeholder="Owner Legal Name" class="hsr-inp" required /></div>' +
+    '<div class="hsr-field"><span>10-Digit Mobile</span><input type="tel" id="hsr-mobile" placeholder="9811XXXXXX" class="hsr-inp" required /></div>' +
+    '<div class="hsr-field"><label><input type="checkbox" id="hsr-terms" required /> I accept empty-tank (&lt;10%) arrival, gate tariff vs fee split, and <a href="' + baseUrl + '/en/terms/" target="_blank" rel="noopener">Terms</a> &amp; <a href="' + baseUrl + '/en/refund/" target="_blank" rel="noopener">Refund Policy</a>.</label></div>' +
     '<button type="submit" class="hsr-btn">Reserve Verified Slot</button>' +
     '<div class="hsr-msg" id="hsr-msg" style="display:none"></div>' +
     '</form></div>';
 
   var dateEl = root.getElementById('hsr-date');
   var classEl = root.getElementById('hsr-class');
+  var cylEl = root.getElementById('hsr-cyls');
   var slotEl = root.getElementById('hsr-slot');
   var metaEl = root.getElementById('hsr-meta');
   var msgEl = root.getElementById('hsr-msg');
@@ -61,7 +65,12 @@
           metaEl.textContent = 'Station currently unavailable.';
           return;
         }
-        metaEl.textContent = d.station.name + ' (PESO: ' + (d.station.pesoLicenseNo || 'Pending') + ') • Gate Tariff: ₹' + d.station.carStationTariffInr;
+        var carTariff = d.station.carStationTariffInr != null ? d.station.carStationTariffInr : 1800;
+        var truckTariff = d.station.truckStationTariffPerCylInr != null ? d.station.truckStationTariffPerCylInr : carTariff;
+        metaEl.textContent =
+          d.station.name +
+          ' (PESO: ' + (d.station.pesoLicenseNo || 'Pending') + ') • Gate Car: ₹' + carTariff +
+          ' | Truck: ₹' + truckTariff + '/cyl';
         var slots = (d.slots || []).filter(function (s) {
           return s.isAvailable && (s.vehicleClass === 'ANY' || s.vehicleClass === classEl.value);
         });
@@ -80,12 +89,18 @@
 
   loadQuotas();
   dateEl.addEventListener('change', loadQuotas);
-  classEl.addEventListener('change', loadQuotas);
+  classEl.addEventListener('change', function () {
+    if (cylEl) {
+      cylEl.value = classEl.value === 'TRUCK_BUS' ? '4' : '1';
+    }
+    loadQuotas();
+  });
 
   formEl.addEventListener('submit', function (e) {
     e.preventDefault();
     msgEl.style.display = 'block';
     msgEl.textContent = 'Reserving slot...';
+    var cylCount = Math.min(6, Math.max(1, Number((cylEl && cylEl.value) || (classEl.value === 'CAR' ? 1 : 4))));
     fetch(baseUrl + '/api/booking/reserve-slot/', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -94,8 +109,10 @@
         slotDate: dateEl.value,
         slotCode: slotEl.value,
         vehicleClass: classEl.value,
-        bookedCylinderCount: classEl.value === 'CAR' ? 1 : 4,
+        bookedCylinderCount: cylCount,
         vehicleRegistration: root.getElementById('hsr-reg').value.trim().toUpperCase(),
+        customerName: (root.getElementById('hsr-name').value || '').trim() || null,
+        customerMobile: (root.getElementById('hsr-mobile').value || '').trim() || null,
         bookingSource: 'EMBED_WIDGET',
         acceptedDisclosures: root.getElementById('hsr-terms').checked
       })
@@ -106,7 +123,13 @@
           msgEl.textContent = (res.j && res.j.error && res.j.error.message) || 'Slot reservation failed.';
           return;
         }
-        msgEl.textContent = 'Confirmed/Held! Ref: ' + res.j.data.bookingId + ' | Gate: ₹' + res.j.data.stationPayableInr + ' + Fee: ₹' + res.j.data.platformFeeInr;
+        var d = res.j.data;
+        var text = 'Confirmed/Held! Ref: ' + d.bookingId + ' | Gate: ₹' + d.stationPayableInr + ' + Fee: ₹' + d.platformFeeInr;
+        if (d.upiQrDataUrl) {
+          msgEl.innerHTML = '<div>' + text + '</div><img src="' + d.upiQrDataUrl + '" alt="UPI QR" width="140" height="140" style="margin-top:8px;display:block;border-radius:6px" />';
+        } else {
+          msgEl.textContent = text;
+        }
       })
       .catch(function () {
         msgEl.textContent = 'Network error submitting widget reservation.';

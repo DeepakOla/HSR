@@ -20,8 +20,8 @@ if (env?.DB && session) {
               ctr.retest_due_date as retestDueDate
        FROM bookings b
        LEFT JOIN booking_groups bg ON bg.id = b.booking_group_id
-       LEFT JOIN vehicles v ON v.id = b.vehicle_id
-       LEFT JOIN cylinder_test_records ctr ON ctr.booking_id = b.id
+       LEFT JOIN vehicles v ON CAST(v.id AS TEXT) = CAST(b.vehicle_id AS TEXT)
+       LEFT JOIN cylinder_test_records ctr ON CAST(ctr.booking_id AS TEXT) = CAST(b.id AS TEXT)
        WHERE (bg.booker_party_id = ? OR b.rc_owner_party_id = ?)
        ORDER BY b.created_at DESC`
     )

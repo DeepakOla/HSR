@@ -13,9 +13,9 @@ if (env?.DB && session) {
       `SELECT d.id, d.file_name as fileName, d.doc_type as docType, d.created_at as createdAt,
               COALESCE(b.display_reg_no, v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo
        FROM documents d
-       JOIN bookings b ON b.id = d.booking_id
+       JOIN bookings b ON CAST(b.id AS TEXT) = d.booking_id
        LEFT JOIN booking_groups bg ON bg.id = b.booking_group_id
-       LEFT JOIN vehicles v ON v.id = b.vehicle_id
+       LEFT JOIN vehicles v ON CAST(v.id AS TEXT) = CAST(b.vehicle_id AS TEXT)
        WHERE bg.booker_party_id = ? OR b.rc_owner_party_id = ?
        ORDER BY d.created_at DESC`
     )
@@ -54,9 +54,14 @@ if (env?.DB && session) {
             </div>
           </div>
           <div style="margin-top: 1rem; border-top: 1px solid #f1f5f9; padding-top: 0.75rem;">
-            <button type="button" style="width: 100%; background: #0a1128; color: #fff; padding: 0.5rem; border: none; border-radius: 6px; font-weight: 700; font-size: 0.82rem; cursor: pointer;">
+            <a
+              href={`/api/user/documents/?id=${encodeURIComponent(d.id)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              style="display: block; text-align: center; width: 100%; background: #0a1128; color: #fff; padding: 0.5rem; border-radius: 6px; font-weight: 700; font-size: 0.82rem; text-decoration: none;"
+            >
               Download Document ↓
-            </button>
+            </a>
           </div>
         </div>
       ))}

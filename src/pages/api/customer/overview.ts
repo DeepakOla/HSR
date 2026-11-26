@@ -46,8 +46,9 @@ export const GET: APIRoute = async ({ request, locals }) => {
     // Tests due soon count (due within 90 days)
     const dueSoonRow = await env.DB.prepare(
       `SELECT COUNT(*) as count FROM vehicles v
-       JOIN party_vehicle_access pva ON pva.vehicle_id = v.id
+       JOIN party_vehicle_access pva ON pva.vehicle_id = CAST(v.id AS TEXT)
        WHERE pva.party_id = ?
+         AND COALESCE(v.is_active, 1) = 1
          AND v.next_test_due_date IS NOT NULL
          AND v.next_test_due_date <= date('now', '+90 days')`
     )
@@ -57,33 +58,33 @@ export const GET: APIRoute = async ({ request, locals }) => {
     // Completed tests count
     const completedTestsRow = await env.DB.prepare(
       `SELECT COUNT(*) as count FROM bookings b
-       JOIN booking_groups bg ON bg.id = b.booking_group_id
+       LEFT JOIN booking_groups bg ON bg.id = b.booking_group_id
        WHERE (bg.booker_party_id = ? OR b.rc_owner_party_id = ?)
-         AND b.booking_status = 'COMPLETED'`
+         AND (b.booking_status = 'COMPLETED' OR b.reservation_state = 'COMPLETED')`
     )
       .bind(session.partyId, session.partyId)
       .first<{ count: number }>();
 
     // Upcoming appointments
     const upcoming = await env.DB.prepare(
-      `SELECT b.id as bookingId, b.booking_token as bookingToken, bg.group_reference as groupReference,
+      `SELECT b.id as bookingId, COALESCE(b.booking_token, b.booking_code) as bookingToken, bg.group_reference as groupReference,
               COALESCE(b.display_reg_no, v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
               COALESCE(b.vehicle_category, v.vehicle_category, 'CAR') as vehicleCategory,
               COALESCE(b.booked_cylinder_count, b.cylinder_count_snapshot, 1) as cylinderCount,
               COALESCE(b.slot_date, b.service_date) as slotDate,
               COALESCE(b.slot_start_time, b.slot_start_snapshot, '09:00') as slotStartTime,
-              b.booking_status as bookingStatus,
-              b.testing_status as testingStatus,
+              COALESCE(b.booking_status, b.reservation_state) as bookingStatus,
+              COALESCE(b.testing_status, 'NOT_ARRIVED') as testingStatus,
               sr.resource_name as assignedBayName,
               bg.payment_status as paymentStatus,
-              bg.total_payable_paise as totalPayablePaise
+              COALESCE(bg.total_payable_paise, b.total_price_paise_snapshot, 0) as totalPayablePaise
        FROM bookings b
        LEFT JOIN booking_groups bg ON bg.id = b.booking_group_id
        LEFT JOIN vehicles v ON v.id = b.vehicle_id
        LEFT JOIN station_resources sr ON sr.id = b.assigned_bay_id
        WHERE (bg.booker_party_id = ? OR b.rc_owner_party_id = ?)
-         AND b.booking_status IN ('HOLD', 'CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS')
-       ORDER BY b.slot_date ASC, b.slot_start_time ASC
+         AND COALESCE(b.booking_status, b.reservation_state) IN ('HOLD', 'HELD', 'PENDING_VERIFICATION', 'CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS')
+       ORDER BY COALESCE(b.slot_date, b.service_date) ASC, COALESCE(b.slot_start_time, b.slot_start_snapshot) ASC
        LIMIT 5`
     )
       .bind(session.partyId, session.partyId)

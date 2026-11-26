@@ -1,3 +1,5 @@
+import { getSessionSecret } from './auth';
+
 export const CUSTOMER_SESSION_COOKIE_NAME = 'hsr_customer_session';
 
 export interface CustomerSessionPayload {
@@ -6,10 +8,6 @@ export interface CustomerSessionPayload {
   phoneE164: string;
   email?: string | null;
   exp: number;
-}
-
-function getSessionSecret(env: Env): string {
-  return (env.ACCESS_AUDIENCE || '').trim() || 'hsr_green_energy_internal_session_secret_2026';
 }
 
 function decodeBase64Url(value: string): ArrayBuffer {
@@ -22,6 +20,14 @@ function decodeBase64Url(value: string): ArrayBuffer {
   return bytes.buffer;
 }
 
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let index = 0; index < bytes.length; index += 1) {
+    binary += String.fromCharCode(bytes[index]);
+  }
+  return btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
 export async function createCustomerSessionToken(
   payload: Omit<CustomerSessionPayload, 'exp'>,
   env: Env
@@ -31,7 +37,7 @@ export async function createCustomerSessionToken(
   const sessionData: CustomerSessionPayload = { ...payload, exp };
   const payloadStr = JSON.stringify(sessionData);
   const encoder = new TextEncoder();
-  const payloadB64 = btoa(payloadStr).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const payloadB64 = toBase64Url(encoder.encode(payloadStr));
 
   const key = await crypto.subtle.importKey(
     'raw',
@@ -41,10 +47,7 @@ export async function createCustomerSessionToken(
     ['sign']
   );
   const sigBuf = await crypto.subtle.sign('HMAC', key, encoder.encode(payloadB64));
-  const sigB64 = btoa(String.fromCharCode(...new Uint8Array(sigBuf)))
-    .replace(/=/g, '')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_');
+  const sigB64 = toBase64Url(new Uint8Array(sigBuf));
   return `${payloadB64}.${sigB64}`;
 }
 

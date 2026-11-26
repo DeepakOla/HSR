@@ -46,7 +46,7 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
   if (pathname.startsWith('/user') && env) {
     const customerSession = await getCustomerSessionFromCookie(context.request, env);
     if (!customerSession) {
-      const redirectUrl = `/login/?tab=customer&redirect=${encodeURIComponent(pathname + context.url.search)}`;
+      const redirectUrl = `/login/?role=customer&redirect=${encodeURIComponent(pathname + context.url.search)}`;
       return context.redirect(redirectUrl, 302);
     }
   }
@@ -55,16 +55,25 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
   if (pathname.startsWith('/staff') && env) {
     const staffSession = await getStaffContext(context.request, env);
     if (!staffSession) {
-      const redirectUrl = `/login/?tab=staff&redirect=${encodeURIComponent(pathname + context.url.search)}`;
+      const redirectUrl = `/login/?role=staff&redirect=${encodeURIComponent(pathname + context.url.search)}`;
       return context.redirect(redirectUrl, 302);
     }
   }
 
-  // 3. Admin Workspace Guard (/admin/*, excluding /admin/login)
+  // 3. Partner Workspace Guard (/partner and /partner/*)
+  if ((pathname === '/partner' || pathname.startsWith('/partner/')) && env) {
+    const staffSession = await getStaffContext(context.request, env);
+    if (!staffSession) {
+      const redirectUrl = `/login/?role=staff&redirect=${encodeURIComponent(pathname + context.url.search)}`;
+      return context.redirect(redirectUrl, 302);
+    }
+  }
+
+  // 4. Admin Workspace Guard (/admin/*, excluding /admin/login)
   if (pathname.startsWith('/admin') && !pathname.startsWith('/admin/login') && env) {
     const staffSession = await getStaffContext(context.request, env);
     if (!staffSession) {
-      const redirectUrl = `/admin/login/?redirect=${encodeURIComponent(pathname + context.url.search)}`;
+      const redirectUrl = `/login/?role=admin&redirect=${encodeURIComponent(pathname + context.url.search)}`;
       return context.redirect(redirectUrl, 302);
     }
   }

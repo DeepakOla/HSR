@@ -1,15 +1,40 @@
 import type { APIRoute } from 'astro';
 import { hashSha256 } from '../../../../lib/customer-auth';
+import { isNonProdDevOrTest } from '../../../../lib/auth';
+import { dispatchOtpChallenge } from '../../../../lib/zero-cost-messaging';
 import { normalizeIndianPhoneE164 } from '../../../../types/hsr-contracts';
 import { jsonResponse, errorResponse } from '../../../../lib/utils';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
+import { validateOrigin } from '../../../../lib/security';
+import { checkRateLimit, limitKey } from '../../../../lib/rate-limit';
 import type {
   RequestCustomerChallengeRequest,
   RequestCustomerChallengeResponse,
   AuthChallengeChannel,
 } from '../../../../types/hsr-contracts';
 
+function generateSixDigitOtp(): string {
+  const range = 1_000_000;
+  const maxUnbiased = Math.floor(0x1_0000_0000 / range) * range;
+  const buf = new Uint32Array(1);
+  while (true) {
+    crypto.getRandomValues(buf);
+    if (buf[0] < maxUnbiased) {
+      return String(buf[0] % range).padStart(6, '0');
+    }
+  }
+}
+
 export const POST: APIRoute = async ({ request, locals }) => {
+  if (request.headers.has('origin')) {
+    const originErr = validateOrigin(request);
+    if (originErr) return originErr;
+  }
+
+  if (!checkRateLimit(limitKey(request, 'customer-otp'), 10, 60_000)) {
+    return errorResponse('Too many OTP requests. Please wait a minute and try again.', 429, 'RATE_LIMITED');
+  }
+
   const env = getRuntimeEnv(locals);
   if (!env?.DB) {
     return errorResponse('Database connection unavailable', 500, 'DB_UNAVAILABLE');
@@ -39,8 +64,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
       channel = body.preferredChannel === 'WHATSAPP_OTP' ? 'WHATSAPP_OTP' : 'SMS_OTP';
     }
 
-    // Generate 6-digit OTP (e.g. 123456 in dev/test, or cryptographically random)
-    const code = '123456';
+    let isWorkersDev = false;
+    try {
+      isWorkersDev = new URL(request.url).hostname.endsWith('.workers.dev');
+    } catch {
+      isWorkersDev = false;
+    }
+
+    const allowStaticDevOtp =
+      isNonProdDevOrTest() && !isWorkersDev && env.DEV_OTP_ENABLED !== 'false';
+    const code = allowStaticDevOtp ? '123456' : generateSixDigitOtp();
     const codeHash = await hashSha256(code);
     const magicToken = isEmail ? `hsr_magic_${crypto.randomUUID()}` : null;
     const magicTokenHash = magicToken ? await hashSha256(magicToken) : null;
@@ -63,6 +96,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
         expiresAt
       )
       .run();
+
+    // Dispatch OTP via SMS/WhatsApp provider (non-blocking if fallback mode)
+    await dispatchOtpChallenge(env, { identifier, channel, code, magicToken }).catch(() => null);
 
     // Mask identifier for safe client display
     let maskedIdentifier = identifier;

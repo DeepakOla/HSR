@@ -64,13 +64,13 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
   it('verifies InlineBooking.tsx has terms acceptance, PENDING VERIFICATION status, and fleet API call', async () => {
     const inlineContent = await fs.readFile('src/components/booking/InlineBooking.tsx', 'utf-8');
 
-    // Terms and conditions acceptance
+    // Terms and conditions acceptance (12-hour free cancellation & reciprocal refund compliant copy)
     expect(inlineContent).toContain('id="booking-terms-checkbox"');
-    expect(inlineContent).toContain('non-refundable upon slot confirmation');
+    expect(inlineContent).toContain('12-hour free cancellation & rescheduling window');
 
     // Status transition: PENDING VERIFICATION
     expect(inlineContent).toContain('PENDING VERIFICATION');
-    expect(inlineContent).toContain('Advance Submitted — Pending Verification');
+    expect(inlineContent).toContain('Submitted — Pending Verification');
 
     // Fleet API call
     expect(inlineContent).toContain('/api/public/fleet-enquiry/');
@@ -156,16 +156,19 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
     expect(checkerContent).not.toContain('🚗/📱');
     expect(checkerContent).toContain('Book Appointment Slot');
 
-    // 3. Mobile menu drawer on custom CNG pages
+    // 3. Shared mobile menu drawer via SiteHeader on CNG pages
+    const siteHeader = await fs.readFile('src/components/SiteHeader.astro', 'utf-8');
+    expect(siteHeader).toContain('id="mobile-nav-toggle"');
+    expect(siteHeader).toContain('id="mobile-nav-drawer"');
+    expect(siteHeader).toContain('copy.nav.customerPortal');
+
     const cngIndex = await fs.readFile('src/pages/cng/index.astro', 'utf-8');
-    expect(cngIndex).toContain('id="cng-mobile-toggle"');
-    expect(cngIndex).toContain('id="cng-mobile-drawer"');
-    expect(cngIndex).toContain('Customer Workspace');
+    expect(cngIndex).toContain('<SiteHeader');
+    expect(cngIndex).toContain('<SiteFooter');
 
     const cngTest = await fs.readFile('src/pages/cng/cylinder-test.astro', 'utf-8');
-    expect(cngTest).toContain('id="cng-mobile-toggle"');
-    expect(cngTest).toContain('id="cng-mobile-drawer"');
-    expect(cngTest).toContain('Customer Workspace');
+    expect(cngTest).toContain('<SiteHeader');
+    expect(cngTest).toContain('<SiteFooter');
     expect(cngTest).not.toContain('/website-guide/');
 
     // 4. 301 Permanent Redirects for /en/check-expiry/ and /hi/check-expiry/

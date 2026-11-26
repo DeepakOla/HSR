@@ -25,13 +25,15 @@ describe('Milestone M6: UI/UX Redesign, Blog & Local SEO', () => {
       expect(css).toContain('outline: 3px solid');
     });
 
-    it('verifies BaseLayout.astro imports design-tokens.css and provides Schema.org JSON-LD', async () => {
+    it('verifies BaseLayout.astro imports design-tokens.css, provides Schema.org JSON-LD, and renders shared SiteHeader/SiteFooter', async () => {
       const layout = await fs.readFile('src/layouts/BaseLayout.astro', 'utf-8');
+      const header = await fs.readFile('src/components/SiteHeader.astro', 'utf-8');
 
       expect(layout).toContain("import '../styles/design-tokens.css'");
       expect(layout).toContain('<script type="application/ld+json"');
       expect(layout).toContain('buildLocalBusinessSchema');
-      expect(layout).toContain('copy.nav.blog');
+      expect(layout).toContain('<SiteHeader');
+      expect(header).toContain('copy.nav.blog');
     });
   });
 

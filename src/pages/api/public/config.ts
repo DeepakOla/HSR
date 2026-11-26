@@ -46,6 +46,30 @@ export const GET: APIRoute = async ({ locals }) => {
   const minCategoryAdvancePaise = onlineBookingEnabled ? Math.min(...configuredAdvances) : null;
   const categoryAdvances = Object.fromEntries(publicCategoryRows.map((c) => [c.code, c.advancePaise]));
 
+  const platformRow = await db
+    .prepare(
+      `SELECT car_fee_label_en, car_fee_label_hi, truck_fee_label_en, truck_fee_label_hi
+       FROM platform_settings WHERE id = 1`
+    )
+    .first<{
+      car_fee_label_en?: string | null;
+      car_fee_label_hi?: string | null;
+      truck_fee_label_en?: string | null;
+      truck_fee_label_hi?: string | null;
+    }>()
+    .catch(() => null);
+
+  const feeLabels = {
+    carEn: platformRow?.car_fee_label_en?.trim() || 'Express Slot Pass',
+    carHi: platformRow?.car_fee_label_hi?.trim() || 'एक्सप्रेस स्लॉट पास',
+    truckEn:
+      platformRow?.truck_fee_label_en?.trim() ||
+      'Same-Day Truck Bay Reservation & VAHAN Coordination Fee',
+    truckHi:
+      platformRow?.truck_fee_label_hi?.trim() ||
+      'सेम-डे ट्रक बे आरक्षण एवं वाहन समन्वय शुल्क',
+  };
+
   return jsonResponse({
     businessNameEn: settings.business_name_en || 'HSR Green Energy',
     businessNameHi: settings.business_name_hi || 'एचएसआर ग्रीन एनर्जी',
@@ -92,5 +116,6 @@ export const GET: APIRoute = async ({ locals }) => {
     showSocialMedia: settings.show_social_media !== 0,
     voucherAmountPaise: settings.voucher_amount_paise ?? 20000,
     voucherEnabled: settings.voucher_enabled !== 0,
+    feeLabels,
   });
 };

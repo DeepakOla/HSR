@@ -106,7 +106,7 @@ if (env?.DB) {
           Create an additional capacity resource for the testing facility.
         </p>
 
-        <form id="form-add-resource" onsubmit="window.createResource(event)" class="admin-form">
+        <form id="form-add-resource" class="admin-form">
           <label class="admin-field">
             Resource Code
             <input type="text" id="res-code" required placeholder="e.g. BAY_4 or RIG_C" class="admin-input uppercase-input" />
@@ -204,6 +204,8 @@ if (env?.DB) {
         alert('Network error');
       }
     };
+
+    document.getElementById('form-add-resource')?.addEventListener('submit', window.createResource);
   </script>
 </AdminLayout>
 
@@ -260,6 +262,19 @@ if (env?.DB) {
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
+  }
+
+  :global(html.dark) .bay-meta-box {
+    background: #0f172a;
+    border-color: #1e293b;
+  }
+
+  :global(html.dark) .bay-title {
+    color: #f8fafc;
+  }
+
+  :global(html.dark) .bay-meta-row {
+    color: #cbd5e1;
   }
 
   .bay-meta-row {

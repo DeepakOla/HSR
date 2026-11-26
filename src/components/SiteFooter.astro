@@ -1,0 +1,179 @@
+---
+import type { Locale } from '../lib/constants';
+import type { BusinessSettings } from '../lib/types';
+import { t } from '../lib/i18n';
+
+interface Props {
+  locale: Locale;
+  businessName?: string;
+  settings?: Partial<BusinessSettings>;
+  isMarketplace?: boolean;
+}
+
+const {
+  locale,
+  businessName = 'HSR Green Energy',
+  settings,
+  isMarketplace = false,
+} = Astro.props;
+
+const copy = t(locale);
+const cityReady = settings?.city && settings.city !== 'SETUP_REQUIRED';
+const cityDisplay = cityReady ? settings!.city : 'Rewari';
+const pincodeDisplay = settings?.facility_pincode || '123401';
+const phoneDisplay = settings?.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED' ? settings.contact_phone : '+919910055355';
+const whatsappDisplay = settings?.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED' ? settings.whatsapp_number : '+919910055355';
+const grievanceName = settings?.grievance_officer_name || 'Deepak Ola';
+const grievanceEmail = settings?.grievance_officer_email || 'contact@hsrgreenenergy.com';
+---
+
+<footer class="app-footer">
+  <div class="container footer-content">
+    <div class="footer-top">
+      <div class="footer-brand-col">
+        <strong class="footer-brand-title">{isMarketplace ? 'HSR CNG Network' : businessName}</strong>
+        <span class="footer-badge-tag">
+          {isMarketplace
+            ? locale === 'en'
+              ? 'Authorized PESO Marketplace'
+              : 'अधिकृत PESO मार्केटप्लेस'
+            : locale === 'en'
+              ? 'Precision Hydro Test Station'
+              : 'प्रमाणित हाइड्रो टेस्टिंग स्टेशन'}
+        </span>
+        <p class="footer-brand-desc">
+          {isMarketplace
+            ? locale === 'en'
+              ? 'Compare verified PESO Form GCT CNG hydrotesting stations, transparent gate tariffs, and Mon–Fri booking windows.'
+              : 'प्रमाणित PESO फॉर्म GCT सीएनजी टेस्टिंग स्टेशन, पारदर्शी शुल्क और सोम–शुक्र स्लॉट की तुलना करें।'
+            : locale === 'en'
+              ? 'Certified 300-bar CNG cylinder hydrostatic stretch testing, brass compliance plate stamping, and instant PESO certification.'
+              : 'प्रमाणित 300-बार सीएनजी सिलेंडर हाइड्रोस्टैटिक टेस्टिंग, पीतल अनुपालन प्लेट और डिजिटल प्रमाणपत्र।'}
+        </p>
+      </div>
+
+      <div class="footer-links-col">
+        <strong class="footer-heading">{locale === 'en' ? 'Pages & Services' : 'पेज व सेवाएँ'}</strong>
+        <ul class="footer-nav-list">
+          <li><a href={`/${locale}/`}>{copy.nav.home}</a></li>
+          <li><a href="/hsr-plant/">{locale === 'en' ? 'HSR Own Plant' : 'एचएसआर प्लांट'}</a></li>
+          <li><a href={`/${locale}/services/`}>{copy.nav.services}</a></li>
+          <li><a href={`/${locale}/how-it-works/`}>{copy.nav.how}</a></li>
+          <li><a href={`/${locale}/contact/`}>{copy.nav.contact}</a></li>
+          <li><a href={`/${locale}/book/`}>{copy.actions.book}</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-links-col">
+        <strong class="footer-heading">{locale === 'en' ? 'Resources & Portals' : 'संसाधन व पोर्टल'}</strong>
+        <ul class="footer-nav-list">
+          <li><a href="/stations/">{locale === 'en' ? 'Verified PESO Stations' : 'प्रमाणित PESO स्टेशन'}</a></li>
+          <li><a href="/cng/cylinder-test/">{copy.nav.findCng}</a></li>
+          <li><a href="/cng/">{locale === 'en' ? 'CNG Testing Guides' : 'सीएनजी टेस्टिंग गाइड'}</a></li>
+          <li><a href={`/${locale}/blog/`}>{copy.nav.blog}</a></li>
+          <li><a href="/user/">{copy.nav.customerPortal}</a></li>
+          <li><a href={`/${locale}/#check-due-date`}>{locale === 'en' ? 'Retest Due Checker' : 'वैधता जाँच'}</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-links-col">
+        <strong class="footer-heading">{locale === 'en' ? 'Policies & Compliance' : 'नीतियाँ एवं अनुपालन'}</strong>
+        <ul class="footer-nav-list">
+          <li><a href={`/${locale}/terms/`}>{locale === 'en' ? 'Terms & Conditions' : 'नियम व शर्तें'}</a></li>
+          <li><a href={`/${locale}/privacy/`}>{locale === 'en' ? 'Privacy Policy (DPDP)' : 'गोपनीयता नीति'}</a></li>
+          <li><a href={`/${locale}/refund/`}>{locale === 'en' ? 'Cancellation & Refund' : 'रद्दीकरण व रिफंड नीति'}</a></li>
+          <li><a href={`/${locale}/disclaimer/`}>{locale === 'en' ? 'Safety & Legal Disclaimer' : 'सुरक्षा अस्वीकरण'}</a></li>
+          <li><a href={`/${locale}/legal/grievance/`}>{locale === 'en' ? 'Grievance Officer (2026 Rules)' : 'शिकायत अधिकारी'}</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-links-col">
+        <strong class="footer-heading">
+          {isMarketplace
+            ? locale === 'en'
+              ? 'Platform & Grievance Desk'
+              : 'प्लेटफ़ॉर्म व शिकायत डेस्क'
+            : locale === 'en'
+              ? 'Station Details'
+              : 'स्टेशन विवरण'}
+        </strong>
+        {isMarketplace ? (
+          <>
+            <p class="footer-contact-item">
+              <strong>{locale === 'en' ? 'Grievance Officer:' : 'शिकायत अधिकारी:'}</strong> {grievanceName}
+            </p>
+            <p class="footer-contact-item">
+              <strong>Email:</strong> <a href={`mailto:${grievanceEmail}`}>{grievanceEmail}</a>
+            </p>
+          </>
+        ) : (
+          <>
+            <p class="footer-contact-item">
+              <strong>{locale === 'en' ? 'Facility:' : 'स्थान:'}</strong> {cityDisplay}, Haryana {pincodeDisplay}
+            </p>
+            <p class="footer-contact-item">
+              <strong>{locale === 'en' ? 'Hours:' : 'कार्य समय:'}</strong> Mon–Fri 09:00–18:00
+            </p>
+          </>
+        )}
+        {settings?.google_maps_url && settings.google_maps_url !== 'SETUP_REQUIRED' && settings.google_maps_url.startsWith('https://') && !isMarketplace && (
+          <p class="footer-contact-item">
+            <a href={settings.google_maps_url} target="_blank" rel="noopener noreferrer">
+              📍 {locale === 'en' ? 'Get Directions (Google Maps)' : 'रास्ता देखें (Google Maps)'}
+            </a>
+          </p>
+        )}
+        {settings?.google_review_url && settings.google_review_url !== 'SETUP_REQUIRED' && settings.google_review_url.startsWith('https://') && !isMarketplace && (
+          <p class="footer-contact-item">
+            <a href={settings.google_review_url} target="_blank" rel="noopener noreferrer">
+              ⭐ {locale === 'en' ? 'Review Us on Google' : 'Google पर समीक्षा दें'}
+            </a>
+          </p>
+        )}
+        <p class="footer-contact-item">
+          <strong>{locale === 'en' ? 'Phone:' : 'फ़ोन:'}</strong> <a href={`tel:${phoneDisplay}`}>{phoneDisplay}</a>
+        </p>
+        <p class="footer-contact-item">
+          <strong>WhatsApp:</strong> <a href={`https://wa.me/${whatsappDisplay.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">{whatsappDisplay}</a>
+        </p>
+        {settings?.show_social_media !== 0 && (
+          <div class="footer-social-row" style="margin-top: 0.75rem; display: flex; gap: 0.55rem; align-items: center; flex-wrap: wrap;">
+            {settings?.social_facebook && (
+              <a href={settings.social_facebook} target="_blank" rel="noopener noreferrer" class="social-icon-btn" aria-label="Facebook" style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: #1877f2; color: #fff; text-decoration: none;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+              </a>
+            )}
+            {settings?.social_instagram && (
+              <a href={settings.social_instagram} target="_blank" rel="noopener noreferrer" class="social-icon-btn" aria-label="Instagram" style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888); color: #fff; text-decoration: none;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
+              </a>
+            )}
+            {settings?.social_youtube && (
+              <a href={settings.social_youtube} target="_blank" rel="noopener noreferrer" class="social-icon-btn" aria-label="YouTube" style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: #ff0000; color: #fff; text-decoration: none;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
+              </a>
+            )}
+            {settings?.social_twitter && (
+              <a href={settings.social_twitter} target="_blank" rel="noopener noreferrer" class="social-icon-btn" aria-label="Twitter / X" style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: #000000; color: #fff; text-decoration: none;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <p class="footer-disclaimer">
+        {locale === 'en'
+          ? 'Gate testing charges are set independently by each authorized testing plant and paid directly at the station. Pre-booking fees are separate.'
+          : 'टेस्टिंग शुल्क प्रत्येक अधिकृत केंद्र द्वारा स्वतंत्र रूप से तय व वहीं देय होता है। ऑनलाइन स्लॉट पास शुल्क अलग है।'}
+      </p>
+      <div class="footer-staff-login">
+        <a href="/login/?role=staff" class="staff-login-link">
+          {locale === 'en' ? 'Staff / Partner Login' : 'कर्मचारी / पार्टनर लॉगिन'}
+        </a>
+      </div>
+    </div>
+  </div>
+</footer>

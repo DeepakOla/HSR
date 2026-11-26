@@ -1,0 +1,248 @@
+---
+import type { Locale } from '../lib/constants';
+import type { BusinessSettings } from '../lib/types';
+import { localizePath, otherLocale, t } from '../lib/i18n';
+
+interface Props {
+  locale: Locale;
+  businessName?: string;
+  settings?: Partial<BusinessSettings>;
+  currentPath?: string;
+  isMarketplace?: boolean;
+}
+
+const {
+  locale,
+  businessName = 'HSR Green Energy',
+  settings,
+  currentPath = Astro.url.pathname,
+  isMarketplace = false,
+} = Astro.props;
+
+const copy = t(locale);
+const alternate = otherLocale(locale);
+const alternateHref = localizePath(currentPath, alternate);
+
+const brandLogo = settings?.brand_logo_url || '/images/hsr-gauge-logo.jpg';
+const customPromoBanner =
+  !isMarketplace && settings?.promo_banner_active !== 0 && settings?.promo_banner_text
+    ? settings.promo_banner_text
+    : null;
+const homeHref = isMarketplace ? '/stations/' : `/${locale}/`;
+const primaryBookHref = isMarketplace ? '/stations/' : `/${locale}/book/`;
+---
+
+<!-- Static Top Announcement Bar -->
+<aside
+  class="announcement-ticker-bar demo-banner"
+  role="status"
+  aria-label={locale === 'en' ? 'Station Announcements' : 'स्टेशन सूचना'}
+>
+  <div class="ticker-track-container">
+    <div class="ticker-track">
+      {customPromoBanner && (
+        <span class="ticker-item ticker-promo-item">
+          <span class="ticker-badge promo-tag">🎉 {locale === 'en' ? 'SPECIAL OFFER' : 'विशेष ऑफ़र'}</span>
+          <strong class="promo-text">{customPromoBanner}</strong>
+        </span>
+      )}
+      <span class="ticker-item">
+        <span class="ticker-badge demo-tag">🛡️ {locale === 'en' ? 'RULE 35 STANDARD' : 'नियम 35 मानक'}</span>
+        <span class="demo-text">
+          {isMarketplace
+            ? locale === 'en'
+              ? 'Authorized PESO Form GCT CNG Station Marketplace & Slot Network'
+              : 'अधिकृत PESO फॉर्म GCT सीएनजी स्टेशन नेटवर्क व स्लॉट बुकिंग'
+            : locale === 'en'
+              ? 'Authorized PESO Form GCT Station Network & Booking Platform'
+              : 'अधिकृत PESO फॉर्म GCT स्टेशन नेटवर्क व स्लॉट बुकिंग'}
+        </span>
+      </span>
+      <span class="ticker-item">
+        <span class="ticker-badge">⏱️ {locale === 'en' ? 'FAST' : 'त्वरित'}</span>
+        <span>
+          {locale === 'en'
+            ? '2 to 3 Hour Express Turnaround | Avoid Fuel Pump Refusal'
+            : '2 से 3 घंटे में एक्सप्रेस टेस्टिंग | पंप पर गैस रिफिलिंग इंकार से बचें'}
+        </span>
+      </span>
+      <span class="ticker-item">
+        <span class="ticker-badge">🛡️ {locale === 'en' ? 'COMPLIANCE' : 'अनुपालन'}</span>
+        <span>
+          {locale === 'en'
+            ? '300 Bar Water Jacket Test | Stamped Brass Compliance Plate'
+            : 'प्रमाणित 300 बार वाटर जैकेट टेस्ट | मोहरबंद पीतल प्लेट'}
+        </span>
+      </span>
+    </div>
+  </div>
+</aside>
+
+<header class="app-header">
+  <div class="container topbar">
+    <a href={homeHref} class="brand-link">
+      <img src={brandLogo} alt={businessName} class="brand-logo-img" />
+      <div class="brand-text-col">
+        <span class="brand-logo-text">{isMarketplace ? 'HSR Network' : businessName}</span>
+        <span class="brand-subtext">
+          {isMarketplace
+            ? locale === 'en'
+              ? 'PESO Station Marketplace'
+              : 'PESO स्टेशन मार्केटप्लेस'
+            : locale === 'en'
+              ? 'CNG Hydro Testing'
+              : 'सीएनजी हाइड्रो टेस्टिंग'}
+        </span>
+      </div>
+    </a>
+
+    <nav aria-label={locale === 'en' ? 'Primary navigation' : 'मुख्य नेविगेशन'} class="primary-nav">
+      <ul class="nav-list">
+        {isMarketplace ? (
+          <>
+            <li><a href="/stations/">{locale === 'en' ? 'Stations Directory' : 'स्टेशन निर्देशिका'}</a></li>
+            <li><a href="/cng/cylinder-test/">{locale === 'en' ? 'Find Nearby CNG' : 'निकटतम सीएनजी'}</a></li>
+            <li><a href="/cng/">{locale === 'en' ? 'CNG Guides' : 'सीएनजी गाइड'}</a></li>
+            <li><a href="/hsr-plant/">{locale === 'en' ? 'HSR Plant' : 'एचएसआर प्लांट'}</a></li>
+          </>
+        ) : (
+          <>
+            <li><a href={`/${locale}/services/`}>{copy.nav.services}</a></li>
+            <li><a href={`/${locale}/book/`}>{copy.nav.book}</a></li>
+            <li><a href="/stations/">{locale === 'en' ? 'Stations' : 'स्टेशन'}</a></li>
+            <li><a href="/cng/cylinder-test/">{copy.nav.findCng}</a></li>
+            <li><a href={`/${locale}/blog/`}>{copy.nav.blog}</a></li>
+            <li><a href={`/${locale}/contact/`}>{copy.nav.contact}</a></li>
+          </>
+        )}
+        <li>
+          <a href="/user/" class="nav-login-btn" style="color: var(--color-steel-600); font-weight: 700;">
+            👤 {copy.nav.customerPortal}
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+    <div class="header-actions">
+      <a class="lang-pill" href={alternateHref} aria-label="Change language">
+        {alternate === 'hi' ? 'हिंदी' : 'English'}
+      </a>
+      <a href={primaryBookHref} class="btn btn-primary nav-book-btn">
+        {isMarketplace ? (locale === 'en' ? 'Browse Stations' : 'स्टेशन देखें') : copy.actions.book}
+      </a>
+    </div>
+
+    <button
+      type="button"
+      class="mobile-nav-toggle"
+      id="mobile-nav-toggle"
+      aria-expanded="false"
+      aria-controls="mobile-nav-drawer"
+      aria-label={locale === 'en' ? 'Toggle navigation menu' : 'नेविगेशन मेनू खोलें/बंद करें'}
+    >
+      <span class="hamburger-bar"></span>
+      <span class="hamburger-bar"></span>
+      <span class="hamburger-bar"></span>
+    </button>
+  </div>
+</header>
+
+<!-- Mobile Navigation Drawer Mounted Outside Sticky Header Stacking Context -->
+<div class="mobile-nav-drawer" id="mobile-nav-drawer" hidden>
+  <div class="mobile-nav-backdrop" id="mobile-nav-backdrop"></div>
+  <div class="mobile-nav-panel">
+    <div class="mobile-nav-header">
+      <div>
+        <strong class="mobile-brand-title">{isMarketplace ? 'HSR Network' : businessName}</strong>
+        <span class="mobile-brand-sub">
+          {isMarketplace ? 'PESO Marketplace' : locale === 'en' ? 'Testing Station' : 'टेस्टिंग केंद्र'}
+        </span>
+      </div>
+      <button type="button" class="mobile-nav-close" id="mobile-nav-close" aria-label="Close navigation">✕</button>
+    </div>
+
+    <nav aria-label={locale === 'en' ? 'Mobile navigation' : 'मोबाइल नेविगेशन'} class="mobile-nav-links">
+      <a href={primaryBookHref} class="mobile-nav-item mobile-book-cta">
+        ⚡ {locale === 'en' ? 'Book Appointment' : 'स्लॉट बुक करें'}
+      </a>
+      <a href="/cng/cylinder-test/" class="mobile-nav-item">
+        📍 {locale === 'en' ? 'Find Nearby CNG' : 'निकटतम सीएनजी केंद्र'}
+      </a>
+      <a href="/stations/" class="mobile-nav-item">
+        🏭 {locale === 'en' ? 'Verified PESO Stations' : 'प्रमाणित PESO स्टेशन'}
+      </a>
+      <a href="/hsr-plant/" class="mobile-nav-item">
+        ⚡ {locale === 'en' ? 'HSR Own Plant' : 'एचएसआर प्लांट'}
+      </a>
+      <a href={`/${locale}/services/`} class="mobile-nav-item">
+        🔬 {locale === 'en' ? 'Our Services' : 'हमारी सेवाएँ'}
+      </a>
+      <a href="/cng/" class="mobile-nav-item">
+        📚 {locale === 'en' ? 'CNG Testing Guides' : 'सीएनजी टेस्टिंग गाइड'}
+      </a>
+      <a href={`/${locale}/blog/`} class="mobile-nav-item">
+        📖 {locale === 'en' ? 'Blog & Advice' : 'ब्लॉग व सलाह'}
+      </a>
+      <a href={`/${locale}/contact/`} class="mobile-nav-item">
+        📞 {locale === 'en' ? 'Contact & Facility' : 'संपर्क व केंद्र'}
+      </a>
+      <a
+        href="/user/"
+        class="mobile-nav-item"
+        style="border-top: 1px solid var(--border-subtle); margin-top: 0.5rem; padding-top: 1rem; color: var(--color-steel-600); font-weight: 700;"
+      >
+        👤 {copy.nav.customerPortal}
+      </a>
+    </nav>
+
+    <div class="mobile-nav-footer">
+      <a class="lang-pill mobile-lang-pill" href={alternateHref}>
+        🌐 {alternate === 'hi' ? 'हिंदी में बदलें' : 'Switch to English'}
+      </a>
+      <a href="/login/?role=staff" class="staff-login-link mobile-staff-link">
+        🔒 {locale === 'en' ? 'Staff Login' : 'कर्मचारी लॉगिन'}
+      </a>
+    </div>
+  </div>
+</div>
+
+<script is:inline>
+  (function () {
+    const toggle = document.getElementById('mobile-nav-toggle');
+    const drawer = document.getElementById('mobile-nav-drawer');
+    const backdrop = document.getElementById('mobile-nav-backdrop');
+    const closeBtn = document.getElementById('mobile-nav-close');
+    if (!toggle || !drawer) return;
+
+    function openDrawer() {
+      drawer.removeAttribute('hidden');
+      toggle.setAttribute('aria-expanded', 'true');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeDrawer() {
+      drawer.setAttribute('hidden', '');
+      toggle.setAttribute('aria-expanded', 'false');
+      document.body.style.overflow = '';
+    }
+
+    toggle.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (toggle.getAttribute('aria-expanded') === 'true') closeDrawer();
+      else openDrawer();
+    });
+
+    if (backdrop) backdrop.addEventListener('click', closeDrawer);
+    if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
+
+    drawer.querySelectorAll('a').forEach(function (link) {
+      link.addEventListener('click', closeDrawer);
+    });
+
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !drawer.hasAttribute('hidden')) {
+        closeDrawer();
+      }
+    });
+  })();
+</script>

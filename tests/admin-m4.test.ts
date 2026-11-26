@@ -12,13 +12,15 @@ import { createHold } from '../src/lib/booking-engine';
 
 describe('Milestone M4: Administrative Navigation & Validation Parity', () => {
   describe('Footer Staff Link & Admin Navigation', () => {
-    it('verifies footer staff login link text for English and Hindi in BaseLayout', async () => {
+    it('verifies footer staff login link text for English and Hindi in BaseLayout and SiteFooter', async () => {
       const fs = await import('node:fs/promises');
       const baseLayoutSource = await fs.readFile('src/layouts/BaseLayout.astro', 'utf-8');
+      const siteFooterSource = await fs.readFile('src/components/SiteFooter.astro', 'utf-8');
 
-      expect(baseLayoutSource).toContain('/admin/login/');
-      expect(baseLayoutSource).toContain('Staff / Admin Login');
-      expect(baseLayoutSource).toContain('कर्मचारी / एडमिन लॉगिन');
+      expect(baseLayoutSource).toContain('<SiteFooter');
+      expect(siteFooterSource).toContain('/login/?role=staff');
+      expect(siteFooterSource).toContain('Staff / Partner Login');
+      expect(siteFooterSource).toContain('कर्मचारी / पार्टनर लॉगिन');
     });
 
     it('verifies /admin/login.astro contains links to reception and owner portals with trailing slashes', async () => {

@@ -24,43 +24,68 @@ type Dashboard = {
   date: string; dailyCapacity: number; dailyReserved: number; dailyRemaining: number;
   pendingVerificationCount: number; slots: SlotUnit[];
 };
+type ConciergeStation = {
+  id: string; name: string; district: string; city_or_hub: string;
+  car_station_tariff_inr: number; truck_station_tariff_per_cyl_inr: number | null;
+  default_car_platform_fee_inr: number; default_truck_flat_platform_fee_inr: number;
+  onboarding_status: string; is_owned_by_hsr: number;
+};
+type DueSoonItem = {
+  registration: string; displayRegNo: string; vehicleClass: 'CAR' | 'TRUCK_BUS';
+  cylinderCount: number; dueDate: string | null; daysRemaining: number | null;
+  ownerName: string; mobile: string | null; source: string;
+};
+type StationBookingItem = {
+  id: string; station_id: string; station_name: string; slot_date: string; slot_code: string;
+  vehicle_class: string; booked_cylinder_count: number; vehicle_registration: string;
+  customer_name: string | null; customer_mobile: string | null;
+  station_payable_inr: number; platform_fee_inr: number; platformFeeLabel: string; status: string;
+  driverMessage: string; driverWhatsappUrl: string | null;
+  ownerMessage: string; ownerWhatsappUrl: string | null;
+};
+type StationSlot = {
+  slotCode: string; slotStartTime: string; slotEndTime: string; vehicleClass: string;
+  isAvailable: boolean; remainingVehicles: number; remainingCylinders: number;
+};
 
 const vehicleTypes = ['Car', 'Taxi', 'Tempo', 'Van', 'LCV', 'Truck', 'Bus', 'Other'];
 
 const copy = {
   en: {
-    eyebrow: 'Operations / Reception', title: 'Daily booking desk', sub: 'One live ledger for website, phone, WhatsApp and walk-in appointments.',
+    eyebrow: 'Operations / Reception & Concierge', title: 'Daily Booking & Concierge Desk',
+    sub: 'Unified desk for HSR 20-min plant slots, multi-station Mon–Fri fleet quotas (1–12 cyl), 30–45d due-soon calls & WhatsApp dispatch.',
     date: 'Appointment date', refresh: 'Refresh', booked: 'Cylinder-work units reserved', capacity: 'Available work units', free: 'Free',
-    pending: 'Awaiting payment verification', slots: '20-minute work units', add: 'Create a manual booking',
-    name: 'Customer name', mobile: 'Mobile number', vehicle: 'Vehicle type', model: 'Make / model', registration: 'Vehicle registration',
-    cylinder: 'How many CNG gas cylinders are fitted?', time: 'Available start time', duration: 'Reserved time',
-    source: 'Booking source', phone: 'Phone', whatsapp: 'WhatsApp', walkin: 'Walk-in',
-    payment: 'Full payment collected at counter', save: 'Create booking', bookings: 'Appointments',
+    pending: 'Awaiting payment verification', slots: '20-minute work units', add: 'Create Manual / Fleet Desk Booking',
+    name: 'Customer / Fleet Name', mobile: 'Mobile number', vehicle: 'Vehicle type', model: 'Make / model', registration: 'Vehicle registration',
+    cylinder: 'CNG Cylinders Fitted (1–12 Desk Cap)', time: 'Available start time', duration: 'Reserved time',
+    source: 'Booking source', phone: 'Phone', whatsapp: 'WhatsApp', walkin: 'Walk-in', fleetDesk: 'Fleet Concierge Desk',
+    payment: 'Full payment collected at counter', save: 'Create booking', bookings: 'HSR Bay Appointments',
     code: 'Booking', customer: 'Customer', vehicleCol: 'Vehicle', timeCol: 'Time', cylinders: 'CNG cylinders',
     status: 'Status', paymentStatus: 'Payment', actions: 'Actions',
     loading: 'Loading desk…', empty: 'No appointments for this date.', error: 'Could not load the receptionist desk.',
-    saved: 'Manual booking created and consecutive cylinder-work units reserved.', verify: 'Verify payment',
+    saved: 'Booking created and capacity locked:', verify: 'Verify payment',
     reject: 'Reject', cancel: 'Cancel', checkin: 'Check in', start: 'Start work', complete: 'Mark completed',
     screenshot: 'View screenshot', loadFail: 'Action failed. Refresh and check the current booking status.',
     markPaid: 'Mark paid at counter', language: 'हिंदी', noSlots: 'No consecutive start times are available for this date and cylinder count.',
     choose: 'Choose…', reload: 'Loading…', price: 'Estimated total', otherHint: 'Enter the vehicle make / model for Other.',
-    more: 'More than 12 cylinders must be referred to the owner for a manual assessment.'
+    more: 'More than 12 cylinders must be coordinated directly with station engineering.'
   },
   hi: {
-    eyebrow: 'संचालन / रिसेप्शन', title: 'दैनिक बुकिंग डेस्क', sub: 'वेबसाइट, फोन, व्हाट्सऐप और वॉक-इन अपॉइंटमेंट का साझा रिकॉर्ड।',
+    eyebrow: 'संचालन / रिसेप्शन एवं कॉन्शियर्ज', title: 'दैनिक बुकिंग व कॉन्शियर्ज डेस्क',
+    sub: 'एचएसआर 20-मिनट स्लॉट, मल्टी-स्टेशन फ्लीट आरक्षण (1–12 सिलेंडर), आगामी रीटेस्ट कतार व व्हाट्सऐप डिस्पैच।',
     date: 'अपॉइंटमेंट की तारीख', refresh: 'रीफ्रेश', booked: 'आरक्षित कार्य इकाइयाँ', capacity: 'उपलब्ध कार्य इकाइयाँ', free: 'खाली',
-    pending: 'भुगतान सत्यापन लंबित', slots: '20-मिनट कार्य इकाइयाँ', add: 'मैनुअल बुकिंग बनाएँ',
-    name: 'ग्राहक का नाम', mobile: 'मोबाइल नंबर', vehicle: 'वाहन का प्रकार', model: 'कंपनी / मॉडल', registration: 'वाहन रजिस्ट्रेशन',
-    cylinder: 'वाहन में कितने CNG गैस सिलेंडर लगे हैं?', time: 'उपलब्ध शुरू होने का समय', duration: 'आरक्षित समय',
-    source: 'बुकिंग का माध्यम', phone: 'फोन', whatsapp: 'व्हाट्सऐप', walkin: 'वॉक-इन',
-    payment: 'काउंटर पर पूरा भुगतान प्राप्त हुआ', save: 'बुकिंग बनाएँ', bookings: 'अपॉइंटमेंट',
+    pending: 'भुगतान सत्यापन लंबित', slots: '20-मिनट कार्य इकाइयाँ', add: 'मैनुअल / फ्लीट बुकिंग बनाएँ',
+    name: 'ग्राहक / फ्लीट नाम', mobile: 'मोबाइल नंबर', vehicle: 'वाहन का प्रकार', model: 'कंपनी / मॉडल', registration: 'वाहन रजिस्ट्रेशन',
+    cylinder: 'CNG सिलेंडर संख्या (1–12)', time: 'उपलब्ध शुरू होने का समय', duration: 'आरक्षित समय',
+    source: 'बुकिंग का माध्यम', phone: 'फोन', whatsapp: 'व्हाट्सऐप', walkin: 'वॉक-इन', fleetDesk: 'फ्लीट कॉन्शियर्ज डेस्क',
+    payment: 'काउंटर पर पूरा भुगतान प्राप्त हुआ', save: 'बुकिंग बनाएँ', bookings: 'एचएसआर अपॉइंटमेंट',
     code: 'बुकिंग', customer: 'ग्राहक', vehicleCol: 'वाहन', timeCol: 'समय', cylinders: 'CNG सिलेंडर',
     status: 'स्थिति', paymentStatus: 'भुगतान', actions: 'कार्रवाई',
     loading: 'डेस्क लोड हो रही है…', empty: 'इस तारीख के लिए कोई अपॉइंटमेंट नहीं है।', error: 'रिसेप्शन डेस्क लोड नहीं हो सकी।',
-    saved: 'मैनुअल बुकिंग बन गई और लगातार कार्य इकाइयाँ आरक्षित हो गईं।', verify: 'भुगतान सत्यापित करें',
+    saved: 'बुकिंग बन गई और स्लॉट सुरक्षित हो गया:', verify: 'भुगतान सत्यापित करें',
     reject: 'अस्वीकार करें', cancel: 'रद्द करें', checkin: 'चेक-इन', start: 'काम शुरू करें', complete: 'पूरा हुआ',
     screenshot: 'स्क्रीनशॉट देखें', loadFail: 'कार्रवाई असफल रही। रीफ्रेश करके वर्तमान स्थिति जांचें।',
-    markPaid: 'काउंटर पर भुगतान दर्ज करें', language: 'English', noSlots: 'इस तारीख और सिलेंडर संख्या के लिए लगातार शुरू होने का समय उपलब्ध नहीं है।',
+    markPaid: 'काउंटर पर भुगतान दर्ज करें', language: 'English', noSlots: 'इस तारीख और सिलेंडर संख्या के लिए स्लॉट उपलब्ध नहीं है।',
     choose: 'चुनें…', reload: 'लोड हो रहा है…', price: 'अनुमानित कुल राशि', otherHint: 'Other चुनने पर वाहन कंपनी / मॉडल भरें।',
     more: '12 से अधिक सिलेंडर के लिए मालिक से मैनुअल आकलन करवाएँ।'
   }
@@ -76,11 +101,11 @@ function money(paise: number | null) {
 }
 function statusLabel(state: string, locale: Locale) {
   if (locale === 'en') return state.replaceAll('_', ' ');
-  const labels: Record<string,string> = {
+  const labels: Record<string, string> = {
     HELD: 'होल्ड', PENDING_VERIFICATION: 'सत्यापन लंबित', CONFIRMED: 'कन्फर्म', CHECKED_IN: 'चेक-इन',
     IN_PROGRESS: 'कार्य जारी', COMPLETED: 'पूर्ण', CANCELLED: 'रद्द', EXPIRED: 'समय समाप्त',
-    REJECTED: 'अस्वीकृत', ADVANCE_PENDING: 'अग्रिम लंबित', EVIDENCE_SUBMITTED: 'प्रमाण जमा',
-    ADVANCE_VERIFIED: 'अग्रिम सत्यापित', PAID_AT_COUNTER: 'काउंटर पर भुगतान', NOT_REQUIRED: 'लागू नहीं'
+    REJECTED: 'अस्वीकृत', ADVANCE_PENDING: 'शुल्क लंबित', EVIDENCE_SUBMITTED: 'प्रमाण जमा',
+    ADVANCE_VERIFIED: 'शुल्क सत्यापित', PAID_AT_COUNTER: 'काउंटर पर भुगतान', NOT_REQUIRED: 'लागू नहीं'
   };
   return labels[state] ?? state;
 }
@@ -97,6 +122,23 @@ export default function ReceptionDashboard() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+
+  // Station & Concierge State
+  const [stations, setStations] = useState<ConciergeStation[]>([]);
+  const [selectedStationId, setSelectedStationId] = useState<string>('hsr-primary');
+  const [stationSlots, setStationSlots] = useState<StationSlot[]>([]);
+  const [selectedStationSlotCode, setSelectedStationSlotCode] = useState<string>('');
+  const [dueSoonQueue, setDueSoonQueue] = useState<DueSoonItem[]>([]);
+  const [conciergeBookings, setConciergeBookings] = useState<StationBookingItem[]>([]);
+  const [conciergeSearch, setConciergeSearch] = useState('');
+  const [showQuickAdd, setShowQuickAdd] = useState(false);
+  const [qaReg, setQaReg] = useState('');
+  const [qaOwner, setQaOwner] = useState('');
+  const [qaMobile, setQaMobile] = useState('');
+  const [qaCyls, setQaCyls] = useState(4);
+  const [qaDue, setQaDue] = useState('');
+
+  // Manual Booking Fields
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [registration, setRegistration] = useState('');
@@ -105,13 +147,16 @@ export default function ReceptionDashboard() {
   const [vehicleModel, setVehicleModel] = useState('');
   const [cylinderCount, setCylinderCount] = useState(1);
   const [slotId, setSlotId] = useState('');
-  const [source, setSource] = useState<'PHONE'|'WHATSAPP'|'WALKIN'>('PHONE');
+  const [source, setSource] = useState<'PHONE' | 'WHATSAPP' | 'WALKIN' | 'FLEET_DESK'>('PHONE');
   const [paymentCollected, setPaymentCollected] = useState(false);
   const [matchedVoucher, setMatchedVoucher] = useState<{ code: string; status: string; discount: number } | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+
+  const isMultiStationMode = Boolean(selectedStationId && selectedStationId !== 'hsr-primary');
+  const activeStation = stations.find((s) => s.id === selectedStationId) || null;
 
   const filteredBookings = bookings.filter((b) => {
     if (statusFilter !== 'ALL' && b.reservationState !== statusFilter) return false;
@@ -125,10 +170,38 @@ export default function ReceptionDashboard() {
     );
   });
 
+  const filteredDueQueue = dueSoonQueue.filter((item) => {
+    if (!conciergeSearch.trim()) return true;
+    const q = conciergeSearch.toLowerCase();
+    return (
+      item.registration.toLowerCase().includes(q) ||
+      item.ownerName.toLowerCase().includes(q) ||
+      (item.mobile || '').includes(q)
+    );
+  });
+
   const category = categories.find((item) => item.cylinderCount === cylinderCount);
   const vehicleDescription = vehicleType === 'Other'
     ? vehicleModel.trim()
-    : vehicleModel.trim() ? vehicleType + ' - ' + vehicleModel.trim() : vehicleType;
+    : vehicleModel.trim() ? `${vehicleType} - ${vehicleModel.trim()}` : vehicleType;
+
+  const loadStationQuotas = useCallback(async (stId: string, d: string, cls: 'CAR' | 'TRUCK_BUS') => {
+    try {
+      const r = await fetch(`/api/booking/reserve-slot/?stationId=${encodeURIComponent(stId)}&date=${encodeURIComponent(d)}`);
+      if (!r.ok) {
+        setStationSlots([]);
+        return;
+      }
+      const j: any = await r.json();
+      const matching = (j?.data?.slots || []).filter(
+        (s: StationSlot) => s.isAvailable && (s.vehicleClass === 'ANY' || s.vehicleClass === cls)
+      );
+      setStationSlots(matching);
+      setSelectedStationSlotCode((prev) => matching.some((s: StationSlot) => s.slotCode === prev) ? prev : (matching[0]?.slotCode || ''));
+    } catch {
+      setStationSlots([]);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -136,17 +209,22 @@ export default function ReceptionDashboard() {
     setStartSlots([]);
     setSlotId('');
     try {
-      const [dashRes, bookingsRes, catsRes, availabilityRes] = await Promise.all([
+      const [dashRes, bookingsRes, catsRes, availabilityRes, conciergeRes] = await Promise.all([
         fetch(`/api/admin/dashboard/?date=${encodeURIComponent(date)}`),
         fetch(`/api/admin/bookings/?fromDate=${encodeURIComponent(date)}`),
         fetch(`/api/public/vehicle-categories/?locale=${locale}`),
         fetch(`/api/admin/availability/?locale=${locale}&fromDate=${encodeURIComponent(date)}&days=1&cylinderCount=${cylinderCount}`),
+        fetch('/api/admin/concierge/'),
       ]);
-      const [dash, book, cats, availability] = await Promise.all([
-        readApiJson(dashRes), readApiJson(bookingsRes), readApiJson(catsRes), readApiJson(availabilityRes)
+      const [dash, book, cats, availability, concierge] = await Promise.all([
+        readApiJson(dashRes),
+        readApiJson(bookingsRes),
+        readApiJson(catsRes),
+        readApiJson(availabilityRes),
+        conciergeRes.ok ? readApiJson(conciergeRes) : Promise.resolve(null),
       ]) as any[];
       if (!dashRes.ok || !bookingsRes.ok || !catsRes.ok || !availabilityRes.ok) {
-        throw new Error(dash.error?.message ?? book.error?.message ?? cats.error?.message ?? availability.error?.message ?? t.error);
+        throw new Error(dash?.error?.message ?? book?.error?.message ?? cats?.error?.message ?? availability?.error?.message ?? t.error);
       }
       const validStarts = (availability.data.slots ?? []).filter((slot: StartSlot) =>
         slot.serviceDate === date && slot.canStartBooking
@@ -157,6 +235,17 @@ export default function ReceptionDashboard() {
       setStartSlots(validStarts);
       setSlotId((current) => validStarts.some((slot: StartSlot) => String(slot.slotSnapshotId) === current)
         ? current : String(validStarts[0]?.slotSnapshotId ?? ''));
+
+      if (concierge?.data) {
+        const stList: ConciergeStation[] = concierge.data.stations || [];
+        setStations(stList);
+        setDueSoonQueue(concierge.data.dueSoonQueue || []);
+        setConciergeBookings(concierge.data.recentBookings || []);
+        const defaultSt = concierge.data.staff?.defaultStationId;
+        if (defaultSt && stList.some((s) => s.id === defaultSt) && selectedStationId === 'hsr-primary') {
+          setSelectedStationId(defaultSt);
+        }
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : t.error);
       setStartSlots([]);
@@ -168,10 +257,17 @@ export default function ReceptionDashboard() {
 
   useEffect(() => { void load(); }, [load]);
 
+  useEffect(() => {
+    if (isMultiStationMode) {
+      const cls: 'CAR' | 'TRUCK_BUS' = (vehicleType === 'Truck' || vehicleType === 'Bus' || cylinderCount >= 4) ? 'TRUCK_BUS' : 'CAR';
+      void loadStationQuotas(selectedStationId, date, cls);
+    }
+  }, [isMultiStationMode, selectedStationId, date, vehicleType, cylinderCount, loadStationQuotas]);
+
   const handleVehicleChange = (value: string) => {
     setVehicleType(value);
     setVehicleModel('');
-    setCylinderCount(value === 'Truck' ? 4 : 1);
+    setCylinderCount(value === 'Truck' || value === 'Bus' ? 4 : 1);
     setSlotId('');
   };
 
@@ -198,7 +294,6 @@ export default function ReceptionDashboard() {
     } else {
       setRegistration(res.normalized);
       setRegError('');
-      // Check if voucher exists for this registration
       fetch(`/api/admin/vouchers?q=${encodeURIComponent(res.normalized)}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data: any) => {
@@ -214,9 +309,53 @@ export default function ReceptionDashboard() {
     }
   };
 
+  const handleQuickAddVehicle = async (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+    setBusy(true);
+    setMessage('');
+    setError('');
+    try {
+      const r = await fetch('/api/admin/concierge/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'QUICK_ADD_VEHICLE',
+          vehicleRegistration: qaReg.trim().toUpperCase(),
+          ownerName: qaOwner.trim(),
+          mobile: qaMobile.trim(),
+          vehicleClass: qaCyls >= 4 ? 'TRUCK_BUS' : 'CAR',
+          cylinderCount: qaCyls,
+          dueDate: qaDue || null,
+        }),
+      });
+      const j: any = await readApiJson(r);
+      if (!r.ok) throw new Error(j?.error?.message || 'Quick-Add failed');
+      setMessage(`Vehicle ${j.data.vehicleRegistration} added to concierge queue (Due: ${j.data.dueDate}).`);
+      setQaReg(''); setQaOwner(''); setQaMobile(''); setQaDue(''); setShowQuickAdd(false);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Quick-Add failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const prefillFromQueue = (item: DueSoonItem) => {
+    setRegistration(item.registration);
+    setName(item.ownerName || '');
+    setMobile((item.mobile || '').replace(/\D/g, '').slice(-10));
+    setVehicleType(item.vehicleClass === 'TRUCK_BUS' ? 'Truck' : 'Car');
+    setCylinderCount(item.cylinderCount || 1);
+    setSource('FLEET_DESK');
+  };
+
+  const copyText = (text: string, label: string) => {
+    navigator.clipboard.writeText(text).then(() => setMessage(`Copied ${label} text to clipboard.`)).catch(() => {});
+  };
+
   const submitManualBooking = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
-    if (!category || !slotId || !vehicleDescription || busy) return;
+    if (busy) return;
 
     const regCheck = validateVehicleRegistration(registration, locale);
     if (!regCheck.valid) {
@@ -228,18 +367,46 @@ export default function ReceptionDashboard() {
 
     setBusy(true); setMessage(''); setError('');
     try {
+      if (isMultiStationMode) {
+        if (!selectedStationSlotCode) throw new Error('Select a weekday quota slot window for the partner station.');
+        const response = await fetch('/api/booking/reserve-slot/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            stationId: selectedStationId,
+            slotDate: date,
+            slotCode: selectedStationSlotCode,
+            vehicleClass: vehicleType === 'Truck' || vehicleType === 'Bus' || cylinderCount >= 4 ? 'TRUCK_BUS' : 'CAR',
+            bookedCylinderCount: cylinderCount,
+            vehicleRegistration: regCheck.normalized,
+            customerName: name.trim() || null,
+            customerMobile: mobile.trim() || null,
+            bookingSource: 'FLEET_DESK',
+            acceptedDisclosures: true,
+          }),
+        });
+        const payload: any = await readApiJson(response);
+        if (!response.ok) throw new Error(payload.error?.message ?? t.loadFail);
+        setMessage(`${t.saved} ${payload.data.bookingId} (${activeStation?.name || selectedStationId})`);
+        setName(''); setMobile(''); setRegistration(''); setRegError(''); setVehicleModel('');
+        await load();
+        return;
+      }
+
+      if (!category || !slotId || !vehicleDescription) return;
       const response = await fetch('/api/admin/manual-bookings/', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           locale, slotSnapshotId: Number(slotId), categoryId: category.id,
           vehicleType: vehicleDescription, customerName: name, mobile,
-          vehicleRegistration: regCheck.normalized, source, paymentCollected, idempotencyKey
+          vehicleRegistration: regCheck.normalized, source: source === 'FLEET_DESK' ? 'PHONE' : source,
+          paymentCollected, idempotencyKey
         })
       });
       const payload: any = await readApiJson(response);
       if (!response.ok) throw new Error(payload.error?.message ?? t.loadFail);
-      setMessage(t.saved + ' ' + payload.data.bookingCode);
+      setMessage(`${t.saved} ${payload.data.bookingCode}`);
       setName(''); setMobile(''); setRegistration(''); setRegError(''); setVehicleModel('');
       setVehicleType('Car'); setCylinderCount(1); setPaymentCollected(false);
       setIdempotencyKey(crypto.randomUUID());
@@ -289,11 +456,31 @@ export default function ReceptionDashboard() {
       <div className="admin-heading">
         <div><p className="admin-eyebrow">{t.eyebrow}</p><h1>{t.title}</h1><p className="admin-subtitle">{t.sub}</p></div>
         <div className="admin-actions">
+          {stations.length > 0 && (
+            <label className="admin-inline">
+              <span className="admin-note">Station</span>
+              <select
+                id="concierge-station-select"
+                className="admin-control"
+                value={selectedStationId}
+                onChange={(e) => setSelectedStationId(e.target.value)}
+              >
+                {stations.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.id === 'hsr-primary' ? '20-Min Plant' : s.onboarding_status})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button type="button" className="admin-button secondary" onClick={() => setShowQuickAdd(!showQuickAdd)}>
+            + Quick-Add Vehicle
+          </button>
           <a href="/admin/vouchers/" className="admin-button secondary" style={{ textDecoration: 'none' }}>
-            🎟️ {locale === 'hi' ? 'वाउचर एवं सहायता' : 'Vouchers & Retests'}
+            🎟️ Vouchers
           </a>
           <a href="/admin/cylinder-register/" className="admin-button secondary" style={{ textDecoration: 'none' }}>
-            🛢️ {locale === 'hi' ? 'सिलेंडर रजिस्टर' : 'Cylinder Register'}
+            🛢️ Cylinder Register
           </a>
           <button className="admin-lang" onClick={() => setLocale(locale === 'en' ? 'hi' : 'en')}>{t.language}</button>
           <label className="admin-inline"><span className="admin-note">{t.date}</span><input className="admin-control" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
@@ -303,42 +490,103 @@ export default function ReceptionDashboard() {
 
       {error && <div className="admin-alert error" role="alert">{error}</div>}
       {message && <div className="admin-alert" role="status">{message}</div>}
+
+      {showQuickAdd && (
+        <section className="admin-card" style={{ borderLeft: '4px solid #0284c7' }}>
+          <h2 className="admin-section-title">Quick-Add Fleet / Walk-In Vehicle to Concierge Queue</h2>
+          <form onSubmit={handleQuickAddVehicle} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.75rem', alignItems: 'end' }}>
+            <label className="admin-field">Plate *<input className="admin-input" required placeholder="HR47X1234" value={qaReg} onChange={(e) => setQaReg(e.target.value.toUpperCase())} /></label>
+            <label className="admin-field">Owner Name *<input className="admin-input" required value={qaOwner} onChange={(e) => setQaOwner(e.target.value)} /></label>
+            <label className="admin-field">Mobile *<input className="admin-input" required maxLength={10} value={qaMobile} onChange={(e) => setQaMobile(e.target.value.replace(/\D/g, ''))} /></label>
+            <label className="admin-field">Cylinders<input className="admin-input" type="number" min={1} max={12} value={qaCyls} onChange={(e) => setQaCyls(Number(e.target.value || 1))} /></label>
+            <label className="admin-field">Retest Due Date<input className="admin-input" type="date" value={qaDue} onChange={(e) => setQaDue(e.target.value)} /></label>
+            <button type="submit" className="admin-button" disabled={busy}>Save to Queue</button>
+          </form>
+        </section>
+      )}
+
       {loading && !dashboard ? <div className="admin-loading">{t.loading}</div> : dashboard && (
         <>
           <div className="admin-metrics">
             <div className="admin-card"><div className="admin-metric-label">{t.booked}</div><div className="admin-metric-value">{dashboard.dailyReserved}</div><div className="admin-metric-note">{t.capacity}: {dashboard.dailyCapacity}</div></div>
             <div className="admin-card"><div className="admin-metric-label">{t.free}</div><div className="admin-metric-value">{dashboard.dailyRemaining}</div><div className="admin-metric-note">{t.capacity}: {dashboard.dailyCapacity}</div></div>
             <div className="admin-card"><div className="admin-metric-label">{t.pending}</div><div className="admin-metric-value">{dashboard.pendingVerificationCount}</div><div className="admin-metric-note">{t.date}: {date}</div></div>
-            <div className="admin-card"><div className="admin-metric-label">{t.capacity}</div><div className="admin-metric-value">{dashboard.dailyCapacity > 0 ? Math.round(dashboard.dailyReserved / dashboard.dailyCapacity * 100) : 0}%</div><div className="admin-track"><span style={{width:`${dashboard.dailyCapacity > 0 ? Math.min(100,dashboard.dailyReserved / dashboard.dailyCapacity * 100) : 0}%`}} /></div></div>
+            <div className="admin-card"><div className="admin-metric-label">Due-Soon Fleet Queue</div><div className="admin-metric-value">{dueSoonQueue.length}</div><div className="admin-metric-note">Station Bookings: {conciergeBookings.length}</div></div>
           </div>
 
           <div className="admin-main-grid">
             <section className="admin-card">
-              <h2 className="admin-section-title">{t.slots}</h2>
-              {dashboard.slots.length ? <div className="admin-slot-list">{dashboard.slots.map((slot) => (
-                <div className="admin-slot" key={slot.slotSnapshotId}>
-                  <div className="admin-slot-head"><span>{slot.startTime}–{slot.endTime}{!slot.isPublic ? ' · Staff only' : ''}</span><strong>{slot.reserved}/{slot.capacity}</strong></div>
-                  <div className="admin-slot-sub">{slot.remaining} {t.free}</div>
-                  <div className="admin-track"><span style={{width:`${slot.capacity > 0 ? Math.min(100,slot.reserved / slot.capacity * 100) : 0}%`}} /></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
+                <h2 className="admin-section-title" style={{ margin: 0 }}>
+                  {isMultiStationMode ? `${activeStation?.name || selectedStationId} Weekday Quotas` : t.slots}
+                </h2>
+              </div>
+
+              {isMultiStationMode ? (
+                stationSlots.length ? (
+                  <div className="admin-slot-list">
+                    {stationSlots.map((slot) => (
+                      <div className="admin-slot" key={slot.slotCode}>
+                        <div className="admin-slot-head"><span>{slot.slotStartTime}–{slot.slotEndTime} ({slot.vehicleClass})</span><strong>{slot.remainingVehicles} veh</strong></div>
+                        <div className="admin-slot-sub">{slot.remainingCylinders} cylinders remaining</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : <div className="admin-empty">Closed / no weekday quotas open on {date} (Sat/Sun closed).</div>
+              ) : (
+                dashboard.slots.length ? <div className="admin-slot-list">{dashboard.slots.map((slot) => (
+                  <div className="admin-slot" key={slot.slotSnapshotId}>
+                    <div className="admin-slot-head"><span>{slot.startTime}–{slot.endTime}{!slot.isPublic ? ' · Staff only' : ''}</span><strong>{slot.reserved}/{slot.capacity}</strong></div>
+                    <div className="admin-slot-sub">{slot.remaining} {t.free}</div>
+                    <div className="admin-track"><span style={{ width: `${slot.capacity > 0 ? Math.min(100, slot.reserved / slot.capacity * 100) : 0}%` }} /></div>
+                  </div>
+                ))}</div> : <div className="admin-empty">{t.noSlots}</div>
+              )}
+
+              <div style={{ marginTop: '1.25rem', borderTop: '1px solid #cbd5e1', paddingTop: '1rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.65rem' }}>
+                  <h3 style={{ margin: 0, fontSize: '0.95rem' }}>30–45 Day Due-Soon Concierge Queue ({filteredDueQueue.length})</h3>
+                  <input
+                    type="search"
+                    placeholder="Filter plate / phone..."
+                    className="admin-input"
+                    style={{ maxWidth: '175px', padding: '0.3rem 0.55rem', fontSize: '0.8rem' }}
+                    value={conciergeSearch}
+                    onChange={(e) => setConciergeSearch(e.target.value)}
+                  />
                 </div>
-              ))}</div> : <div className="admin-empty">{t.noSlots}</div>}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', maxHeight: '260px', overflowY: 'auto' }}>
+                  {filteredDueQueue.slice(0, 15).map((item) => (
+                    <div className="staff-subbox" key={item.registration} style={{ padding: '0.55rem 0.7rem', border: '1px solid #cbd5e1', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem' }}>
+                      <div>
+                        <strong>{item.displayRegNo}</strong> ({item.cylinderCount} cyl)
+                        <div className="admin-note">{item.ownerName} • {item.mobile || 'No phone'} • Due: {item.dueDate || '—'}</div>
+                      </div>
+                      <button type="button" className="admin-button secondary" onClick={() => prefillFromQueue(item)}>Book →</button>
+                    </div>
+                  ))}
+                  {filteredDueQueue.length === 0 && <div className="admin-note">No vehicles due in next 45 days.</div>}
+                </div>
+              </div>
             </section>
 
             <section className="admin-card">
-              <h2 className="admin-section-title">{t.add}</h2>
+              <h2 className="admin-section-title">{t.add} ({activeStation?.name || 'HSR Plant'})</h2>
               <form className="admin-form" onSubmit={submitManualBooking}>
                 <div className="admin-form-grid">
                   <label className="admin-field">{t.name}<input className="admin-input" required minLength={2} value={name} onChange={(e) => setName(e.target.value)} /></label>
-                  <label className="admin-field">{t.mobile}<input className="admin-input" required inputMode="numeric" maxLength={10} value={mobile} onChange={(e) => setMobile(e.target.value.replace(/\D/g,''))} /></label>
+                  <label className="admin-field">{t.mobile}<input className="admin-input" required inputMode="numeric" maxLength={10} value={mobile} onChange={(e) => setMobile(e.target.value.replace(/\D/g, ''))} /></label>
                 </div>
                 <label className="admin-field">{t.vehicle}
                   <select className="admin-select" required value={vehicleType} onChange={(e) => handleVehicleChange(e.target.value)}>
                     {vehicleTypes.map((item) => <option key={item} value={item}>{item}</option>)}
                   </select>
                 </label>
-                <label className="admin-field">{t.model}
-                  <input className="admin-input" required={vehicleType === 'Other'} value={vehicleModel} onChange={(e) => setVehicleModel(e.target.value)} placeholder="e.g. Tata 407, Maruti WagonR" />
-                </label>
+                {!isMultiStationMode && (
+                  <label className="admin-field">{t.model}
+                    <input className="admin-input" required={vehicleType === 'Other'} value={vehicleModel} onChange={(e) => setVehicleModel(e.target.value)} placeholder="e.g. Tata 407, Maruti WagonR" />
+                  </label>
+                )}
                 <label className="admin-field">{t.registration}
                   <input className="admin-input" required minLength={4} value={registration} onChange={(e) => handleRegistrationChange(e.target.value)} onBlur={handleRegistrationBlur} />
                   {regError && <span style={{ color: '#dc2626', fontSize: '0.8rem', marginTop: '0.2rem' }}>{regError}</span>}
@@ -356,21 +604,98 @@ export default function ReceptionDashboard() {
                     )}
                   </select>
                 </label>
-                {category && <p className="admin-note">{t.price}: {money(category.totalPaise)}</p>}
-                {vehicleType === 'Other' && <p className="admin-note">{t.otherHint}</p>}
-                <label className="admin-field">{t.time}
-                  <select className="admin-select" required value={slotId} onChange={(e) => setSlotId(e.target.value)}>
-                    <option value="">{t.choose}</option>
-                    {startSlots.map((slot) => <option key={slot.slotSnapshotId} value={slot.slotSnapshotId}>{slot.startTime}–{slot.bookingEndTime} · {cylinderCount} {t.cylinders}</option>)}
-                  </select>
-                </label>
-                <label className="admin-field">{t.source}<select className="admin-select" value={source} onChange={(e) => setSource(e.target.value as typeof source)}><option value="PHONE">{t.phone}</option><option value="WHATSAPP">{t.whatsapp}</option><option value="WALKIN">{t.walkin}</option></select></label>
-                <label className="admin-check"><input type="checkbox" checked={paymentCollected} onChange={(e) => setPaymentCollected(e.target.checked)} />{t.payment}</label>
-                <button className="admin-button" type="submit" disabled={busy || loading || !category || !startSlots.length || !slotId || !vehicleDescription || (vehicleType === 'Other' && !vehicleModel.trim())}>{busy ? t.reload : t.save}</button>
+
+                {isMultiStationMode ? (
+                  <label className="admin-field">Station Weekday Quota Window
+                    <select className="admin-select" required value={selectedStationSlotCode} onChange={(e) => setSelectedStationSlotCode(e.target.value)}>
+                      <option value="">{t.choose}</option>
+                      {stationSlots.map((s) => (
+                        <option key={s.slotCode} value={s.slotCode}>
+                          {s.slotStartTime}–{s.slotEndTime} ({s.remainingVehicles} veh / {s.remainingCylinders} cyl left)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <>
+                    {category && <p className="admin-note">{t.price}: {money(category.totalPaise)}</p>}
+                    {vehicleType === 'Other' && <p className="admin-note">{t.otherHint}</p>}
+                    <label className="admin-field">{t.time}
+                      <select className="admin-select" required value={slotId} onChange={(e) => setSlotId(e.target.value)}>
+                        <option value="">{t.choose}</option>
+                        {startSlots.map((slot) => <option key={slot.slotSnapshotId} value={slot.slotSnapshotId}>{slot.startTime}–{slot.bookingEndTime} · {cylinderCount} {t.cylinders}</option>)}
+                      </select>
+                    </label>
+                    <label className="admin-field">{t.source}
+                      <select className="admin-select" value={source} onChange={(e) => setSource(e.target.value as typeof source)}>
+                        <option value="PHONE">{t.phone}</option>
+                        <option value="WHATSAPP">{t.whatsapp}</option>
+                        <option value="WALKIN">{t.walkin}</option>
+                        <option value="FLEET_DESK">{t.fleetDesk}</option>
+                      </select>
+                    </label>
+                    <label className="admin-check"><input type="checkbox" checked={paymentCollected} onChange={(e) => setPaymentCollected(e.target.checked)} />{t.payment}</label>
+                  </>
+                )}
+
+                <button
+                  className="admin-button"
+                  type="submit"
+                  disabled={busy || loading || (isMultiStationMode ? !selectedStationSlotCode : (!category || !startSlots.length || !slotId || !vehicleDescription))}
+                >
+                  {busy ? t.reload : (isMultiStationMode ? 'Reserve FLEET_DESK Station Slot' : t.save)}
+                </button>
                 <p className="admin-note">{t.more}</p>
               </form>
             </section>
           </div>
+
+          {conciergeBookings.length > 0 && (
+            <section className="admin-card">
+              <h2 className="admin-section-title">Concierge &amp; Multi-Station Dispatch Queue ({conciergeBookings.length})</h2>
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>ID / Station</th>
+                      <th>Vehicle &amp; Cyl</th>
+                      <th>Date / Slot</th>
+                      <th>Gate vs Fee</th>
+                      <th>Status</th>
+                      <th>Driver &amp; Station WhatsApp Dispatch</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {conciergeBookings.map((cb) => (
+                      <tr key={cb.id}>
+                        <td><code>{cb.id}</code><div className="admin-note">{cb.station_name}</div></td>
+                        <td><strong>{cb.vehicle_registration}</strong><div className="admin-note">{cb.vehicle_class} ({cb.booked_cylinder_count} cyl)</div></td>
+                        <td>{cb.slot_date}<div className="admin-note">{cb.slot_code}</div></td>
+                        <td>Gate ₹{cb.station_payable_inr}<div className="admin-note">{cb.platformFeeLabel}: ₹{cb.platform_fee_inr}</div></td>
+                        <td><span className="admin-status">{cb.status}</span></td>
+                        <td>
+                          <div className="admin-row-actions">
+                            {cb.driverWhatsappUrl && (
+                              <a href={cb.driverWhatsappUrl} target="_blank" rel="noopener noreferrer" className="admin-button" style={{ textDecoration: 'none' }}>
+                                WhatsApp Driver
+                              </a>
+                            )}
+                            <button type="button" className="admin-button secondary" onClick={() => copyText(cb.driverMessage, 'Driver')}>Copy Driver</button>
+                            {cb.ownerWhatsappUrl && (
+                              <a href={cb.ownerWhatsappUrl} target="_blank" rel="noopener noreferrer" className="admin-button secondary" style={{ textDecoration: 'none' }}>
+                                WhatsApp Station
+                              </a>
+                            )}
+                            <button type="button" className="admin-button secondary" onClick={() => copyText(cb.ownerMessage, 'Station')}>Copy Station</button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
           <section className="admin-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1rem' }}>
@@ -411,9 +736,9 @@ export default function ReceptionDashboard() {
                       <td>{booking.vehicleType}<div className="admin-note">{booking.vehicleRegistration}</div></td>
                       <td>{booking.slotStart}–{booking.slotEnd}</td>
                       <td>{booking.cylinderCount}</td>
-                      <td><span className={`admin-status ${booking.reservationState === 'PENDING_VERIFICATION' ? 'pending' : ''}`}>{statusLabel(booking.reservationState,locale)}</span></td>
-                      <td>{statusLabel(booking.paymentState,locale)}<div className="admin-note">Paid: {money(booking.amountPaidPaise)} / {money(booking.totalPricePaise)}</div>{booking.utr&&<div className="admin-note">UTR: {booking.utr}</div>}</td>
-                      <td><div className="admin-row-actions">{actionsFor(booking).map((action) => <button key={action.key} className={action.cls} disabled={busy} onClick={() => void act(booking.bookingCode,action.key)}>{action.text}</button>)}{booking.paymentState === 'EVIDENCE_SUBMITTED' && <button className="admin-button secondary" onClick={() => window.open(`/api/admin/evidence/?bookingCode=${encodeURIComponent(booking.bookingCode)}`,'_blank','noopener,noreferrer')}>{t.screenshot}</button>}</div></td>
+                      <td><span className={`admin-status ${booking.reservationState === 'PENDING_VERIFICATION' ? 'pending' : ''}`}>{statusLabel(booking.reservationState, locale)}</span></td>
+                      <td>{statusLabel(booking.paymentState, locale)}<div className="admin-note">Paid: {money(booking.amountPaidPaise)} / {money(booking.totalPricePaise)}</div>{booking.utr && <div className="admin-note">UTR: {booking.utr}</div>}</td>
+                      <td><div className="admin-row-actions">{actionsFor(booking).map((action) => <button key={action.key} className={action.cls} disabled={busy} onClick={() => void act(booking.bookingCode, action.key)}>{action.text}</button>)}{booking.paymentState === 'EVIDENCE_SUBMITTED' && <button className="admin-button secondary" onClick={() => window.open(`/api/admin/evidence/?bookingCode=${encodeURIComponent(booking.bookingCode)}`, '_blank', 'noopener,noreferrer')}>{t.screenshot}</button>}</div></td>
                     </tr>
                   )) : <tr><td colSpan={8} className="admin-empty">{t.empty}</td></tr>}
                 </tbody>

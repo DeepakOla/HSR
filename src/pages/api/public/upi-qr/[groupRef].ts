@@ -15,9 +15,30 @@ export const GET: APIRoute = async ({ params, locals }) => {
     `SELECT id, group_reference, advance_amount_paise 
      FROM booking_groups 
      WHERE group_reference = ? OR id = ?`
-  ).bind(groupRef, groupRef).first<{ id: string; group_reference: string; advance_amount_paise: number }>();
+  ).bind(groupRef, groupRef).first<{ id: string; group_reference: string; advance_amount_paise: number }>().catch(() => null);
 
-  const amountPaise = Number(group?.advance_amount_paise ?? 0);
+  let amountPaise = Number(group?.advance_amount_paise ?? 0);
+  if (amountPaise <= 0) {
+    const bk = await db.prepare(
+      `SELECT advance_paise_snapshot AS amountPaise
+       FROM bookings
+       WHERE booking_code = ? OR CAST(id AS TEXT) = ?
+       LIMIT 1`
+    ).bind(groupRef, groupRef).first<{ amountPaise: number | null }>().catch(() => null);
+    if (bk?.amountPaise && Number(bk.amountPaise) > 0) {
+      amountPaise = Number(bk.amountPaise);
+    } else {
+      const sb = await db.prepare(
+        `SELECT platform_fee_inr * 100 AS amountPaise
+         FROM station_bookings
+         WHERE id = ?
+         LIMIT 1`
+      ).bind(groupRef).first<{ amountPaise: number | null }>().catch(() => null);
+      if (sb?.amountPaise && Number(sb.amountPaise) > 0) {
+        amountPaise = Number(sb.amountPaise);
+      }
+    }
+  }
   const rawVpa = settings.vpa_id?.trim() || '';
   const rawPayee = settings.vpa_payee_name?.trim() || '';
   if (!rawVpa || rawVpa === 'SETUP_REQUIRED' || !rawPayee || rawPayee === 'SETUP_REQUIRED') {

@@ -260,7 +260,15 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
       totalPaise: base + gst,
       advancePaise: initialFlatAdvancePaise !== undefined ? initialFlatAdvancePaise : null,
     };
-  }, [categories, cylinderCount]);
+  }, [categories, cylinderCount, initialFlatAdvancePaise]);
+
+  const carFeeLabel = hindi
+    ? (publicConfig?.feeLabels?.carHi || 'एक्सप्रेस स्लॉट पास')
+    : (publicConfig?.feeLabels?.carEn || 'Express Slot Pass');
+  const truckFeeLabel = hindi
+    ? (publicConfig?.feeLabels?.truckHi || 'सेम-डे ट्रक बे आरक्षण एवं वाहन समन्वय शुल्क')
+    : (publicConfig?.feeLabels?.truckEn || 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee');
+  const activeFeeLabel = selectedTier === 'HEAVY_TRUCK_BUS' ? truckFeeLabel : carFeeLabel;
 
   const discountPaise = useMemo(() => {
     if (!appliedCoupon || !selectedCategory) return 0;
@@ -356,8 +364,8 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
     if (!termsAccepted) {
       setFormError(
         hindi
-          ? 'कृपया आगे बढ़ने के लिए नियम व शर्तें स्वीकार करें (अप्रतिदेय अग्रिम नीति)।'
-          : 'Please accept the Terms & Conditions (non-refundable advance policy) to proceed.'
+          ? 'कृपया आगे बढ़ने के लिए नियम, शर्तें एवं रद्दीकरण नीति स्वीकार करें।'
+          : 'Please accept the Terms & Conditions and Refund Policy to proceed.'
       );
       return;
     }
@@ -403,6 +411,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
         mobile: cleanPhone,
         vehicleRegistration: regValidation.normalized,
         source: 'WEB',
+        promoCode: appliedCoupon || undefined,
         idempotencyKey,
       };
 
@@ -462,7 +471,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
     if (fleetVehicles.length >= 6) return;
     setFleetVehicles([
       ...fleetVehicles,
-      { id: String(Date.now()), vehicleType: 'Car', cylinderCount: 1, registration: '' },
+      { id: String(Date.now()), vehicleType: 'PASSENGER_CAR', cylinderCount: 1, registration: '' },
     ]);
   };
 
@@ -996,7 +1005,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                             <span className="adv-tag" style={{ background: '#dcfce7', color: '#166534' }}>
                               {hindi ? 'मुफ़्त ऑनलाइन स्लॉट आरक्षण' : 'Free Online Reservation'}
                             </span>
-                            <strong className="adv-amt" style={{ color: '#166534' }}>₹0 {hindi ? 'ऑनलाइन' : 'Online Advance'}</strong>
+                            <strong className="adv-amt" style={{ color: '#166534' }}>₹0 {activeFeeLabel}</strong>
                             <span className="adv-desc">
                               {hindi
                                 ? `स्लॉट अभी मुफ़्त बुक करें। पूरी राशि (${inr(finalTotalPaise)}) टेस्टिंग पूर्ण होने पर केंद्र पर देय होगी।`
@@ -1010,7 +1019,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                     return (
                       <div className="advance-highlight-banner">
                         <div className="advance-info">
-                          <span className="adv-tag">{hindi ? 'अग्रिम ऑनलाइन टोकन' : 'Advance Payable Online'}</span>
+                          <span className="adv-tag">{activeFeeLabel}</span>
                           <strong className="adv-amt">{inr(effectiveAdvancePaise)}</strong>
                           <span className="adv-desc">
                             {effectiveAdvancePaise >= finalTotalPaise
@@ -1018,8 +1027,8 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                                   ? `कुल ${inr(finalTotalPaise)} का ऑनलाइन भुगतान। स्टेशन पर शून्य देय राशि।`
                                   : `Full payment of ${inr(finalTotalPaise)} online. Zero balance payable at station.`)
                               : (hindi
-                                  ? `${inr(effectiveAdvancePaise)} अग्रिम ऑनलाइन देकर स्लॉट आरक्षित करें। शेष ${inr(remainingBalancePaise)} टेस्टिंग पूर्ण होने पर स्टेशन पर देय होगा।`
-                                  : `Pay ${inr(effectiveAdvancePaise)} advance online to confirm testing appointment. Balance ${inr(remainingBalancePaise)} payable on arrival after inspection.`)}
+                                  ? `${inr(effectiveAdvancePaise)} (${activeFeeLabel}) ऑनलाइन देकर स्लॉट आरक्षित करें। शेष ${inr(remainingBalancePaise)} टेस्टिंग पूर्ण होने पर स्टेशन पर देय होगा।`
+                                  : `Pay ${inr(effectiveAdvancePaise)} (${activeFeeLabel}) online to lock your slot. Remaining ${inr(remainingBalancePaise)} station tariff is payable after inspection.`)}
                           </span>
                         </div>
                       </div>
@@ -1028,7 +1037,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                 </div>
               )}
 
-              {/* Statutory Non-Refundable Policy & Terms Checkbox */}
+              {/* Terms, 12-Hour Free Cancellation & Reciprocal Refund Checkbox */}
               <div
                 className="terms-agreement-box"
                 style={{
@@ -1068,11 +1077,15 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   }}
                 >
                   <strong>
-                    {hindi ? 'मैं नियम व शर्तें स्वीकार करता हूँ।' : 'I accept the Terms & Conditions.'}
+                    {hindi ? 'मैं नियम, शर्तें व रिफंड नीति स्वीकार करता हूँ।' : 'I accept the Terms, Safety Requirements & Refund Policy.'}
                   </strong>{' '}
                   {hindi
-                    ? 'स्लॉट पुष्टि के बाद बुकिंग अग्रिम अप्रतिदेय (non-refundable) है क्योंकि यह समर्पित टेस्टिंग स्लॉट और तकनीशियन समय आरक्षित करता है।'
-                    : 'The booking advance is non-refundable upon slot confirmation as it locks dedicated testing slot and technician capacity.'}
+                    ? 'स्लॉट से 12 घंटे पहले तक निःशुल्क रद्दीकरण/पुनर्निर्धारण एवं स्टेशन त्रुटि पर 100% रिफंड ('
+                    : 'Includes a 12-hour free cancellation & rescheduling window and 100% reciprocal station-fault refund per our '}
+                  <a href={`/${locale}/refund/`} target="_blank" rel="noopener noreferrer" style={{ color: '#ea580c', fontWeight: 600 }}>
+                    {hindi ? 'रिफंड नीति देखें' : 'Refund Policy'}
+                  </a>
+                  {hindi ? ') लागू है।' : '.'}
                 </label>
               </div>
 
@@ -1131,19 +1144,21 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
               <div className="hold-header">
                 <span className="metric-chip metric-amber">⏳ {hindi ? 'स्लॉट 15 मिनट के लिए सुरक्षित' : 'Slot Held for 15 Minutes'}</span>
                 <h3 className="hold-title">
-                  {hindi ? 'ऑनलाइन टोकन अग्रिम: ' : 'Online Advance Payment: '}
-                  {inr(holdResult.pricing?.advancePaise ?? 0)}
+                  {activeFeeLabel}: {inr(holdResult.pricing?.advancePaise ?? 0)}
                 </h3>
                 <p className="hold-meta">
                   <strong>{hindi ? 'बुकिंग कोड:' : 'Booking Reference:'}</strong> <code className="booking-code">{holdResult.bookingCode}</code>
-                  {holdResult.pricing?.remainingPaise && (
-                    <span className="hold-remaining-hint" style={{ display: 'block', marginTop: '0.25rem', fontSize: '0.85rem', color: 'var(--color-slate-600)' }}>
-                      {hindi ? `(शेष ${inr(holdResult.pricing.remainingPaise)} स्टेशन पर देय)` : `(Balance ${inr(holdResult.pricing.remainingPaise)} payable at station)`}
-                    </span>
-                  )}
+                  {(() => {
+                    const bal = holdResult.pricing?.balancePaise ?? holdResult.pricing?.remainingPaise ?? 0;
+                    return bal > 0 ? (
+                      <span className="hold-remaining-hint" style={{ display: 'block', marginTop: '0.25rem', fontSize: '0.85rem', color: 'var(--color-slate-600)' }}>
+                        {hindi ? `(शेष ${inr(bal)} स्टेशन पर देय)` : `(Balance ${inr(bal)} payable at station)`}
+                      </span>
+                    ) : null;
+                  })()}
                 </p>
-                <div style={{ marginTop: '0.4rem', fontSize: '0.82rem', color: '#b45309', background: '#fffbeb', border: '1px solid #fef3c7', padding: '0.35rem 0.65rem', borderRadius: '6px' }}>
-                  ⚠️ {hindi ? 'सूचना: स्लॉट पुष्टि के बाद टोकन अग्रिम अप्रतिदेय (non-refundable) है।' : 'Notice: The booking advance is non-refundable upon slot confirmation.'}
+                <div style={{ marginTop: '0.4rem', fontSize: '0.82rem', color: '#0369a1', background: '#f0f9ff', border: '1px solid #bae6fd', padding: '0.35rem 0.65rem', borderRadius: '6px' }}>
+                  ℹ️ {hindi ? 'नोट: 12 घंटे पहले तक निःशुल्क रद्दीकरण/पुनर्निर्धारण व स्टेशन त्रुटि पर 100% रिफंड लागू।' : 'Policy: 12-hour free cancellation/rescheduling & 100% reciprocal station-fault refund per Refund Policy.'}
                 </div>
               </div>
 
@@ -1219,7 +1234,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
             /* STEP 3: EVIDENCE SUBMITTED CONFIRMATION */
             <div className="verified-confirmation-pane">
               <div className="success-icon-badge">✓</div>
-              <h3 className="success-title">{hindi ? 'अग्रिम संदर्भ दर्ज — सत्यापन लंबित' : 'Advance Submitted — Pending Verification'}</h3>
+              <h3 className="success-title">{hindi ? `${activeFeeLabel} संदर्भ दर्ज — सत्यापन लंबित` : `${activeFeeLabel} Submitted — Pending Verification`}</h3>
               <p className="success-desc">
                 {hindi
                   ? 'आपका भुगतान संदर्भ (UTR) दर्ज हो गया है। स्टेशन रिसेप्शन आगमन पर या बैंक अलर्ट द्वारा इसे सत्यापित कर स्लॉट अंतिम रूप देगा।'
@@ -1250,8 +1265,8 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   <strong>{stationCity}, Haryana</strong>
                 </div>
                 <div className="receipt-row">
-                  <span>{hindi ? 'अग्रिम नीति' : 'Advance Policy'}:</span>
-                  <strong style={{ color: '#0f172a' }}>{hindi ? 'अप्रतिदेय (कन्फर्म स्लॉट)' : 'Non-Refundable (Confirmed Slot)'}</strong>
+                  <span>{hindi ? 'रद्दीकरण नीति' : 'Cancellation Policy'}:</span>
+                  <strong style={{ color: '#0f172a' }}>{hindi ? '12 घंटे पहले तक निःशुल्क (रिफंड नीति अनुसार)' : '12h Free Cancel / 100% Station-Fault Refund'}</strong>
                 </div>
               </div>
 

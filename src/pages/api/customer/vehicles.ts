@@ -20,7 +20,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
 
   try {
     const vehicles = await env.DB.prepare(
-      `SELECT v.id, 
+      `SELECT CAST(v.id AS TEXT) AS id,
               COALESCE(v.normalized_reg_no, v.registration_normalized) as normalizedRegNo,
               COALESCE(v.display_reg_no, v.registration_display) as displayRegNo,
               COALESCE(v.vehicle_category, 'CAR') as vehicleCategory,
@@ -30,8 +30,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
               v.next_test_due_date as nextTestDueDate,
               pva.access_role as accessRole
        FROM vehicles v
-       JOIN party_vehicle_access pva ON pva.vehicle_id = v.id
-       WHERE pva.party_id = ? AND v.is_active = 1
+       JOIN party_vehicle_access pva ON pva.vehicle_id = CAST(v.id AS TEXT)
+       WHERE pva.party_id = ? AND COALESCE(v.is_active, 1) = 1
        ORDER BY v.created_at DESC`
     )
       .bind(session.partyId)
@@ -70,15 +70,34 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     let vehicleId: string;
     if (!vehicle) {
-      vehicleId = `veh_${crypto.randomUUID()}`;
       await env.DB.prepare(
         `INSERT INTO vehicles (
-          id, normalized_reg_no, display_reg_no, registration_normalized, registration_display,
-          vehicle_category, make_model, default_cylinder_count, owner_party_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          registration_normalized, registration_display, normalized_reg_no, display_reg_no,
+          vehicle_type, vehicle_category, make_model, default_cylinder_count, owner_party_id, is_active
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
       )
-        .bind(vehicleId, normalized, display, normalized, display, category, makeModel, cylinderCount, session.partyId)
+        .bind(
+          normalized,
+          display,
+          normalized,
+          display,
+          category === 'TRUCK_BUS' ? 'Truck' : category === 'TEMPO_LCV' ? 'Van' : 'Car',
+          category,
+          makeModel,
+          cylinderCount,
+          session.partyId
+        )
         .run();
+
+      const inserted = await env.DB.prepare(
+        'SELECT id FROM vehicles WHERE registration_normalized = ?'
+      )
+        .bind(normalized)
+        .first<{ id: string | number }>();
+      if (!inserted) {
+        return errorResponse('Failed to resolve created vehicle id', 500, 'SERVER_ERROR');
+      }
+      vehicleId = String(inserted.id);
     } else {
       vehicleId = String(vehicle.id);
     }

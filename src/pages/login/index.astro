@@ -1,13 +1,15 @@
 ---
 // File: src/pages/login/index.astro
-import { getStaffContext } from '../../lib/auth';
-import { getCustomerSessionFromCookie } from '../../lib/customer-auth';
+import { getDb, getBusinessSettings } from '../../lib/db';
 import { getRuntimeEnv } from '../../lib/runtime-env';
+import SiteHeader from '../../components/SiteHeader.astro';
+import SiteFooter from '../../components/SiteFooter.astro';
 import '../../styles/design-tokens.css';
 
 const env = getRuntimeEnv(Astro.locals);
-const staff = await getStaffContext(Astro.request, env);
-const customer = await getCustomerSessionFromCookie(Astro.request, env);
+const db = env?.DB ? getDb(Astro) : null;
+const settings = db ? await getBusinessSettings(db).catch(() => null) : null;
+const businessName = settings?.business_name_en || 'HSR Green Energy';
 
 const roleParam = Astro.url.searchParams.get('role') || 'customer';
 const initialRole = ['customer', 'staff', 'admin'].includes(roleParam) ? roleParam : 'customer';
@@ -294,13 +296,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
   </style>
 </head>
 <body>
-  <div class="login-top-bar">
-    <a href="/en/" class="brand-link">
-      <span>⚡ HSR Green Energy</span>
-      <span class="brand-pill">Rewari Plant</span>
-    </a>
-    <a href="/en/" class="public-link">← Return to Public Website</a>
-  </div>
+  <SiteHeader locale="en" businessName={businessName} settings={settings ?? undefined} isMarketplace={true} />
 
   <main class="main-wrap">
     <div class="portal-header">
@@ -353,12 +349,12 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
             type="text"
             pattern="[0-9]{6}"
             maxlength="6"
-            placeholder="123456"
+            placeholder="••••••"
             class="form-input font-mono"
             autocomplete="one-time-code"
           />
           <span style="font-size: 0.75rem; color: #64748b; margin-top: 0.2rem;">
-            Default OTP for instant testing: <strong>123456</strong>
+            Enter the 6-digit verification code sent via SMS or WhatsApp.
           </span>
         </div>
 
@@ -398,10 +394,11 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="staff-pin">Security PIN (Optional for Dev)</label>
+          <label class="form-label" for="staff-pin">Password / Security PIN *</label>
           <input
             id="staff-pin"
             type="password"
+            required
             placeholder="••••••"
             class="form-input"
             autocomplete="current-password"
@@ -443,6 +440,18 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
           />
         </div>
 
+        <div class="form-group">
+          <label class="form-label" for="admin-pin">Owner Password / Security PIN *</label>
+          <input
+            id="admin-pin"
+            type="password"
+            required
+            placeholder="••••••"
+            class="form-input"
+            autocomplete="current-password"
+          />
+        </div>
+
         <button type="submit" id="admin-submit-btn" class="btn-submit admin-btn">
           <span>⚡ Enter Owner Console →</span>
         </button>
@@ -456,16 +465,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
     </p>
   </main>
 
-  <footer class="footer-bar">
-    <p>© 2026 HSR Green Energy. PESO Form GCT Certified Cylinder Testing Laboratory.</p>
-    <p style="margin-top: 0.4rem;">
-      <a href="/en/">Public Site</a> •
-      <a href="/directory/">Directory</a> •
-      <a href="/tools/cng-expiry-checker/">Due Date Checker</a> •
-      <a href="/website-guide/">System Guide</a> •
-      <a href="/user/">Customer Workspace</a>
-    </p>
-  </footer>
+  <SiteFooter locale="en" businessName={businessName} settings={settings ?? undefined} isMarketplace={true} />
 
   <script>
     // Tab switching logic
@@ -503,8 +503,9 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
 
     // CUSTOMER OTP FLOW
     let challengeId: string | null = null;
-    let customerIdentifier: string = '';
     const customerForm = document.getElementById('customer-auth-form') as HTMLFormElement;
+    const rawRedirect = new URLSearchParams(window.location.search).get('redirect') || '';
+    const safeRedirect = rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '';
     const phoneGroup = document.getElementById('phone-group')!;
     const otpGroup = document.getElementById('otp-group')!;
     const identifierInput = document.getElementById('customer-identifier') as HTMLInputElement;
@@ -539,7 +540,6 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
           identifier = raw.toLowerCase();
         }
 
-        customerIdentifier = identifier;
         customerBtn.disabled = true;
         customerBtn.innerHTML = '<span>⏳ Sending OTP...</span>';
 
@@ -558,7 +558,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
           otpGroup.style.display = 'flex';
           customerBtn.innerHTML = '<span>✅ Verify OTP & Enter Workspace →</span>';
           customerAlert.className = 'alert-box alert-success';
-          customerAlert.textContent = `Verification OTP sent to ${data.maskedIdentifier || identifier}! Enter 123456 to continue.`;
+          customerAlert.textContent = `Verification OTP sent to ${data.maskedIdentifier || identifier}! Check your messages and enter the 6-digit code.`;
           customerAlert.style.display = 'block';
           otpInput.focus();
         } catch (err: any) {
@@ -608,6 +608,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
     // STAFF LOGIN
     const staffForm = document.getElementById('staff-auth-form') as HTMLFormElement;
     const staffEmailInput = document.getElementById('staff-email') as HTMLInputElement;
+    const staffPinInput = document.getElementById('staff-pin') as HTMLInputElement;
     const staffAlert = document.getElementById('staff-alert')!;
     const staffBtn = document.getElementById('staff-submit-btn') as HTMLButtonElement;
 
@@ -622,7 +623,8 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
       e.preventDefault();
       staffAlert.style.display = 'none';
       const email = staffEmailInput.value.trim();
-      if (!email) return;
+      const pin = staffPinInput?.value || '';
+      if (!email || !pin) return;
 
       staffBtn.disabled = true;
       staffBtn.innerHTML = '<span>⏳ Signing In...</span>';
@@ -631,12 +633,13 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
         const res = await fetch('/api/admin/auth/session/', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ email }),
+          body: JSON.stringify({ email, pin, password: pin }),
         });
-        const data: any = await res.json();
-        if (!res.ok) throw new Error(data?.error?.message || 'Staff sign-in failed.');
+        const raw: any = await res.json();
+        const data: any = raw?.data ?? raw;
+        if (!res.ok) throw new Error(raw?.error?.message || data?.error?.message || 'Staff sign-in failed.');
 
-        window.location.href = data?.redirect || '/admin/reception/';
+        window.location.href = safeRedirect || data?.redirect || '/admin/reception/';
       } catch (err: any) {
         staffAlert.textContent = err.message || 'Staff authentication error.';
         staffAlert.style.display = 'block';
@@ -649,6 +652,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
     // OWNER LOGIN
     const adminForm = document.getElementById('admin-auth-form') as HTMLFormElement;
     const adminEmailInput = document.getElementById('admin-email') as HTMLInputElement;
+    const adminPinInput = document.getElementById('admin-pin') as HTMLInputElement;
     const adminAlert = document.getElementById('admin-alert')!;
     const adminBtn = document.getElementById('admin-submit-btn') as HTMLButtonElement;
 
@@ -663,7 +667,8 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
       e.preventDefault();
       adminAlert.style.display = 'none';
       const email = adminEmailInput.value.trim();
-      if (!email) return;
+      const pin = adminPinInput?.value || '';
+      if (!email || !pin) return;
 
       adminBtn.disabled = true;
       adminBtn.innerHTML = '<span>⏳ Authenticating Owner...</span>';
@@ -672,12 +677,13 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
         const res = await fetch('/api/admin/auth/session/', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ email }),
+          body: JSON.stringify({ email, pin, password: pin }),
         });
-        const data: any = await res.json();
-        if (!res.ok) throw new Error(data?.error?.message || 'Owner authentication failed.');
+        const raw: any = await res.json();
+        const data: any = raw?.data ?? raw;
+        if (!res.ok) throw new Error(raw?.error?.message || data?.error?.message || 'Owner authentication failed.');
 
-        window.location.href = '/admin/owner/';
+        window.location.href = safeRedirect || '/admin/owner/';
       } catch (err: any) {
         adminAlert.textContent = err.message || 'Owner authentication error.';
         adminAlert.style.display = 'block';

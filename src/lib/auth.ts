@@ -1,10 +1,18 @@
 import { errorResponse } from './utils';
 
 export type StaffRole = 'OWNER' | 'RECEPTIONIST';
+export type UnifiedStaffRole = 'ADMIN_OWNER' | 'RECEPTIONIST' | 'TECHNICIAN';
+export type StationAccessRole = 'SUPER_ADMIN' | 'STATION_OWNER' | 'STATION_OPERATOR';
 
 export interface StaffContext {
+  id: number;
   email: string;
   role: StaffRole;
+  staffRole: UnifiedStaffRole;
+  defaultStationId: string;
+  canAccessAllStations: boolean;
+  allowedStationIds: string[];
+  stationRoles: Record<string, StationAccessRole>;
 }
 
 interface AccessJwtHeader {
@@ -30,6 +38,41 @@ let cachedKeys: { issuer: string; keys: AccessJwk[]; expiresAt: number } | undef
 
 export const SESSION_COOKIE_NAME = 'hsr_staff_session';
 
+export function isNonProdDevOrTest(): boolean {
+  const metaEnv = (import.meta as unknown as { env?: { DEV?: boolean; PROD?: boolean; MODE?: string } }).env;
+  if (metaEnv?.PROD) return false;
+  if (typeof process !== 'undefined') {
+    if (process.env?.NODE_ENV === 'production') return false;
+    if (Boolean(process.env?.VITEST) || process.env?.NODE_ENV === 'test') return true;
+  }
+  return Boolean(metaEnv?.DEV) || metaEnv?.MODE === 'test';
+}
+
+function isConfiguredSecret(value: string | undefined): value is string {
+  if (!value) return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === 'SETUP_REQUIRED' || trimmed.includes('SETUP_REQUIRED')) return false;
+  return true;
+}
+
+export function getSessionSecret(env: Env): string {
+  if (isConfiguredSecret(env?.SESSION_SECRET)) return env.SESSION_SECRET.trim();
+  if (isConfiguredSecret(env?.ACCESS_AUDIENCE)) return env.ACCESS_AUDIENCE.trim();
+  if (isNonProdDevOrTest()) {
+    return 'hsr_dev_test_ephemeral_session_secret_2026';
+  }
+  throw new Error('SESSION_SECRET or ACCESS_AUDIENCE must be configured in production');
+}
+
+export function isHttpsRequest(request: Request): boolean {
+  try {
+    if (new URL(request.url).protocol === 'https:') return true;
+  } catch {
+    // ignore malformed URL
+  }
+  return (request.headers.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase() === 'https';
+}
+
 function decodeBase64Url(value: string): ArrayBuffer {
   const base64 = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (value.length % 4)) % 4);
   const binary = atob(base64);
@@ -38,6 +81,99 @@ function decodeBase64Url(value: string): ArrayBuffer {
     bytes[index] = binary.charCodeAt(index);
   }
   return bytes.buffer;
+}
+
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let index = 0; index < bytes.length; index += 1) {
+    binary += String.fromCharCode(bytes[index]);
+  }
+  return btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+}
+
+export async function hashStaffPassword(plain: string): Promise<string> {
+  if (!plain) throw new Error('Password cannot be empty');
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iterations = 100_000;
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(plain),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const derived = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    keyMaterial,
+    256
+  );
+  return `pbkdf2_sha256$${iterations}$${toBase64Url(salt)}$${toBase64Url(new Uint8Array(derived))}`;
+}
+
+export async function verifyStaffPassword(plain: string, storedHash: string | null | undefined): Promise<boolean> {
+  if (!plain || !storedHash || !storedHash.trim()) return false;
+  const hashStr = storedHash.trim();
+
+  if (hashStr.startsWith('pbkdf2_sha256$')) {
+    const parts = hashStr.split('$');
+    if (parts.length !== 4) return false;
+    const iterations = Number(parts[1]);
+    if (!Number.isFinite(iterations) || iterations < 10_000 || iterations > 1_000_000) return false;
+    try {
+      const salt = new Uint8Array(decodeBase64Url(parts[2]));
+      const expected = new Uint8Array(decodeBase64Url(parts[3]));
+      const keyMaterial = await crypto.subtle.importKey(
+        'raw',
+        new TextEncoder().encode(plain),
+        'PBKDF2',
+        false,
+        ['deriveBits']
+      );
+      const derived = await crypto.subtle.deriveBits(
+        { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+        keyMaterial,
+        expected.length * 8
+      );
+      return timingSafeEqualBytes(new Uint8Array(derived), expected);
+    } catch {
+      return false;
+    }
+  }
+
+  if (hashStr.startsWith('sha256$')) {
+    const parts = hashStr.split('$');
+    if (parts.length !== 3) return false;
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${parts[1]}:${plain}`));
+    const actualHex = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    return timingSafeEqualBytes(
+      new TextEncoder().encode(actualHex),
+      new TextEncoder().encode(parts[2].toLowerCase())
+    );
+  }
+
+  if (/^[0-9a-f]{64}$/i.test(hashStr)) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(plain));
+    const actualHex = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    return timingSafeEqualBytes(
+      new TextEncoder().encode(actualHex),
+      new TextEncoder().encode(hashStr.toLowerCase())
+    );
+  }
+
+  return false;
 }
 
 function decodeJsonPart<T>(value: string): T {
@@ -63,7 +199,7 @@ async function loadAccessKeys(issuer: string): Promise<AccessJwk[]> {
   return body.keys;
 }
 
-async function verifyAccessJwt(request: Request, env: Env): Promise<string | null> {
+export async function verifyAccessJwt(request: Request, env: Env): Promise<string | null> {
   const configuredDomain = (env.ACCESS_TEAM_DOMAIN ?? '').trim().replace('https://', '').replace('http://', '').replace(/\/+$/, '');
   const audience = env.ACCESS_AUDIENCE?.trim();
   const token = request.headers.get('cf-access-jwt-assertion');
@@ -119,17 +255,13 @@ async function verifyAccessJwt(request: Request, env: Env): Promise<string | nul
   }
 }
 
-function getSessionSecret(env: Env): string {
-  return (env.ACCESS_AUDIENCE || '').trim() || 'hsr_green_energy_internal_session_secret_2026';
-}
-
 export async function createStaffSessionToken(email: string, role: StaffRole, env: Env): Promise<string> {
   const secret = getSessionSecret(env);
   const exp = Math.floor(Date.now() / 1000) + 7 * 24 * 3600; // 7 days
   const payloadObj = { email: email.trim().toLowerCase(), role, exp };
   const payloadStr = JSON.stringify(payloadObj);
   const encoder = new TextEncoder();
-  const payloadB64 = btoa(payloadStr).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const payloadB64 = toBase64Url(encoder.encode(payloadStr));
 
   const key = await crypto.subtle.importKey(
     'raw',
@@ -139,7 +271,7 @@ export async function createStaffSessionToken(email: string, role: StaffRole, en
     ['sign']
   );
   const sigBuf = await crypto.subtle.sign('HMAC', key, encoder.encode(payloadB64));
-  const sigB64 = btoa(String.fromCharCode(...new Uint8Array(sigBuf))).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const sigB64 = toBase64Url(new Uint8Array(sigBuf));
   return `${payloadB64}.${sigB64}`;
 }
 
@@ -177,7 +309,19 @@ export async function getStaffSessionFromCookie(request: Request, env: Env): Pro
   return verifyStaffSessionToken(token, env);
 }
 
+interface StaffUserRow {
+  id: number;
+  email: string;
+  username_or_email?: string | null;
+  phone_e164?: string | null;
+  role: StaffRole;
+  staff_role?: string | null;
+  default_station_id?: string | null;
+  can_access_all_stations?: number | null;
+}
+
 export async function getStaffContext(request: Request, env: Env): Promise<StaffContext | null> {
+  if (!env?.DB) return null;
   const hasAccessHeader = request.headers.has('cf-access-jwt-assertion');
   let email: string | null = null;
   let sessionRole: StaffRole | null = null;
@@ -195,17 +339,116 @@ export async function getStaffContext(request: Request, env: Env): Promise<Staff
 
   if (!email) return null;
 
+  let staff: StaffUserRow | null = null;
   try {
-    const staff = await env.DB.prepare(
-      'SELECT role FROM staff_users WHERE lower(email) = ? AND is_active = 1'
-    ).bind(email).first<{ role: StaffRole }>();
-
-    if (!staff || (staff.role !== 'OWNER' && staff.role !== 'RECEPTIONIST')) return null;
-    if (sessionRole && staff.role !== sessionRole) return null;
-    return { email, role: staff.role };
+    staff = await env.DB.prepare(
+      `SELECT id, email, username_or_email, phone_e164, role, staff_role, default_station_id, can_access_all_stations
+       FROM staff_users
+       WHERE (lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ?) AND is_active = 1`
+    )
+      .bind(email, email)
+      .first<StaffUserRow>();
   } catch {
-    return null;
+    try {
+      staff = await env.DB.prepare(
+        'SELECT id, email, role FROM staff_users WHERE lower(email) = ? AND is_active = 1'
+      )
+        .bind(email)
+        .first<StaffUserRow>();
+    } catch {
+      return null;
+    }
   }
+
+  if (!staff || (staff.role !== 'OWNER' && staff.role !== 'RECEPTIONIST')) return null;
+  if (sessionRole && staff.role !== sessionRole) return null;
+
+  const staffRole: UnifiedStaffRole =
+    staff.staff_role === 'ADMIN_OWNER' || staff.staff_role === 'RECEPTIONIST' || staff.staff_role === 'TECHNICIAN'
+      ? staff.staff_role
+      : staff.role === 'OWNER'
+        ? 'ADMIN_OWNER'
+        : 'RECEPTIONIST';
+
+  const stationRoles: Record<string, StationAccessRole> = {};
+  const activeStationIds: string[] = [];
+  const revokedStations = new Set<string>();
+
+  const identifiers = Array.from(
+    new Set(
+      [staff.email, staff.username_or_email, staff.phone_e164]
+        .map((val) => (val || '').trim().toLowerCase())
+        .filter(Boolean)
+    )
+  );
+
+  if (identifiers.length > 0) {
+    try {
+      const placeholders = identifiers.map(() => '?').join(', ');
+      const accessRes = await env.DB.prepare(
+        `SELECT station_id, role, is_active
+         FROM station_staff_access
+         WHERE lower(user_identifier) IN (${placeholders})`
+      )
+        .bind(...identifiers)
+        .all<{ station_id: string; role: StationAccessRole; is_active: number }>();
+
+      for (const row of accessRes.results || []) {
+        if (row.is_active === 1) {
+          stationRoles[row.station_id] = row.role;
+          if (!activeStationIds.includes(row.station_id)) {
+            activeStationIds.push(row.station_id);
+          }
+          revokedStations.delete(row.station_id);
+        } else if (!stationRoles[row.station_id]) {
+          revokedStations.add(row.station_id);
+        }
+      }
+    } catch {
+      // Schema fallback for partial/unmigrated mock DBs lacking station_staff_access
+    }
+  }
+
+  const hasSuperAdminRole = Object.values(stationRoles).includes('SUPER_ADMIN');
+  const canAccessAllStations =
+    staff.role === 'OWNER' ||
+    staffRole === 'ADMIN_OWNER' ||
+    staff.can_access_all_stations === 1 ||
+    hasSuperAdminRole;
+
+  const rawDefault = (staff.default_station_id || '').trim();
+  let defaultStationId = '';
+  let allowedStationIds: string[] = [];
+
+  if (canAccessAllStations) {
+    allowedStationIds = ['*'];
+    defaultStationId = rawDefault || activeStationIds[0] || 'hsr-primary';
+  } else {
+    const merged = [...activeStationIds];
+    if (rawDefault && !revokedStations.has(rawDefault) && !merged.includes(rawDefault)) {
+      merged.unshift(rawDefault);
+    }
+    allowedStationIds = merged;
+    defaultStationId = rawDefault && !revokedStations.has(rawDefault) ? rawDefault : (activeStationIds[0] || '');
+  }
+
+  return {
+    id: Number(staff.id),
+    email: staff.email.trim().toLowerCase(),
+    role: staff.role,
+    staffRole,
+    defaultStationId,
+    canAccessAllStations,
+    allowedStationIds,
+    stationRoles,
+  };
+}
+
+export function assertStationAccess(staff: StaffContext, stationId: string): boolean {
+  const cleanId = (stationId || '').trim();
+  if (!cleanId) return false;
+  if (staff.canAccessAllStations || staff.allowedStationIds.includes('*')) return true;
+  return staff.allowedStationIds.includes(cleanId);
 }
 
 export async function requireRole(request: Request, env: Env, allowedRoles: StaffRole[]) {
@@ -214,7 +457,8 @@ export async function requireRole(request: Request, env: Env, allowedRoles: Staf
     const accept = request.headers.get('accept') || '';
     if (accept.includes('text/html') && request.method === 'GET') {
       const url = new URL(request.url);
-      const redirectUrl = `/admin/login/?redirect=${encodeURIComponent(url.pathname + url.search)}`;
+      const roleParam = allowedRoles.length === 1 && allowedRoles[0] === 'OWNER' ? 'admin' : 'staff';
+      const redirectUrl = `/login/?role=${roleParam}&redirect=${encodeURIComponent(url.pathname + url.search)}`;
       return {
         ok: false as const,
         response: new Response(null, {
@@ -229,4 +473,33 @@ export async function requireRole(request: Request, env: Env, allowedRoles: Staf
     return { ok: false as const, response: errorResponse('Forbidden', 403, 'FORBIDDEN') };
   }
   return { ok: true as const, staff };
+}
+
+export async function requireStationScope(
+  request: Request,
+  env: Env,
+  stationId: string,
+  allowedRoles?: StaffRole[]
+): Promise<{ staff: StaffContext } | Response> {
+  const staff = await getStaffContext(request, env);
+  if (!staff) {
+    const accept = request.headers.get('accept') || '';
+    if (accept.includes('text/html') && request.method === 'GET') {
+      const url = new URL(request.url);
+      const roleParam = allowedRoles && allowedRoles.length === 1 && allowedRoles[0] === 'OWNER' ? 'admin' : 'staff';
+      const redirectUrl = `/login/?role=${roleParam}&redirect=${encodeURIComponent(url.pathname + url.search)}`;
+      return new Response(null, {
+        status: 302,
+        headers: { Location: redirectUrl, 'Cache-Control': 'no-store' },
+      });
+    }
+    return errorResponse('Authentication required', 401, 'UNAUTHORIZED');
+  }
+  if (allowedRoles?.length && !allowedRoles.includes(staff.role)) {
+    return errorResponse('Forbidden', 403, 'FORBIDDEN');
+  }
+  if (!assertStationAccess(staff, stationId)) {
+    return errorResponse('Forbidden: staff account does not have access to this station', 403, 'STATION_FORBIDDEN');
+  }
+  return { staff };
 }

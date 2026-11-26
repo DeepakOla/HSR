@@ -56,17 +56,29 @@ export default function RetestDueModal({
   const [reminderLoading, setReminderLoading] = useState<boolean>(false);
   const [reminderSuccess, setReminderSuccess] = useState<string>('');
   const [flatAdvancePaise, setFlatAdvancePaise] = useState<number | null>(initialFlatAdvancePaise ?? null);
+  const [stationDisplay, setStationDisplay] = useState<string>('HSR Flagship Station');
+  const [feeLabelCar, setFeeLabelCar] = useState<string>(hindi ? 'एक्सप्रेस स्लॉट पास' : 'Express Slot Pass');
 
   useEffect(() => {
     fetch('/api/public/config/')
       .then((r) => r.json())
       .then((d: any) => {
-        if (d?.data && 'flatAdvancePaise' in d.data) {
-          setFlatAdvancePaise(d.data.flatAdvancePaise ?? null);
+        if (d?.data) {
+          if ('flatAdvancePaise' in d.data) {
+            setFlatAdvancePaise(d.data.flatAdvancePaise ?? null);
+          }
+          const biz = hindi ? d.data.businessNameHi : d.data.businessNameEn;
+          const city = d.data.city && d.data.city !== 'SETUP_REQUIRED' ? d.data.city : '';
+          if (biz || city) {
+            setStationDisplay([biz || 'HSR Station', city].filter(Boolean).join(', '));
+          }
+          if (d.data.feeLabels) {
+            setFeeLabelCar(hindi ? (d.data.feeLabels.carHi || 'एक्सप्रेस स्लॉट पास') : (d.data.feeLabels.carEn || 'Express Slot Pass'));
+          }
         }
       })
       .catch(() => {});
-  }, []);
+  }, [hindi]);
 
   useEffect(() => {
     if (isOpen) {
@@ -214,16 +226,24 @@ export default function RetestDueModal({
       return;
     }
 
+    const cleanCalcReg = calcReg.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const resolvedReg =
+      cleanCalcReg.length >= 4
+        ? cleanCalcReg
+        : reg && reg !== 'N/A' && reg !== 'UNKNOWN'
+          ? reg
+          : 'UNSPECIFIED';
+
     setReminderLoading(true);
     try {
       const res = await fetch('/api/public/retest-reminder/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          vehicleRegistration: reg || 'UNKNOWN',
+          vehicleRegistration: resolvedReg,
           mobile: phone,
           dueDate,
-          channel: 'WHATSAPP',
+          reminderChannel: 'WHATSAPP',
           locale,
         }),
       });
@@ -517,8 +537,8 @@ export default function RetestDueModal({
                       </strong>
                       <p style={{ fontSize: '0.74rem', color: '#b45309', margin: 0 }}>
                         {hindi
-                          ? 'अनुरोध सबमिट करने पर हमारे रेवाड़ी केंद्र पर टेस्ट के लिए तत्काल ₹200 वाउचर प्राप्त करें।'
-                          : 'Get an instant ₹200 voucher redeemable on certified hydro testing at HSR Rewari.'}
+                          ? `अनुरोध सबमिट करने पर ${stationDisplay} या पार्टनर केंद्र पर टेस्ट के लिए तत्काल ₹200 वाउचर प्राप्त करें।`
+                          : `Get an instant ₹200 voucher redeemable on certified hydro testing across authorized HSR partner stations.`}
                       </p>
                     </div>
                   </div>
@@ -593,8 +613,8 @@ export default function RetestDueModal({
                   </strong>
                   <p style={{ fontSize: '0.75rem', color: '#78350f', margin: '0.25rem 0 0' }}>
                     {hindi
-                      ? 'यह वाउचर एचएसआर रेवाड़ी स्टेशन पर मान्य है। स्लॉट बुक करते समय इसे दिखाएँ।'
-                      : 'Redeemable at HSR Flagship Station, Rewari. Valid for 90 days.'}
+                      ? 'यह वाउचर अधिकृत HSR केंद्र पर मान्य है। स्लॉट बुक करते समय इसे लागू करें।'
+                      : `Redeemable across authorized HSR testing stations. Valid for 90 days.`}
                   </p>
                 </div>
 
@@ -616,7 +636,7 @@ export default function RetestDueModal({
                       ? (hindi ? 'फ़ोन/WhatsApp द्वारा स्लॉट बुक करें →' : 'Contact Station to Book Slot →')
                       : flatAdvancePaise === 0
                         ? (hindi ? 'मुफ़्त स्लॉट बुक करें (केंद्र पर भुगतान) →' : 'Book Free Slot (Pay at Station) →')
-                        : (hindi ? `अभी ${inr(flatAdvancePaise)} अग्रिम पर स्लॉट बुक करें` : `Book Testing Slot (From ${inr(flatAdvancePaise)} Advance) →`)}
+                        : (hindi ? `अभी ${inr(flatAdvancePaise)} (${feeLabelCar}) पर स्लॉट बुक करें` : `Book Testing Slot (${inr(flatAdvancePaise)} ${feeLabelCar}) →`)}
                   </a>
                   <button
                     type="button"
@@ -720,7 +740,7 @@ export default function RetestDueModal({
                           ? (hindi ? 'फ़ोन/WhatsApp द्वारा स्लॉट बुक करें →' : 'Contact Station to Book Slot →')
                           : flatAdvancePaise === 0
                             ? (hindi ? 'मुफ़्त रीटेस्ट स्लॉट बुक करें →' : 'Book Free Retest Slot →')
-                            : (hindi ? `स्लॉट बुक करें (${inr(flatAdvancePaise)} अग्रिम)` : `Book Retest Slot (From ${inr(flatAdvancePaise)} Advance) →`)}
+                            : (hindi ? `स्लॉट बुक करें (${inr(flatAdvancePaise)} ${feeLabelCar})` : `Book Retest Slot (${inr(flatAdvancePaise)} ${feeLabelCar}) →`)}
                       </a>
                     </div>
                   );

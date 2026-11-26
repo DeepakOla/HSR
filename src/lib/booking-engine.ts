@@ -135,6 +135,8 @@ interface CreateHoldInput {
   vehicleType: string;
   source: 'WEB' | 'PHONE' | 'WHATSAPP' | 'WALKIN';
   idempotencyKey: string;
+  promoCode?: string | null;
+  voucherCode?: string | null;
   reservationState?: 'HELD' | 'CONFIRMED';
   paymentState?: 'ADVANCE_PENDING' | 'PAID_AT_COUNTER';
   paymentCollected?: boolean;
@@ -170,6 +172,8 @@ type StoredHoldResult = {
   };
   pricing: {
     basePricePaise: number;
+    discountPaise?: number;
+    appliedCode?: string | null;
     gstRateBps: number;
     gstAmountPaise: number;
     totalPricePaise: number;
@@ -291,12 +295,47 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
   }
 
   const price = calculateBookingPrice(categoryRow.basePricePaise, advancePaise);
+  const promoInput = (input.promoCode || input.voucherCode || '').trim().toUpperCase();
+  let discountPaise = 0;
+  let appliedCode: string | null = null;
+  let redeemedVoucherId: string | null = null;
+
+  if (promoInput) {
+    const voucherRow = await db
+      .prepare(
+        `SELECT id, voucher_discount_paise, status
+         FROM due_date_assistance_requests
+         WHERE upper(voucher_code) = ?
+         LIMIT 1`
+      )
+      .bind(promoInput)
+      .first<{ id: string; voucher_discount_paise: number | null; status: string }>()
+      .catch(() => null);
+
+    if (voucherRow && voucherRow.status !== 'BOOKED') {
+      discountPaise = Math.max(0, Number(voucherRow.voucher_discount_paise ?? (settings.voucher_amount_paise ?? 20000)));
+      appliedCode = promoInput;
+      redeemedVoucherId = voucherRow.id;
+    } else if (promoInput.startsWith('HSR200-') && settings.voucher_enabled !== 0) {
+      discountPaise = Math.max(0, Number(settings.voucher_amount_paise ?? 20000));
+      appliedCode = promoInput;
+    } else if (settings.promo_code && promoInput === settings.promo_code.trim().toUpperCase()) {
+      discountPaise =
+        settings.promo_discount_type === 'PERCENT'
+          ? Math.round((price.totalPricePaise * Number(settings.promo_discount_value ?? 0)) / 100)
+          : Math.max(0, Number(settings.promo_discount_value ?? 0) * 100);
+      appliedCode = promoInput;
+    }
+  }
+
+  discountPaise = Math.min(price.totalPricePaise, Math.max(0, discountPaise));
   const gstAmountPaise = price.gstAmountPaise;
-  const totalPricePaise = price.totalPricePaise;
+  const totalPricePaise = Math.max(0, price.totalPricePaise - discountPaise);
+  const effectiveAdvancePaise = Math.min(advancePaise, totalPricePaise);
   const amountPaidPaise = input.paymentCollected ? totalPricePaise : 0;
   const balancePaise = input.reservationState === 'CONFIRMED'
     ? (input.paymentCollected ? 0 : totalPricePaise)
-    : price.balancePaise;
+    : Math.max(0, totalPricePaise - effectiveAdvancePaise);
 
   const candidateSlots = await queryAll<OccupiedAppointmentSlot>(
     db,
@@ -334,7 +373,7 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
     gstRateBps: FIXED_GST_RATE_BPS,
     gstPaise: gstAmountPaise,
     totalPaise: totalPricePaise,
-    advancePaise,
+    advancePaise: effectiveAdvancePaise,
   };
 
   const responseSnapshot: StoredHoldResult = {
@@ -357,10 +396,12 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
     },
     pricing: {
       basePricePaise: categoryRow.basePricePaise,
+      discountPaise,
+      appliedCode,
       gstRateBps: FIXED_GST_RATE_BPS,
       gstAmountPaise,
       totalPricePaise,
-      advancePaise,
+      advancePaise: effectiveAdvancePaise,
       amountPaidPaise,
       balancePaise,
     },
@@ -399,7 +440,7 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
         bookingCode, statusTokenHash, input.source, reservationState, paymentState, expiresAt, slot.serviceDate, slot.id,
         normalizedPhone, normalizedReg, categoryRow.id, input.vehicleType.trim(), categoryRow.nameEn, categoryRow.nameHi,
         categoryRow.cylinderCount, categoryRow.basePricePaise, FIXED_GST_RATE_BPS,
-        gstAmountPaise, totalPricePaise, amountPaidPaise, advancePaise, balancePaise,
+        gstAmountPaise, totalPricePaise, amountPaidPaise, effectiveAdvancePaise, balancePaise,
         bookingSlotLabel, bookingSlotLabel, slot.startTime, bookingEndTime,
         1, slot.dayCapacity, slot.configVersion, now, now
       ),
@@ -410,7 +451,7 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
         `INSERT INTO booking_audit_events(booking_id, event_type, actor_type, actor_id, event_payload_json)
          SELECT id, 'BOOKING_HELD', 'CUSTOMER', ?, ?
          FROM bookings WHERE booking_code = ?`
-      ).bind(input.source, JSON.stringify({ locale: input.locale }), bookingCode),
+      ).bind(input.source, JSON.stringify({ locale: input.locale, appliedCode, discountPaise }), bookingCode),
       db.prepare(
         'INSERT INTO idempotency_keys(idempotency_key, endpoint, response_json, created_at) VALUES(?, ?, ?, ?)'
       ).bind(input.idempotencyKey, 'create-hold', JSON.stringify(responseSnapshot), now),
@@ -467,14 +508,14 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
       db.prepare(`
         INSERT INTO booking_groups (
           id, group_reference, booker_party_id, booker_phone_id, source_channel,
-          total_vehicles, total_cylinders, subtotal_paise, gst_paise, total_payable_paise, payment_status
+          total_vehicles, total_cylinders, subtotal_paise, discount_paise, gst_paise, total_payable_paise, payment_status
         )
-        SELECT ?, ?, ?, id, ?, 1, ?, ?, ?, ?, 'UNPAID'
+        SELECT ?, ?, ?, id, ?, 1, ?, ?, ?, ?, ?, 'UNPAID'
         FROM contact_phones WHERE phone_e164 = ?
       `).bind(
         bgId, `HSR-${bookingCode}`, partyId,
         input.source === 'WEB' ? 'WEB_PUBLIC' : 'RECEPTION_PHONE',
-        categoryRow.cylinderCount, categoryRow.basePricePaise, gstAmountPaise, totalPricePaise,
+        categoryRow.cylinderCount, categoryRow.basePricePaise, discountPaise, gstAmountPaise, totalPricePaise,
         normalizedPhone
       ),
 
@@ -509,7 +550,14 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
         slot.serviceDate, slot.startTime, categoryRow.cylinderCount,
         reservationState === 'CONFIRMED' ? 'CONFIRMED' : 'HOLD',
         bookingCode
-      )
+      ),
+      ...(redeemedVoucherId
+        ? [
+            db
+              .prepare(`UPDATE due_date_assistance_requests SET status = 'BOOKED' WHERE id = ?`)
+              .bind(redeemedVoucherId),
+          ]
+        : []),
     ]);
   } catch (err) {
     // Non-blocking sync error logging so legacy booking always succeeds
