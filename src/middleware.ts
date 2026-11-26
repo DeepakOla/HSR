@@ -88,13 +88,28 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
   headers.set('Cross-Origin-Opener-Policy', 'same-origin');
 
-  // Preview environment isolation: block search engine indexing
+  let configuredProdHost = '';
+  try {
+    configuredProdHost = env?.APP_BASE_URL ? new URL(env.APP_BASE_URL).hostname.toLowerCase() : '';
+  } catch {
+    configuredProdHost = '';
+  }
+  const normalizedHost = hostname.toLowerCase();
+  const isExplicitProdHost =
+    Boolean(configuredProdHost) &&
+    !configuredProdHost.includes('example') &&
+    !configuredProdHost.includes('preview') &&
+    !configuredProdHost.startsWith('copilot-build-') &&
+    normalizedHost === configuredProdHost;
+
+  // Preview environment isolation: block search engine indexing on non-production previews & local dev
   const isPreview =
-    hostname.includes('workers.dev') ||
-    hostname.includes('preview') ||
-    hostname.includes('localhost') ||
-    hostname === '127.0.0.1' ||
-    (env?.APP_BASE_URL && env.APP_BASE_URL.includes('example'));
+    !isExplicitProdHost &&
+    (normalizedHost.includes('workers.dev') ||
+      normalizedHost.includes('preview') ||
+      normalizedHost.includes('localhost') ||
+      normalizedHost === '127.0.0.1' ||
+      (env?.APP_BASE_URL && env.APP_BASE_URL.includes('example')));
 
   if (isPreview) {
     headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');

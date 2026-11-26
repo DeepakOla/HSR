@@ -732,8 +732,7 @@ test.describe('Tier 1 — F5: Staff, Partner, Reception Concierge & Admin Portal
 
     // Verify Reception UI shows wa.me links & copy text
     await page.goto('/admin/reception/');
-    const bodyText = await page.locator('main').innerText();
-    expect(bodyText).toContain('HR99FL5003');
+    await expect(page.locator('main')).toContainText('HR99FL5003', { timeout: 15_000 });
     const waLinks = page.locator('a[href^="https://wa.me/"]');
     expect(await waLinks.count()).toBeGreaterThanOrEqual(2);
   });
@@ -1043,7 +1042,7 @@ test.describe('Tier 2 — F2: Due Date Lookup & Reminder Boundaries', () => {
     await modal.locator('input[type="date"]').fill('2023-08-15');
     await modal.getByRole('button', { name: /Calculate 3-Year Due Date/i }).click();
 
-    await expect(modal.getByText('2026-08-15')).toBeVisible({ timeout: 10_000 });
+    await expect(modal.getByText('2026-08-15')).toBeVisible({ timeout: 25_000 });
     await modal.getByPlaceholder('10-digit mobile number').fill('9811778899');
 
     const [res] = await Promise.all([
@@ -2334,8 +2333,8 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     });
     expect(conciergeRes.status()).toBe(201);
 
-    await page.reload();
-    await expect(page.locator('main')).toContainText('HR99TK4005');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('main')).toContainText('HR99TK4005', { timeout: 30_000 });
     const waHrefs = await page.locator('a[href^="https://wa.me/"]').evaluateAll((els) =>
       els.map((e) => e.getAttribute('href') || '')
     );

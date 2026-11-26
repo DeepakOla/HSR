@@ -393,7 +393,7 @@ if (env?.DB) {
     });
   </script>
 
-  <div id="doc-preview-modal" hidden style="position:fixed;inset:0;background:rgba(10,17,40,0.65);z-index:10050;display:flex;align-items:center;justify-content:center;padding:1rem;">
+  <div id="doc-preview-modal" hidden class="doc-preview-overlay">
     <div class="admin-card" style="max-width:520px;width:100%;padding:1.5rem;position:relative;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.85rem;">
         <h3 style="margin:0;">Document Preview</h3>
@@ -405,6 +405,21 @@ if (env?.DB) {
 </AdminLayout>
 
 <style>
+  .doc-preview-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 17, 40, 0.65);
+    z-index: 10050;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+  }
+
+  .doc-preview-overlay[hidden] {
+    display: none;
+  }
+
   .records-filter-bar {
     display: flex;
     justify-content: space-between;

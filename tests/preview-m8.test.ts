@@ -65,18 +65,20 @@ describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', 
       }
     });
 
-    it('does not inject X-Robots-Tag on production custom domain', async () => {
-      const url = new URL('https://hsrtesting.in/en/');
-      const context: any = {
-        url,
-        request: new Request('https://hsrtesting.in/en/'),
-        cookies: { get: vi.fn(), set: vi.fn() },
-        redirect: vi.fn(),
-        locals: { runtime: { env: { APP_BASE_URL: 'https://hsrtesting.in' } } },
-      };
-      const next = vi.fn().mockResolvedValue(new Response('OK', { status: 200 }));
-      const response = (await middlewareOnRequest(context, next)) as Response;
-      expect(response.headers.get('X-Robots-Tag')).toBeNull();
+    it('does not inject X-Robots-Tag on production custom domain or configured workers.dev production host', async () => {
+      for (const prodUrl of ['https://hsrtesting.in/en/', 'https://hsr.kumardeepakola.workers.dev/en/']) {
+        const url = new URL(prodUrl);
+        const context: any = {
+          url,
+          request: new Request(prodUrl),
+          cookies: { get: vi.fn(), set: vi.fn() },
+          redirect: vi.fn(),
+          locals: { runtime: { env: { APP_BASE_URL: url.origin } } },
+        };
+        const next = vi.fn().mockResolvedValue(new Response('OK', { status: 200 }));
+        const response = (await middlewareOnRequest(context, next)) as Response;
+        expect(response.headers.get('X-Robots-Tag')).toBeNull();
+      }
     });
   });
 
@@ -161,28 +163,30 @@ describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', 
   });
 
   describe('Pillar 3: Test Data Reset Helper (/api/admin/reset-test-data)', () => {
-    it('blocks unauthenticated resets when host is not preview/dev', async () => {
-      const db = createMockD1();
-      const env = {
-        DB: db,
-        APP_BASE_URL: 'https://hsrtesting.in',
-        ACCESS_TEAM_DOMAIN: 'hsr.cloudflareaccess.com',
-        ACCESS_AUDIENCE: 'aud-test',
-      };
+    it('blocks unauthenticated resets when host is not preview/dev (including live workers.dev production)', async () => {
+      for (const prodOrigin of ['https://hsrtesting.in', 'https://hsr.kumardeepakola.workers.dev']) {
+        const db = createMockD1();
+        const env = {
+          DB: db,
+          APP_BASE_URL: prodOrigin,
+          ACCESS_TEAM_DOMAIN: 'kumardeepakola.cloudflareaccess.com',
+          ACCESS_AUDIENCE: 'aud-test',
+        };
 
-      const request = new Request('https://hsrtesting.in/api/admin/reset-test-data/', {
-        method: 'POST',
-        headers: {
-          'Origin': 'https://hsrtesting.in',
-        },
-      });
+        const request = new Request(`${prodOrigin}/api/admin/reset-test-data/`, {
+          method: 'POST',
+          headers: {
+            Origin: prodOrigin,
+          },
+        });
 
-      const response = await resetTestDataPost({
-        request,
-        locals: { runtime: { env } },
-      } as any);
+        const response = await resetTestDataPost({
+          request,
+          locals: { runtime: { env } },
+        } as any);
 
-      expect(response.status).toBe(401);
+        expect(response.status).toBe(401);
+      }
     });
 
     it('allows resetting test bookings and active holds in preview environment', async () => {

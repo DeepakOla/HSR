@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import * as path from 'node:path';
 
-const SCREENSHOT_DIR = 'C:/Users/HP/.gemini/antigravity/brain/62898b4b-62e3-434b-aa7b-d9685ecb2d7e/screenshots_v003';
+const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results/screenshots_v003');
 
 const viewports = [
   { name: 'desktop', width: 1440, height: 900 },
@@ -57,10 +57,10 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/cng/');
 
-    const toggle = page.locator('#cng-mobile-toggle');
+    const toggle = page.locator('#mobile-nav-toggle');
     await expect(toggle).toBeVisible();
 
-    const drawer = page.locator('#cng-mobile-drawer');
+    const drawer = page.locator('#mobile-nav-drawer');
     await expect(drawer).toBeHidden();
 
     // Before open screenshot
@@ -89,10 +89,10 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/cng/cylinder-test/');
 
-    const toggle = page.locator('#cng-mobile-toggle');
+    const toggle = page.locator('#mobile-nav-toggle');
     await expect(toggle).toBeVisible();
 
-    const drawer = page.locator('#cng-mobile-drawer');
+    const drawer = page.locator('#mobile-nav-drawer');
     await expect(drawer).toBeHidden();
 
     // Before open screenshot
@@ -112,7 +112,7 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
     await expect(customerWorkspaceLink).toContainText('Customer Workspace');
 
     // Close via drawer close button
-    const closeBtn = page.locator('#cng-drawer-close');
+    const closeBtn = page.locator('#mobile-nav-close');
     await closeBtn.click();
     await expect(drawer).toBeHidden();
   });
@@ -142,7 +142,8 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
 
     // Verify clean routes
     await expect(footer.locator('a[href="/en/services/"]')).toBeVisible();
-    await expect(footer.locator('a[href="/en/about/"]')).toBeVisible();
+    await expect(footer.locator('a[href="/stations/"]')).toBeVisible();
+    await expect(footer.locator('a[href="/hsr-plant/"]')).toBeVisible();
     await expect(footer.locator('a[href="/en/how-it-works/"]')).toBeVisible();
     await expect(footer.locator('a[href="/en/book/"]')).toBeVisible();
     await expect(footer.locator('a[href="/en/contact/"]')).toBeVisible();
@@ -165,7 +166,7 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
     await expect(userLink).toContainText('Customer Workspace');
 
     // Staff login isolated in footer
-    const staffLogin = footer.locator('a[href="/admin/login/"]');
+    const staffLogin = footer.locator('a[href="/login/?role=staff"]');
     await expect(staffLogin).toBeVisible();
   });
 
