@@ -182,10 +182,14 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
     expect(sitemapContent).not.toContain("'/en/check-expiry/'");
     expect(sitemapContent).not.toContain("'/hi/check-expiry/'");
 
-    // 5. Clean BaseLayout customer workspace routing and footer links
+    // 5. Clean BaseLayout + SiteHeader/SiteFooter customer workspace routing and footer links
     const layoutContent = await fs.readFile('src/layouts/BaseLayout.astro', 'utf-8');
-    expect(layoutContent).toContain('/user/');
-    expect(layoutContent).toContain('Customer Workspace');
+    const footerContent = await fs.readFile('src/components/SiteFooter.astro', 'utf-8');
+    const i18nContent = await fs.readFile('src/lib/i18n.ts', 'utf-8');
+    expect(layoutContent).toContain('<SiteFooter');
+    expect(footerContent).toContain('/user/');
+    expect(footerContent).toContain('copy.nav.customerPortal');
+    expect(i18nContent).toContain('Customer Workspace');
     expect(layoutContent).not.toContain("getAnchor('pricing')");
   });
 });
