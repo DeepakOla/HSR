@@ -53,8 +53,8 @@ if (env?.DB && session) {
 
     const upcoming = await env.DB.prepare(
       `SELECT b.id as bookingId, COALESCE(b.booking_token, b.booking_code) as bookingToken, bg.group_reference as groupReference,
-              COALESCE(b.display_reg_no, v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
-              COALESCE(b.vehicle_category, v.vehicle_category, 'CAR') as vehicleCategory,
+              COALESCE(v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
+              COALESCE(b.vehicle_type_snapshot, v.vehicle_category, v.vehicle_type, 'CAR') as vehicleCategory,
               COALESCE(b.booked_cylinder_count, b.cylinder_count_snapshot, 1) as cylinderCount,
               COALESCE(b.slot_date, b.service_date) as slotDate,
               COALESCE(b.slot_start_time, b.slot_start_snapshot, '09:00') as slotStartTime,
@@ -82,10 +82,15 @@ if (env?.DB && session) {
       WHERE status IN ('PENDING_ASSISTANCE', 'CONTACTED')
         AND (
           vehicle_registration IN (
-            SELECT COALESCE(v.registration_normalized, v.normalized_registration)
+            SELECT v.registration_normalized
             FROM vehicles v
             JOIN party_vehicle_access pva ON pva.vehicle_id = CAST(v.id AS TEXT)
-            WHERE pva.party_id = ?
+            WHERE pva.party_id = ? AND v.registration_normalized IS NOT NULL
+            UNION
+            SELECT v.normalized_reg_no
+            FROM vehicles v
+            JOIN party_vehicle_access pva ON pva.vehicle_id = CAST(v.id AS TEXT)
+            WHERE pva.party_id = ? AND v.normalized_reg_no IS NOT NULL
           )
           OR mobile IN (
             SELECT cp.display_phone FROM contact_phones cp
@@ -96,7 +101,7 @@ if (env?.DB && session) {
           OR email IN (SELECT email FROM parties WHERE id = ? AND email IS NOT NULL)
         )
       ORDER BY created_at DESC LIMIT 5
-    `).bind(session.partyId, session.partyId, cleanTenDigit, cleanTenDigit, session.partyId).all<any>();
+    `).bind(session.partyId, session.partyId, session.partyId, cleanTenDigit, cleanTenDigit, session.partyId).all<any>();
 
     userVouchers = vchRows?.results || [];
 

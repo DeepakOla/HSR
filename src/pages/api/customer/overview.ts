@@ -68,8 +68,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
     // Upcoming appointments
     const upcoming = await env.DB.prepare(
       `SELECT b.id as bookingId, COALESCE(b.booking_token, b.booking_code) as bookingToken, bg.group_reference as groupReference,
-              COALESCE(b.display_reg_no, v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
-              COALESCE(b.vehicle_category, v.vehicle_category, 'CAR') as vehicleCategory,
+              COALESCE(v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
+              COALESCE(b.vehicle_type_snapshot, v.vehicle_category, v.vehicle_type, 'CAR') as vehicleCategory,
               COALESCE(b.booked_cylinder_count, b.cylinder_count_snapshot, 1) as cylinderCount,
               COALESCE(b.slot_date, b.service_date) as slotDate,
               COALESCE(b.slot_start_time, b.slot_start_snapshot, '09:00') as slotStartTime,
@@ -80,7 +80,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
               COALESCE(bg.total_payable_paise, b.total_price_paise_snapshot, 0) as totalPayablePaise
        FROM bookings b
        LEFT JOIN booking_groups bg ON bg.id = b.booking_group_id
-       LEFT JOIN vehicles v ON v.id = b.vehicle_id
+       LEFT JOIN vehicles v ON CAST(v.id AS TEXT) = CAST(b.vehicle_id AS TEXT)
        LEFT JOIN station_resources sr ON sr.id = b.assigned_bay_id
        WHERE (bg.booker_party_id = ? OR b.rc_owner_party_id = ?)
          AND COALESCE(b.booking_status, b.reservation_state) IN ('HOLD', 'HELD', 'PENDING_VERIFICATION', 'CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS')

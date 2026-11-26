@@ -42,10 +42,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       const bookingInfo = await db
         .prepare(
           `SELECT b.booking_token, b.slot_date, b.slot_start_time, b.reservation_state,
-                  COALESCE(b.display_reg_no, v.display_reg_no, v.registration_display, 'CNG-VEHICLE') as display_reg_no
+                  COALESCE(v.display_reg_no, v.registration_display, 'CNG-VEHICLE') as display_reg_no
            FROM bookings b
            LEFT JOIN booking_groups bg ON bg.id = b.booking_group_id
-           LEFT JOIN vehicles v ON v.id = b.vehicle_id
+           LEFT JOIN vehicles v ON CAST(v.id AS TEXT) = CAST(b.vehicle_id AS TEXT)
            WHERE bg.group_reference = ?1 OR b.booking_token = ?1
            LIMIT 1`
         )

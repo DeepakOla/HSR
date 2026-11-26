@@ -31,11 +31,11 @@ if (env?.DB) {
       const res = await env.DB.prepare(
         `SELECT b.id as bookingId, b.booking_token as bookingToken, b.booking_code as bookingCode,
                 COALESCE(b.station_id, 'hsr-primary') as stationId,
-                COALESCE(b.display_reg_no, v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
-                COALESCE(b.vehicle_category, v.vehicle_category, v.vehicle_type, 'CAR') as vehicleCategory,
+                COALESCE(v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
+                COALESCE(b.vehicle_type_snapshot, v.vehicle_category, v.vehicle_type, 'CAR') as vehicleCategory,
                 COALESCE(b.booked_cylinder_count, b.cylinder_count_snapshot, 1) as cylinderCount,
-                COALESCE(b.rc_owner_name_snapshot, 'Customer Vehicle Entry') as customerName,
-                COALESCE(b.customer_phone_snapshot, ?) as customerPhone,
+                COALESCE(b.rc_owner_name_snapshot, cust.name, 'Customer Vehicle Entry') as customerName,
+                COALESCE(cust.mobile_e164, b.driver_phone, ?) as customerPhone,
                 COALESCE(b.base_price_paise_snapshot, 0) as basePricePaise,
                 COALESCE(b.gst_amount_paise_snapshot, 0) as gstAmountPaise,
                 COALESCE(b.total_price_paise_snapshot, 0) as totalPricePaise,
@@ -46,7 +46,7 @@ if (env?.DB) {
                 st.address_line as stAddress,
                 st.contact_phone_e164 as stPhone,
                 ctr.observed_weight_kg as obsWeight,
-                ctr.original_tare_weight_kg as origTare,
+                c.original_tare_weight_kg as origTare,
                 ctr.weight_loss_pct as weightLoss,
                 ctr.min_wall_thickness_mm as minWall,
                 ctr.applied_test_pressure_bar as testPressure,
@@ -55,12 +55,13 @@ if (env?.DB) {
                 ctr.permanent_expansion_pct as permStretch,
                 ctr.test_outcome as outcome,
                 ctr.retest_due_date as retestDueDate,
-                ctr.water_capacity_liters as waterCapacityLiters,
+                c.water_capacity_liters as waterCapacityLiters,
                 c.serial_number as serialNo,
                 c.manufacturer as mfg
          FROM bookings b
          JOIN cylinder_test_records ctr ON CAST(ctr.booking_id AS TEXT) = CAST(b.id AS TEXT)
          LEFT JOIN cylinders c ON c.id = ctr.cylinder_id
+         LEFT JOIN customers cust ON cust.id = b.customer_id
          LEFT JOIN vehicles v ON CAST(v.id AS TEXT) = CAST(b.vehicle_id AS TEXT)
          LEFT JOIN stations st ON st.id = COALESCE(b.station_id, 'hsr-primary')
          WHERE (COALESCE(b.testing_status, '') IN ('PASS_CERT_PENDING', 'HYDRO_TESTING', 'IN_BAY_INTAKE')

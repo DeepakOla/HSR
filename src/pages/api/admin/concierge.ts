@@ -100,6 +100,13 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   horizonDate.setUTCDate(horizonDate.getUTCDate() + windowDays);
   const horizonIso = horizonDate.toISOString().slice(0, 10);
 
+function buildMapsUrl(lat?: number | null, lng?: number | null): string | null {
+  if (typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)) {
+    return `https://www.google.com/maps?q=${lat},${lng}`;
+  }
+  return null;
+}
+
   const allStations = await queryAll<any>(
     db,
     `SELECT id, name, district, city_or_hub, address_line, pincode,
@@ -107,7 +114,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
             supports_cars, supports_heavy_trucks_buses,
             car_station_tariff_inr, truck_station_tariff_per_cyl_inr,
             default_car_platform_fee_inr, default_truck_flat_platform_fee_inr,
-            contact_phone_e164, whatsapp_phone_e164, google_maps_url
+            contact_phone_e164, whatsapp_phone_e164, latitude, longitude
      FROM stations
      ORDER BY is_owned_by_hsr DESC, name ASC`
   );
@@ -232,7 +239,8 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     recentStationBookings = await queryAll<any>(
       db,
       `SELECT sb.*, s.name AS station_name, s.address_line AS station_address,
-              s.google_maps_url AS station_maps_url, s.contact_phone_e164 AS station_phone,
+              s.latitude AS station_latitude, s.longitude AS station_longitude,
+              s.contact_phone_e164 AS station_phone,
               s.whatsapp_phone_e164 AS station_whatsapp, s.peso_license_no AS station_peso
        FROM station_bookings sb
        JOIN stations s ON s.id = sb.station_id
@@ -266,7 +274,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       bookingId: sb.id,
       stationName: sb.station_name || sb.station_id,
       stationAddress: sb.station_address || '',
-      stationMapsUrl: sb.station_maps_url,
+      stationMapsUrl: buildMapsUrl(sb.station_latitude, sb.station_longitude),
       stationPhone: sb.station_phone,
       stationWhatsapp: sb.station_whatsapp,
       pesoLicenseNo: sb.station_peso,
@@ -345,7 +353,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       bookingId: d.bookingId,
       stationName: station.name,
       stationAddress: station.address_line || '',
-      stationMapsUrl: station.google_maps_url,
+      stationMapsUrl: buildMapsUrl(station.latitude, station.longitude),
       stationPhone: station.contact_phone_e164,
       stationWhatsapp: station.whatsapp_phone_e164,
       pesoLicenseNo: station.peso_license_no,
