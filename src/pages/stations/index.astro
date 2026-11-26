@@ -1,0 +1,144 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getBusinessSettings, getDb, queryAll } from '../../lib/db';
+import { todayInIndia } from '../../lib/expiry';
+
+const db = getDb(Astro);
+const settings = await getBusinessSettings(db);
+const todayIst = todayInIndia();
+
+const stations = await queryAll<any>(
+  db,
+  `SELECT * FROM stations
+   WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+   ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END ASC, is_sponsored DESC, avg_rating DESC, name ASC`
+).catch(() => []);
+---
+
+<BaseLayout
+  locale="en"
+  title="Authorized PESO CNG Hydrotesting Stations Directory"
+  description="Browse verified PESO Form GCT CNG cylinder hydrostatic testing plants across Haryana and NCR. Compare transparent gate tariffs, heavy truck capability, and Mon-Fri slot availability."
+  canonicalPath="/stations/"
+  businessName={settings.business_name_en}
+  settings={settings}
+>
+  <section class="section" style="padding: 2.5rem 0 4rem;">
+    <div class="container">
+      <div class="dir-head">
+        <span class="trust-badge trust-badge-amber">Verified Station Marketplace &amp; Directory</span>
+        <h1>Authorized PESO CNG Hydrotesting Stations</h1>
+        <p class="dir-lead">
+          Each partner sets its own independent station gate tariff transparently before checkout. Only stations with active, non-expired PESO Form GCT authorization accept live Mon–Fri slot bookings.
+        </p>
+        <div class="filter-bar">
+          <input type="search" id="st-search" placeholder="Search city, district, PESO license..." class="f-input" />
+          <select id="st-vehicle" class="f-input">
+            <option value="ALL">All Vehicles</option>
+            <option value="TRUCK">Heavy Trucks / Buses (Jumbo Cylinders)</option>
+            <option value="BOOKABLE">Live Bookable Now Only</option>
+          </select>
+        </div>
+      </div>
+
+      {stations.length === 0 ? (
+        <div class="empty-box">
+          <h2>Partner Station Onboarding Underway</h2>
+          <p>
+            Active PESO partner stations appear here automatically once their Form GCT license validity is verified. Meanwhile you can <a href="/en/book/">book a slot or coordinate via our Rewari corridor desk</a>.
+          </p>
+        </div>
+      ) : (
+        <div class="station-grid" id="station-grid">
+          {stations.map((s) => {
+            const pesoValid = Boolean(s.peso_license_no && s.peso_valid_until && String(s.peso_valid_until) >= todayIst);
+            const canBookOnline = s.onboarding_status === 'PARTNER_ACTIVE' && pesoValid;
+            return (
+              <article
+                class="st-card"
+                data-search={`${s.name} ${s.district} ${s.city_or_hub} ${s.peso_license_no || ''}`.toLowerCase()}
+                data-truck={s.supports_heavy_trucks_buses ? '1' : '0'}
+                data-bookable={canBookOnline ? '1' : '0'}
+              >
+                <div class="st-top">
+                  <div>
+                    {s.is_sponsored === 1 && <span class="sp-badge">Sponsored</span>}
+                    <span class={`status-pill ${canBookOnline ? 'ok' : 'muted'}`}>
+                      {canBookOnline ? 'Live Slot Booking' : 'Directory Listing'}
+                    </span>
+                  </div>
+                  {s.review_count > 0 && (
+                    <span class="rating-pill">★ {Number(s.avg_rating).toFixed(1)} ({s.review_count})</span>
+                  )}
+                </div>
+
+                <h2><a href={`/stations/${s.id}/`}>{s.name}</a></h2>
+                <p class="st-loc">{s.city_or_hub}, {s.district} &bull; {s.address_line}</p>
+
+                <div class="st-meta">
+                  <div><span>PESO License</span><strong>{s.peso_license_no || 'Pending Verification'}</strong></div>
+                  <div><span>Valid Until</span><strong>{s.peso_valid_until || 'Verification Pending'}</strong></div>
+                  <div><span>Station Car Tariff</span><strong>&#8377;{s.car_station_tariff_inr}</strong></div>
+                  <div><span>Truck / Bus Support</span><strong>{s.supports_heavy_trucks_buses ? `Yes (up to ${s.max_cylinder_length_mm || 1950} mm)` : 'Cars / LCV Only'}</strong></div>
+                </div>
+
+                <div class="st-actions">
+                  <a href={`/stations/${s.id}/`} class="btn-outline">View PESO Details</a>
+                  {canBookOnline ? (
+                    <a href={`/book/${s.id}/`} class="btn-primary">Book Mon–Fri Slot →</a>
+                  ) : (
+                    <a href="/en/contact/" class="btn-muted">Request Callback</a>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  </section>
+
+  <script>
+    const qInput = document.getElementById('st-search') as HTMLInputElement | null;
+    const vSel = document.getElementById('st-vehicle') as HTMLSelectElement | null;
+    const filterCards = () => {
+      const q = (qInput?.value || '').trim().toLowerCase();
+      const v = vSel?.value || 'ALL';
+      document.querySelectorAll('.st-card').forEach((el) => {
+        const card = el as HTMLElement;
+        const matchQ = !q || (card.dataset.search || '').includes(q);
+        const matchV = v === 'ALL' || (v === 'TRUCK' && card.dataset.truck === '1') || (v === 'BOOKABLE' && card.dataset.bookable === '1');
+        card.hidden = !(matchQ && matchV);
+      });
+    };
+    qInput?.addEventListener('input', filterCards);
+    vSel?.addEventListener('change', filterCards);
+  </script>
+
+  <style>
+    .dir-head { max-width: 820px; margin: 0 auto 2rem; text-align: center; }
+    .dir-head h1 { font-size: clamp(1.75rem, 3.5vw, 2.35rem); color: #0a1128; margin: 0.6rem 0 0.5rem; }
+    .dir-lead { color: #475569; font-size: 1rem; margin: 0 0 1.25rem; }
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: center; }
+    .f-input { padding: 0.6rem 0.9rem; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 0.92rem; min-width: 240px; }
+    .empty-box { max-width: 680px; margin: 2rem auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 2rem; text-align: center; }
+    .station-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 1.25rem; }
+    .st-card { background: #fff; border: 1.5px solid #e2e8f0; border-radius: 16px; padding: 1.35rem; display: flex; flex-direction: column; gap: 0.75rem; }
+    .st-top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+    .sp-badge { background: #fef3c7; color: #92400e; font-size: 0.72rem; font-weight: 800; padding: 0.2rem 0.5rem; border-radius: 6px; margin-right: 0.35rem; }
+    .status-pill { font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 999px; }
+    .status-pill.ok { background: #dcfce7; color: #166534; }
+    .status-pill.muted { background: #f1f5f9; color: #475569; }
+    .rating-pill { font-size: 0.8rem; font-weight: 700; color: #0a1128; }
+    .st-card h2 { margin: 0; font-size: 1.15rem; }
+    .st-card h2 a { color: #0a1128; text-decoration: none; }
+    .st-loc { font-size: 0.84rem; color: #64748b; margin: 0; }
+    .st-meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.55rem; background: #f8fafc; border-radius: 10px; padding: 0.75rem; font-size: 0.8rem; }
+    .st-meta span { display: block; color: #64748b; font-size: 0.72rem; }
+    .st-meta strong { color: #0a1128; }
+    .st-actions { display: flex; gap: 0.65rem; margin-top: auto; padding-top: 0.5rem; }
+    .btn-primary { flex: 1; background: #ea580c; color: #fff; text-align: center; padding: 0.6rem; border-radius: 8px; font-weight: 700; text-decoration: none; font-size: 0.86rem; }
+    .btn-outline { border: 1px solid #cbd5e1; color: #0a1128; padding: 0.6rem 0.85rem; border-radius: 8px; font-weight: 700; text-decoration: none; font-size: 0.84rem; }
+    .btn-muted { flex: 1; background: #0a1128; color: #fff; text-align: center; padding: 0.6rem; border-radius: 8px; font-weight: 700; text-decoration: none; font-size: 0.86rem; }
+  </style>
+</BaseLayout>

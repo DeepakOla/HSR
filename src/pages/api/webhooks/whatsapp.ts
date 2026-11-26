@@ -66,7 +66,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           `• *Date & Slot:* ${bookingInfo.slot_date || 'Today'} at ${bookingInfo.slot_start_time || '09:00'}\n` +
           `• *Status:* ${bookingInfo.reservation_state}\n\n` +
           `📋 *Documents to Bring:* Original Vehicle RC & previous cylinder test certificate (if available).\n` +
-          `🌐 *Live Bay Tracker & Gate Pass QR:* https://hsr.kumardeepakola.workers.dev/booking-status/${bookingInfo.booking_token}`;
+          `🌐 *Live Appointment Tracker & Gate Pass QR:* https://hsr.kumardeepakola.workers.dev/booking-status/${bookingInfo.booking_token}`;
 
         await sendMetaFreeServiceReply(env, senderWaDigits, replyText);
       }

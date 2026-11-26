@@ -1,0 +1,365 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { requireRole } from '../../lib/auth';
+import { getDb, queryAll } from '../../lib/db';
+import { todayInIndia } from '../../lib/expiry';
+import { getRuntimeEnv } from '../../lib/runtime-env';
+
+const env = getRuntimeEnv(Astro.locals);
+const auth = await requireRole(Astro.request, env, ['OWNER']);
+if (!auth.ok) return auth.response;
+
+const db = getDb(Astro);
+const todayIst = todayInIndia();
+const stations = await queryAll<any>(
+  db,
+  'SELECT * FROM stations ORDER BY is_owned_by_hsr DESC, created_at ASC'
+).catch(() => []);
+---
+
+<AdminLayout title="Partner Stations & Quotas" activeNav="stations">
+  <div class="st-wrap">
+    <header class="st-head">
+      <div>
+        <p class="eyebrow">MULTI-STATION MARKETPLACE / PESO COMPLIANCE</p>
+        <h1>PESO Station Onboarding, Quotas &amp; Independent Tariffs</h1>
+        <p class="sub">
+          Onboard and activate authorized PESO Form GCT facilities. Activation is blocked unless a valid non-expired PESO license is recorded. Partners retain 100% independent gate pricing authority (no global price floors).
+        </p>
+      </div>
+      <a href="/admin/controls/" class="btn-outline">Platform Fee &amp; GST Controls →</a>
+    </header>
+
+    <div class="two-col">
+      <section class="card">
+        <h2>Onboard / Update Testing Station</h2>
+        <form id="station-form" class="stack">
+          <div class="grid-2">
+            <label class="field">
+              <span>Station Slug ID *</span>
+              <input id="st-id" required placeholder="e.g. vsm-bilaspur" pattern="[a-z0-9-]+" class="input mono" />
+            </label>
+            <label class="field">
+              <span>Station Display Name *</span>
+              <input id="st-name" required placeholder="VSM CNG Hydrotest Plant" class="input" />
+            </label>
+          </div>
+          <div class="grid-2">
+            <label class="field">
+              <span>Legal Entity Name (G.S.R. 789(E))</span>
+              <input id="st-legal" placeholder="VSM Energy Systems Pvt Ltd" class="input" />
+            </label>
+            <label class="field">
+              <span>GSTIN / Udyam Reg No.</span>
+              <input id="st-gstin" placeholder="06AAACV1234F1Z5" class="input mono" />
+            </label>
+          </div>
+          <div class="grid-3">
+            <label class="field">
+              <span>PESO License No *</span>
+              <input id="st-peso-no" placeholder="A/G/NC/HN/GCT/..." class="input mono" />
+            </label>
+            <label class="field">
+              <span>PESO Valid Until (YYYY-MM-DD)</span>
+              <input id="st-peso-exp" type="date" class="input" />
+            </label>
+            <label class="field">
+              <span>Lifecycle Status</span>
+              <select id="st-status" class="input">
+                <option value="DRAFT">DRAFT (Hidden)</option>
+                <option value="LISTED_UNCLAIMED">LISTED_UNCLAIMED (Directory Only)</option>
+                <option value="PARTNER_ACTIVE">PARTNER_ACTIVE (Bookable)</option>
+                <option value="PAUSED">PAUSED</option>
+                <option value="SUSPENDED">SUSPENDED</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid-3">
+            <label class="field">
+              <span>District *</span>
+              <input id="st-district" required value="Rewari" class="input" />
+            </label>
+            <label class="field">
+              <span>City / Hub *</span>
+              <input id="st-hub" required value="Dharuhera" class="input" />
+            </label>
+            <label class="field">
+              <span>Daily PESO Cap (Cylinders)</span>
+              <input id="st-cap" type="number" min="1" value="25" class="input" />
+            </label>
+          </div>
+          <label class="field">
+            <span>Street Address *</span>
+            <input id="st-addr" required placeholder="NH-48 Service Road, Tehsil..." class="input" />
+          </label>
+          <div class="grid-2">
+            <label class="field">
+              <span>Partner Car Gate Tariff (₹, set by Partner) *</span>
+              <input id="st-car-tariff" type="number" min="0" value="1800" class="input" />
+            </label>
+            <label class="field">
+              <span>Partner Truck Tariff per Cylinder (₹)</span>
+              <input id="st-truck-tariff" type="number" min="0" value="1500" class="input" />
+            </label>
+          </div>
+          <div class="grid-2">
+            <label class="field">
+              <span>HSR Car Platform Fee (₹)</span>
+              <input id="st-car-fee" type="number" min="0" value="199" class="input" />
+            </label>
+            <label class="field">
+              <span>HSR Truck Flat Platform Fee (₹)</span>
+              <input id="st-truck-fee" type="number" min="0" value="499" class="input" />
+            </label>
+          </div>
+          <div class="grid-3">
+            <label class="check"><input type="checkbox" id="st-cars" checked /> Supports Cars</label>
+            <label class="check"><input type="checkbox" id="st-trucks" /> Supports Heavy Trucks/Buses</label>
+            <label class="check"><input type="checkbox" id="st-seed-quotas" checked /> Seed Mon–Fri Quotas (Sat/Sun Closed)</label>
+          </div>
+          <div class="grid-2">
+            <label class="field">
+              <span>Max Cylinder Length (mm, e.g. 1950 jumbo)</span>
+              <input id="st-max-len" type="number" min="500" value="1950" class="input" />
+            </label>
+            <label class="field">
+              <span>Embed Allowed Origins (comma-separated HTTPS)</span>
+              <input id="st-origins" placeholder="https://partner-site.in" class="input" />
+            </label>
+          </div>
+          <label class="check"><input type="checkbox" id="st-sponsored" /> Mark as Sponsored Listing (requires explicit badge)</label>
+          <button type="submit" class="btn-primary">Save Station &amp; Weekday Quotas</button>
+          <div id="st-msg" class="msg" hidden></div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Date Blackout Override &amp; Staff Scoping</h2>
+        <p class="hint">Close specific dates (maintenance / holidays) or assign staff emails/phones to manage a specific partner station.</p>
+
+        <form id="override-form" class="stack" style="margin-bottom: 1.5rem;">
+          <h3>1. Add Date Closure / Quota Override</h3>
+          <div class="grid-2">
+            <label class="field">
+              <span>Station</span>
+              <select id="ov-station" class="input">
+                {stations.map((s) => <option value={s.id}>{s.name} ({s.id})</option>)}
+              </select>
+            </label>
+            <label class="field">
+              <span>Date *</span>
+              <input id="ov-date" type="date" required class="input" />
+            </label>
+          </div>
+          <div class="grid-2">
+            <label class="field">
+              <span>Reason</span>
+              <input id="ov-reason" placeholder="Calibration / Gazetted Holiday" class="input" />
+            </label>
+            <label class="check" style="align-self: end; padding-bottom: 0.45rem;">
+              <input type="checkbox" id="ov-closed" checked /> Close Entire Day (__ALL__)
+            </label>
+          </div>
+          <button type="submit" class="btn-secondary">Save Date Override</button>
+          <div id="ov-msg" class="msg" hidden></div>
+        </form>
+
+        <form id="staff-form" class="stack">
+          <h3>2. Map Staff / Operator to Station</h3>
+          <div class="grid-2">
+            <label class="field">
+              <span>Station</span>
+              <select id="sf-station" class="input">
+                {stations.map((s) => <option value={s.id}>{s.name} ({s.id})</option>)}
+              </select>
+            </label>
+            <label class="field">
+              <span>Staff Email or +91 Phone *</span>
+              <input id="sf-user" required placeholder="operator@station.in" class="input" />
+            </label>
+          </div>
+          <label class="field">
+            <span>Station Role</span>
+            <select id="sf-role" class="input">
+              <option value="STATION_OPERATOR">STATION_OPERATOR</option>
+              <option value="STATION_OWNER">STATION_OWNER</option>
+            </select>
+          </label>
+          <button type="submit" class="btn-secondary">Assign Station Staff</button>
+          <div id="sf-msg" class="msg" hidden></div>
+        </form>
+      </section>
+    </div>
+
+    <section class="card" style="margin-top: 1.5rem;">
+      <h2>Registered Stations ({stations.length})</h2>
+      <div class="table-wrap">
+        <table class="st-table">
+          <thead>
+            <tr>
+              <th>Station / Legal Entity</th>
+              <th>PESO License &amp; Validity</th>
+              <th>Status</th>
+              <th>Independent Gate Tariff</th>
+              <th>HSR Platform Fee</th>
+              <th>Quick Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stations.map((s) => {
+              const expired = !s.peso_valid_until || String(s.peso_valid_until) < todayIst;
+              return (
+                <tr>
+                  <td>
+                    <strong>{s.name}</strong> {s.is_sponsored ? <span class="badge-sp">Sponsored</span> : null}
+                    <div class="sub">{s.id} &bull; {s.district} &bull; {s.legal_entity_name || 'Pending legal name'}</div>
+                  </td>
+                  <td>
+                    <code class="mono">{s.peso_license_no || 'UNVERIFIED'}</code>
+                    <div class={`sub ${expired ? 'txt-danger' : 'txt-ok'}`}>
+                      {s.peso_valid_until ? `Valid until ${s.peso_valid_until}` : 'Expiry missing'} {expired ? '(Booking Blocked)' : '(Active)'}
+                    </div>
+                  </td>
+                  <td><span class="pill">{s.onboarding_status}</span></td>
+                  <td>Car: &#8377;{s.car_station_tariff_inr} {s.truck_station_tariff_per_cyl_inr ? `| Truck: ₹${s.truck_station_tariff_per_cyl_inr}/cyl` : ''}</td>
+                  <td>Car: &#8377;{s.default_car_platform_fee_inr} | Truck: &#8377;{s.default_truck_flat_platform_fee_inr}</td>
+                  <td>
+                    <a href={`/book/${s.id}/`} class="link-btn">Preview Checkout</a>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const stationForm = document.getElementById('station-form') as HTMLFormElement | null;
+    const stMsg = document.getElementById('st-msg') as HTMLElement | null;
+
+    stationForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!stMsg) return;
+      stMsg.hidden = false;
+      stMsg.className = 'msg';
+      stMsg.textContent = 'Saving station...';
+
+      const payload = {
+        id: (document.getElementById('st-id') as HTMLInputElement).value.trim(),
+        name: (document.getElementById('st-name') as HTMLInputElement).value.trim(),
+        legalEntityName: (document.getElementById('st-legal') as HTMLInputElement).value.trim() || null,
+        gstin: (document.getElementById('st-gstin') as HTMLInputElement).value.trim() || null,
+        pesoLicenseNo: (document.getElementById('st-peso-no') as HTMLInputElement).value.trim() || null,
+        pesoValidUntil: (document.getElementById('st-peso-exp') as HTMLInputElement).value.trim() || null,
+        onboardingStatus: (document.getElementById('st-status') as unknown as HTMLSelectElement | null)?.value || 'DRAFT',
+        district: (document.getElementById('st-district') as HTMLInputElement).value.trim(),
+        cityOrHub: (document.getElementById('st-hub') as HTMLInputElement).value.trim(),
+        addressLine: (document.getElementById('st-addr') as HTMLInputElement).value.trim(),
+        dailyPesoCapCylinders: Number((document.getElementById('st-cap') as HTMLInputElement).value || 25),
+        carStationTariffInr: Number((document.getElementById('st-car-tariff') as HTMLInputElement).value || 1800),
+        truckStationTariffPerCylInr: Number((document.getElementById('st-truck-tariff') as HTMLInputElement).value || 1500),
+        defaultCarPlatformFeeInr: Number((document.getElementById('st-car-fee') as HTMLInputElement).value || 199),
+        defaultTruckFlatPlatformFeeInr: Number((document.getElementById('st-truck-fee') as HTMLInputElement).value || 499),
+        supportsCars: (document.getElementById('st-cars') as HTMLInputElement).checked,
+        supportsHeavyTrucksBuses: (document.getElementById('st-trucks') as HTMLInputElement).checked,
+        seedDefaultWeekdayQuotas: (document.getElementById('st-seed-quotas') as HTMLInputElement).checked,
+        maxCylinderLengthMm: Number((document.getElementById('st-max-len') as HTMLInputElement).value || 1950),
+        embedAllowedOrigins: (document.getElementById('st-origins') as HTMLInputElement).value.trim() || null,
+        isSponsored: (document.getElementById('st-sponsored') as HTMLInputElement).checked,
+      };
+
+      const res = await fetch('/api/admin/stations/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json: any = await res.json();
+      if (!res.ok) {
+        stMsg.className = 'msg err';
+        stMsg.textContent = json?.error?.message || 'Error saving station';
+        return;
+      }
+      stMsg.className = 'msg ok';
+      stMsg.textContent = `Saved ${json.data?.stationId || payload.id}. Refreshing...`;
+      window.location.reload();
+    });
+
+    document.getElementById('override-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const ovMsg = document.getElementById('ov-msg') as HTMLElement;
+      ovMsg.hidden = false;
+      const res = await fetch('/api/admin/stations/', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'UPSERT_OVERRIDE',
+          stationId: (document.getElementById('ov-station') as unknown as HTMLSelectElement | null)?.value || '',
+          override: {
+            slotDate: (document.getElementById('ov-date') as HTMLInputElement).value,
+            slotCode: '__ALL__',
+            isClosed: (document.getElementById('ov-closed') as HTMLInputElement).checked,
+            reason: (document.getElementById('ov-reason') as HTMLInputElement).value.trim() || 'Station closure',
+          },
+        }),
+      });
+      const j: any = await res.json();
+      ovMsg.className = res.ok ? 'msg ok' : 'msg err';
+      ovMsg.textContent = res.ok ? 'Date override recorded.' : (j?.error?.message || 'Failed');
+    });
+
+    document.getElementById('staff-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const sfMsg = document.getElementById('sf-msg') as HTMLElement;
+      sfMsg.hidden = false;
+      const res = await fetch('/api/admin/stations/', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action: 'ASSIGN_STAFF',
+          stationId: (document.getElementById('sf-station') as unknown as HTMLSelectElement | null)?.value || '',
+          staffEmailOrPhone: (document.getElementById('sf-user') as HTMLInputElement).value.trim(),
+          staffRole: (document.getElementById('sf-role') as unknown as HTMLSelectElement | null)?.value || 'STATION_OPERATOR',
+        }),
+      });
+      const j: any = await res.json();
+      sfMsg.className = res.ok ? 'msg ok' : 'msg err';
+      sfMsg.textContent = res.ok ? 'Staff operator scoped to station.' : (j?.error?.message || 'Failed');
+    });
+  </script>
+
+  <style>
+    .st-wrap { max-width: 1200px; margin: 0 auto; }
+    .st-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+    .eyebrow { font-size: 0.72rem; font-weight: 800; color: #0284c7; margin: 0 0 0.25rem; letter-spacing: 0.06em; }
+    .st-head h1 { margin: 0; font-size: 1.6rem; color: #0a1128; }
+    .sub { color: #64748b; font-size: 0.85rem; margin: 0.25rem 0 0; }
+    .btn-outline { border: 1px solid #0a1128; color: #0a1128; padding: 0.5rem 0.9rem; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 0.85rem; }
+    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1rem; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.25rem; }
+    .card h2 { margin: 0 0 0.75rem; font-size: 1.12rem; color: #0a1128; }
+    .card h3 { margin: 0 0 0.5rem; font-size: 0.96rem; color: #0f172a; }
+    .stack { display: flex; flex-direction: column; gap: 0.65rem; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.65rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.65rem; }
+    .field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.78rem; font-weight: 600; color: #334155; }
+    .input { padding: 0.5rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 0.86rem; }
+    .check { display: flex; align-items: center; gap: 0.45rem; font-size: 0.82rem; font-weight: 600; color: #334155; }
+    .mono { font-family: monospace; }
+    .btn-primary { background: #ea580c; color: #fff; border: none; padding: 0.65rem 1rem; border-radius: 8px; font-weight: 700; cursor: pointer; }
+    .btn-secondary { background: #0a1128; color: #fff; border: none; padding: 0.55rem 0.9rem; border-radius: 8px; font-weight: 700; cursor: pointer; }
+    .msg { padding: 0.55rem 0.75rem; border-radius: 7px; font-size: 0.84rem; background: #f1f5f9; }
+    .msg.ok { background: #dcfce7; color: #166534; }
+    .msg.err { background: #fee2e2; color: #991b1b; }
+    .table-wrap { overflow-x: auto; }
+    .st-table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    .st-table th, .st-table td { text-align: left; padding: 0.65rem; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+    .st-table th { background: #f8fafc; font-weight: 700; }
+    .pill { background: #e0f2fe; color: #0369a1; padding: 0.2rem 0.5rem; border-radius: 999px; font-size: 0.74rem; font-weight: 700; }
+    .badge-sp { background: #fef3c7; color: #92400e; padding: 0.1rem 0.4rem; border-radius: 5px; font-size: 0.7rem; font-weight: 800; }
+    .txt-danger { color: #b91c1c; font-weight: 600; }
+    .txt-ok { color: #15803d; font-weight: 600; }
+    .link-btn { color: #0284c7; font-weight: 700; text-decoration: none; }
+  </style>
+</AdminLayout>

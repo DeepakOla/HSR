@@ -19,7 +19,7 @@ interface RetestDueModalProps {
   onClose: () => void;
   bookUrl?: string;
   initialPath?: 'calculate' | 'assist';
-  initialFlatAdvancePaise?: number;
+  initialFlatAdvancePaise?: number | null;
 }
 
 export default function RetestDueModal({
@@ -55,13 +55,15 @@ export default function RetestDueModal({
   const [reminderMobile, setReminderMobile] = useState<string>('');
   const [reminderLoading, setReminderLoading] = useState<boolean>(false);
   const [reminderSuccess, setReminderSuccess] = useState<string>('');
-  const [flatAdvancePaise, setFlatAdvancePaise] = useState<number>(initialFlatAdvancePaise ?? 50000);
+  const [flatAdvancePaise, setFlatAdvancePaise] = useState<number | null>(initialFlatAdvancePaise ?? null);
 
   useEffect(() => {
     fetch('/api/public/config/')
       .then((r) => r.json())
       .then((d: any) => {
-        if (d?.data?.flatAdvancePaise) setFlatAdvancePaise(d.data.flatAdvancePaise);
+        if (d?.data && 'flatAdvancePaise' in d.data) {
+          setFlatAdvancePaise(d.data.flatAdvancePaise ?? null);
+        }
       })
       .catch(() => {});
   }, []);
@@ -610,7 +612,11 @@ export default function RetestDueModal({
                       textDecoration: 'none',
                     }}
                   >
-                    ⚡ {hindi ? `अभी ${inr(flatAdvancePaise)} अग्रिम पर स्लॉट बुक करें` : `Book Testing Slot (From ${inr(flatAdvancePaise)} Advance) →`}
+                    ⚡ {flatAdvancePaise === null
+                      ? (hindi ? 'फ़ोन/WhatsApp द्वारा स्लॉट बुक करें →' : 'Contact Station to Book Slot →')
+                      : flatAdvancePaise === 0
+                        ? (hindi ? 'मुफ़्त स्लॉट बुक करें (केंद्र पर भुगतान) →' : 'Book Free Slot (Pay at Station) →')
+                        : (hindi ? `अभी ${inr(flatAdvancePaise)} अग्रिम पर स्लॉट बुक करें` : `Book Testing Slot (From ${inr(flatAdvancePaise)} Advance) →`)}
                   </a>
                   <button
                     type="button"
@@ -710,7 +716,11 @@ export default function RetestDueModal({
                           textDecoration: 'none',
                         }}
                       >
-                        ⚡ {hindi ? `स्लॉट बुक करें (${inr(flatAdvancePaise)} अग्रिम)` : `Book Retest Slot (From ${inr(flatAdvancePaise)} Advance) →`}
+                        ⚡ {flatAdvancePaise === null
+                          ? (hindi ? 'फ़ोन/WhatsApp द्वारा स्लॉट बुक करें →' : 'Contact Station to Book Slot →')
+                          : flatAdvancePaise === 0
+                            ? (hindi ? 'मुफ़्त रीटेस्ट स्लॉट बुक करें →' : 'Book Free Retest Slot →')
+                            : (hindi ? `स्लॉट बुक करें (${inr(flatAdvancePaise)} अग्रिम)` : `Book Retest Slot (From ${inr(flatAdvancePaise)} Advance) →`)}
                       </a>
                     </div>
                   );

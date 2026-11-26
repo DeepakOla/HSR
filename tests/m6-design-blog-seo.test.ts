@@ -66,7 +66,8 @@ describe('Milestone M6: UI/UX Redesign, Blog & Local SEO', () => {
       });
 
       expect(schema['@context']).toBe('https://schema.org');
-      expect(schema['@type']).toBe('AutoRepair');
+      expect(schema['@type']).toBe('AutomotiveBusiness');
+      expect(schema.additionalType).toBe('https://schema.org/AutoRepair');
       expect(schema.name).toBe('HSR Hydro Testing');
       expect(schema.address).toBeDefined();
       expect(schema.address.addressLocality).toBe('Rewari');

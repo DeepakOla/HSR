@@ -1,0 +1,500 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { createMockD1 } from './helpers/d1-mock';
+import { seedStaffAndCreateAuth, setupMockJwksServer, type MockJwksServer } from './helpers/jwt-mock';
+import { GET as dueDateLookupGet } from '../src/pages/api/public/due-date-lookup';
+import { GET as publicConfigGet } from '../src/pages/api/public/config';
+import { POST as createHoldPost } from '../src/pages/api/booking/create-hold';
+import { POST as fleetIntakePost } from '../src/pages/api/admin/import-fleet-intake';
+import { GET as stationsGet, POST as stationsPost, PATCH as stationsPatch } from '../src/pages/api/admin/stations';
+import { POST as platformControlsPost } from '../src/pages/api/admin/platform-controls';
+import {
+  GET as reserveSlotGet,
+  POST as reserveSlotPost,
+  DELETE as reserveSlotDelete,
+} from '../src/pages/api/booking/reserve-slot';
+import { handleMultiplexedCron } from '../src/lib/cron-multiplexer';
+
+function makeLocals(db: D1Database, server?: MockJwksServer) {
+  return {
+    runtime: {
+      env: {
+        DB: db,
+        ACCESS_TEAM_DOMAIN: server?.domain ?? 'hsr-test.cloudflareaccess.com',
+        ACCESS_AUDIENCE: server?.audience ?? 'hsr-test-audience-tag',
+      },
+    },
+  };
+}
+
+function getNextWeekdayDate(daysAhead = 2): string {
+  const istNow = new Date(Date.now() + 5.5 * 3600 * 1000);
+  istNow.setUTCDate(istNow.getUTCDate() + daysAhead);
+  while (istNow.getUTCDay() === 0 || istNow.getUTCDay() === 6) {
+    istNow.setUTCDate(istNow.getUTCDate() + 1);
+  }
+  return istNow.toISOString().slice(0, 10);
+}
+
+function getNextWeekendDate(): string {
+  const istNow = new Date(Date.now() + 5.5 * 3600 * 1000);
+  istNow.setUTCDate(istNow.getUTCDate() + 1);
+  while (istNow.getUTCDay() !== 0 && istNow.getUTCDay() !== 6) {
+    istNow.setUTCDate(istNow.getUTCDate() + 1);
+  }
+  return istNow.toISOString().slice(0, 10);
+}
+
+let activeServer: MockJwksServer | null = null;
+afterEach(() => {
+  activeServer?.uninstall();
+  activeServer = null;
+});
+
+describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & Legal Guardrails', () => {
+  it('Stage A: Fleet intake FIELD_VISIT & CSV link leads -> parties -> vehicles -> jumbo cylinders & Priority 3 lookup (Zero PII)', async () => {
+    const db = createMockD1({ applyMigrations: true });
+    activeServer = await setupMockJwksServer();
+    const auth = await seedStaffAndCreateAuth(db, 'OWNER', 'owner@hsrgreenenergy.com', activeServer);
+
+    await db
+      .prepare(
+        `INSERT INTO pilot_fleet_leads (lead_id, cluster, company_name, verified_phone, total_trucks_buses)
+         VALUES ('L001', 'Rewari-Bawal', 'Sharma Fleet Logistics', '9811223344', 10)`
+      )
+      .run();
+
+    const headers = new Headers(auth.headers);
+    headers.set('content-type', 'application/json');
+    headers.set('origin', 'https://hsr.example');
+
+    const visitReq = new Request('https://hsr.example/api/admin/import-fleet-intake/', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        mode: 'FIELD_VISIT',
+        leadId: 'L001',
+        companyName: 'Sharma Fleet Logistics',
+        phone: '9811223344',
+        totalFleetVehicles: 10,
+        cngVehiclesCount: 5,
+        vehicles: [
+          {
+            registration: 'HR47X1234',
+            vehicleCategory: 'TRUCK_BUS',
+            defaultCylinderCount: 6,
+            rcRegDate: '2022-04-15',
+            cylinders: [
+              {
+                serialNumber: 'EKC-JUMBO-01',
+                manufacturer: 'EKC',
+                manufacturingDate: '2023-05',
+                cylinderLengthMm: 1850,
+              },
+              {
+                serialNumber: 'EKC-JUMBO-02',
+                manufacturer: 'EKC',
+                manufacturingDate: '2024-08-10',
+                cylinderLengthMm: 1850,
+              },
+            ],
+          },
+        ],
+      }),
+    });
+
+    const intakeRes = await fleetIntakePost({ request: visitReq, locals: makeLocals(db, activeServer) } as any);
+    expect(intakeRes.status).toBe(200);
+    const intakeJson = (await intakeRes.json()) as any;
+    expect(intakeJson.data.vehiclesUpserted).toBe(1);
+    expect(intakeJson.data.cylindersUpserted).toBe(2);
+    expect(intakeJson.data.jumboCylindersFlagged).toBe(2);
+    expect(intakeJson.data.remindersEnqueued).toBeGreaterThanOrEqual(1);
+
+    // Priority 3 homepage due-date lookup queries vehicles + cylinders directly with YYYY-MM normalization and ZERO PII
+    const lookupUrl = new URL('https://hsr.example/api/public/due-date-lookup/?regNumber=HR47X1234&locale=en');
+    const lookupRes = await dueDateLookupGet({
+      request: new Request(lookupUrl, { headers: { 'cf-connecting-ip': '10.10.0.1' } }),
+      url: lookupUrl,
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(lookupRes.status).toBe(200);
+    const lookupJson = (await lookupRes.json()) as any;
+    expect(lookupJson.data.found).toBe(true);
+    expect(lookupJson.data.totalCylindersLogged).toBe(2);
+    expect(lookupJson.data.records[0].nextDueDate).toBe('2026-05-01');
+    const serialized = JSON.stringify(lookupJson);
+    expect(serialized).not.toContain('9811223344');
+    expect(serialized).not.toContain('Sharma Fleet');
+  });
+
+  it('Stage B: 3-state per-category advance authority (NULL -> 422, 0 -> CONFIRMED bypasses SETUP_REQUIRED VPA, config fail-closed)', async () => {
+    const db = createMockD1({ applyMigrations: true });
+
+    // Config reports fail-closed paymentConfigured: false when SETUP_REQUIRED
+    const cfgRes = await publicConfigGet({
+      request: new Request('https://hsr.example/api/public/config/'),
+      locals: makeLocals(db),
+    } as any);
+    const cfgJson = (await cfgRes.json()) as any;
+    expect(cfgJson.data.paymentConfigured).toBe(false);
+    expect(cfgJson.data.vpaId).toBeNull();
+
+    // Ensure future snapshot exists
+    const slotDate = getNextWeekdayDate(3);
+    const dow = new Date(`${slotDate}T00:00:00Z`).getUTCDay();
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO daily_slot_snapshots (
+          service_date, weekday, slot_template_id, slot_label_en, slot_label_hi, start_time, end_time,
+          slot_capacity, daily_capacity, config_version, is_closed, is_public, interval_minutes
+        ) VALUES (?, ?, 1, '10:00 AM', '10:00 AM', '10:00', '10:20', 4, 25, 1, 0, 1, 20)`
+      )
+      .bind(slotDate, dow)
+      .run();
+    const snap = await db
+      .prepare(
+        `SELECT id FROM daily_slot_snapshots
+         WHERE is_closed = 0 AND is_public = 1 AND service_date >= ?
+         ORDER BY service_date ASC, start_time ASC LIMIT 1`
+      )
+      .bind(slotDate)
+      .first<{ id: number }>();
+
+    // State 3: advance_paise = NULL -> WEB create-hold rejected with 422 ONLINE_BOOKING_UNCONFIGURED
+    await db.prepare('UPDATE vehicle_categories SET advance_paise = NULL WHERE id = 4').run();
+    const nullRes = await createHoldPost({
+      request: new Request('https://hsr.example/api/booking/create-hold/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://hsr.example', 'cf-connecting-ip': '10.10.0.2' },
+        body: JSON.stringify({
+          locale: 'en',
+          slotSnapshotId: snap!.id,
+          categoryId: 4,
+          vehicleType: 'Car',
+          customerName: 'Blocked Online Customer',
+          mobile: '9876500001',
+          vehicleRegistration: 'HR36AB1111',
+          source: 'WEB',
+          idempotencyKey: 'key-null-advance',
+        }),
+      }),
+      locals: makeLocals(db),
+    } as any);
+    expect(nullRes.status).toBe(422);
+    const nullJson = (await nullRes.json()) as any;
+    expect(nullJson.error.code).toBe('ONLINE_BOOKING_UNCONFIGURED');
+
+    // State 2: advance_paise = 0 -> CONFIRMED + PAID_AT_COUNTER even when VPA is SETUP_REQUIRED
+    await db.prepare('UPDATE vehicle_categories SET advance_paise = 0 WHERE id = 4').run();
+    const freeRes = await createHoldPost({
+      request: new Request('https://hsr.example/api/booking/create-hold/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://hsr.example', 'cf-connecting-ip': '10.10.0.3' },
+        body: JSON.stringify({
+          locale: 'en',
+          slotSnapshotId: snap!.id,
+          categoryId: 4,
+          vehicleType: 'Car',
+          customerName: 'Free Slot Customer',
+          mobile: '9876500002',
+          vehicleRegistration: 'HR36AB2222',
+          source: 'WEB',
+          idempotencyKey: 'key-zero-advance',
+        }),
+      }),
+      locals: makeLocals(db),
+    } as any);
+    expect(freeRes.status).toBe(201);
+    const freeJson = (await freeRes.json()) as any;
+    expect(freeJson.data.reservationState).toBe('CONFIRMED');
+    expect(freeJson.data.paymentState).toBe('PAID_AT_COUNTER');
+    expect(freeJson.data.pricing.advancePaise).toBe(0);
+    expect(freeJson.data.pricing.balancePaise).toBe(295000);
+    expect(freeJson.data.upiUri).toBeNull();
+  });
+
+  it('Stage C: Multi-station onboarding guardrails, weekday quotas, race-safe limits, expired PESO block, double-cancel lock & cron expiry', async () => {
+    const db = createMockD1({ applyMigrations: true });
+    activeServer = await setupMockJwksServer();
+    const auth = await seedStaffAndCreateAuth(db, 'OWNER', 'owner@hsrgreenenergy.com', activeServer);
+
+    const ownerHeaders = new Headers(auth.headers);
+    ownerHeaders.set('content-type', 'application/json');
+    ownerHeaders.set('origin', 'https://hsr.example');
+
+    // 1. Legal Guardrail: Global price floor rejected in both platform-controls and stations
+    const floorCtrlRes = await platformControlsPost({
+      request: new Request('https://hsr.example/api/admin/platform-controls/', {
+        method: 'POST',
+        headers: ownerHeaders,
+        body: JSON.stringify({ enforce_price_floor: 2500 }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(floorCtrlRes.status).toBe(400);
+
+    const floorStRes = await stationsPost({
+      request: new Request('https://hsr.example/api/admin/stations/', {
+        method: 'POST',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          id: 'test-floor',
+          name: 'Test Station',
+          district: 'Rewari',
+          cityOrHub: 'Dharuhera',
+          addressLine: 'NH-48',
+          carStationTariffInr: 1800,
+          minPriceFloor: 1800,
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(floorStRes.status).toBe(400);
+
+    // 2. Legal Guardrail: PARTNER_ACTIVE blocked without valid PESO license & future expiry
+    const noPesoRes = await stationsPost({
+      request: new Request('https://hsr.example/api/admin/stations/', {
+        method: 'POST',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          id: 'no-peso-station',
+          name: 'Unverified Station',
+          district: 'Rewari',
+          cityOrHub: 'Bawal',
+          addressLine: 'IMT Bawal',
+          carStationTariffInr: 1800,
+          onboardingStatus: 'PARTNER_ACTIVE',
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(noPesoRes.status).toBe(400);
+
+    // 3. Onboard valid PARTNER_ACTIVE station with Mon-Fri maxVehicles=1 on AM_1100_CAR
+    const createStRes = await stationsPost({
+      request: new Request('https://hsr.example/api/admin/stations/', {
+        method: 'POST',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          id: 'vsm-bilaspur',
+          name: 'VSM Bilaspur Hydrotesting',
+          legalEntityName: 'VSM Energy Systems Pvt Ltd',
+          pesoLicenseNo: 'A/G/NC/HN/GCT/99',
+          pesoValidUntil: '2029-12-31',
+          district: 'Gurugram',
+          cityOrHub: 'Bilaspur Chowk',
+          addressLine: 'NH-48 Bilaspur',
+          supportsCars: true,
+          supportsHeavyTrucksBuses: true,
+          maxCylinderLengthMm: 1800,
+          carStationTariffInr: 1750,
+          truckStationTariffPerCylInr: 1400,
+          defaultCarPlatformFeeInr: 199,
+          defaultTruckFlatPlatformFeeInr: 499,
+          onboardingStatus: 'PARTNER_ACTIVE',
+          quotas: [1, 2, 3, 4, 5].map((dow) => ({
+            dayOfWeek: dow,
+            slotCode: 'AM_1100_CAR',
+            slotStartTime: '11:00',
+            slotEndTime: '13:00',
+            vehicleClass: 'CAR',
+            maxVehicles: 1,
+            maxCylinders: 2,
+            isEnabled: true,
+          })),
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(createStRes.status).toBe(201);
+
+    const listRes = await stationsGet({
+      request: new Request('https://hsr.example/api/admin/stations/', { headers: ownerHeaders }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(listRes.status).toBe(200);
+
+    // Weekend lock check (Sat/Sun blocked 409)
+    const weekendDate = getNextWeekendDate();
+    const wkRes = await reserveSlotPost({
+      request: new Request('https://hsr.example/api/booking/reserve-slot/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://hsr.example', 'cf-connecting-ip': '10.20.0.1' },
+        body: JSON.stringify({
+          stationId: 'vsm-bilaspur',
+          slotDate: weekendDate,
+          slotCode: 'AM_1100_CAR',
+          vehicleRegistration: 'HR26AA1001',
+          vehicleClass: 'CAR',
+          bookedCylinderCount: 1,
+          acceptedDisclosures: true,
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(wkRes.status).toBe(409);
+
+    // Jumbo length exceeded (>1800mm) rejected
+    const weekdayDate = getNextWeekdayDate(2);
+    const jumboRes = await reserveSlotPost({
+      request: new Request('https://hsr.example/api/booking/reserve-slot/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://hsr.example', 'cf-connecting-ip': '10.20.0.2' },
+        body: JSON.stringify({
+          stationId: 'vsm-bilaspur',
+          slotDate: weekdayDate,
+          slotCode: 'AM_1100_CAR',
+          vehicleRegistration: 'HR26AA1002',
+          vehicleClass: 'CAR',
+          bookedCylinderCount: 1,
+          cylinderLengthMm: 1920,
+          acceptedDisclosures: true,
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(jumboRes.status).toBe(400);
+
+    // First valid weekday slot reservation -> 201 PENDING
+    const firstRes = await reserveSlotPost({
+      request: new Request('https://hsr.example/api/booking/reserve-slot/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://hsr.example', 'cf-connecting-ip': '10.20.0.3' },
+        body: JSON.stringify({
+          stationId: 'vsm-bilaspur',
+          slotDate: weekdayDate,
+          slotCode: 'AM_1100_CAR',
+          vehicleRegistration: 'HR26AA1003',
+          vehicleClass: 'CAR',
+          bookedCylinderCount: 1,
+          acceptedDisclosures: true,
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(firstRes.status).toBe(201);
+    const firstJson = (await firstRes.json()) as any;
+    expect(firstJson.data.status).toBe('PENDING');
+    expect(firstJson.data.stationPayableInr).toBe(1750);
+    expect(firstJson.data.platformFeeInr).toBe(199);
+
+    // Second booking for same maxVehicles=1 weekday slot -> 409 SLOT_FULL
+    const secondRes = await reserveSlotPost({
+      request: new Request('https://hsr.example/api/booking/reserve-slot/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://hsr.example', 'cf-connecting-ip': '10.20.0.4' },
+        body: JSON.stringify({
+          stationId: 'vsm-bilaspur',
+          slotDate: weekdayDate,
+          slotCode: 'AM_1100_CAR',
+          vehicleRegistration: 'HR26AA1004',
+          vehicleClass: 'CAR',
+          bookedCylinderCount: 1,
+          acceptedDisclosures: true,
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(secondRes.status).toBe(409);
+
+    // Verify GET slots reflects 0 remaining
+    const getUrl = new URL(`https://hsr.example/api/booking/reserve-slot/?stationId=vsm-bilaspur&date=${weekdayDate}`);
+    const availRes = await reserveSlotGet({ url: getUrl, locals: makeLocals(db, activeServer) } as any);
+    const availJson = (await availRes.json()) as any;
+    expect(availJson.data.slots[0].remainingVehicles).toBe(0);
+
+    // Customer cancels with opaque token; second DELETE returns 409 ALREADY_FINALIZED without double-decrement
+    const del1 = await reserveSlotDelete({
+      request: new Request('https://hsr.example/api/booking/reserve-slot/', {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json', origin: 'https://hsr.example' },
+        body: JSON.stringify({ bookingId: firstJson.data.bookingId, cancelToken: firstJson.data.cancelToken }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(del1.status).toBe(200);
+
+    const del2 = await reserveSlotDelete({
+      request: new Request('https://hsr.example/api/booking/reserve-slot/', {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json', origin: 'https://hsr.example' },
+        body: JSON.stringify({ bookingId: firstJson.data.bookingId, cancelToken: firstJson.data.cancelToken }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(del2.status).toBe(409);
+
+    // Re-book freed slot, then backdate created_at by 30m and verify cron releases it + sets fee FAILED
+    const thirdRes = await reserveSlotPost({
+      request: new Request('https://hsr.example/api/booking/reserve-slot/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://hsr.example', 'cf-connecting-ip': '10.20.0.5' },
+        body: JSON.stringify({
+          stationId: 'vsm-bilaspur',
+          slotDate: weekdayDate,
+          slotCode: 'AM_1100_CAR',
+          vehicleRegistration: 'HR26AA1005',
+          vehicleClass: 'CAR',
+          bookedCylinderCount: 1,
+          acceptedDisclosures: true,
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(thirdRes.status).toBe(201);
+    const thirdJson = (await thirdRes.json()) as any;
+    await db
+      .prepare(`UPDATE station_bookings SET created_at = datetime('now', '-30 minutes') WHERE id = ?`)
+      .bind(thirdJson.data.bookingId)
+      .run();
+
+    const cronRes = await handleMultiplexedCron(db);
+    expect(cronRes.expiredStationHolds).toBe(1);
+
+    const feeRow = await db
+      .prepare('SELECT payment_status FROM booking_platform_fees WHERE booking_id = ?')
+      .bind(thirdJson.data.bookingId)
+      .first<{ payment_status: string }>();
+    expect(feeRow?.payment_status).toBe('FAILED');
+
+    // Expired PESO license blocks new bookings (403 PESO_LICENSE_EXPIRED)
+    await db.prepare(`UPDATE stations SET peso_valid_until = '2020-01-01' WHERE id = 'vsm-bilaspur'`).run();
+    const expiredPesoRes = await reserveSlotPost({
+      request: new Request('https://hsr.example/api/booking/reserve-slot/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://hsr.example', 'cf-connecting-ip': '10.20.0.6' },
+        body: JSON.stringify({
+          stationId: 'vsm-bilaspur',
+          slotDate: weekdayDate,
+          slotCode: 'AM_1100_CAR',
+          vehicleRegistration: 'HR26AA1006',
+          vehicleClass: 'CAR',
+          bookedCylinderCount: 1,
+          acceptedDisclosures: true,
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(expiredPesoRes.status).toBe(403);
+    const expiredPesoJson = (await expiredPesoRes.json()) as any;
+    expect(expiredPesoJson.error.code).toBe('PESO_LICENSE_EXPIRED');
+
+    // Also test PATCH station override closes day cleanly
+    await stationsPatch({
+      request: new Request('https://hsr.example/api/admin/stations/', {
+        method: 'PATCH',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          action: 'UPSERT_OVERRIDE',
+          stationId: 'vsm-bilaspur',
+          override: { slotDate: weekdayDate, slotCode: '__ALL__', isClosed: true, reason: 'Maintenance' },
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    const closedGet = await reserveSlotGet({ url: getUrl, locals: makeLocals(db, activeServer) } as any);
+    const closedJson = (await closedGet.json()) as any;
+    expect(closedJson.data.slots).toHaveLength(0);
+    expect(closedJson.data.dayClosedReason).toBe('Maintenance');
+  });
+});

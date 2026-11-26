@@ -1,0 +1,402 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { requireRole } from '../../lib/auth';
+import { getDb, queryAll, querySingle } from '../../lib/db';
+import { getRuntimeEnv } from '../../lib/runtime-env';
+
+const env = getRuntimeEnv(Astro.locals);
+const auth = await requireRole(Astro.request, env, ['OWNER', 'RECEPTIONIST']);
+if (!auth.ok) return auth.response;
+
+const db = getDb(Astro);
+const metrics = await querySingle<{
+  leadsCount: number;
+  vehiclesCount: number;
+  cylindersCount: number;
+  jumboCount: number;
+  propertiesCount: number;
+  competitorsCount: number;
+  rulesCount: number;
+  visitsCount: number;
+}>(
+  db,
+  `SELECT
+    (SELECT COUNT(*) FROM pilot_fleet_leads) AS leadsCount,
+    (SELECT COUNT(*) FROM vehicles) AS vehiclesCount,
+    (SELECT COUNT(*) FROM cylinders WHERE current_status = 'ACTIVE') AS cylindersCount,
+    (SELECT COUNT(*) FROM cylinders WHERE current_status = 'ACTIVE' AND cylinder_length_mm >= 1800) AS jumboCount,
+    (SELECT COUNT(*) FROM pilot_properties) AS propertiesCount,
+    (SELECT COUNT(*) FROM pilot_competitors) AS competitorsCount,
+    (SELECT COUNT(*) FROM pilot_land_rules) AS rulesCount,
+    (SELECT COUNT(*) FROM field_fleet_visits) AS visitsCount`
+).catch(() => null);
+
+const leads = await queryAll<any>(
+  db,
+  `SELECT lead_id, cluster, company_name, verified_phone, owner_handler, total_trucks_buses, cng_vehicles_count, next_due_month, exact_location, party_id
+   FROM pilot_fleet_leads ORDER BY id ASC LIMIT 200`
+).catch(() => []);
+
+const recentVisits = await queryAll<any>(
+  db,
+  `SELECT fv.*, p.full_name AS partyName
+   FROM field_fleet_visits fv LEFT JOIN parties p ON p.id = fv.party_id
+   ORDER BY fv.id DESC LIMIT 15`
+).catch(() => []);
+---
+
+<AdminLayout title="Fleet Intake & Pilot CRM" activeNav="fleet-intake">
+  <div class="intake-wrap">
+    <header class="page-head">
+      <div>
+        <p class="eyebrow">PILOT CRM & 3-LEVEL ASSET INTAKE</p>
+        <h1>Fleet Intake, Excel Upload & Lead Tracker</h1>
+        <p class="subtitle">
+          Log commercial fleets (e.g., 10 total trucks -> 5 CNG trucks -> individual 4/5/6/8/10 cylinder logs) via Excel/CSV upload or instant field visit entry. Records appear live in the homepage Due Date Checker.
+        </p>
+      </div>
+    </header>
+
+    <section class="metric-grid">
+      <div class="m-card"><span>Pilot Fleet Leads</span><strong>{metrics?.leadsCount ?? 0}</strong></div>
+      <div class="m-card"><span>Vehicles Logged</span><strong>{metrics?.vehiclesCount ?? 0}</strong></div>
+      <div class="m-card"><span>Active Cylinders</span><strong>{metrics?.cylindersCount ?? 0}</strong></div>
+      <div class="m-card warn"><span>Jumbo (&ge;1,800 mm)</span><strong>{metrics?.jumboCount ?? 0}</strong></div>
+      <div class="m-card"><span>Properties / CA Rules</span><strong>{metrics?.propertiesCount ?? 0} / {metrics?.rulesCount ?? 0}</strong></div>
+      <div class="m-card"><span>Regional Stations / Visits</span><strong>{metrics?.competitorsCount ?? 0} / {metrics?.visitsCount ?? 0}</strong></div>
+    </section>
+
+    <div class="two-col">
+      <section class="panel">
+        <h2>Option A — Upload Excel (.xlsx) or CSV</h2>
+        <p class="hint">
+          Supports <code>HSR_CNG_Hydrotest_Master_Nov2026.xlsx</code> (reads tabs <code>05_Printable_Call_Tracker</code>, <code>08_Fleet_Vehicle_Roster</code>, <code>09_Cylinder_Asset_Log</code>) or standalone CSV sheets idempotently.
+        </p>
+        <form id="excel-upload-form" class="stack">
+          <label class="field">
+            <span>Workbook or CSV File *</span>
+            <input type="file" id="intake-file" name="file" accept=".xlsx,.xls,.csv" required />
+          </label>
+          <label class="field">
+            <span>CSV Sheet Role (ignored for multi-tab .xlsx)</span>
+            <select id="sheet-type" name="sheetType" class="admin-select">
+              <option value="AUTO">Auto-detect Excel Tabs / CSV Columns</option>
+              <option value="VEHICLES">Vehicle Roster (08_Fleet_Vehicle_Roster)</option>
+              <option value="CYLINDERS">Cylinder Asset Log (09_Cylinder_Asset_Log)</option>
+            </select>
+          </label>
+          <button type="submit" id="btn-upload-intake" class="btn-primary">Import &amp; Link Assets</button>
+          <div id="upload-status" class="status-msg" hidden></div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2>Option B — Quick Field Visit Entry</h2>
+        <p class="hint">Mobile-friendly capture for on-site transporter visits: link to a Lead ID, log total vs. CNG vehicles, and add cylinder specs.</p>
+        <form id="field-visit-form" class="stack">
+          <div class="grid-2">
+            <label class="field">
+              <span>Pilot Lead ID (Optional)</span>
+              <input type="text" id="fv-lead-id" placeholder="e.g. L001" class="admin-input" />
+            </label>
+            <label class="field">
+              <span>Company / Fleet Name *</span>
+              <input type="text" id="fv-company" required placeholder="e.g. Sharma Roadlines" class="admin-input" />
+            </label>
+          </div>
+          <div class="grid-3">
+            <label class="field">
+              <span>Owner / Manager Phone</span>
+              <input type="tel" id="fv-phone" placeholder="9811XXXXXX" class="admin-input" />
+            </label>
+            <label class="field">
+              <span>Total Trucks/Buses</span>
+              <input type="number" id="fv-total-trucks" min="0" value="10" class="admin-input" />
+            </label>
+            <label class="field">
+              <span>CNG Vehicles Count *</span>
+              <input type="number" id="fv-cng-count" min="1" value="1" class="admin-input" />
+            </label>
+          </div>
+          <div class="grid-3">
+            <label class="field">
+              <span>Vehicle Reg No *</span>
+              <input type="text" id="fv-reg" required placeholder="HR47X1234" class="admin-input uppercase" />
+            </label>
+            <label class="field">
+              <span>Category</span>
+              <select id="fv-cat" class="admin-select">
+                <option value="TRUCK_BUS">Truck / Bus</option>
+                <option value="TEMPO_LCV">Tempo / LCV / Van</option>
+                <option value="CAR">Car / Taxi</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Cylinders in Vehicle</span>
+              <input type="number" id="fv-cyl-count" min="1" max="12" value="4" class="admin-input" />
+            </label>
+          </div>
+          <div class="grid-3">
+            <label class="field">
+              <span>Sample Cylinder Serial</span>
+              <input type="text" id="fv-serial" required placeholder="EKC-90812" class="admin-input uppercase" />
+            </label>
+            <label class="field">
+              <span>Mfg Date / Last Test</span>
+              <input type="text" id="fv-mfg" placeholder="YYYY-MM or YYYY-MM-DD" class="admin-input" />
+            </label>
+            <label class="field">
+              <span>Length (mm, jumbo &ge;1800)</span>
+              <input type="number" id="fv-len" placeholder="1850" class="admin-input" />
+            </label>
+          </div>
+          <label class="field">
+            <span>Visit Notes</span>
+            <input type="text" id="fv-notes" placeholder="e.g. Verified 5 of 10 trucks run CNG cascade" class="admin-input" />
+          </label>
+          <button type="submit" id="btn-save-visit" class="btn-secondary">Save Field Visit &amp; Queue Reminder</button>
+          <div id="visit-status" class="status-msg" hidden></div>
+        </form>
+      </section>
+    </div>
+
+    <section class="panel" style="margin-top: 1.5rem;">
+      <div class="tab-bar">
+        <button type="button" class="tab-btn active" data-tab="leads">136 Pilot Fleet Leads</button>
+        <button type="button" class="tab-btn" data-tab="visits">Recent Field Visits ({recentVisits.length})</button>
+        <button type="button" class="tab-btn" data-tab="properties">Land Targets ({metrics?.propertiesCount ?? 0})</button>
+        <button type="button" class="tab-btn" data-tab="rules">CA Siting Rules ({metrics?.rulesCount ?? 0})</button>
+        <button type="button" class="tab-btn" data-tab="competitors">Regional Stations ({metrics?.competitorsCount ?? 0})</button>
+        <input type="search" id="crm-search" placeholder="Search company, Lead ID, phone..." class="admin-input search-box" />
+      </div>
+
+      <div id="tab-leads" class="table-wrap">
+        <table class="crm-table">
+          <thead>
+            <tr>
+              <th>Lead ID</th>
+              <th>Cluster</th>
+              <th>Company / Fleet</th>
+              <th>Phone</th>
+              <th>Total / CNG</th>
+              <th>Next Due</th>
+              <th>Link Action</th>
+            </tr>
+          </thead>
+          <tbody id="leads-tbody">
+            {leads.map((l) => (
+              <tr data-search={`${l.lead_id} ${l.cluster} ${l.company_name} ${l.verified_phone || ''}`.toLowerCase()}>
+                <td class="mono">{l.lead_id}</td>
+                <td>{l.cluster}</td>
+                <td><strong>{l.company_name}</strong><div class="sub">{l.exact_location || ''}</div></td>
+                <td class="mono">{l.verified_phone || '-'}</td>
+                <td>{l.total_trucks_buses ?? '-'} / <strong>{l.cng_vehicles_count ?? '-'}</strong></td>
+                <td>{l.next_due_month || '-'}</td>
+                <td>
+                  <button
+                    type="button"
+                    class="prefill-btn"
+                    data-lead={l.lead_id}
+                    data-company={l.company_name}
+                    data-phone={l.verified_phone || ''}
+                    data-total={l.total_trucks_buses || ''}
+                  >
+                    + Log Visit
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div id="tab-dynamic" class="table-wrap" hidden></div>
+    </section>
+  </div>
+
+  <script>
+    const uploadForm = document.getElementById('excel-upload-form') as HTMLFormElement | null;
+    const uploadStatus = document.getElementById('upload-status') as HTMLElement | null;
+    const visitForm = document.getElementById('field-visit-form') as HTMLFormElement | null;
+    const visitStatus = document.getElementById('visit-status') as HTMLElement | null;
+
+    uploadForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!uploadStatus) return;
+      const fileInput = document.getElementById('intake-file') as HTMLInputElement;
+      const sheetSelect = document.getElementById('sheet-type') as unknown as HTMLSelectElement | null;
+      const file = fileInput?.files?.[0];
+      if (!file) return;
+
+      uploadStatus.hidden = false;
+      uploadStatus.textContent = 'Uploading & processing...';
+      uploadStatus.className = 'status-msg';
+
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('sheetType', sheetSelect?.value || 'AUTO');
+
+      try {
+        const res = await fetch('/api/admin/import-fleet-intake/', { method: 'POST', body: fd });
+        const json: any = await res.json();
+        if (!res.ok) throw new Error(json?.error?.message || 'Import failed');
+        const d = json.data || json;
+        uploadStatus.className = 'status-msg ok';
+        uploadStatus.textContent = `Imported: ${d.vehiclesUpserted} vehicles, ${d.cylindersUpserted} cylinders (${d.jumboCylindersFlagged} jumbo), ${d.remindersEnqueued} reminders queued.`;
+      } catch (err: any) {
+        uploadStatus.className = 'status-msg err';
+        uploadStatus.textContent = err?.message || 'Import error';
+      }
+    });
+
+    visitForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!visitStatus) return;
+      visitStatus.hidden = false;
+      visitStatus.className = 'status-msg';
+      visitStatus.textContent = 'Saving visit...';
+
+      const mfgVal = (document.getElementById('fv-mfg') as HTMLInputElement).value.trim() || null;
+      const lenRaw = (document.getElementById('fv-len') as HTMLInputElement).value.trim();
+      const totalRaw = (document.getElementById('fv-total-trucks') as HTMLInputElement).value.trim();
+      const cngRaw = (document.getElementById('fv-cng-count') as HTMLInputElement).value.trim();
+      const cylCount = Number((document.getElementById('fv-cyl-count') as HTMLInputElement).value || 1);
+
+      const payload = {
+        mode: 'FIELD_VISIT',
+        leadId: (document.getElementById('fv-lead-id') as HTMLInputElement).value.trim() || null,
+        companyName: (document.getElementById('fv-company') as HTMLInputElement).value.trim(),
+        phone: (document.getElementById('fv-phone') as HTMLInputElement).value.trim() || null,
+        totalFleetVehicles: totalRaw ? Number(totalRaw) : null,
+        cngVehiclesCount: cngRaw ? Number(cngRaw) : 1,
+        notes: (document.getElementById('fv-notes') as HTMLInputElement).value.trim() || null,
+        vehicles: [
+          {
+            registration: (document.getElementById('fv-reg') as HTMLInputElement).value.trim().toUpperCase(),
+            vehicleCategory: (document.getElementById('fv-cat') as unknown as HTMLSelectElement | null)?.value || 'TRUCK_BUS',
+            defaultCylinderCount: cylCount,
+            cylinders: [
+              {
+                serialNumber: (document.getElementById('fv-serial') as HTMLInputElement).value.trim().toUpperCase(),
+                manufacturer: 'UNKNOWN',
+                manufacturingDate: mfgVal,
+                cylinderLengthMm: lenRaw ? Number(lenRaw) : null,
+              },
+            ],
+          },
+        ],
+      };
+
+      try {
+        const res = await fetch('/api/admin/import-fleet-intake/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const json: any = await res.json();
+        if (!res.ok) throw new Error(json?.error?.message || 'Save failed');
+        const d = json.data || json;
+        visitStatus.className = 'status-msg ok';
+        visitStatus.textContent = `Saved Visit #${d.visitId ?? '-'}: ${d.vehiclesUpserted} vehicle, ${d.cylindersUpserted} cylinder logged.`;
+      } catch (err: any) {
+        visitStatus.className = 'status-msg err';
+        visitStatus.textContent = err?.message || 'Failed to save visit';
+      }
+    });
+
+    document.querySelectorAll('.prefill-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const el = btn as HTMLElement;
+        (document.getElementById('fv-lead-id') as HTMLInputElement).value = el.dataset.lead || '';
+        (document.getElementById('fv-company') as HTMLInputElement).value = el.dataset.company || '';
+        (document.getElementById('fv-phone') as HTMLInputElement).value = el.dataset.phone || '';
+        (document.getElementById('fv-total-trucks') as HTMLInputElement).value = el.dataset.total || '10';
+        document.getElementById('fv-reg')?.focus();
+      });
+    });
+
+    const crmSearch = document.getElementById('crm-search') as HTMLInputElement | null;
+    crmSearch?.addEventListener('input', () => {
+      const q = crmSearch.value.trim().toLowerCase();
+      document.querySelectorAll('#leads-tbody tr').forEach((tr) => {
+        const row = tr as HTMLElement;
+        row.hidden = Boolean(q && !(row.dataset.search || '').includes(q));
+      });
+    });
+
+    const esc = (s: unknown) =>
+      String(s ?? '-').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const tab = (btn as HTMLElement).dataset.tab || 'leads';
+        const leadsWrap = document.getElementById('tab-leads') as HTMLElement;
+        const dynWrap = document.getElementById('tab-dynamic') as HTMLElement;
+        if (tab === 'leads') {
+          leadsWrap.hidden = false;
+          dynWrap.hidden = true;
+          return;
+        }
+        leadsWrap.hidden = true;
+        dynWrap.hidden = false;
+        dynWrap.innerHTML = '<p class="hint">Loading dataset...</p>';
+        const res = await fetch(`/api/admin/import-fleet-intake/?tab=${encodeURIComponent(tab)}`);
+        const json: any = await res.json();
+        const data = json.data || json;
+        const rows: any[] =
+          tab === 'visits' ? data.recentVisits :
+          tab === 'properties' ? data.properties :
+          tab === 'rules' ? data.rules :
+          data.competitors || [];
+        if (!rows.length) {
+          dynWrap.innerHTML = '<p class="hint">No records seeded yet. Apply seed SQL or log a record above.</p>';
+          return;
+        }
+        const cols = Object.keys(rows[0]).slice(0, 7);
+        dynWrap.innerHTML = `<table class="crm-table"><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows
+          .map((r) => `<tr>${cols.map((c) => `<td>${esc(r[c])}</td>`).join('')}</tr>`)
+          .join('')}</tbody></table>`;
+      });
+    });
+  </script>
+
+  <style>
+    .intake-wrap { max-width: 1200px; margin: 0 auto; }
+    .eyebrow { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; color: #0284c7; margin: 0 0 0.25rem; }
+    .page-head h1 { margin: 0; font-size: 1.65rem; color: #0a1128; }
+    .subtitle { margin: 0.35rem 0 1.25rem; color: #475569; font-size: 0.92rem; }
+    .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; margin-bottom: 1.25rem; }
+    .m-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.85rem 1rem; display: flex; flex-direction: column; gap: 0.2rem; }
+    .m-card span { font-size: 0.75rem; color: #64748b; font-weight: 600; }
+    .m-card strong { font-size: 1.35rem; color: #0a1128; }
+    .m-card.warn strong { color: #ea580c; }
+    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem; }
+    .panel { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.25rem; }
+    .panel h2 { margin: 0 0 0.35rem; font-size: 1.1rem; color: #0a1128; }
+    .hint { font-size: 0.83rem; color: #64748b; margin: 0 0 1rem; }
+    .stack { display: flex; flex-direction: column; gap: 0.75rem; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.65rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.65rem; }
+    .field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.78rem; font-weight: 600; color: #334155; }
+    .admin-input, .admin-select { padding: 0.5rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 0.86rem; }
+    .uppercase { text-transform: uppercase; }
+    .btn-primary { background: #ea580c; color: #fff; border: none; padding: 0.65rem 1rem; border-radius: 8px; font-weight: 700; cursor: pointer; }
+    .btn-secondary { background: #0a1128; color: #fff; border: none; padding: 0.65rem 1rem; border-radius: 8px; font-weight: 700; cursor: pointer; }
+    .status-msg { padding: 0.55rem 0.75rem; border-radius: 7px; font-size: 0.84rem; background: #f1f5f9; color: #0f172a; }
+    .status-msg.ok { background: #dcfce7; color: #166534; }
+    .status-msg.err { background: #fee2e2; color: #991b1b; }
+    .tab-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 1rem; }
+    .tab-btn { padding: 0.45rem 0.85rem; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 999px; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+    .tab-btn.active { background: #0a1128; color: #fff; border-color: #0a1128; }
+    .search-box { margin-left: auto; min-width: 220px; }
+    .table-wrap { overflow-x: auto; }
+    .crm-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    .crm-table th, .crm-table td { text-align: left; padding: 0.55rem 0.65rem; border-bottom: 1px solid #e2e8f0; }
+    .crm-table th { background: #f8fafc; font-weight: 700; color: #334155; }
+    .mono { font-family: monospace; }
+    .sub { font-size: 0.74rem; color: #64748b; }
+    .prefill-btn { background: #e0f2fe; color: #0369a1; border: none; padding: 0.3rem 0.6rem; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 0.76rem; }
+  </style>
+</AdminLayout>

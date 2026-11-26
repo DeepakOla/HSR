@@ -124,10 +124,36 @@ if (env?.DB) {
       if (group) group.style.display = mode === 'CASH' ? 'none' : 'block';
     }
 
-    function handleRecordPayment(e) {
+    async function handleRecordPayment(e) {
       e.preventDefault();
-      alert('Payment recorded and verified successfully in station ledger.');
-      window.location.reload();
+      const refInput = document.getElementById('pay-group-ref');
+      const modeInput = document.getElementById('pay-mode');
+      const utrInput = document.getElementById('pay-utr');
+      const bookingCode = refInput ? refInput.value.trim() : '';
+      const mode = modeInput ? modeInput.value : 'CASH';
+      const utr = utrInput ? utrInput.value.trim() : '';
+      if (!bookingCode) return;
+
+      try {
+        const res = await fetch('/api/admin/bookings/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            bookingCode,
+            action: 'MARK_PAID_AT_COUNTER',
+            note: `${mode}${utr ? ' UTR:' + utr : ''}`,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data?.error?.message || 'Could not verify counter collection for booking.');
+          return;
+        }
+        alert('Payment recorded and verified successfully in station ledger.');
+        window.location.reload();
+      } catch {
+        alert('Network error recording payment.');
+      }
     }
   </script>
 </StaffLayout>

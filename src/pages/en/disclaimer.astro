@@ -1,0 +1,42 @@
+---
+import LegalPolicyPage from '../../components/LegalPolicyPage.astro';
+import type { PolicySection } from '../../components/LegalPolicyPage.astro';
+
+const sections: PolicySection[] = [
+  {
+    heading: 'Technical Boundaries of 300-Bar Hydrostatic Stretch Testing',
+    body: [
+      'A hydrostatic water-jacket stretch test under IS 8451 verifies volumetric elastic and permanent expansion at the prescribed 300-bar test pressure as of the date and time of testing. It cannot predict future structural corrosion, valve fatigue, road accident impact, moisture entry from sub-standard gas, or mechanical loosening occurring after the vehicle leaves the testing premises.'
+    ]
+  },
+  {
+    heading: 'Independent Station Licensing & Portal Authenticity',
+    body: [
+      'Customers should always verify that the assigned testing facility displays a valid, active PESO Form GCT license number on site and verify issued certificates on the official Petroleum & Explosives Safety Organisation portal (online.peso.gov.in). HSR blocks bookings automatically on the platform for any partner whose recorded PESO license validity date has lapsed.'
+    ]
+  },
+  {
+    heading: 'Pre-Existing Cylinder Fatigue & Valve Component Liability',
+    body: [
+      'HSR and participating testing stations assume zero liability for failure during statutory 300-bar pressurization caused by pre-existing cylinder cracks, thinning walls, rust pitting, or brittle O-rings/valves already present before arrival.'
+    ]
+  },
+  {
+    heading: 'Independent Partner Tariff Disclosure',
+    body: [
+      'Station testing tariffs displayed on HSR are set independently by each participating testing facility without any platform price floor or minimum rate mandate. Statutory GST applicability depends on each station’s registration threshold and HSR platform tax settings.'
+    ]
+  }
+];
+---
+
+<LegalPolicyPage
+  locale="en"
+  pageType="disclaimer"
+  title="Statutory & Technical Safety Disclaimer"
+  description="Technical limitations of 300-bar CNG cylinder hydrostatic testing, PESO Form GCT portal verification, and marketplace intermediary disclosures."
+  canonicalPath="/en/disclaimer/"
+  eyebrow="TECHNICAL & STATUTORY DISCLAIMER"
+  intro="Important statutory safety disclosures regarding 300-bar hydrostatic testing limits, pre-existing cylinder fatigue, and independent partner station operations."
+  sections={sections}
+/>

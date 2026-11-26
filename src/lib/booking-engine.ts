@@ -74,7 +74,6 @@ export async function fetchAvailability(
   });
 }
 export async function fetchVehicleCategories(db: D1Database, locale: Locale): Promise<VehicleCategory[]> {
-  const settings = await getBusinessSettings(db);
   const rows = await queryAll<{
     id: number;
     code: string;
@@ -101,8 +100,10 @@ export async function fetchVehicleCategories(db: D1Database, locale: Locale): Pr
   );
 
   return rows.map((row) => {
-    const advancePaise = row.advancePaise ?? settings.flat_advance_paise ?? 50000;
-    const price = calculateBookingPrice(row.basePricePaise, advancePaise);
+    const rawAdvance = row.advancePaise;
+    const isOnlineEnabled = rawAdvance !== null && rawAdvance !== undefined;
+    const calcAdvance = isOnlineEnabled ? rawAdvance : 0;
+    const price = calculateBookingPrice(row.basePricePaise, calcAdvance);
     return {
       id: row.id,
       code: row.code,
@@ -112,7 +113,14 @@ export async function fetchVehicleCategories(db: D1Database, locale: Locale): Pr
       gstRateBps: FIXED_GST_RATE_BPS,
       gstPaise: price.gstAmountPaise,
       totalPaise: price.totalPricePaise,
-      advancePaise: advancePaise,
+      advancePaise: isOnlineEnabled ? price.advancePaise : null,
+      balancePaise: isOnlineEnabled ? price.balancePaise : price.totalPricePaise,
+      onlineBookingEnabled: isOnlineEnabled,
+      bookingMode: !isOnlineEnabled
+        ? 'CALL_STATION'
+        : price.advancePaise === 0
+          ? 'FREE_PAY_AT_STATION'
+          : 'ADVANCE_UPI',
     };
   });
 }
@@ -203,14 +211,6 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
   }
   const normalizedReg = regResult.normalized;
 
-  if (input.source === 'WEB') {
-    const vpaId = settings.vpa_id?.trim();
-    const payeeName = settings.vpa_payee_name?.trim();
-    if (!vpaId || vpaId === 'SETUP_REQUIRED' || !payeeName || payeeName === 'SETUP_REQUIRED') {
-      throw new Error('ONLINE_PAYMENT_UNAVAILABLE: Online payments are currently being configured.');
-    }
-  }
-
   const slot = await querySingle<{
     id: number; serviceDate: string; slotLabelEn: string; slotLabelHi: string;
     startTime: string; endTime: string; slotCapacity: number; dayCapacity: number;
@@ -276,9 +276,19 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
     throw new Error('PUBLIC_CYLINDER_LIMIT_EXCEEDED: Online self-service booking is limited to a maximum of 6 cylinders.');
   }
 
-  const advancePaise = input.source === 'WEB'
-    ? (settings.flat_advance_paise ?? 50000)
-    : (categoryRow.advancePaise ?? settings.flat_advance_paise ?? 50000);
+  if (input.source === 'WEB' && (categoryRow.advancePaise === null || categoryRow.advancePaise === undefined)) {
+    throw new Error('ONLINE_BOOKING_UNCONFIGURED: Online self-service booking is unavailable for this cylinder tier. Please book by phone or WhatsApp.');
+  }
+
+  const advancePaise = categoryRow.advancePaise ?? 0;
+
+  if (input.source === 'WEB' && advancePaise > 0) {
+    const vpaId = settings.vpa_id?.trim();
+    const payeeName = settings.vpa_payee_name?.trim();
+    if (!vpaId || vpaId === 'SETUP_REQUIRED' || !payeeName || payeeName === 'SETUP_REQUIRED') {
+      throw new Error('ONLINE_PAYMENT_UNAVAILABLE: Online payments are currently being configured.');
+    }
+  }
 
   const price = calculateBookingPrice(categoryRow.basePricePaise, advancePaise);
   const gstAmountPaise = price.gstAmountPaise;
@@ -312,8 +322,8 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
   const statusTokenHash = sha256(statusToken);
   const now = nowIso();
   const expiresAt = addMinutes(new Date(), settings.hold_minutes).toISOString();
-  const reservationState = input.reservationState ?? 'HELD';
-  const paymentState = input.paymentState ?? 'ADVANCE_PENDING';
+  const reservationState = input.reservationState ?? (advancePaise === 0 ? 'CONFIRMED' : 'HELD');
+  const paymentState = input.paymentState ?? (advancePaise === 0 ? 'PAID_AT_COUNTER' : 'ADVANCE_PENDING');
 
   const category = {
     id: categoryRow.id,
@@ -569,7 +579,7 @@ export async function submitPaymentEvidence(
         INSERT INTO payments (
           id, booking_group_id, booking_id, amount_paise, payment_mode, utr_or_reference, payment_state, paid_at
         )
-        SELECT ?, b.booking_group_id, b.id, COALESCE(b.advance_paise_snapshot, 50000), 'UPI_QR', ?, 'PENDING_VERIFICATION', ?
+        SELECT ?, b.booking_group_id, b.id, COALESCE(b.advance_paise_snapshot, 0), 'UPI_QR', ?, 'PENDING_VERIFICATION', ?
         FROM bookings b WHERE b.booking_code = ? AND b.booking_group_id IS NOT NULL
         ON CONFLICT(utr_or_reference) DO NOTHING
       `).bind(payId, normalizedUtr, submittedAt, bookingCode)

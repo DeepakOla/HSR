@@ -1,0 +1,43 @@
+---
+import LegalPolicyPage from '../../../components/LegalPolicyPage.astro';
+import type { PolicySection } from '../../../components/LegalPolicyPage.astro';
+
+const sections: PolicySection[] = [
+  {
+    heading: 'Ticket Acknowledgement (48h) & Final Resolution (30 Days) SLA',
+    body: [
+      'Pursuant to the Consumer Protection (E-Commerce) Amendment Rules, 2026 (G.S.R. 789(E)), every complaint regarding a booking hold, station pricing mismatch, UPI refund, PESO certificate delivery, or data correction receives a unique grievance reference acknowledgement within 48 hours and a reasoned final resolution within 30 calendar days.'
+    ]
+  },
+  {
+    heading: 'Mandatory Seller / Partner Station Identity Disclosure',
+    body: [
+      'Prior to booking checkout at any partner station, HSR clearly displays the participating station’s legal entity name, PESO Form GCT license number and expiry date, GSTIN / Udyam registration number (where applicable), contact number, physical district address, independent gate testing tariff, and any separate HSR convenience fee.'
+    ]
+  },
+  {
+    heading: 'Sponsored Placement Transparency & Authentic Verified Reviews',
+    body: [
+      'Any promoted station placement is explicitly marked with a Sponsored label. Reviews published on station pages correspond 1-to-1 with verified completed booking references and cannot be altered by HSR.'
+    ]
+  },
+  {
+    heading: 'Prohibition of Dark Patterns & National Consumer Helpline (NCH)',
+    body: [
+      'HSR strictly prohibits forced add-ons, false urgency countdown manipulation, disguised advertisements, or hidden cancellation traps, and commits to annual dark-pattern self-audit compliance.',
+      'For unresolved consumer disputes, complainants may also escalate via the National Consumer Helpline (NCH / consumerhelpline.gov.in) as convergence integration completes.'
+    ]
+  }
+];
+---
+
+<LegalPolicyPage
+  locale="en"
+  pageType="grievance"
+  title="Grievance Redressal Officer & E-Commerce Rules 2026"
+  description="HSR designated Grievance Officer contact details, 48-hour acknowledgement & 30-day resolution SLA, seller PESO/GSTIN disclosures, and G.S.R. 789(E) compliance."
+  canonicalPath="/en/legal/grievance/"
+  eyebrow="G.S.R. 789(E) GRIEVANCE REDRESSAL"
+  intro="HSR operates with transparent fee separation, mandatory partner station identity disclosures, 48-hour ticket acknowledgement, and a 30-day final resolution commitment under India's Consumer Protection (E-Commerce) Rules."
+  sections={sections}
+/>

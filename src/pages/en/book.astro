@@ -2,10 +2,19 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import InlineBooking from '../../components/booking/InlineBooking';
 import { getDb, getBusinessSettings } from '../../lib/db';
+import { fetchVehicleCategories } from '../../lib/booking-engine';
 import { getSeoMeta } from '../../lib/content';
 
 const db = getDb(Astro);
-const [settings, seo] = await Promise.all([getBusinessSettings(db), getSeoMeta(db, 'en')]);
+const [settings, seo, categories] = await Promise.all([
+  getBusinessSettings(db),
+  getSeoMeta(db, 'en'),
+  fetchVehicleCategories(db, 'en').catch(() => []),
+]);
+const publicAdvances = categories
+  .filter((c) => c.cylinderCount <= 6 && c.advancePaise !== null && c.advancePaise !== undefined)
+  .map((c) => c.advancePaise as number);
+const minAdvancePaise = publicAdvances.length > 0 ? Math.min(...publicAdvances) : null;
 const cityName = settings.city !== 'SETUP_REQUIRED' ? settings.city : 'Rewari';
 ---
 
@@ -21,7 +30,7 @@ const cityName = settings.city !== 'SETUP_REQUIRED' ? settings.city : 'Rewari';
           Reserve your dedicated appointment slot with fast confirmation. 2 to 3 hours express turnaround in {cityName}, Haryana.
         </p>
       </div>
-      <InlineBooking client:load locale="en" stationPhone={settings.contact_phone} stationCity={cityName} initialFlatAdvancePaise={settings.flat_advance_paise || 50000} />
+      <InlineBooking client:load locale="en" stationPhone={settings.contact_phone} stationCity={cityName} initialFlatAdvancePaise={minAdvancePaise} />
     </div>
   </section>
 </BaseLayout>

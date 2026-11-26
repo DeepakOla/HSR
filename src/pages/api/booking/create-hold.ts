@@ -62,36 +62,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   // 2. Pre-Write Payment Gate (Zero D1 writes if payment is unavailable)
   const settings = await getBusinessSettings(db);
-  const vpaId = settings.vpa_id?.trim();
-  const payeeName = settings.vpa_payee_name?.trim();
-  const isPaymentConfigured = !!vpaId && vpaId !== 'SETUP_REQUIRED' && !!payeeName && payeeName !== 'SETUP_REQUIRED';
-
-  if (!isPaymentConfigured) {
-    const contact = resolveContact(settings);
-    const message = locale === 'hi'
-      ? 'ऑनलाइन अग्रिम भुगतान वर्तमान में सेटअप किया जा रहा है। कृपया फ़ोन या व्हाट्सएप द्वारा अपॉइंटमेंट बुक करें।'
-      : 'Online advance payment is currently being configured. Please book your appointment by phone or WhatsApp.';
-
-    return new Response(
-      JSON.stringify({
-        success: false,
-        error: {
-          code: 'ONLINE_PAYMENT_UNAVAILABLE',
-          message,
-        },
-        contact,
-      }),
-      {
-        status: 422,
-        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-      }
-    );
-  }
-
-  // 3. Server-Side Public Cylinder Limit (Max 6 for source === 'WEB')
-  const categoryRow = await querySingle<{ id: number; cylinderCount: number }>(
+  // 2. Server-Side Public Cylinder Limit & 3-State Category Advance Resolution
+  const categoryRow = await querySingle<{ id: number; cylinderCount: number; advancePaise: number | null }>(
     db,
-    'SELECT id, cylinder_count AS cylinderCount FROM vehicle_categories WHERE id = ? AND is_active = 1',
+    'SELECT id, cylinder_count AS cylinderCount, advance_paise AS advancePaise FROM vehicle_categories WHERE id = ? AND is_active = 1',
     [categoryId]
   ).catch(() => null);
 
@@ -121,6 +95,55 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
+  if (categoryRow.advancePaise === null || categoryRow.advancePaise === undefined) {
+    const contact = resolveContact(settings);
+    const message = locale === 'hi'
+      ? 'इस सिलेंडर श्रेणी के लिए ऑनलाइन बुकिंग अभी उपलब्ध नहीं है। कृपया फ़ोन या व्हाट्सएप द्वारा स्लॉट बुक करें।'
+      : 'Online self-service booking is unavailable for this cylinder tier. Please book via phone or WhatsApp.';
+
+    return new Response(
+      JSON.stringify({
+        success: false,
+        error: {
+          code: 'ONLINE_BOOKING_UNCONFIGURED',
+          message,
+        },
+        contact,
+      }),
+      {
+        status: 422,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+      }
+    );
+  }
+
+  // 3. Payment Readiness Guard (only required when advancePaise > 0)
+  const vpaId = settings.vpa_id?.trim();
+  const payeeName = settings.vpa_payee_name?.trim();
+  const isPaymentConfigured = !!vpaId && vpaId !== 'SETUP_REQUIRED' && !!payeeName && payeeName !== 'SETUP_REQUIRED';
+
+  if (categoryRow.advancePaise > 0 && !isPaymentConfigured) {
+    const contact = resolveContact(settings);
+    const message = locale === 'hi'
+      ? 'ऑनलाइन अग्रिम भुगतान वर्तमान में सेटअप किया जा रहा है। कृपया फ़ोन या व्हाट्सएप द्वारा अपॉइंटमेंट बुक करें।'
+      : 'Online advance payment is currently being configured. Please book your appointment by phone or WhatsApp.';
+
+    return new Response(
+      JSON.stringify({
+        success: false,
+        error: {
+          code: 'ONLINE_PAYMENT_UNAVAILABLE',
+          message,
+        },
+        contact,
+      }),
+      {
+        status: 422,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+      }
+    );
+  }
+
   // 4. Atomic D1 Hold Creation
   try {
     const result = await createHold(db, {
@@ -132,7 +155,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     let upiUri: string | null = null;
     let upiQrDataUrl: string | null = null;
 
-    if (result.pricing.advancePaise != null) {
+    if (result.pricing.advancePaise != null && result.pricing.advancePaise > 0) {
       upiUri = buildUpiUrl(result.paymentConfig.vpaId, result.paymentConfig.payeeName, result.pricing.advancePaise, result.bookingCode);
       upiQrDataUrl = await QRCode.toDataURL(upiUri, { width: 280, margin: 1 });
     }
@@ -152,6 +175,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return jsonResponse(responsePayload, 201);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Could not create hold';
+    if (message.includes('ONLINE_BOOKING_UNCONFIGURED')) {
+      const contact = resolveContact(settings);
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: { code: 'ONLINE_BOOKING_UNCONFIGURED', message },
+          contact,
+        }),
+        { status: 422, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } }
+      );
+    }
     if (message.includes('ONLINE_PAYMENT_UNAVAILABLE')) {
       const contact = resolveContact(settings);
       return new Response(

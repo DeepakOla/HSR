@@ -1,0 +1,461 @@
+import type { APIRoute } from 'astro';
+import { z } from 'zod';
+import { requireRole } from '../../../lib/auth';
+import { getDb, queryAll } from '../../../lib/db';
+import { todayInIndia } from '../../../lib/expiry';
+import { getRuntimeEnv } from '../../../lib/runtime-env';
+import { validateOrigin } from '../../../lib/security';
+import { errorResponse, jsonResponse } from '../../../lib/utils';
+
+const quotaItemSchema = z.object({
+  dayOfWeek: z.number().int().min(0).max(6),
+  slotCode: z.string().trim().min(2).max(64),
+  slotStartTime: z.string().regex(/^\d{2}:\d{2}$/),
+  slotEndTime: z.string().regex(/^\d{2}:\d{2}$/),
+  vehicleClass: z.enum(['CAR', 'TRUCK_BUS', 'ANY']).default('CAR'),
+  maxVehicles: z.number().int().min(0).max(100),
+  maxCylinders: z.number().int().min(0).max(500),
+  isEnabled: z.boolean().default(true),
+});
+
+const dateOverrideSchema = z.object({
+  slotDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  slotCode: z.string().trim().min(2).max(64).default('__ALL__'),
+  isClosed: z.boolean().default(true),
+  overrideMaxVehicles: z.number().int().min(0).max(100).nullable().optional(),
+  overrideMaxCylinders: z.number().int().min(0).max(500).nullable().optional(),
+  reason: z.string().trim().max(240).optional().nullable(),
+});
+
+const stationUpsertSchema = z
+  .object({
+    id: z.string().trim().min(2).max(64).regex(/^[a-z0-9-]+$/),
+    name: z.string().trim().min(2).max(160),
+    legalEntityName: z.string().trim().max(160).nullable().optional(),
+    pesoLicenseNo: z.string().trim().max(80).nullable().optional(),
+    pesoStationCode: z.string().trim().max(60).nullable().optional(),
+    pesoValidUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    gstin: z.string().trim().max(24).nullable().optional(),
+    msmeUdyamNo: z.string().trim().max(40).nullable().optional(),
+    state: z.string().trim().default('Haryana'),
+    district: z.string().trim().min(2).max(80),
+    cityOrHub: z.string().trim().min(2).max(80),
+    addressLine: z.string().trim().min(4).max(240),
+    pincode: z.string().trim().max(12).nullable().optional(),
+    latitude: z.number().min(-90).max(90).nullable().optional(),
+    longitude: z.number().min(-180).max(180).nullable().optional(),
+    contactName: z.string().trim().max(120).nullable().optional(),
+    contactPhoneE164: z.string().trim().max(20).nullable().optional(),
+    whatsappPhoneE164: z.string().trim().max(20).nullable().optional(),
+    supportsCars: z.boolean().default(true),
+    supportsHeavyTrucksBuses: z.boolean().default(false),
+    maxCylinderLengthMm: z.number().int().min(500).max(5000).nullable().optional(),
+    dailyPesoCapCylinders: z.number().int().min(1).max(500).default(25),
+    carStationTariffInr: z.number().int().min(0).max(100_000),
+    truckStationTariffPerCylInr: z.number().int().min(0).max(100_000).nullable().optional(),
+    feeModel: z.enum(['CUSTOMER_PLATFORM_FEE', 'WHOLESALE_SPREAD', 'SAAS_SUBSCRIPTION']).default('CUSTOMER_PLATFORM_FEE'),
+    defaultCarPlatformFeeInr: z.number().int().min(0).max(5000).default(199),
+    defaultTruckPlatformFeePerCylInr: z.number().int().min(0).max(5000).default(150),
+    defaultTruckFlatPlatformFeeInr: z.number().int().min(0).max(10000).default(499),
+    isSponsored: z.boolean().default(false),
+    embedAllowedOrigins: z.string().trim().max(500).nullable().optional(),
+    onboardingStatus: z.enum(['DRAFT', 'LISTED_UNCLAIMED', 'PARTNER_ACTIVE', 'PAUSED', 'SUSPENDED']).default('DRAFT'),
+    isOwnedByHsr: z.boolean().default(false),
+    quotas: z.array(quotaItemSchema).optional(),
+    seedDefaultWeekdayQuotas: z.boolean().optional(),
+  })
+  .strict();
+
+const patchSchema = z
+  .object({
+    action: z.enum(['UPDATE_STATUS', 'UPDATE_TARIFF', 'UPSERT_QUOTAS', 'UPSERT_OVERRIDE', 'ASSIGN_STAFF']),
+    stationId: z.string().trim().min(2).max(64),
+    onboardingStatus: z.enum(['DRAFT', 'LISTED_UNCLAIMED', 'PARTNER_ACTIVE', 'PAUSED', 'SUSPENDED']).optional(),
+    pesoLicenseNo: z.string().trim().max(80).nullable().optional(),
+    pesoValidUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    carStationTariffInr: z.number().int().min(0).max(100_000).optional(),
+    truckStationTariffPerCylInr: z.number().int().min(0).max(100_000).nullable().optional(),
+    defaultCarPlatformFeeInr: z.number().int().min(0).max(5000).optional(),
+    defaultTruckFlatPlatformFeeInr: z.number().int().min(0).max(10000).optional(),
+    isSponsored: z.boolean().optional(),
+    quotas: z.array(quotaItemSchema).optional(),
+    override: dateOverrideSchema.optional(),
+    staffEmailOrPhone: z.string().trim().min(3).max(120).optional(),
+    staffRole: z.enum(['SUPER_ADMIN', 'STATION_OWNER', 'STATION_OPERATOR']).optional(),
+  })
+  .strict();
+
+const FORBIDDEN_PRICE_FIXING_KEYS = new Set([
+  'minPriceFloor',
+  'min_price_floor',
+  'globalMinTariff',
+  'global_min_tariff',
+  'enforcePriceFloor',
+  'enforce_price_floor',
+  'priceParity',
+  'price_parity',
+]);
+
+function hasForbiddenPriceFloorKey(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  return Object.keys(raw as Record<string, unknown>).some((k) => FORBIDDEN_PRICE_FIXING_KEYS.has(k));
+}
+
+export const GET: APIRoute = async ({ request, locals }) => {
+  const env = getRuntimeEnv(locals);
+  const auth = await requireRole(request, env, ['OWNER']);
+  if (!auth.ok) return auth.response;
+
+  const db = getDb({ locals } as any);
+  const [stations, quotas, overrides, staffAccess] = await Promise.all([
+    queryAll(db, 'SELECT * FROM stations ORDER BY is_owned_by_hsr DESC, created_at ASC'),
+    queryAll(db, 'SELECT * FROM station_weekday_quotas ORDER BY station_id, day_of_week, slot_start_time'),
+    queryAll(db, 'SELECT * FROM station_date_overrides ORDER BY slot_date DESC LIMIT 100'),
+    queryAll(db, 'SELECT * FROM station_staff_access ORDER BY station_id, user_identifier'),
+  ]);
+
+  return jsonResponse({ stations, quotas, overrides, staffAccess });
+};
+
+export const POST: APIRoute = async ({ request, locals }) => {
+  const originErr = validateOrigin(request);
+  if (originErr) return originErr;
+
+  const env = getRuntimeEnv(locals);
+  const auth = await requireRole(request, env, ['OWNER']);
+  if (!auth.ok) return auth.response;
+
+  const rawBody = await request.json().catch(() => null);
+  if (hasForbiddenPriceFloorKey(rawBody)) {
+    return errorResponse(
+      'Competition Act Sec 3 compliance block: Global station price floors or price-parity locks are prohibited. Each partner station sets its gate tariff independently.',
+      400,
+      'ILLEGAL_PRICE_FLOOR'
+    );
+  }
+
+  const parsed = stationUpsertSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return errorResponse('Invalid station payload or disallowed fields present.', 400, 'VALIDATION_ERROR');
+  }
+
+  const s = parsed.data;
+  const todayIst = todayInIndia();
+  if (s.onboardingStatus === 'PARTNER_ACTIVE') {
+    if (!s.pesoLicenseNo || !s.pesoValidUntil || s.pesoValidUntil < todayIst) {
+      return errorResponse(
+        'Cannot activate PARTNER_ACTIVE station without an active non-expired PESO Form GCT license number and future validity date.',
+        400,
+        'PESO_LICENSE_REQUIRED_FOR_ACTIVATION'
+      );
+    }
+  }
+
+  const db = getDb({ locals } as any);
+  await db
+    .prepare(
+      `INSERT INTO stations (
+        id, name, legal_entity_name, peso_license_no, peso_station_code, peso_valid_until,
+        gstin, msme_udyam_no, state, district, city_or_hub, address_line, pincode,
+        latitude, longitude, contact_name, contact_phone_e164, whatsapp_phone_e164,
+        supports_cars, supports_heavy_trucks_buses, max_cylinder_length_mm, daily_peso_cap_cylinders,
+        car_station_tariff_inr, truck_station_tariff_per_cyl_inr, fee_model,
+        default_car_platform_fee_inr, default_truck_platform_fee_per_cyl_inr, default_truck_flat_platform_fee_inr,
+        is_sponsored, embed_allowed_origins, onboarding_status, is_owned_by_hsr, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        legal_entity_name = excluded.legal_entity_name,
+        peso_license_no = excluded.peso_license_no,
+        peso_station_code = excluded.peso_station_code,
+        peso_valid_until = excluded.peso_valid_until,
+        gstin = excluded.gstin,
+        msme_udyam_no = excluded.msme_udyam_no,
+        state = excluded.state,
+        district = excluded.district,
+        city_or_hub = excluded.city_or_hub,
+        address_line = excluded.address_line,
+        pincode = excluded.pincode,
+        latitude = excluded.latitude,
+        longitude = excluded.longitude,
+        contact_name = excluded.contact_name,
+        contact_phone_e164 = excluded.contact_phone_e164,
+        whatsapp_phone_e164 = excluded.whatsapp_phone_e164,
+        supports_cars = excluded.supports_cars,
+        supports_heavy_trucks_buses = excluded.supports_heavy_trucks_buses,
+        max_cylinder_length_mm = excluded.max_cylinder_length_mm,
+        daily_peso_cap_cylinders = excluded.daily_peso_cap_cylinders,
+        car_station_tariff_inr = excluded.car_station_tariff_inr,
+        truck_station_tariff_per_cyl_inr = excluded.truck_station_tariff_per_cyl_inr,
+        fee_model = excluded.fee_model,
+        default_car_platform_fee_inr = excluded.default_car_platform_fee_inr,
+        default_truck_platform_fee_per_cyl_inr = excluded.default_truck_platform_fee_per_cyl_inr,
+        default_truck_flat_platform_fee_inr = excluded.default_truck_flat_platform_fee_inr,
+        is_sponsored = excluded.is_sponsored,
+        embed_allowed_origins = excluded.embed_allowed_origins,
+        onboarding_status = excluded.onboarding_status,
+        is_owned_by_hsr = excluded.is_owned_by_hsr,
+        updated_at = datetime('now')`
+    )
+    .bind(
+      s.id,
+      s.name,
+      s.legalEntityName ?? null,
+      s.pesoLicenseNo ?? null,
+      s.pesoStationCode ?? null,
+      s.pesoValidUntil ?? null,
+      s.gstin ?? null,
+      s.msmeUdyamNo ?? null,
+      s.state,
+      s.district,
+      s.cityOrHub,
+      s.addressLine,
+      s.pincode ?? null,
+      s.latitude ?? null,
+      s.longitude ?? null,
+      s.contactName ?? null,
+      s.contactPhoneE164 ?? null,
+      s.whatsappPhoneE164 ?? null,
+      s.supportsCars ? 1 : 0,
+      s.supportsHeavyTrucksBuses ? 1 : 0,
+      s.maxCylinderLengthMm ?? null,
+      s.dailyPesoCapCylinders,
+      s.carStationTariffInr,
+      s.truckStationTariffPerCylInr ?? null,
+      s.feeModel,
+      s.defaultCarPlatformFeeInr,
+      s.defaultTruckPlatformFeePerCylInr,
+      s.defaultTruckFlatPlatformFeeInr,
+      s.isSponsored ? 1 : 0,
+      s.embedAllowedOrigins ?? null,
+      s.onboardingStatus,
+      s.isOwnedByHsr ? 1 : 0
+    )
+    .run();
+
+  const quotasToInsert: z.infer<typeof quotaItemSchema>[] = s.quotas
+    ? s.quotas
+    : s.seedDefaultWeekdayQuotas
+      ? [1, 2, 3, 4, 5].flatMap((dow) => [
+          ...(s.supportsHeavyTrucksBuses
+            ? [
+                {
+                  dayOfWeek: dow,
+                  slotCode: 'AM_0800_TRUCK',
+                  slotStartTime: '08:00',
+                  slotEndTime: '11:00',
+                  vehicleClass: 'TRUCK_BUS' as const,
+                  maxVehicles: 1,
+                  maxCylinders: 10,
+                  isEnabled: true,
+                },
+              ]
+            : []),
+          {
+            dayOfWeek: dow,
+            slotCode: 'AM_1100_CAR',
+            slotStartTime: '11:00',
+            slotEndTime: '13:30',
+            vehicleClass: 'CAR' as const,
+            maxVehicles: 2,
+            maxCylinders: 4,
+            isEnabled: true,
+          },
+          {
+            dayOfWeek: dow,
+            slotCode: 'PM_1400_CAR',
+            slotStartTime: '14:00',
+            slotEndTime: '17:00',
+            vehicleClass: 'CAR' as const,
+            maxVehicles: 2,
+            maxCylinders: 4,
+            isEnabled: true,
+          },
+        ])
+      : [];
+
+  if (quotasToInsert.length > 0) {
+    await db.batch(
+      quotasToInsert.map((q) =>
+        db
+          .prepare(
+            `INSERT INTO station_weekday_quotas (
+              station_id, day_of_week, slot_code, slot_start_time, slot_end_time,
+              vehicle_class, max_vehicles, max_cylinders, is_enabled, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+            ON CONFLICT(station_id, day_of_week, slot_code) DO UPDATE SET
+              slot_start_time = excluded.slot_start_time,
+              slot_end_time = excluded.slot_end_time,
+              vehicle_class = excluded.vehicle_class,
+              max_vehicles = excluded.max_vehicles,
+              max_cylinders = excluded.max_cylinders,
+              is_enabled = excluded.is_enabled,
+              updated_at = datetime('now')`
+          )
+          .bind(
+            s.id,
+            q.dayOfWeek,
+            q.slotCode,
+            q.slotStartTime,
+            q.slotEndTime,
+            q.vehicleClass,
+            q.maxVehicles,
+            q.maxCylinders,
+            q.isEnabled ? 1 : 0
+          )
+      )
+    );
+  }
+
+  return jsonResponse({ saved: true, stationId: s.id, quotasSaved: quotasToInsert.length }, 201);
+};
+
+export const PATCH: APIRoute = async ({ request, locals }) => {
+  const originErr = validateOrigin(request);
+  if (originErr) return originErr;
+
+  const env = getRuntimeEnv(locals);
+  const auth = await requireRole(request, env, ['OWNER']);
+  if (!auth.ok) return auth.response;
+
+  const rawBody = await request.json().catch(() => null);
+  if (hasForbiddenPriceFloorKey(rawBody)) {
+    return errorResponse(
+      'Global minimum station price floor / parity overrides are prohibited under Competition Act Sec 3.',
+      400,
+      'ILLEGAL_PRICE_FLOOR'
+    );
+  }
+
+  const parsed = patchSchema.safeParse(rawBody);
+  if (!parsed.success) return errorResponse('Invalid station update request', 400, 'VALIDATION_ERROR');
+
+  const p = parsed.data;
+  const db = getDb({ locals } as any);
+  const current = await db.prepare('SELECT * FROM stations WHERE id = ?').bind(p.stationId).first<any>();
+  if (!current) return errorResponse('Station not found', 404, 'STATION_NOT_FOUND');
+
+  if (p.action === 'UPDATE_STATUS' && p.onboardingStatus) {
+    const licNo = p.pesoLicenseNo !== undefined ? p.pesoLicenseNo : current.peso_license_no;
+    const validUntil = p.pesoValidUntil !== undefined ? p.pesoValidUntil : current.peso_valid_until;
+    if (p.onboardingStatus === 'PARTNER_ACTIVE') {
+      const todayIst = todayInIndia();
+      if (!licNo || !validUntil || String(validUntil) < todayIst) {
+        return errorResponse(
+          'Cannot set PARTNER_ACTIVE without an active PESO license and valid future expiry date.',
+          400,
+          'PESO_LICENSE_REQUIRED_FOR_ACTIVATION'
+        );
+      }
+    }
+    await db
+      .prepare(
+        `UPDATE stations
+         SET onboarding_status = ?, peso_license_no = ?, peso_valid_until = ?, updated_at = datetime('now')
+         WHERE id = ?`
+      )
+      .bind(p.onboardingStatus, licNo ?? null, validUntil ?? null, p.stationId)
+      .run();
+    return jsonResponse({ updated: true, stationId: p.stationId, onboardingStatus: p.onboardingStatus });
+  }
+
+  if (p.action === 'UPDATE_TARIFF') {
+    await db
+      .prepare(
+        `UPDATE stations
+         SET car_station_tariff_inr = COALESCE(?, car_station_tariff_inr),
+             truck_station_tariff_per_cyl_inr = COALESCE(?, truck_station_tariff_per_cyl_inr),
+             default_car_platform_fee_inr = COALESCE(?, default_car_platform_fee_inr),
+             default_truck_flat_platform_fee_inr = COALESCE(?, default_truck_flat_platform_fee_inr),
+             is_sponsored = COALESCE(?, is_sponsored),
+             updated_at = datetime('now')
+         WHERE id = ?`
+      )
+      .bind(
+        p.carStationTariffInr ?? null,
+        p.truckStationTariffPerCylInr !== undefined ? p.truckStationTariffPerCylInr : null,
+        p.defaultCarPlatformFeeInr ?? null,
+        p.defaultTruckFlatPlatformFeeInr ?? null,
+        p.isSponsored !== undefined ? (p.isSponsored ? 1 : 0) : null,
+        p.stationId
+      )
+      .run();
+    return jsonResponse({ updated: true, stationId: p.stationId });
+  }
+
+  if (p.action === 'UPSERT_QUOTAS' && p.quotas?.length) {
+    await db.batch(
+      p.quotas.map((q) =>
+        db
+          .prepare(
+            `INSERT INTO station_weekday_quotas (
+              station_id, day_of_week, slot_code, slot_start_time, slot_end_time,
+              vehicle_class, max_vehicles, max_cylinders, is_enabled, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+            ON CONFLICT(station_id, day_of_week, slot_code) DO UPDATE SET
+              slot_start_time = excluded.slot_start_time,
+              slot_end_time = excluded.slot_end_time,
+              vehicle_class = excluded.vehicle_class,
+              max_vehicles = excluded.max_vehicles,
+              max_cylinders = excluded.max_cylinders,
+              is_enabled = excluded.is_enabled,
+              updated_at = datetime('now')`
+          )
+          .bind(
+            p.stationId,
+            q.dayOfWeek,
+            q.slotCode,
+            q.slotStartTime,
+            q.slotEndTime,
+            q.vehicleClass,
+            q.maxVehicles,
+            q.maxCylinders,
+            q.isEnabled ? 1 : 0
+          )
+      )
+    );
+    return jsonResponse({ updated: true, stationId: p.stationId, quotasUpdated: p.quotas.length });
+  }
+
+  if (p.action === 'UPSERT_OVERRIDE' && p.override) {
+    const ov = p.override;
+    await db
+      .prepare(
+        `INSERT INTO station_date_overrides (
+          station_id, slot_date, slot_code, is_closed, override_max_vehicles, override_max_cylinders, reason
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(station_id, slot_date, slot_code) DO UPDATE SET
+          is_closed = excluded.is_closed,
+          override_max_vehicles = excluded.override_max_vehicles,
+          override_max_cylinders = excluded.override_max_cylinders,
+          reason = excluded.reason`
+      )
+      .bind(
+        p.stationId,
+        ov.slotDate,
+        ov.slotCode,
+        ov.isClosed ? 1 : 0,
+        ov.overrideMaxVehicles ?? null,
+        ov.overrideMaxCylinders ?? null,
+        ov.reason ?? null
+      )
+      .run();
+    return jsonResponse({ updated: true, stationId: p.stationId, overrideDate: ov.slotDate });
+  }
+
+  if (p.action === 'ASSIGN_STAFF' && p.staffEmailOrPhone) {
+    await db
+      .prepare(
+        `INSERT INTO station_staff_access (station_id, user_identifier, role, is_active)
+         VALUES (?, ?, ?, 1)
+         ON CONFLICT(station_id, user_identifier) DO UPDATE SET
+           role = excluded.role,
+           is_active = 1`
+      )
+      .bind(p.stationId, p.staffEmailOrPhone.toLowerCase(), p.staffRole ?? 'STATION_OPERATOR')
+      .run();
+    return jsonResponse({ updated: true, stationId: p.stationId, assigned: p.staffEmailOrPhone.toLowerCase() });
+  }
+
+  return errorResponse('Unsupported station update action', 400);
+};

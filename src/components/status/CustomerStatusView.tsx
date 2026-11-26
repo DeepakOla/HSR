@@ -130,7 +130,7 @@ export default function CustomerStatusView({
   const currentStep = bookingData ? (statusStepMap[bookingData.reservationState] || 1) : 1;
 
   const steps = [
-    { num: 1, title: hindi ? 'स्लॉट आरक्षित' : 'Bay Reserved', desc: hindi ? 'अपॉइंटमेंट तय हुआ' : 'Hold / Scheduled' },
+    { num: 1, title: hindi ? 'स्लॉट आरक्षित' : 'Slot Reserved', desc: hindi ? 'अपॉइंटमेंट तय हुआ' : 'Hold / Scheduled' },
     { num: 2, title: hindi ? 'भुगतान सत्यापित' : 'Payment Verified', desc: hindi ? 'वैधानिक शुल्क स्वीकृत' : 'Statutory Fee Confirmed' },
     { num: 3, title: hindi ? 'वाहन चेक-इन' : 'Vehicle Check-In', desc: hindi ? 'केंद्र पर आगमन' : 'Arrived at Station' },
     { num: 4, title: hindi ? 'हाइड्रो टेस्ट' : 'Hydrostatic Test', desc: hindi ? '300 बार दबाव परीक्षण' : '300 Bar Water Jacket Test' },
@@ -386,7 +386,7 @@ export default function CustomerStatusView({
               <p>{hindi ? 'हमारे रेवाड़ी स्टेशन पर 2 से 3 घंटे में त्वरित प्रमाणित टेस्टिंग कराएँ।' : 'Express 2-3 hour turnaround with official compliance plate stamping.'}</p>
             </div>
             <a href={`/${locale}/book/`} className="btn btn-primary">
-              ⚡ {hindi ? 'नया स्लॉट बुक करें' : 'Reserve Testing Bay'}
+              ⚡ {hindi ? 'नया स्लॉट बुक करें' : 'Book Testing Slot'}
             </a>
           </div>
         </div>

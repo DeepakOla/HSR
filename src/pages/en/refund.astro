@@ -1,0 +1,44 @@
+---
+import LegalPolicyPage from '../../components/LegalPolicyPage.astro';
+import type { PolicySection } from '../../components/LegalPolicyPage.astro';
+
+const sections: PolicySection[] = [
+  {
+    heading: '12-Hour Free Cancellation & Rescheduling Window',
+    body: [
+      'Customers may cancel or reschedule a confirmed online appointment free of charge at least 12 hours prior to the scheduled slot start time.',
+      'Unpaid online holds automatically expire cleanly after the active hold window without locking capacity.'
+    ]
+  },
+  {
+    heading: 'Reciprocal 100% Station-Side Cancellation Guarantee',
+    body: [
+      'Under fair e-commerce protection principles, if an onboarded testing station cancels a slot, fails to honor a verified booking due to rig downtime, or is offline when you arrive on time, HSR issues a 100% refund of any online advance or platform fee collected through the website.'
+    ]
+  },
+  {
+    heading: 'Truck / Bus Priority Slot No-Show Policy',
+    body: [
+      'Because heavy truck & bus multi-cylinder slots reserve up to 3–4 hours of dedicated testing station capacity, late cancellations inside 12 hours or unnotified no-shows for confirmed heavy vehicle slots deduct only the pre-disclosed ₹250 station compensation share (displayed clearly prior to checkout), with any remaining balance refunded.',
+      'Free ₹0 online reservations require no payment upfront and incur zero cancellation penalty.'
+    ]
+  },
+  {
+    heading: 'UPI Refund Processing SLA (5–7 Business Days)',
+    body: [
+      'Approved refunds of verified UPI payments are credited back to the original UPI source account / bank reference within 5 to 7 business days. Please retain your booking code and UTR reference for instant status tracking.'
+    ]
+  }
+];
+---
+
+<LegalPolicyPage
+  locale="en"
+  pageType="refund"
+  title="Cancellation & Refund Policy"
+  description="Clear refund timeline (5-7 business days), 12-hour free cancellation window, reciprocal station-fault 100% refund, and heavy truck slot no-show disclosures."
+  canonicalPath="/en/refund/"
+  eyebrow="CANCELLATION & REFUND SLA"
+  intro="HSR separates platform fees cleanly from station testing charges and guarantees transparent cancellation windows, reciprocal station-side refunds, and 5-7 business day UPI reversal."
+  sections={sections}
+/>

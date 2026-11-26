@@ -16,15 +16,35 @@ export const GET: APIRoute = async ({ locals }) => {
       ? settings.map_url
       : 'https://maps.google.com/?q=Rewari+Haryana+CNG+Testing';
 
-  const vpaId =
-    settings.vpa_id && settings.vpa_id !== 'SETUP_REQUIRED'
-      ? settings.vpa_id
-      : 'hsrgreenenergy@icici';
+  const rawVpaId = settings.vpa_id?.trim() || '';
+  const rawPayeeName = settings.vpa_payee_name?.trim() || '';
+  const paymentConfigured =
+    Boolean(rawVpaId) &&
+    rawVpaId !== 'SETUP_REQUIRED' &&
+    Boolean(rawPayeeName) &&
+    rawPayeeName !== 'SETUP_REQUIRED';
 
-  const vpaPayeeName =
-    settings.vpa_payee_name && settings.vpa_payee_name !== 'SETUP_REQUIRED'
-      ? settings.vpa_payee_name
-      : 'HSR Green Energy';
+  const vpaId = paymentConfigured ? rawVpaId : null;
+  const vpaPayeeName = paymentConfigured ? rawPayeeName : null;
+
+  const publicCategoryRows = await db
+    .prepare(
+      `SELECT code, cylinder_count AS cylinderCount, advance_paise AS advancePaise
+       FROM vehicle_categories
+       WHERE is_active = 1 AND cylinder_count <= 6
+       ORDER BY sort_order ASC`
+    )
+    .all<{ code: string; cylinderCount: number; advancePaise: number | null }>()
+    .then((r) => r.results || [])
+    .catch(() => []);
+
+  const configuredAdvances = publicCategoryRows
+    .map((c) => c.advancePaise)
+    .filter((a): a is number => typeof a === 'number' && Number.isFinite(a) && a >= 0);
+
+  const onlineBookingEnabled = configuredAdvances.length > 0;
+  const minCategoryAdvancePaise = onlineBookingEnabled ? Math.min(...configuredAdvances) : null;
+  const categoryAdvances = Object.fromEntries(publicCategoryRows.map((c) => [c.code, c.advancePaise]));
 
   return jsonResponse({
     businessNameEn: settings.business_name_en || 'HSR Green Energy',
@@ -38,10 +58,22 @@ export const GET: APIRoute = async ({ locals }) => {
     vpaPayeeName,
     timezone: settings.timezone || 'Asia/Kolkata',
     holdMinutes: settings.hold_minutes || 15,
-    flatAdvancePaise: settings.flat_advance_paise ?? 50000,
+    flatAdvancePaise: minCategoryAdvancePaise,
+    onlineBookingEnabled,
+    categoryAdvances,
+    googlePlaceId: settings.google_place_id ?? null,
+    googleMapsUrl: settings.google_maps_url ?? null,
+    googleReviewUrl: settings.google_review_url ?? null,
+    facilityStreet: settings.facility_street ?? null,
+    facilityPincode: settings.facility_pincode ?? '123401',
+    geoLatitude: settings.geo_latitude ?? null,
+    geoLongitude: settings.geo_longitude ?? null,
+    grievanceOfficerName: settings.grievance_officer_name ?? 'Deepak Ola',
+    grievanceOfficerEmail: settings.grievance_officer_email ?? 'contact@hsrgreenenergy.com',
+    grievanceOfficerPhone: settings.grievance_officer_phone ?? (settings.contact_phone || '+919910055355'),
     hidePricingUntilVehicleDetails: (settings as any).hide_pricing_until_vehicle_details === 1,
     enablePublicReminders: settings.enable_public_reminders !== 0,
-    paymentConfigured: true,
+    paymentConfigured,
     r2UploadEnabled: settings.r2_enabled === 1,
     promoCode: settings.promo_code || null,
     promoDiscountType: settings.promo_discount_type || 'FLAT',

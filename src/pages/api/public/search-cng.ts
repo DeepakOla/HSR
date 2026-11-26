@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { getDb, queryAll } from '../../../lib/db';
 import { jsonResponse } from '../../../lib/utils';
 
 interface StationRecord {
@@ -33,10 +34,10 @@ const HUBS: Record<string, { lat: number; lng: number; label: string }> = {
   faridabad: { lat: 28.4089, lng: 77.3178, label: 'Faridabad / Ballabhgarh' },
 };
 
-const STATIONS: StationRecord[] = [
+const FALLBACK_STATIONS: StationRecord[] = [
   {
-    id: 'hsr-flagship-rewari',
-    station_name: 'HSR Green Energy Hydro Testing Plant (Flagship Center)',
+    id: 'hsr-primary',
+    station_name: 'HSR Green Energy (Rewari Corridor)',
     is_hsr_flagship: 1,
     peso_approval_no: 'SETUP_REQUIRED',
     peso_doc_no: 'FORM-GCT',
@@ -46,74 +47,27 @@ const STATIONS: StationRecord[] = [
     lat: 28.195,
     lng: 76.625,
     car_price_inr: 2950,
-    price_transparency_note: '₹2,500 Base + 18% GST (300 Bar Water-Jacket Stretch Test + Brass Compliance Plate + Form C Certificate)',
-    median_turnaround_mins: 90,
+    price_transparency_note: 'Direct slot booking with transparent gate vs online breakdown',
+    median_turnaround_mins: 120,
     accepts_maruti_eeco: 1,
     supports_heavy_trucks: 1,
-    booking_mode_summary: 'Instant priority slot booking online with flat advance or walk-in',
-    refund_policy_summary: 'Non-refundable advance upon slot confirmation (locks dedicated testing bay)',
-    deduplication_and_audit_note: 'PESO Haryana Class-A Testing Station. Direct automated water jacket telemetry. Zero middlemen.',
-    license_verification_badge: 'PESO_VERIFIED_ACTIVE_2028',
-  },
-  {
-    id: 'sugam-technical-manesar',
-    station_name: 'IMT Manesar Regional Authorized Facility',
-    is_hsr_flagship: 0,
-    peso_approval_no: 'SETUP_REQUIRED',
-    peso_doc_no: 'FORM-GCT',
-    address_line: 'IMT Manesar Corridor (NH-48), Gurugram District, Haryana',
-    landmark: 'NH-48 Bilaspur Chowk / Manesar Corridor',
-    pincode: '122050',
-    lat: 28.361,
-    lng: 76.932,
-    car_price_inr: 3200,
-    price_transparency_note: 'Commercial counter processing fee applicable',
-    median_turnaround_mins: 150,
-    accepts_maruti_eeco: 0,
-    supports_heavy_trucks: 1,
-    booking_mode_summary: 'Online portal requires full advance payment; Eeco vans not permitted',
-    refund_policy_summary: 'Non-refundable if arrival delayed by more than 15 minutes past slot',
-    deduplication_and_audit_note: 'Form GCT approved testing plant in Manesar industrial zone.',
-    license_verification_badge: 'PESO_VERIFIED_ACTIVE_2028',
-  },
-  {
-    id: 'axn-hydro-gurugram',
-    station_name: 'Gurugram Central Testing Facility',
-    is_hsr_flagship: 0,
-    peso_approval_no: 'SETUP_REQUIRED',
-    peso_doc_no: 'FORM-GCT',
-    address_line: 'Old Delhi Road / Rajiv Chowk Corridor, Gurugram, Haryana',
-    landmark: 'Delhi-Gurugram Expressway Link',
-    pincode: '122016',
-    lat: 28.511,
-    lng: 77.082,
-    car_price_inr: 3000,
-    price_transparency_note: '₹3,000 standard counter quote (retail middleman pricing)',
-    median_turnaround_mins: 240,
-    accepts_maruti_eeco: 1,
-    supports_heavy_trucks: 0,
-    booking_mode_summary: 'Phone booking or walk-in queue',
-    refund_policy_summary: 'Non-refundable token deposit',
-    deduplication_and_audit_note: '⚠️ Form GCT license hit 30/09/2026 renewal window. Check certificate authenticity on portal before testing.',
-    license_verification_badge: 'PESO_RENEWAL_CHECK_SEP2026',
+    booking_mode_summary: 'Online appointment slot or phone/WhatsApp coordination',
+    refund_policy_summary: '12-hour free cancellation window; full refund on station fault',
+    deduplication_and_audit_note: 'Corridor hub awaiting final facility PESO license activation.',
+    license_verification_badge: 'PRE_LAUNCH_PENDING',
   },
 ];
 
 const FEEDER_WARNINGS = [
   {
-    business_name: 'Shree Shyam CNG Auto Retrofit & Testing Point',
-    claimed_location: 'Bilaspur Chowk, NH-48 (Manesar / Dharuhera Highway)',
-    consumer_risk_explanation: 'Operating as a roadside retrofit garage with NO Form GCT hydrostatic testing plant. Transports removed cylinders to third-party plants for ₹500–₹800 markup, leading to 24-48 hr vehicle downtime.',
+    business_name: 'Unregistered Roadside Retrofit Garages',
+    claimed_location: 'Highway Bypasses & Unlisted Workshops',
+    consumer_risk_explanation: 'Garages without an active PESO Form GCT hydrotesting plant often outsource cylinder transport for a markup and add 24–48 hours of vehicle downtime.',
   },
   {
-    business_name: 'Star Auto Gas Cylinder Hydro Center',
-    claimed_location: 'Dharuhera Old Bus Stand Bypass',
-    consumer_risk_explanation: 'Not listed on online.peso.gov.in Haryana Form GCT directory. Uses uncalibrated manual hand-jacks without water jacket expansion stretch measurement.',
-  },
-  {
-    business_name: 'NCR Gas Services & Retest Station',
-    claimed_location: 'Pataudi Road, Near Railway Crossing',
-    consumer_risk_explanation: 'Unlicensed workshop issuing fabricated compliance brass plates without digital PESO Form C certificate endorsement.',
+    business_name: 'Unverified Compliance Plates Without Form C',
+    claimed_location: 'Verify Always via online.peso.gov.in',
+    consumer_risk_explanation: 'Ensure every tested cylinder receives an official PESO Form C / digital endorsement traceable to an active Form GCT plant license.',
   },
 ];
 
@@ -132,11 +86,50 @@ function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: num
   return Math.round(R * c * 1.28 * 10) / 10;
 }
 
-export const GET: APIRoute = async ({ url }) => {
+export const GET: APIRoute = async ({ url, locals }) => {
   const hubParam = url.searchParams.get('hub') || 'gurugram-rewari';
   const vehicleFilter = url.searchParams.get('vehicle') || 'ALL';
   const latParam = url.searchParams.get('lat');
   const lngParam = url.searchParams.get('lng');
+
+  let liveStations: StationRecord[] = [];
+  try {
+    const db = getDb({ locals } as any);
+    const dbRows = await queryAll<any>(
+      db,
+      `SELECT id, name, peso_license_no, address_line, district, city_or_hub, pincode,
+              latitude, longitude, car_station_tariff_inr, supports_cars,
+              supports_heavy_trucks_buses, onboarding_status, is_owned_by_hsr, peso_valid_until
+       FROM stations
+       WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+       ORDER BY is_owned_by_hsr DESC, avg_rating DESC`
+    );
+    liveStations = dbRows.map((row) => ({
+      id: row.id,
+      station_name: row.name,
+      is_hsr_flagship: Number(row.is_owned_by_hsr ?? 0),
+      peso_approval_no: row.peso_license_no || 'PENDING_VERIFICATION',
+      peso_doc_no: 'FORM-GCT',
+      address_line: row.address_line,
+      landmark: `${row.city_or_hub}, ${row.district}`,
+      pincode: row.pincode || '123401',
+      lat: Number(row.latitude ?? 28.195),
+      lng: Number(row.longitude ?? 76.625),
+      car_price_inr: Number(row.car_station_tariff_inr ?? 1800),
+      price_transparency_note: 'Station gate tariff shown separately from any platform booking fee',
+      median_turnaround_mins: 120,
+      accepts_maruti_eeco: Number(row.supports_cars ?? 1),
+      supports_heavy_trucks: Number(row.supports_heavy_trucks_buses ?? 0),
+      booking_mode_summary: row.onboarding_status === 'PARTNER_ACTIVE' ? 'Instant Mon-Fri slot reservation' : 'Directory listing only',
+      refund_policy_summary: '12-hour free cancellation; full refund if station cancels',
+      deduplication_and_audit_note: row.peso_valid_until ? `PESO License Valid Until ${row.peso_valid_until}` : 'PESO verification in progress',
+      license_verification_badge: row.onboarding_status,
+    }));
+  } catch {
+    // Fallback below if stations table is unavailable
+  }
+
+  const sourceStations = liveStations.length > 0 ? liveStations : FALLBACK_STATIONS;
 
   let originLat: number;
   let originLng: number;
@@ -154,7 +147,7 @@ export const GET: APIRoute = async ({ url }) => {
   }
 
   // Filter stations based on vehicle type
-  const filtered = STATIONS.filter((s) => {
+  const filtered = sourceStations.filter((s) => {
     if (vehicleFilter === 'EECO') {
       return s.accepts_maruti_eeco === 1;
     }

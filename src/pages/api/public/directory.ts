@@ -17,7 +17,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
     const defaultStations = [
       {
         slug: 'hsr-green-energy-rewari',
-        station_name: 'HSR Green Energy (PESO Testing Centre)',
+        station_name: 'HSR Green Energy (CNG Hydrotesting Hub)',
         corridor_slug: 'gurugram-rewari',
         corridor_name: 'Gurugram - Pataudi - Rewari Corridor',
         is_hsr_flagship: 1,
@@ -26,7 +26,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
         phone: '+919910055355',
         rating: 4.9,
         hydro_testing_available: 1,
-        turnaround_hours: '2 Hours Express Bay',
+        turnaround_hours: '2 Hours Express Turnaround',
         price_starts_inr: 2500
       },
       {

@@ -13,6 +13,9 @@ type Profile = {
   show_social_media?:number;
   voucher_amount_paise?:number; voucher_enabled?:number;
   brand_logo_url?:string;
+  google_place_id?:string|null; google_maps_url?:string|null; google_review_url?:string|null;
+  facility_street?:string|null; facility_pincode?:string|null; geo_latitude?:number|null; geo_longitude?:number|null;
+  grievance_officer_name?:string|null; grievance_officer_email?:string|null; grievance_officer_phone?:string|null;
   promo_code?:string; promo_discount_type?:'FLAT'|'PERCENT'; promo_discount_value?:number; promo_banner_text?:string; promo_banner_active?:number; promo_auto_apply?:number;
   seo_title_en:string; seo_title_hi:string; seo_desc_en:string; seo_desc_hi:string;
 };
@@ -268,7 +271,13 @@ export default function OwnerSettings(){
         body: JSON.stringify({
           ...profile,
           hold_minutes: Number(profile.hold_minutes),
-          flat_advance_paise: Number(profile.flat_advance_paise ?? 50000),
+          google_place_id: profile.google_place_id?.trim() || null,
+          google_maps_url: profile.google_maps_url?.trim() || null,
+          google_review_url: profile.google_review_url?.trim() || null,
+          facility_street: profile.facility_street?.trim() || null,
+          facility_pincode: profile.facility_pincode?.trim() || null,
+          geo_latitude: profile.geo_latitude != null && String(profile.geo_latitude) !== '' ? Number(profile.geo_latitude) : null,
+          geo_longitude: profile.geo_longitude != null && String(profile.geo_longitude) !== '' ? Number(profile.geo_longitude) : null,
           hide_pricing_until_vehicle_details: profile.hide_pricing_until_vehicle_details ? 1 : 0,
           enable_public_reminders: profile.enable_public_reminders ? 1 : 0,
           show_floating_whatsapp: profile.show_floating_whatsapp ? 1 : 0,
@@ -370,7 +379,7 @@ export default function OwnerSettings(){
               : 'हमारा स्टेशन रेवाड़ी में 300-बार हाइड्रोस्टेटिक टेस्टिंग, डिजिटल एंडोस्कोपिक जांच और तत्काल पीतल अनुपालन प्लेट फिटिंग प्रदान करता है।'
           ],
           bullets: [
-            contentLang === 'en' ? 'PESO certified test facility' : 'पीईएसओ प्रमाणित टेस्टिंग लैब',
+            contentLang === 'en' ? 'Calibrated 300-bar hydrostatic testing equipment' : '300-बार कैलिब्रेटेड हाइड्रोस्टेटिक टेस्टिंग उपकरण',
             contentLang === 'en' ? 'Fast 2-hour express turnaround' : '2 घंटे में एक्सप्रेस सर्विस',
             contentLang === 'en' ? 'Digital WhatsApp certificate on spot' : 'व्हाट्सएप पर तुरंत डिजिटल प्रमाणपत्र'
           ]
@@ -543,17 +552,62 @@ export default function OwnerSettings(){
           </div>
         </label>
         <label className="admin-field">{t.hold}<input className="admin-input" type="number" min="5" max="120" value={profile.hold_minutes} onChange={e=>setProfile(p=>p?({...p,hold_minutes:Number(e.target.value)}):p)}/></label>
-        <label className="admin-field">
-          {locale === 'hi' ? 'फ्लैट ऑनलाइन टोकन अग्रिम (₹)' : 'Online Flat Advance Amount (₹)'}
-          <input
-            className="admin-input"
-            type="number"
-            min="0"
-            step="100"
-            value={Math.round((profile.flat_advance_paise ?? 50000) / 100)}
-            onChange={e => setField('flat_advance_paise', Math.max(0, Number(e.target.value) * 100))}
-          />
-        </label>
+        <div className="admin-field" style={{ gridColumn: '1 / -1', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '0.65rem 0.85rem', fontSize: '0.82rem', color: '#334155' }}>
+          <strong>{locale === 'hi' ? 'अग्रिम राशि नियंत्रण (3-State Advance Authority):' : 'Per-Category Advance Authority:'}</strong>{' '}
+          {locale === 'hi'
+            ? 'प्रत्येक सिलेंडर श्रेणी की अग्रिम राशि नीचे "02 / COMMERCIALS" तालिका से नियंत्रित होती है (> ₹0 = UPI अग्रिम, ₹0 = मुफ़्त बुकिंग, खाली = ऑनलाइन बंद)।'
+            : 'Online advance amounts are controlled strictly per vehicle category in "02 / COMMERCIALS" below (> ₹0 = UPI advance, 0 = Free counter-pay slot, blank = Online disabled).'}
+        </div>
+      </div>
+
+      <div style={{ marginTop: '1.25rem', paddingTop: '1.25rem', borderTop: '1px solid #e2e8f0' }}>
+        <h3 style={{ fontSize: '1.05rem', fontWeight: 700, margin: '0 0 0.25rem', color: '#0a1128' }}>
+          {locale === 'hi' ? 'Google Business Profile एवं शिकायत अधिकारी (Grievance Officer)' : 'Google Business Profile & Statutory Grievance Officer'}
+        </h3>
+        <p className="admin-subtitle" style={{ margin: '0 0 0.75rem', fontSize: '0.82rem' }}>
+          Leave Google Place ID / URLs blank prior to facility verification. Filling them activates rich LocalBusiness maps & review links automatically.
+        </p>
+        <div className="owner-grid">
+          <label className="admin-field">
+            Google Place ID (Optional until GBP verified)
+            <input className="admin-input font-mono" placeholder="e.g. ChIJ..." value={profile.google_place_id || ''} onChange={e => setField('google_place_id', e.target.value)} />
+          </label>
+          <label className="admin-field">
+            Google Maps Share URL (HTTPS)
+            <input className="admin-input" placeholder="https://maps.google.com/..." value={profile.google_maps_url || ''} onChange={e => setField('google_maps_url', e.target.value)} />
+          </label>
+          <label className="admin-field">
+            Google Review Link (HTTPS)
+            <input className="admin-input" placeholder="https://g.page/r/.../review" value={profile.google_review_url || ''} onChange={e => setField('google_review_url', e.target.value)} />
+          </label>
+          <label className="admin-field">
+            Street / Khasra Address (Published only when ready)
+            <input className="admin-input" placeholder="Plot / Khasra No., Sector / Village" value={profile.facility_street || ''} onChange={e => setField('facility_street', e.target.value)} />
+          </label>
+          <label className="admin-field">
+            Pincode (6 Digits)
+            <input className="admin-input font-mono" maxLength={6} placeholder="123401" value={profile.facility_pincode || ''} onChange={e => setField('facility_pincode', e.target.value)} />
+          </label>
+          <label className="admin-field">
+            Latitude / Longitude
+            <div style={{ display: 'flex', gap: '0.4rem' }}>
+              <input className="admin-input" type="number" step="0.0001" placeholder="28.1920" value={profile.geo_latitude ?? ''} onChange={e => setField('geo_latitude', e.target.value === '' ? null : Number(e.target.value))} />
+              <input className="admin-input" type="number" step="0.0001" placeholder="76.6180" value={profile.geo_longitude ?? ''} onChange={e => setField('geo_longitude', e.target.value === '' ? null : Number(e.target.value))} />
+            </div>
+          </label>
+          <label className="admin-field">
+            Grievance Officer Name (E-Commerce Rules 2026)
+            <input className="admin-input" placeholder="Deepak Ola" value={profile.grievance_officer_name || ''} onChange={e => setField('grievance_officer_name', e.target.value)} />
+          </label>
+          <label className="admin-field">
+            Grievance Officer Email
+            <input className="admin-input" placeholder="contact@hsrgreenenergy.com" value={profile.grievance_officer_email || ''} onChange={e => setField('grievance_officer_email', e.target.value)} />
+          </label>
+          <label className="admin-field">
+            Grievance Officer Phone
+            <input className="admin-input" placeholder="+919910055355" value={profile.grievance_officer_phone || ''} onChange={e => setField('grievance_officer_phone', e.target.value)} />
+          </label>
+        </div>
       </div>
 
       <div style={{ marginTop: '0.85rem', padding: '0.85rem 1rem', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
@@ -693,7 +747,7 @@ export default function OwnerSettings(){
             {t.bannerText}
             <input
               className="admin-input"
-              placeholder="e.g. ⚡ Special Offer: Book 2+ Cylinder Fleet Testing & Get ₹200 Flat Off! • PESO Certified 2-Hour Express Bay"
+              placeholder="e.g. ⚡ Book Verified CNG Cylinder Hydrotesting Slots Online • Transparent Tariffs"
               value={profile.promo_banner_text || ''}
               onChange={e => setField('promo_banner_text', e.target.value)}
             />
@@ -857,10 +911,13 @@ export default function OwnerSettings(){
                       type="number"
                       min="0"
                       step="1"
-                      placeholder="Optional"
+                      placeholder="Disabled if blank"
                       value={inr(item.advancePaise)}
                       onChange={e => editCategory(index, { advancePaise: paise(e.target.value) })}
                     />
+                    <span style={{ display: 'block', fontSize: '0.68rem', color: item.advancePaise === null ? '#b45309' : item.advancePaise === 0 ? '#15803d' : '#0369a1', marginTop: '2px', fontWeight: 600 }}>
+                      {item.advancePaise === null ? 'Offline / Call Only' : item.advancePaise === 0 ? 'Free (Pay at Station)' : 'UPI Advance'}
+                    </span>
                   </td>
                   <td className="cell-toggle">
                     <label className="admin-check compact-check">
@@ -880,7 +937,7 @@ export default function OwnerSettings(){
       </div>
 
       <p className="admin-note">
-        All 12 cylinder-count tiers displayed in one high-density matrix. 18% GST and Total are dynamically calculated. Set an Online Advance amount (or leave blank to reserve full counter payment).
+        All 12 cylinder-count tiers displayed in one high-density matrix. 18% GST and Total are dynamically calculated. Set an Advance &gt; ₹0 for UPI hold, <strong>0</strong> for Free Online Booking (Pay at Station), or leave <strong>blank</strong> to disable online self-service for that tier.
       </p>
     </section>
 

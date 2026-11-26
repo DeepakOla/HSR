@@ -1,0 +1,166 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getBusinessSettings, getDb, queryAll } from '../../lib/db';
+import { todayInIndia } from '../../lib/expiry';
+
+const CITY_CATALOG: Record<
+  string,
+  { name: string; district: string; corridor: string; filterTerms: string[]; summary: string }
+> = {
+  'imt-manesar': {
+    name: 'IMT Manesar',
+    district: 'Gurugram',
+    corridor: 'NH-48 / Manesar Industrial Zone',
+    filterTerms: ['manesar', 'gurugram', 'bilaspur'],
+    summary: 'Rule 35 CNG cylinder hydrotesting stations serving IMT Manesar, Bilaspur Chowk, and commercial logistic fleets on NH-48.',
+  },
+  dharuhera: {
+    name: 'Dharuhera',
+    district: 'Rewari',
+    corridor: 'NH-48 / Dharuhera-Bhiwadi Belt',
+    filterTerms: ['dharuhera', 'rewari', 'bhiwadi'],
+    summary: 'Authorized 300-bar CNG hydrotesting slots for passenger cabs, Maruti Eeco vans, and industrial logistics fleets around Dharuhera.',
+  },
+  'imt-bawal': {
+    name: 'IMT Bawal',
+    district: 'Rewari',
+    corridor: 'NH-48 / Bawal Industrial Estate',
+    filterTerms: ['bawal', 'rewari', 'dharuhera'],
+    summary: 'Book fixed Mon-Fri testing slots for trucks, buses, and fleet cars near IMT Bawal and Rewari industrial sectors.',
+  },
+  rewari: {
+    name: 'Rewari',
+    district: 'Rewari',
+    corridor: 'Rewari-Pataudi-Narnaul Corridor',
+    filterTerms: ['rewari', 'khol', 'pataudi', 'bawal'],
+    summary: 'Authorized PESO Form GCT CNG hydrotesting access and 3-year compliance verification across Rewari district.',
+  },
+  bhiwadi: {
+    name: 'Bhiwadi',
+    district: 'Khairthal-Tijara / Alwar',
+    corridor: 'Bhiwadi-Tapukara-Khushkhera Corridor',
+    filterTerms: ['bhiwadi', 'dharuhera', 'tijara'],
+    summary: 'Cross-border NCR hydrotesting options near Bhiwadi industrial clusters and Dharuhera bypass.',
+  },
+  behror: {
+    name: 'Behror',
+    district: 'Kotputli-Behror',
+    corridor: 'NH-48 Delhi-Jaipur Highway',
+    filterTerms: ['behror', 'kotputli', 'bawal'],
+    summary: 'Heavy highway CNG truck, cascade, and cab cylinder retesting access along the Behror-Neemrana NH-48 stretch.',
+  },
+};
+
+const citySlug = (Astro.params.city || 'rewari').toLowerCase();
+const hub = CITY_CATALOG[citySlug] ?? {
+  name: citySlug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+  district: 'Haryana-NCR',
+  corridor: 'NH-48 Industrial Belt',
+  filterTerms: [citySlug.replace(/-/g, ' ')],
+  summary: 'Find authorized PESO Form GCT CNG cylinder hydrotesting stations and Mon-Fri appointment slots.',
+};
+
+const db = getDb(Astro);
+const settings = await getBusinessSettings(db);
+const todayIst = todayInIndia();
+
+const allStations = await queryAll<any>(
+  db,
+  `SELECT * FROM stations WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED') ORDER BY is_sponsored DESC, avg_rating DESC`
+).catch(() => []);
+
+const matchedStations = allStations.filter((s) => {
+  const hay = `${s.name} ${s.district} ${s.city_or_hub} ${s.address_line}`.toLowerCase();
+  return hub.filterTerms.some((term) => hay.includes(term));
+});
+const displayStations = matchedStations.length > 0 ? matchedStations : allStations;
+
+const otherCities = Object.entries(CITY_CATALOG).filter(([slug]) => slug !== citySlug);
+---
+
+<BaseLayout
+  locale="en"
+  title={`CNG Hydrotesting in ${hub.name} (${hub.corridor}) | Book Rule 35 Slot`}
+  description={hub.summary}
+  canonicalPath={`/cng-hydrotesting/${citySlug}/`}
+  businessName={settings.business_name_en}
+  settings={settings}
+>
+  <section class="section" style="padding: 2.5rem 0 4rem;">
+    <div class="container city-shell">
+      <header class="city-hero">
+        <span class="trust-badge trust-badge-amber">{hub.corridor}</span>
+        <h1>CNG Cylinder Hydrotesting in {hub.name}</h1>
+        <p class="lead">{hub.summary}</p>
+        <div class="cta-row">
+          <a href="/stations/" class="btn-primary">Browse All Authorized Stations →</a>
+          <a href="/en/#due-date-checker" class="btn-outline">Check 3-Year Cylinder Due Date</a>
+        </div>
+      </header>
+
+      <section class="city-section">
+        <h2>Authorized Stations Serving {hub.name}</h2>
+        {displayStations.length === 0 ? (
+          <div class="card">
+            <p>Partner stations serving {hub.name} are onboarding and verifying PESO Form GCT credentials. <a href="/en/book/">Request priority fleet/car scheduling here</a>.</p>
+          </div>
+        ) : (
+          <div class="grid-cards">
+            {displayStations.map((s) => {
+              const pesoOk = Boolean(s.peso_license_no && s.peso_valid_until && String(s.peso_valid_until) >= todayIst);
+              const bookable = s.onboarding_status === 'PARTNER_ACTIVE' && pesoOk;
+              return (
+                <article class="card">
+                  <div class="top-tags">
+                    {s.is_sponsored === 1 && <span class="sp-badge">Sponsored</span>}
+                    <span class="loc-tag">{s.city_or_hub}, {s.district}</span>
+                  </div>
+                  <h3><a href={`/stations/${s.id}/`}>{s.name}</a></h3>
+                  <p class="meta">PESO License: <strong>{s.peso_license_no || 'Pending'}</strong> (Valid until {s.peso_valid_until || 'Pending'})</p>
+                  <p class="meta">Station Gate Tariff: <strong>&#8377;{s.car_station_tariff_inr}</strong> (Car) &bull; {s.supports_heavy_trucks_buses ? 'Trucks/Buses Supported' : 'Cars Only'}</p>
+                  <div class="actions">
+                    <a href={`/stations/${s.id}/`} class="link">Details</a>
+                    {bookable && <a href={`/book/${s.id}/`} class="btn-sm">Book Slot →</a>}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section class="city-section other-corridors">
+        <h2>Nearby Industrial &amp; Highway Hubs</h2>
+        <div class="hub-pills">
+          {otherCities.map(([slug, item]) => (
+            <a href={`/cng-hydrotesting/${slug}/`} class="hub-pill">{item.name} CNG Testing</a>
+          ))}
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <style>
+    .city-shell { max-width: 980px; margin: 0 auto; display: grid; gap: 2rem; }
+    .city-hero { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 2rem; }
+    .city-hero h1 { margin: 0.6rem 0 0.5rem; font-size: clamp(1.7rem, 3.2vw, 2.25rem); color: #0a1128; }
+    .lead { color: #475569; font-size: 1rem; margin: 0 0 1.25rem; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+    .btn-primary { background: #ea580c; color: #fff; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 700; text-decoration: none; }
+    .btn-outline { border: 1px solid #0a1128; color: #0a1128; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 700; text-decoration: none; }
+    .city-section h2 { font-size: 1.25rem; color: #0a1128; margin: 0 0 0.85rem; }
+    .grid-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 1.25rem; }
+    .top-tags { display: flex; gap: 0.4rem; margin-bottom: 0.4rem; font-size: 0.74rem; }
+    .sp-badge { background: #fef3c7; color: #92400e; padding: 0.15rem 0.45rem; border-radius: 5px; font-weight: 800; }
+    .loc-tag { background: #f1f5f9; color: #475569; padding: 0.15rem 0.5rem; border-radius: 999px; font-weight: 600; }
+    .card h3 { margin: 0 0 0.45rem; font-size: 1.08rem; }
+    .card h3 a { color: #0a1128; text-decoration: none; }
+    .meta { margin: 0.25rem 0; font-size: 0.84rem; color: #475569; }
+    .actions { display: flex; gap: 0.75rem; align-items: center; margin-top: 0.85rem; }
+    .link { color: #0284c7; font-weight: 700; text-decoration: none; font-size: 0.85rem; }
+    .btn-sm { background: #0a1128; color: #fff; padding: 0.45rem 0.85rem; border-radius: 7px; font-weight: 700; text-decoration: none; font-size: 0.82rem; }
+    .hub-pills { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .hub-pill { background: #fff; border: 1px solid #cbd5e1; color: #0a1128; padding: 0.45rem 0.85rem; border-radius: 999px; font-size: 0.84rem; font-weight: 600; text-decoration: none; }
+  </style>
+</BaseLayout>

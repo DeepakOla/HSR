@@ -2,7 +2,8 @@
 // File: src/pages/cng/cylinder-test.astro
 // Unified Customer-Facing CNG Cylinder Hydro Testing Landing Page
 import { getCollection } from 'astro:content';
-import { getDb, getBusinessSettings } from '../../lib/db';
+import { getDb, getBusinessSettings, queryAll } from '../../lib/db';
+import { fetchVehicleCategories } from '../../lib/booking-engine';
 import { inr } from '../../lib/booking-wizard-helpers';
 import InlineBooking from '../../components/booking/InlineBooking';
 import RetestDueLauncher from '../../components/home/RetestDueLauncher';
@@ -10,7 +11,24 @@ import FloatingWhatsApp from '../../components/FloatingWhatsApp.astro';
 import '../../styles/design-tokens.css';
 
 const db = getDb(Astro);
-const settings = await getBusinessSettings(db);
+const [settings, categories, dbStations] = await Promise.all([
+  getBusinessSettings(db),
+  fetchVehicleCategories(db, 'en').catch(() => []),
+  queryAll<any>(
+    db,
+    `SELECT id, name, peso_license_no, address_line, city_or_hub, district, pincode,
+            car_station_tariff_inr, supports_cars, supports_heavy_trucks_buses,
+            latitude, longitude, onboarding_status, is_owned_by_hsr
+     FROM stations
+     WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+     ORDER BY is_owned_by_hsr DESC, avg_rating DESC`
+  ).catch(() => []),
+]);
+
+const configuredAdvances = categories
+  .filter((c) => c.cylinderCount <= 6 && c.advancePaise !== null && c.advancePaise !== undefined)
+  .map((c) => c.advancePaise as number);
+const minAdvancePaise = configuredAdvances.length > 0 ? Math.min(...configuredAdvances) : null;
 
 const businessName = settings.business_name_en || 'HSR Green Energy';
 const cityName = settings.city || 'Rewari';
@@ -20,7 +38,12 @@ const brandLogo = settings.brand_logo_url || '/images/hsr-gauge-logo.jpg';
 const stationAddress = settings.address_line && settings.address_line !== 'SETUP_REQUIRED'
   ? settings.address_line
   : `${cityName} Industrial Corridor (NH-48), Haryana 123401`;
-const advanceFormatted = inr(settings.flat_advance_paise || 50000);
+const advanceFormatted =
+  minAdvancePaise === null
+    ? 'Phone/WhatsApp Desk'
+    : minAdvancePaise === 0
+      ? '₹0 Online (Pay at Station)'
+      : inr(minAdvancePaise);
 
 const pageTitle = "CNG Cylinder Hydro Testing & 3-Year Retest Station | Rewari, Haryana | HSR";
 const pageDescription = "Avoid CNG pump refusals. Certified PESO Form GCT CNG cylinder hydrostatic stretch testing in Rewari, Haryana. Instant digital Form C certificate and brass compliance plate in 2 hours.";
@@ -31,72 +54,52 @@ const allPosts = await getCollection('blog', ({ data }) => !data.draft && data.l
 allPosts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
 const articles = allPosts.slice(0, 3);
 
-// Fallback seed stations so directory comparison is 100% pre-rendered server-side (zero loading fail)
-const nearbyStationsSeed = [
-  {
-    id: 'hsr-flagship-rewari',
-    station_name: `${businessName} Hydro Testing Plant (Flagship Center)`,
-    is_hsr_flagship: 1,
-    peso_approval_no: 'SETUP_REQUIRED',
-    peso_doc_no: 'FORM-GCT',
-    address_line: stationAddress,
-    landmark: 'Near NH-48 Express Exit & Toll Plaza',
-    pincode: '123401',
-    car_price_inr: 2950,
-    price_transparency_note: '₹2,500 Base + 18% GST (300 Bar Hydro Stretch Test + Brass Plate + Form C Certificate)',
-    median_turnaround_mins: 90,
-    accepts_maruti_eeco: 1,
-    supports_heavy_trucks: 1,
-    lat: 28.1950,
-    lng: 76.6250,
-    distance_km: 1.2,
-    booking_mode_summary: `Online priority reservation with ${advanceFormatted} advance or walk-in`,
-    refund_policy_summary: 'Non-refundable advance upon slot confirmation (locks dedicated appointment slot)',
-    license_verification_badge: 'SETUP_REQUIRED',
-  },
-  {
-    id: 'sugam-technical-manesar',
-    station_name: 'IMT Manesar Regional Authorized Facility',
-    is_hsr_flagship: 0,
-    peso_approval_no: 'SETUP_REQUIRED',
-    peso_doc_no: 'FORM-GCT',
-    address_line: 'IMT Manesar Corridor (NH-48), Gurugram District, Haryana',
-    landmark: 'NH-48 Bilaspur Chowk / Manesar Corridor',
-    pincode: '122050',
-    car_price_inr: 3200,
-    price_transparency_note: 'Commercial counter processing fee applicable',
-    median_turnaround_mins: 150,
-    accepts_maruti_eeco: 0,
-    supports_heavy_trucks: 1,
-    lat: 28.3588,
-    lng: 76.9425,
-    distance_km: 28.4,
-    booking_mode_summary: 'Online portal requires full advance payment; Eeco vans not permitted',
-    refund_policy_summary: 'Non-refundable if arrival delayed by 15 mins',
-    license_verification_badge: 'SETUP_REQUIRED',
-  },
-  {
-    id: 'axn-hydro-gurugram',
-    station_name: 'Gurugram Central Testing Facility',
-    is_hsr_flagship: 0,
-    peso_approval_no: 'SETUP_REQUIRED',
-    peso_doc_no: 'FORM-GCT',
-    address_line: 'Old Delhi Road / Rajiv Chowk Corridor, Gurugram, Haryana',
-    landmark: 'Delhi-Gurugram Expressway Link',
-    pincode: '122016',
-    car_price_inr: 3500,
-    price_transparency_note: '₹3,000 standard counter retail middleman rate',
-    median_turnaround_mins: 240,
-    accepts_maruti_eeco: 1,
-    supports_heavy_trucks: 0,
-    lat: 28.5020,
-    lng: 77.0680,
-    distance_km: 49.5,
-    booking_mode_summary: 'Phone booking or walk-in queue',
-    refund_policy_summary: 'Non-refundable token deposit',
-    license_verification_badge: 'SETUP_REQUIRED',
-  },
-];
+const nearbyStationsSeed =
+  dbStations.length > 0
+    ? dbStations.map((st: any) => ({
+        id: st.id,
+        station_name: st.name,
+        is_hsr_flagship: Number(st.is_owned_by_hsr ?? 0),
+        peso_approval_no: st.peso_license_no || 'SETUP_REQUIRED',
+        peso_doc_no: 'FORM-GCT',
+        address_line: st.address_line,
+        landmark: `${st.city_or_hub}, ${st.district}`,
+        pincode: st.pincode || '123401',
+        car_price_inr: Number(st.car_station_tariff_inr ?? 1800),
+        price_transparency_note: 'Station gate tariff shown transparently before booking',
+        median_turnaround_mins: 120,
+        accepts_maruti_eeco: Number(st.supports_cars ?? 1),
+        supports_heavy_trucks: Number(st.supports_heavy_trucks_buses ?? 0),
+        lat: Number(st.latitude ?? 28.195),
+        lng: Number(st.longitude ?? 76.625),
+        distance_km: 1.5,
+        booking_mode_summary: st.onboarding_status === 'PARTNER_ACTIVE' ? 'Instant Mon-Fri slot reservation' : 'Directory listing',
+        refund_policy_summary: '12-hour free cancellation; 100% refund on station fault',
+        license_verification_badge: st.onboarding_status || 'PENDING',
+      }))
+    : [
+        {
+          id: 'hsr-primary',
+          station_name: `${businessName} CNG Hydrotesting Hub`,
+          is_hsr_flagship: 1,
+          peso_approval_no: 'SETUP_REQUIRED',
+          peso_doc_no: 'FORM-GCT',
+          address_line: stationAddress,
+          landmark: 'Near NH-48 Express Corridor',
+          pincode: '123401',
+          car_price_inr: 2950,
+          price_transparency_note: 'Transparent Rule 35 hydrostatic testing schedule',
+          median_turnaround_mins: 120,
+          accepts_maruti_eeco: 1,
+          supports_heavy_trucks: 1,
+          lat: 28.1950,
+          lng: 76.6250,
+          distance_km: 1.2,
+          booking_mode_summary: `Online priority reservation (${advanceFormatted}) or station desk`,
+          refund_policy_summary: '12-hour free cancellation window',
+          license_verification_badge: 'PRE_LAUNCH_PENDING',
+        },
+      ];
 
 const structuredData = {
   "@context": "https://schema.org",
@@ -697,7 +700,7 @@ const structuredData = {
   <!-- 2. HERO SECTION -->
   <section class="hero-section">
     <div class="hero-container">
-      <span class="hero-badge">Statutory PESO Certified Testing Plant • {cityName}, Haryana</span>
+      <span class="hero-badge">Rule 35 Statutory Hydrostatic Testing • {cityName}, Haryana</span>
       
       <h1 class="hero-title">
         <span class="hero-title-alert">Avoid CNG Pump Refusals</span>
@@ -719,7 +722,7 @@ const structuredData = {
         </a>
 
         <div id="retest-checker">
-          <RetestDueLauncher client:idle locale="en" initialFlatAdvancePaise={settings.flat_advance_paise || 50000} />
+          <RetestDueLauncher client:idle locale="en" initialFlatAdvancePaise={minAdvancePaise} />
         </div>
       </div>
 
@@ -768,7 +771,7 @@ const structuredData = {
 
         <div style="margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center;">
           <strong id="stations-count-label" style="font-size: 0.95rem; color: #0a1128;">
-            Showing 3 PESO Verified Testing Stations
+            Showing {nearbyStationsSeed.length} Authorized Corridor Station Listing{nearbyStationsSeed.length === 1 ? '' : 's'}
           </strong>
           <span style="font-size: 0.78rem; color: #64748b;">
             Zero Middleman Guarantee
@@ -853,7 +856,7 @@ const structuredData = {
       </p>
 
       <div style="background: #fff; border: 1px solid var(--border-color); border-radius: 24px; padding: 1.5rem; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.05);">
-        <InlineBooking client:visible locale="en" stationPhone={contactPhone} stationCity={cityName} initialFlatAdvancePaise={settings.flat_advance_paise || 50000} />
+        <InlineBooking client:visible locale="en" stationPhone={contactPhone} stationCity={cityName} initialFlatAdvancePaise={minAdvancePaise} />
       </div>
     </section>
 

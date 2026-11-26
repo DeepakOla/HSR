@@ -1,0 +1,115 @@
+/* global document, fetch, URL */
+(function () {
+  var scriptEl = document.currentScript;
+  if (!scriptEl) return;
+
+  var stationId = scriptEl.getAttribute('data-hsr-station') || '';
+  if (!stationId) return;
+
+  var baseUrl = scriptEl.getAttribute('data-hsr-origin') || new URL(scriptEl.src).origin;
+  var containerId = scriptEl.getAttribute('data-hsr-target') || '';
+  var host = containerId ? document.getElementById(containerId) : document.createElement('div');
+  if (!host) return;
+  if (!containerId && scriptEl.parentNode) {
+    scriptEl.parentNode.insertBefore(host, scriptEl.nextSibling);
+  }
+
+  var root = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
+  root.innerHTML =
+    '<style>' +
+    '.hsr-box{font-family:system-ui,-apple-system,sans-serif;border:1px solid #cbd5e1;border-radius:12px;padding:16px;background:#fff;color:#0a1128;max-width:460px}' +
+    '.hsr-title{margin:0 0 6px;font-size:17px;font-weight:800}' +
+    '.hsr-meta{font-size:12px;color:#475569;margin:0 0 12px}' +
+    '.hsr-field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;font-size:12px;font-weight:600}' +
+    '.hsr-inp{padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px}' +
+    '.hsr-btn{width:100%;background:#ea580c;color:#fff;border:0;padding:10px;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px}' +
+    '.hsr-msg{margin-top:10px;font-size:12px;padding:8px;border-radius:6px;background:#f1f5f9}' +
+    '</style>' +
+    '<div class="hsr-box">' +
+    '<h3 class="hsr-title">Book CNG Cylinder Hydrotesting Slot</h3>' +
+    '<p class="hsr-meta" id="hsr-meta">Loading station PESO &amp; tariff details...</p>' +
+    '<form id="hsr-form">' +
+    '<div class="hsr-field"><span>Date (Mon–Fri)</span><input type="date" id="hsr-date" class="hsr-inp" required /></div>' +
+    '<div class="hsr-field"><span>Vehicle Class</span><select id="hsr-class" class="hsr-inp"><option value="CAR">Car / Taxi</option><option value="TRUCK_BUS">Truck / Bus</option></select></div>' +
+    '<div class="hsr-field"><span>Slot Window</span><select id="hsr-slot" class="hsr-inp" required></select></div>' +
+    '<div class="hsr-field"><span>Vehicle Reg No.</span><input type="text" id="hsr-reg" placeholder="HR47X1234" class="hsr-inp" required /></div>' +
+    '<div class="hsr-field"><label><input type="checkbox" id="hsr-terms" required /> I accept empty-tank (&lt;10%) arrival, gate tariff vs fee split, and <a href="' + baseUrl + '/en/terms/" target="_blank" rel="noopener">Terms</a>.</label></div>' +
+    '<button type="submit" class="hsr-btn">Reserve Verified Slot</button>' +
+    '<div class="hsr-msg" id="hsr-msg" style="display:none"></div>' +
+    '</form></div>';
+
+  var dateEl = root.getElementById('hsr-date');
+  var classEl = root.getElementById('hsr-class');
+  var slotEl = root.getElementById('hsr-slot');
+  var metaEl = root.getElementById('hsr-meta');
+  var msgEl = root.getElementById('hsr-msg');
+  var formEl = root.getElementById('hsr-form');
+
+  var today = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+  if (dateEl) {
+    dateEl.value = today;
+    dateEl.min = today;
+  }
+
+  function loadQuotas() {
+    var url = baseUrl + '/api/booking/reserve-slot/?stationId=' + encodeURIComponent(stationId) + '&date=' + encodeURIComponent(dateEl.value);
+    fetch(url)
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        var d = res.data;
+        if (!d || !d.station) {
+          metaEl.textContent = 'Station currently unavailable.';
+          return;
+        }
+        metaEl.textContent = d.station.name + ' (PESO: ' + (d.station.pesoLicenseNo || 'Pending') + ') • Gate Tariff: ₹' + d.station.carStationTariffInr;
+        var slots = (d.slots || []).filter(function (s) {
+          return s.isAvailable && (s.vehicleClass === 'ANY' || s.vehicleClass === classEl.value);
+        });
+        if (!slots.length) {
+          slotEl.innerHTML = '<option value="">No open slots on this date</option>';
+          return;
+        }
+        slotEl.innerHTML = slots.map(function (s) {
+          return '<option value="' + s.slotCode + '">' + s.slotStartTime + '-' + s.slotEndTime + ' (' + s.remainingVehicles + ' left)</option>';
+        }).join('');
+      })
+      .catch(function () {
+        metaEl.textContent = 'Unable to connect to HSR booking server.';
+      });
+  }
+
+  loadQuotas();
+  dateEl.addEventListener('change', loadQuotas);
+  classEl.addEventListener('change', loadQuotas);
+
+  formEl.addEventListener('submit', function (e) {
+    e.preventDefault();
+    msgEl.style.display = 'block';
+    msgEl.textContent = 'Reserving slot...';
+    fetch(baseUrl + '/api/booking/reserve-slot/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        stationId: stationId,
+        slotDate: dateEl.value,
+        slotCode: slotEl.value,
+        vehicleClass: classEl.value,
+        bookedCylinderCount: classEl.value === 'CAR' ? 1 : 4,
+        vehicleRegistration: root.getElementById('hsr-reg').value.trim().toUpperCase(),
+        bookingSource: 'EMBED_WIDGET',
+        acceptedDisclosures: root.getElementById('hsr-terms').checked
+      })
+    })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (!res.ok) {
+          msgEl.textContent = (res.j && res.j.error && res.j.error.message) || 'Slot reservation failed.';
+          return;
+        }
+        msgEl.textContent = 'Confirmed/Held! Ref: ' + res.j.data.bookingId + ' | Gate: ₹' + res.j.data.stationPayableInr + ' + Fee: ₹' + res.j.data.platformFeeInr;
+      })
+      .catch(function () {
+        msgEl.textContent = 'Network error submitting widget reservation.';
+      });
+  });
+})();

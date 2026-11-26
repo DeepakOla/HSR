@@ -1,0 +1,48 @@
+---
+import LegalPolicyPage from '../../components/LegalPolicyPage.astro';
+import type { PolicySection } from '../../components/LegalPolicyPage.astro';
+
+const sections: PolicySection[] = [
+  {
+    heading: 'Data Collected & Purpose Limitation (DPDP Act, 2023)',
+    body: [
+      'In accordance with the Digital Personal Data Protection (DPDP) Act, 2023, HSR collects only minimal information strictly necessary for booking slots, preparing PESO Form C / Form GCT records, verifying UPI advance references (UTR), and delivering statutory retest due reminders:'
+    ],
+    bullets: [
+      'Vehicle registration number, cylinder serial numbers, manufacturer code, and manufacturing/last test dates.',
+      'Registered vehicle owner legal name (for Form C matching), 10-digit Indian mobile number for OTP verification & WhatsApp gate passes, and optional fleet company contact details.',
+      '12-digit UPI UTR / payment confirmation metadata for online platform fees or slot advances.'
+    ]
+  },
+  {
+    heading: 'Public Lookup Zero-PII Safeguard',
+    body: [
+      'Our public Due Date Checker (/api/public/due-date-lookup/) never exposes customer phone numbers, owner names, residential addresses, or payment identifiers to public visitors. Only anonymized registration validity timelines and statutory retest status badges are displayed.'
+    ]
+  },
+  {
+    heading: 'Statutory 5-Year PESO Record Retention',
+    body: [
+      'Under PESO Gas Cylinders Rules (2016), hydrostatic test registers, cylinder serial inspection logs, pressure/expansion readings, and Form C test certificates must be retained cleanly for statutory inspection and safety traceability for at least 5 years.',
+      'Marketing reminders and optional notification records may be cancelled or erased upon request through your Customer Workspace or by contacting our Grievance Officer.'
+    ]
+  },
+  {
+    heading: 'Consent Withdrawal & Data Grievances',
+    body: [
+      'You may withdraw consent for optional SMS/WhatsApp reminders at any time. To request correction or deletion of non-statutory personal data, email or call our Data & Grievance Officer listed on our Grievance Officer page.'
+    ]
+  }
+];
+---
+
+<LegalPolicyPage
+  locale="en"
+  pageType="privacy"
+  title="Privacy Policy (DPDP Act 2023)"
+  description="How HSR collects, secures, limits, and retains vehicle registration, phone numbers, and PESO Form GCT hydrostatic test data under India's DPDP Act 2023."
+  canonicalPath="/en/privacy/"
+  eyebrow="DATA PRIVACY & DPDP COMPLIANCE"
+  intro="We respect your personal and fleet data. Information collected for CNG cylinder hydrotesting appointments is handled strictly under India's Digital Personal Data Protection Act, 2023 and statutory PESO safety retention mandates."
+  sections={sections}
+/>

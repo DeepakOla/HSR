@@ -1,0 +1,241 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getBusinessSettings, getDb } from '../../lib/db';
+import { todayInIndia } from '../../lib/expiry';
+
+const stationSlug = Astro.params.station || '';
+const db = getDb(Astro);
+const settings = await getBusinessSettings(db);
+const todayIst = todayInIndia();
+
+const station = await db
+  .prepare('SELECT * FROM stations WHERE id = ?')
+  .bind(stationSlug)
+  .first<any>()
+  .catch(() => null);
+
+if (!station) {
+  return new Response('Station not found', { status: 404 });
+}
+
+const platform = await db
+  .prepare('SELECT * FROM platform_settings WHERE id = 1')
+  .first<any>()
+  .catch(() => null);
+
+const pesoValid = Boolean(station.peso_license_no && station.peso_valid_until && String(station.peso_valid_until) >= todayIst);
+const isBookable = station.onboarding_status === 'PARTNER_ACTIVE' && pesoValid && platform?.booking_enabled !== 0;
+---
+
+<BaseLayout
+  locale="en"
+  title={`Book Slot at ${station.name}`}
+  description={`Reserve verified CNG cylinder hydrotesting at ${station.name} with transparent station gate tariff vs HSR booking fee disclosures.`}
+  canonicalPath={`/book/${station.id}/`}
+  businessName={settings.business_name_en}
+  settings={settings}
+>
+  <section class="section" style="padding: 2.5rem 0 4rem;">
+    <div class="container checkout-shell">
+      <div class="disclosure-card">
+        <span class="eyebrow">SELLER &amp; PESO LICENSE DISCLOSURE (E-COMMERCE RULES 2026)</span>
+        <h1>{station.name}</h1>
+        <p class="sub">{station.legal_entity_name || station.name} &bull; {station.address_line}, {station.district}</p>
+        <div class="seller-grid">
+          <div><span>PESO License No.</span><strong class="mono">{station.peso_license_no || 'UNVERIFIED'}</strong></div>
+          <div><span>PESO Valid Until</span><strong>{station.peso_valid_until || 'PENDING'}</strong></div>
+          <div><span>GSTIN / Udyam</span><strong class="mono">{station.gstin || station.msme_udyam_no || 'As per invoice'}</strong></div>
+          <div><span>Station Gate Tariff</span><strong>&#8377;{station.car_station_tariff_inr} (Car)</strong></div>
+          <div><span>HSR Convenience Fee</span><strong>&#8377;{station.default_car_platform_fee_inr} (Car) / &#8377;{station.default_truck_flat_platform_fee_inr} (Truck)</strong></div>
+          <div><span>GST Status</span><strong>{platform?.gst_enabled ? '18% GST Included on Fee' : '0% (No GST)'}</strong></div>
+        </div>
+      </div>
+
+      {!isBookable ? (
+        <div class="blocked-box">
+          <h2>Online Slot Booking Unavailable</h2>
+          <p>
+            This station cannot currently accept online slots ({station.onboarding_status}, PESO validity: {station.peso_valid_until || 'pending'}).
+            Please browse <a href="/stations/">other verified stations</a> or contact our desk at <a href={`tel:${settings.contact_phone}`}>{settings.contact_phone}</a>.
+          </p>
+        </div>
+      ) : (
+        <form id="ms-book-form" class="checkout-card" data-station={station.id} data-car-tariff={station.car_station_tariff_inr} data-truck-tariff={station.truck_station_tariff_per_cyl_inr || station.car_station_tariff_inr} data-car-fee={station.default_car_platform_fee_inr} data-truck-fee={station.default_truck_flat_platform_fee_inr} data-noshow={platform?.truck_noshow_station_share_inr ?? 250}>
+          <div class="grid-2">
+            <label class="field">
+              <span>Preferred Date (Mon–Fri Only) *</span>
+              <input type="date" id="ms-date" min={todayIst} value={todayIst} required class="input" />
+            </label>
+            <label class="field">
+              <span>Vehicle Class *</span>
+              <select id="ms-class" class="input">
+                {station.supports_cars === 1 && <option value="CAR">Passenger Car / Taxi</option>}
+                {station.supports_heavy_trucks_buses === 1 && <option value="TRUCK_BUS">Heavy Truck / Bus</option>}
+              </select>
+            </label>
+          </div>
+
+          <div class="grid-3">
+            <label class="field">
+              <span>Available Slot Window *</span>
+              <select id="ms-slot" required class="input">
+                <option value="">Loading weekday quotas...</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Cylinders *</span>
+              <input type="number" id="ms-cyls" min="1" max="12" value="1" required class="input" />
+            </label>
+            <label class="field">
+              <span>Max Cylinder Length (mm, optional)</span>
+              <input type="number" id="ms-len" min="400" max="3000" placeholder="e.g. 1850" class="input" />
+            </label>
+          </div>
+
+          <div class="grid-3">
+            <label class="field">
+              <span>Vehicle Reg No. *</span>
+              <input type="text" id="ms-reg" required placeholder="HR47X1234" class="input uppercase mono" />
+            </label>
+            <label class="field">
+              <span>Vehicle Owner Name</span>
+              <input type="text" id="ms-name" placeholder="As per RC" class="input" />
+            </label>
+            <label class="field">
+              <span>10-Digit Mobile (WhatsApp Gate Pass)</span>
+              <input type="tel" id="ms-mobile" placeholder="9811XXXXXX" class="input" />
+            </label>
+          </div>
+
+          <div class="fare-split">
+            <div><span>Paid at Station Gate:</span><strong id="fee-station">&#8377;{station.car_station_tariff_inr}</strong></div>
+            <div><span>Separate HSR Booking Fee:</span><strong id="fee-hsr">&#8377;{station.default_car_platform_fee_inr}</strong></div>
+          </div>
+
+          <label class="consent-box">
+            <input type="checkbox" id="ms-consent" required />
+            <span>
+              I confirm my vehicle tank will arrive nearly empty (&lt;10% CNG pressure) with original RC, accept the <a href="/en/terms/">Terms</a>, <a href="/en/refund/">12-hour free cancellation &amp; reciprocal 100% station-fault refund policy</a> (and &#8377;{platform?.truck_noshow_station_share_inr ?? 250} late heavy-truck no-show station split if applicable), and note the <a href="/en/legal/grievance/">Grievance Officer</a> contact.
+            </span>
+          </label>
+
+          <button type="submit" class="btn-primary">Confirm Multi-Station Slot Reservation</button>
+          <div id="ms-status" class="status-msg" hidden></div>
+        </form>
+      )}
+    </div>
+  </section>
+
+  <script>
+    const form = document.getElementById('ms-book-form') as HTMLFormElement | null;
+    const dateInput = document.getElementById('ms-date') as HTMLInputElement | null;
+    const classSel = document.getElementById('ms-class') as HTMLSelectElement | null;
+    const slotSel = document.getElementById('ms-slot') as HTMLSelectElement | null;
+    const cylInput = document.getElementById('ms-cyls') as HTMLInputElement | null;
+    const statusBox = document.getElementById('ms-status') as HTMLElement | null;
+
+    const updateSplitPreview = () => {
+      if (!form || !classSel || !cylInput) return;
+      const cls = classSel.value;
+      const cyls = Math.max(1, Number(cylInput.value || 1));
+      const carTariff = Number(form.dataset.carTariff || 1800);
+      const truckTariff = Number(form.dataset.truckTariff || 1500);
+      const carFee = Number(form.dataset.carFee || 199);
+      const truckFee = Number(form.dataset.truckFee || 499);
+      const stPayable = cls === 'CAR' ? carTariff : truckTariff * cyls;
+      const hsrPayable = cls === 'CAR' ? carFee : truckFee;
+      const elSt = document.getElementById('fee-station');
+      const elHsr = document.getElementById('fee-hsr');
+      if (elSt) elSt.textContent = `₹${stPayable}`;
+      if (elHsr) elHsr.textContent = `₹${hsrPayable}`;
+    };
+
+    const loadSlots = async () => {
+      if (!form || !dateInput || !slotSel) return;
+      const stId = form.dataset.station || '';
+      const d = dateInput.value;
+      slotSel.innerHTML = '<option value="">Loading weekday quotas...</option>';
+      const res = await fetch(`/api/booking/reserve-slot/?stationId=${encodeURIComponent(stId)}&date=${encodeURIComponent(d)}`);
+      const json: any = await res.json();
+      const slots: any[] = json?.data?.slots || [];
+      const cls = classSel?.value || 'CAR';
+      const matching = slots.filter((s) => s.isAvailable && (s.vehicleClass === 'ANY' || s.vehicleClass === cls));
+      if (!matching.length) {
+        slotSel.innerHTML = '<option value="">Closed / No open slots on this date (Try Mon–Fri)</option>';
+        return;
+      }
+      slotSel.innerHTML = matching
+        .map((s) => `<option value="${s.slotCode}">${s.slotStartTime}–${s.slotEndTime} (${s.remainingVehicles} veh / ${s.remainingCylinders} cyl left)</option>`)
+        .join('');
+    };
+
+    if (form) {
+      loadSlots();
+      dateInput?.addEventListener('change', loadSlots);
+      classSel?.addEventListener('change', () => { updateSplitPreview(); loadSlots(); });
+      cylInput?.addEventListener('input', updateSplitPreview);
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!statusBox) return;
+        statusBox.hidden = false;
+        statusBox.className = 'status-msg';
+        statusBox.textContent = 'Reserving station slot atomically...';
+
+        const lenVal = (document.getElementById('ms-len') as HTMLInputElement).value.trim();
+        const payload = {
+          stationId: form.dataset.station,
+          slotDate: dateInput?.value,
+          slotCode: slotSel?.value,
+          vehicleClass: classSel?.value,
+          bookedCylinderCount: Number(cylInput?.value || 1),
+          cylinderLengthMm: lenVal ? Number(lenVal) : null,
+          vehicleRegistration: (document.getElementById('ms-reg') as HTMLInputElement).value.trim().toUpperCase(),
+          customerName: (document.getElementById('ms-name') as HTMLInputElement).value.trim() || null,
+          customerMobile: (document.getElementById('ms-mobile') as HTMLInputElement).value.trim() || null,
+          acceptedDisclosures: (document.getElementById('ms-consent') as HTMLInputElement).checked,
+          bookingSource: 'DIRECT_WEB',
+        };
+
+        const res = await fetch('/api/booking/reserve-slot/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const json: any = await res.json();
+        if (!res.ok) {
+          statusBox.className = 'status-msg err';
+          statusBox.textContent = json?.error?.message || 'Reservation could not be completed.';
+          return;
+        }
+        const d = json.data;
+        statusBox.className = 'status-msg ok';
+        statusBox.innerHTML = `<strong>Slot Reserved (${d.status})!</strong><br/>Booking ID: <code>${d.bookingId}</code><br/>Gate Payable: ₹${d.stationPayableInr} | HSR Fee: ₹${d.platformFeeInr}<br/>Window: ${d.slotDate} (${d.slotTimeWindow})`;
+      });
+    }
+  </script>
+
+  <style>
+    .checkout-shell { max-width: 820px; margin: 0 auto; display: grid; gap: 1.25rem; }
+    .disclosure-card, .checkout-card, .blocked-box { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.5rem; }
+    .eyebrow { font-size: 0.72rem; font-weight: 800; color: #ea580c; letter-spacing: 0.06em; }
+    h1 { margin: 0.25rem 0; font-size: 1.65rem; color: #0a1128; }
+    .sub { color: #64748b; font-size: 0.9rem; margin: 0 0 1rem; }
+    .seller-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.65rem; background: #f8fafc; padding: 0.85rem; border-radius: 10px; font-size: 0.82rem; }
+    .seller-grid span { display: block; color: #64748b; font-size: 0.72rem; }
+    .seller-grid strong { color: #0a1128; }
+    .mono { font-family: monospace; }
+    .uppercase { text-transform: uppercase; }
+    .checkout-card { display: grid; gap: 0.9rem; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
+    .field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; font-weight: 600; color: #334155; }
+    .input { padding: 0.55rem 0.7rem; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem; }
+    .fare-split { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1rem; background: #eff6ff; border: 1px solid #bfdbfe; padding: 0.85rem 1rem; border-radius: 10px; font-size: 0.92rem; }
+    .consent-box { display: flex; gap: 0.65rem; align-items: flex-start; background: #f8fafc; padding: 0.85rem; border-radius: 10px; border: 1px solid #cbd5e1; font-size: 0.84rem; line-height: 1.5; }
+    .btn-primary { background: #ea580c; color: #fff; border: none; padding: 0.85rem; border-radius: 10px; font-weight: 800; font-size: 0.96rem; cursor: pointer; }
+    .status-msg { padding: 0.85rem; border-radius: 10px; font-size: 0.88rem; }
+    .status-msg.ok { background: #dcfce7; color: #166534; }
+    .status-msg.err { background: #fee2e2; color: #991b1b; }
+  </style>
+</BaseLayout>

@@ -1002,8 +1002,8 @@ export default function BookingWizard({ locale }: Props) {
               </h3>
               <p style={{ margin: '0 0 1.25rem', color: '#475569', fontSize: '.925rem', lineHeight: 1.5 }}>
                 {hindi
-                  ? '6 से अधिक सिलेंडर वाले वाहनों (जैसे कैस्केड, बसें या मल्टी-सिलेंडर भारी वाणिज्यिक वाहन) के लिए विशेष बहु-बे आवंटन और अतिरिक्त समय की आवश्यकता होती है। व्यक्तिगत स्लॉट के लिए हमारी टीम से संपर्क करें:'
-                  : 'Vehicles with more than 6 cylinders (such as commercial cascades, buses, or heavy multi-cylinder trucks) require specialized bay allocation and extended testing schedules. Please contact our operations desk directly to arrange your priority booking:'}
+                  ? '6 से अधिक सिलेंडर वाले वाहनों (जैसे कैस्केड, बसें या मल्टी-सिलेंडर भारी वाणिज्यिक वाहन) के लिए विशेष स्लॉट आवंटन और अतिरिक्त समय की आवश्यकता होती है। व्यक्तिगत स्लॉट के लिए हमारी टीम से संपर्क करें:'
+                  : 'Vehicles with more than 6 cylinders (such as commercial cascades, buses, or heavy multi-cylinder trucks) require specialized slot allocation and extended testing schedules. Please contact our operations desk directly to arrange your priority booking:'}
               </p>
 
               {/* Action Buttons: Phone & WhatsApp */}
@@ -1687,7 +1687,7 @@ export default function BookingWizard({ locale }: Props) {
             }}
           >
             <h4 style={{ margin: '0 0 .75rem 0', color: '#0F172A', fontSize: '1.05rem' }}>
-              {hindi ? `अग्रिम भुगतान (${inr(result.pricing?.advancePaise || 50000)} टोकन)` : `Advance Payment (${inr(result.pricing?.advancePaise || 50000)} Flat)`}
+              {hindi ? `अग्रिम भुगतान (${inr(result.pricing?.advancePaise ?? 0)} टोकन)` : `Advance Payment (${inr(result.pricing?.advancePaise ?? 0)} Online)`}
             </h4>
 
             {result.upiUri && (

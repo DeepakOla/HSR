@@ -13,13 +13,14 @@ describe('Website Redesign & Inline Booking Verification', () => {
     expect(inlineContent).toContain('Passenger Cars & Taxis');
     expect(inlineContent).toContain('Commercial Vans, Tempos & LCVs');
     expect(inlineContent).toContain('Heavy Commercial Trucks & Buses');
-    expect(inlineContent).toContain('Reserve Testing Bay');
+    expect(inlineContent).toContain('Book Testing Slot');
+    expect(inlineContent).not.toContain('Reserve Testing Bay');
   });
 
   it('verifies HomePage.astro implements the simplified trust architecture with DueDateChecker', async () => {
     const homeContent = await fs.readFile('src/components/HomePage.astro', 'utf-8');
     expect(homeContent).toContain('id="hero"');
-    expect(homeContent).toContain('Government Approved CNG Cylinder Hydro Testing');
+    expect(homeContent).toContain('Authorized Testing Station Network');
     expect(homeContent).toContain('id="check-due-date"');
     expect(homeContent).toContain('DueDateChecker');
     expect(homeContent).toContain('id="process"');

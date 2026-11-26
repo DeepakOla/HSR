@@ -1,0 +1,146 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import type { Locale } from '../lib/constants';
+import { getBusinessSettings, getDb, querySingle } from '../lib/db';
+
+export interface PolicySection {
+  heading: string;
+  body: string[];
+  bullets?: string[];
+}
+
+interface Props {
+  locale: Locale;
+  pageType: 'terms' | 'privacy' | 'refund' | 'disclaimer' | 'grievance';
+  title: string;
+  description: string;
+  canonicalPath: string;
+  eyebrow: string;
+  lastUpdated?: string;
+  intro: string;
+  sections: PolicySection[];
+}
+
+const {
+  locale,
+  pageType,
+  title,
+  description,
+  canonicalPath,
+  eyebrow,
+  lastUpdated = 'November 2026',
+  intro,
+  sections,
+} = Astro.props;
+
+const db = getDb(Astro);
+const settings = await getBusinessSettings(db);
+const platform = await querySingle<{
+  grievance_officer_name: string;
+  grievance_officer_email: string;
+  grievance_officer_phone: string;
+  nch_partner_status: string;
+}>(
+  db,
+  'SELECT grievance_officer_name, grievance_officer_email, grievance_officer_phone, nch_partner_status FROM platform_settings WHERE id = 1'
+).catch(() => null);
+
+const officerName = settings.grievance_officer_name || platform?.grievance_officer_name || 'Deepak Ola';
+const officerEmail = settings.grievance_officer_email || platform?.grievance_officer_email || 'contact@hsrgreenenergy.com';
+const officerPhone = settings.grievance_officer_phone || platform?.grievance_officer_phone || settings.contact_phone || '+919910055355';
+const nchStatus = platform?.nch_partner_status || 'Convergence registration pending launch';
+const hindi = locale === 'hi';
+const altPath = canonicalPath.startsWith('/en/') ? canonicalPath.replace('/en/', '/hi/') : canonicalPath.replace('/hi/', '/en/');
+---
+
+<BaseLayout
+  locale={locale}
+  title={title}
+  description={description}
+  canonicalPath={canonicalPath}
+  businessName={hindi ? settings.business_name_hi : settings.business_name_en}
+  settings={settings}
+>
+  <section class="section" style="padding: 2.5rem 0 4rem;">
+    <div class="container legal-shell">
+      <div class="legal-breadcrumb">
+        <a href={`/${locale}/`}>{hindi ? 'मुख्य पृष्ठ' : 'Home'}</a> / <span>{title}</span>
+        <a href={altPath} class="alt-lang-link">{hindi ? 'Read in English' : 'हिंदी में पढ़ें'}</a>
+      </div>
+
+      <article class="legal-card">
+        <span class="legal-eyebrow">{eyebrow}</span>
+        <h1>{title}</h1>
+        <p class="legal-meta">
+          {hindi ? 'अंतिम अद्यतन:' : 'Last Updated:'} <strong>{lastUpdated}</strong> &bull; HSR Green Energy ({settings.city !== 'SETUP_REQUIRED' ? settings.city : 'Rewari'}, Haryana {settings.facility_pincode || '123401'})
+        </p>
+        <p class="legal-intro">{intro}</p>
+
+        {pageType === 'grievance' && (
+          <div class="officer-box">
+            <h2>{hindi ? 'नामनिर्दिष्ट शिकायत अधिकारी (Consumer Protection E-Commerce Rules 2026)' : 'Designated Grievance Redressal Officer'}</h2>
+            <div class="officer-grid">
+              <div><span>{hindi ? 'अधिकारी का नाम' : 'Officer Name'}</span><strong>{officerName}</strong></div>
+              <div><span>{hindi ? 'आधिकारिक ईमेल' : 'Official Email'}</span><strong><a href={`mailto:${officerEmail}`}>{officerEmail}</a></strong></div>
+              <div><span>{hindi ? 'संपर्क फ़ोन' : 'Direct Phone'}</span><strong><a href={`tel:${officerPhone}`}>{officerPhone}</a></strong></div>
+              <div><span>{hindi ? 'पावती समय (ACK SLA)' : 'Acknowledgement SLA'}</span><strong>{hindi ? '48 घंटे के भीतर' : 'Within 48 Hours'}</strong></div>
+              <div><span>{hindi ? 'निपटान समय (Resolution SLA)' : 'Resolution SLA'}</span><strong>{hindi ? '30 दिनों के भीतर' : 'Within 30 Days'}</strong></div>
+              <div><span>{hindi ? 'NCH स्थिति' : 'NCH Convergence'}</span><strong>{nchStatus}</strong></div>
+            </div>
+          </div>
+        )}
+
+        <div class="legal-sections">
+          {sections.map((sec, idx) => (
+            <section class="legal-section">
+              <h2>{idx + 1}. {sec.heading}</h2>
+              {sec.body.map((p) => (
+                <p>{p}</p>
+              ))}
+              {sec.bullets && sec.bullets.length > 0 && (
+                <ul>
+                  {sec.bullets.map((b) => (
+                    <li>{b}</li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ))}
+        </div>
+
+        <footer class="legal-foot-nav">
+          <a href={`/${locale}/terms/`}>{hindi ? 'नियम व शर्तें' : 'Terms & Conditions'}</a>
+          <a href={`/${locale}/privacy/`}>{hindi ? 'गोपनीयता नीति' : 'Privacy Policy'}</a>
+          <a href={`/${locale}/refund/`}>{hindi ? 'रद्दीकरण व रिफंड' : 'Cancellation & Refund'}</a>
+          <a href={`/${locale}/disclaimer/`}>{hindi ? 'कानूनी अस्वीकरण' : 'Safety Disclaimer'}</a>
+          <a href={`/${locale}/legal/grievance/`}>{hindi ? 'शिकायत अधिकारी' : 'Grievance Officer'}</a>
+        </footer>
+      </article>
+    </div>
+  </section>
+
+  <style>
+    .legal-shell { max-width: 880px; margin: 0 auto; }
+    .legal-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 1rem; font-size: 0.85rem; color: #64748b; }
+    .legal-breadcrumb a { color: #0284c7; text-decoration: none; font-weight: 600; }
+    .alt-lang-link { margin-left: auto; background: #e0f2fe; color: #0369a1; padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.78rem; }
+    .legal-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 2rem; box-shadow: 0 4px 16px rgba(10, 17, 40, 0.04); }
+    .legal-eyebrow { display: inline-block; font-size: 0.74rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #ea580c; margin-bottom: 0.4rem; }
+    .legal-card h1 { font-size: clamp(1.5rem, 3vw, 2.05rem); color: #0a1128; margin: 0 0 0.35rem; }
+    .legal-meta { font-size: 0.82rem; color: #64748b; margin: 0 0 1.15rem; }
+    .legal-intro { font-size: 0.98rem; line-height: 1.65; color: #334155; padding: 1rem 1.15rem; background: #f8fafc; border-left: 4px solid #0284c7; border-radius: 8px; margin-bottom: 1.5rem; }
+    .officer-box { background: #eff6ff; border: 1.5px solid #93c5fd; border-radius: 12px; padding: 1.25rem; margin-bottom: 1.75rem; }
+    .officer-box h2 { margin: 0 0 0.85rem; font-size: 1.05rem; color: #0a1128; }
+    .officer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; }
+    .officer-grid div { background: #fff; padding: 0.65rem 0.85rem; border-radius: 8px; border: 1px solid #dbeafe; display: flex; flex-direction: column; gap: 0.15rem; }
+    .officer-grid span { font-size: 0.74rem; color: #64748b; font-weight: 600; }
+    .officer-grid strong { font-size: 0.9rem; color: #0a1128; }
+    .legal-section { margin-bottom: 1.5rem; }
+    .legal-section h2 { font-size: 1.12rem; color: #0a1128; margin: 0 0 0.45rem; }
+    .legal-section p, .legal-section li { font-size: 0.93rem; line-height: 1.65; color: #334155; }
+    .legal-section ul { padding-left: 1.25rem; margin: 0.5rem 0; }
+    .legal-foot-nav { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid #e2e8f0; }
+    .legal-foot-nav a { font-size: 0.84rem; font-weight: 600; color: #0284c7; text-decoration: none; }
+    .legal-foot-nav a:hover { text-decoration: underline; }
+  </style>
+</BaseLayout>

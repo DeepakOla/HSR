@@ -148,7 +148,8 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
     expect(homeContent).not.toContain('🏷️ <strong>₹5,400</strong>');
     expect(homeContent).not.toContain('🏷️ <strong>₹11,300</strong>');
     expect(homeContent).not.toContain('🏷️ <strong>₹17,200</strong>');
-    expect(homeContent).toContain('The ${advanceFormatted} advance locks your dedicated 20-minute appointment slot');
+    expect(homeContent).toContain('Per-Category Advance Policy:');
+    expect(homeContent).toContain('advanceFormatted');
 
     // 2. Checker input clarity without emoji obstruction
     const checkerContent = await fs.readFile('src/components/home/DueDateChecker.tsx', 'utf-8');

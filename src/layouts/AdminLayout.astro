@@ -7,7 +7,7 @@ import '../styles/admin.css';
 interface Props {
   title: string;
   owner?: boolean;
-  activeNav?: 'overview' | 'reception' | 'testing' | 'bays' | 'register' | 'records' | 'finance' | 'owner' | 'reminders' | 'seo' | 'vouchers';
+  activeNav?: 'overview' | 'reception' | 'testing' | 'bays' | 'register' | 'records' | 'finance' | 'owner' | 'reminders' | 'seo' | 'vouchers' | 'fleet-intake' | 'stations' | 'controls';
   breadcrumb?: string;
 }
 
@@ -34,6 +34,9 @@ if (!currentNav) {
   else if (pathname.includes('/admin/owner')) currentNav = 'owner';
   else if (pathname.includes('/admin/seo')) currentNav = 'seo';
   else if (pathname.includes('/admin/vouchers')) currentNav = 'vouchers';
+  else if (pathname.includes('/admin/fleet-intake')) currentNav = 'fleet-intake';
+  else if (pathname.includes('/admin/stations')) currentNav = 'stations';
+  else if (pathname.includes('/admin/controls')) currentNav = 'controls';
   else if (pathname.includes('/admin/records')) currentNav = 'records';
   else if (pathname.includes('/admin/cylinder-register') || pathname.includes('/admin/register')) currentNav = 'register';
   else if (pathname.includes('/admin/bays-equipment')) currentNav = 'bays';
@@ -52,6 +55,9 @@ const derivedBreadcrumb = breadcrumb || (
   currentNav === 'register' ? 'Cylinder Register & PESO Lookup' :
   currentNav === 'records' ? 'Master Records' :
   currentNav === 'vouchers' ? 'Customer Vouchers & Assistance' :
+  currentNav === 'fleet-intake' ? 'Fleet Intake & Pilot CRM' :
+  currentNav === 'stations' ? 'Partner Stations & Quotas' :
+  currentNav === 'controls' ? 'Platform Controls & Ledger' :
   currentNav === 'reminders' ? 'Retest Reminders' :
   currentNav === 'finance' ? 'Finance Ledger' :
   currentNav === 'owner' ? 'Owner Settings' : title
@@ -143,6 +149,10 @@ const derivedBreadcrumb = breadcrumb || (
           <span class="nav-icon">🎟️</span>
           <span class="nav-label">Vouchers & Assistance</span>
         </a>
+        <a href="/admin/fleet-intake/" class={`nav-item ${currentNav === 'fleet-intake' ? 'active' : ''}`}>
+          <span class="nav-icon">🚚</span>
+          <span class="nav-label">Fleet Intake & CRM</span>
+        </a>
 
         {isOwner && (
           <>
@@ -150,6 +160,14 @@ const derivedBreadcrumb = breadcrumb || (
             <a href="/admin/finance/" class={`nav-item ${currentNav === 'finance' ? 'active' : ''}`}>
               <span class="nav-icon">💰</span>
               <span class="nav-label">Finance & Ledger</span>
+            </a>
+            <a href="/admin/stations/" class={`nav-item ${currentNav === 'stations' ? 'active' : ''}`}>
+              <span class="nav-icon">🏭</span>
+              <span class="nav-label">Partner Stations</span>
+            </a>
+            <a href="/admin/controls/" class={`nav-item ${currentNav === 'controls' ? 'active' : ''}`}>
+              <span class="nav-icon">🛡️</span>
+              <span class="nav-label">Platform Controls</span>
             </a>
             <a href="/admin/owner/" class={`nav-item ${currentNav === 'owner' ? 'active' : ''}`}>
               <span class="nav-icon">⚙️</span>
