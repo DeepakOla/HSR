@@ -11,7 +11,7 @@ if (env?.DB && session) {
   try {
     const res = await env.DB.prepare(
       `SELECT d.id, d.file_name as fileName, d.doc_type as docType, d.created_at as createdAt,
-              COALESCE(b.display_reg_no, v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo
+              COALESCE(v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo
        FROM documents d
        JOIN bookings b ON CAST(b.id AS TEXT) = d.booking_id
        LEFT JOIN booking_groups bg ON bg.id = b.booking_group_id

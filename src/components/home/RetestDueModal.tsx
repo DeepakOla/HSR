@@ -318,7 +318,7 @@ export default function RetestDueModal({
         </button>
 
         {/* Modal Header */}
-        <div style={{ marginBottom: '1.5rem' }}>
+        <header style={{ marginBottom: '1.5rem' }}>
           <span
             style={{
               display: 'inline-block',
@@ -352,7 +352,7 @@ export default function RetestDueModal({
               ? 'अधिकांश ग्राहकों को अपनी अंतिम टेस्ट तिथि याद नहीं होती। सहायता चुनें या स्वयं गणना करें:'
               : "Most vehicle owners don't remember their last test date. Choose assistance or calculate below:"}
           </p>
-        </div>
+        </header>
 
         {/* 2-Path Selector Tabs */}
         <div

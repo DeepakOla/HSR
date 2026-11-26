@@ -605,7 +605,13 @@ export function seedCheckedInBayBooking(plate = 'HR99BA5001'): {
 
     const slot = db
       .prepare(
-        'SELECT id, start_time, end_time, slot_label_en, slot_label_hi, slot_capacity, daily_capacity, config_version FROM daily_slot_snapshots WHERE service_date = ? AND is_closed = 0 LIMIT 1'
+        `SELECT dss.id, dss.start_time, dss.end_time, dss.slot_label_en, dss.slot_label_hi,
+                dss.slot_capacity, dss.daily_capacity, dss.config_version
+         FROM daily_slot_snapshots dss
+         WHERE dss.service_date = ? AND dss.is_closed = 0
+           AND NOT EXISTS (SELECT 1 FROM booking_slot_allocations bsa WHERE bsa.slot_snapshot_id = dss.id)
+         ORDER BY dss.config_version DESC, dss.id ASC
+         LIMIT 1`
       )
       .get(tomorrow) as Record<string, any>;
 
@@ -676,6 +682,10 @@ export function seedCheckedInBayBooking(plate = 'HR99BA5001'): {
         slot.config_version
       );
 
+    db.prepare(
+      'INSERT OR IGNORE INTO booking_slot_allocations (booking_id, slot_snapshot_id, ordinal) VALUES (?, ?, 1)'
+    ).run(Number(info.lastInsertRowid), slot.id);
+
     return { bookingId: Number(info.lastInsertRowid), bookingCode, plate };
   } finally {
     db.close();
@@ -727,6 +737,7 @@ export function cleanupMarketplaceFixtures(): void {
     db.prepare("DELETE FROM due_date_assistance_requests WHERE vehicle_registration LIKE 'HR99%'").run();
     db.prepare("DELETE FROM cylinder_test_records WHERE booking_id IN (SELECT CAST(id AS TEXT) FROM bookings WHERE booking_code LIKE 'HSR-E2E-%' OR vehicle_id IN (SELECT id FROM vehicles WHERE registration_normalized LIKE 'HR99%'))").run();
     db.prepare("DELETE FROM documents WHERE booking_id IN (SELECT CAST(id AS TEXT) FROM bookings WHERE booking_code LIKE 'HSR-E2E-%' OR vehicle_id IN (SELECT id FROM vehicles WHERE registration_normalized LIKE 'HR99%'))").run();
+    db.prepare("DELETE FROM booking_slot_allocations WHERE booking_id NOT IN (SELECT id FROM bookings) OR booking_id IN (SELECT id FROM bookings WHERE booking_code LIKE 'HSR-E2E-%' OR vehicle_id IN (SELECT id FROM vehicles WHERE registration_normalized LIKE 'HR99%'))").run();
     db.prepare("DELETE FROM bookings WHERE booking_code LIKE 'HSR-E2E-%' OR vehicle_id IN (SELECT id FROM vehicles WHERE registration_normalized LIKE 'HR99%')").run();
     db.prepare("DELETE FROM cylinders WHERE id LIKE 'e2e-%' OR serial_number LIKE 'E2E%'").run();
     db.prepare("DELETE FROM cylinder_register WHERE cylinder_serial LIKE 'E2E-%'").run();

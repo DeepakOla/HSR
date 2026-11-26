@@ -1160,7 +1160,12 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
     const db = openLocalD1();
     const cat7 = db.prepare('SELECT id FROM vehicle_categories WHERE cylinder_count = 7 LIMIT 1').get() as { id: number };
     const snap = db
-      .prepare('SELECT id FROM daily_slot_snapshots WHERE service_date = ? AND is_closed = 0 LIMIT 1')
+      .prepare(
+        `SELECT s.id FROM daily_slot_snapshots s
+         WHERE s.service_date = ? AND s.is_closed = 0
+           AND NOT EXISTS (SELECT 1 FROM booking_slot_allocations a WHERE a.slot_snapshot_id = s.id)
+         ORDER BY s.config_version DESC, s.id ASC LIMIT 1`
+      )
       .get(weekday) as { id: number };
     db.close();
 
@@ -1269,13 +1274,17 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
     const snap = db
       .prepare(
         `SELECT s.id FROM daily_slot_snapshots s
-         WHERE s.service_date = ? AND s.is_closed = 0 AND s.is_public = 1 AND s.config_version = 2
+         WHERE s.service_date = ? AND s.is_closed = 0 AND s.is_public = 1
            AND NOT EXISTS (
              SELECT 1 FROM bookings b
              WHERE b.slot_snapshot_id = s.id
                AND b.reservation_state IN ('HELD','PENDING_VERIFICATION','CONFIRMED','CHECKED_IN','IN_PROGRESS')
            )
-         ORDER BY s.id DESC LIMIT 1`
+           AND NOT EXISTS (
+             SELECT 1 FROM booking_slot_allocations a
+             WHERE a.slot_snapshot_id = s.id
+           )
+         ORDER BY s.config_version DESC, s.id DESC LIMIT 1`
       )
       .get(weekday) as { id: number };
     const cat1 = db.prepare('SELECT id FROM vehicle_categories WHERE cylinder_count = 1 AND is_active = 1 LIMIT 1').get() as { id: number };

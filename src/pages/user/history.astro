@@ -11,7 +11,7 @@ if (env?.DB && session) {
   try {
     const res = await env.DB.prepare(
       `SELECT b.id, b.booking_token as bookingToken,
-              COALESCE(b.display_reg_no, v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
+              COALESCE(v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
               COALESCE(b.slot_date, b.service_date) as testDate,
               b.booking_status as bookingStatus,
               b.testing_status as testingStatus,
