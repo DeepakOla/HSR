@@ -85,6 +85,13 @@ function buildConciergeWhatsappPack(params: {
   return { driverMessage, driverWhatsappUrl, ownerMessage, ownerWhatsappUrl };
 }
 
+function buildMapsUrl(lat?: number | null, lng?: number | null): string | null {
+  if (typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)) {
+    return `https://www.google.com/maps?q=${lat},${lng}`;
+  }
+  return null;
+}
+
 export const GET: APIRoute = async ({ request, url, locals }) => {
   const env = getRuntimeEnv(locals);
   if (!env?.DB) return errorResponse('Database unavailable', 500, 'DB_UNAVAILABLE');
@@ -99,13 +106,6 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   const horizonDate = new Date(`${today}T00:00:00Z`);
   horizonDate.setUTCDate(horizonDate.getUTCDate() + windowDays);
   const horizonIso = horizonDate.toISOString().slice(0, 10);
-
-function buildMapsUrl(lat?: number | null, lng?: number | null): string | null {
-  if (typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)) {
-    return `https://www.google.com/maps?q=${lat},${lng}`;
-  }
-  return null;
-}
 
   const allStations = await queryAll<any>(
     db,
