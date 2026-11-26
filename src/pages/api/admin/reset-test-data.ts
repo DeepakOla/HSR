@@ -9,15 +9,31 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const originError = validateOrigin(request);
   if (originError) return originError;
 
-  // Detect whether we are in a safe preview/local/test environment
+  // Detect whether we are in a safe preview/local/test environment (never exempt live production hosts)
   const url = new URL(request.url);
-  const hostname = url.hostname;
+  const hostname = url.hostname.toLowerCase();
+  let configuredProdHost = '';
+  try {
+    configuredProdHost = typeof env.APP_BASE_URL === 'string' ? new URL(env.APP_BASE_URL).hostname.toLowerCase() : '';
+  } catch {
+    configuredProdHost = '';
+  }
+  const isExplicitProdHost =
+    Boolean(configuredProdHost) &&
+    !configuredProdHost.includes('example') &&
+    !configuredProdHost.includes('preview') &&
+    !configuredProdHost.startsWith('copilot-build-') &&
+    hostname === configuredProdHost;
+
   const isPreviewOrDev =
-    hostname.includes('workers.dev') ||
-    hostname.includes('preview') ||
-    hostname.includes('localhost') ||
-    hostname === '127.0.0.1' ||
-    (typeof env.APP_BASE_URL === 'string' && env.APP_BASE_URL.includes('example'));
+    !isExplicitProdHost &&
+    hostname !== 'hsr.kumardeepakola.workers.dev' &&
+    (hostname.includes('preview') ||
+      hostname.startsWith('copilot-build-') ||
+      hostname.includes('workers.dev') ||
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      (typeof env.APP_BASE_URL === 'string' && env.APP_BASE_URL.includes('example')));
 
   // If not in preview/dev, strictly require OWNER role
   if (!isPreviewOrDev) {

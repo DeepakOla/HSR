@@ -36,9 +36,9 @@
     ]
   },
   "vars": {
-    "APP_BASE_URL": "https://SETUP_REQUIRED.example",
+    "APP_BASE_URL": "https://hsr.kumardeepakola.workers.dev",
     "ACCESS_AUDIENCE": "SETUP_REQUIRED",
-    "ACCESS_TEAM_DOMAIN": "SETUP_REQUIRED.cloudflareaccess.com",
+    "ACCESS_TEAM_DOMAIN": "kumardeepakola.cloudflareaccess.com",
     "R2_MAX_EVIDENCE_BYTES": "1048576"
   },
   "env": {
@@ -52,9 +52,9 @@
         }
       ],
       "vars": {
-        "APP_BASE_URL": "https://SETUP_REQUIRED.example",
+        "APP_BASE_URL": "https://copilot-build-cng-cylinder-hydro-testing-website-hsr.kumardeepakola.workers.dev",
         "ACCESS_AUDIENCE": "SETUP_REQUIRED",
-        "ACCESS_TEAM_DOMAIN": "SETUP_REQUIRED.cloudflareaccess.com",
+        "ACCESS_TEAM_DOMAIN": "kumardeepakola.cloudflareaccess.com",
         "R2_MAX_EVIDENCE_BYTES": "1048576"
       }
     }
