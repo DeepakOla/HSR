@@ -160,6 +160,79 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       });
     }
 
+    // Priority 3: Field-captured & imported fleet assets (vehicles + cylinders, zero PII)
+    const fieldCylinders = await queryAll<{
+      registrationDisplay: string;
+      cylinderSerial: string | null;
+      manufacturer: string | null;
+      manufacturingDate: string | null;
+      lastTestedAt: string | null;
+      nextRetestDueDate: string | null;
+      pesoFillingPermissionNo: string | null;
+    }>(
+      db,
+      `SELECT
+        v.registration_display AS registrationDisplay,
+        c.serial_number AS cylinderSerial,
+        c.manufacturer AS manufacturer,
+        c.manufacturing_date AS manufacturingDate,
+        c.last_tested_at AS lastTestedAt,
+        c.next_retest_due_date AS nextRetestDueDate,
+        c.peso_filling_permission_no AS pesoFillingPermissionNo
+      FROM vehicles v
+      JOIN cylinders c ON c.vehicle_id = CAST(v.id AS TEXT)
+      WHERE v.registration_normalized = ?
+        AND c.current_status = 'ACTIVE'`,
+      [regResult.normalized]
+    ).catch(() => []);
+
+    const normalizeMonthOrIsoDate = (raw: string | null | undefined): string | null => {
+      if (!raw) return null;
+      const trimmed = raw.trim();
+      const candidate = /^\d{4}-\d{2}$/.test(trimmed) ? `${trimmed}-01` : trimmed;
+      return isValidIsoDate(candidate) ? candidate : null;
+    };
+
+    const computedFieldRecords = fieldCylinders
+      .map((row) => {
+        const baselineDate =
+          normalizeMonthOrIsoDate(row.lastTestedAt) ??
+          normalizeMonthOrIsoDate(row.manufacturingDate);
+        const storedDueDate = normalizeMonthOrIsoDate(row.nextRetestDueDate);
+        const nextDueDate =
+          storedDueDate ?? (baselineDate ? calculateNextRetestDate(baselineDate) : null);
+        if (!nextDueDate) return null;
+        const effectiveLastDate = baselineDate ?? nextDueDate;
+        const validity = calculateRemainingValidity(nextDueDate, today, locale);
+        return {
+          registration: row.registrationDisplay || regResult.normalized,
+          lastTestDate: effectiveLastDate,
+          nextDueDate,
+          daysRemaining: validity.daysRemaining,
+          timeRemainingFormatted: validity.timeRemainingFormatted,
+          status: validity.status,
+          statusLabel: validity.statusLabel,
+          certificateReference: row.pesoFillingPermissionNo ?? null,
+          cylinderSerial: row.cylinderSerial ?? null,
+          manufacturer: row.manufacturer ?? null,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+      .sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate));
+
+    if (computedFieldRecords.length > 0) {
+      const totalCylindersLogged = computedFieldRecords.length;
+      return jsonResponse({
+        found: true,
+        mode: 'VEHICLE_LOOKUP',
+        totalCylindersLogged,
+        records: computedFieldRecords.map((rec) => ({
+          ...rec,
+          totalCylindersLogged,
+        })),
+      });
+    }
+
     // If manual date was also provided with unrecorded registration
     if (lastTestDate && isValidIsoDate(lastTestDate)) {
       const nextDueDate = calculateNextRetestDate(lastTestDate);
@@ -190,7 +263,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       message:
         locale === 'hi'
           ? `वाहन ${regResult.normalized} का पिछला टेस्टिंग रिकॉर्ड डेटाबेस में नहीं मिला। कृपया नीचे अंतिम टेस्ट की तारीख दर्ज करें या नया स्लॉट बुक करें।`
-          : `No prior testing record found for ${regResult.normalized}. Please enter your cylinder's last test date below or book a new testing bay.`,
+          : `No prior testing record found for ${regResult.normalized}. Please enter your cylinder's last test date below or book a new testing slot.`,
     });
   }
 

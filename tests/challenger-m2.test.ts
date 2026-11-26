@@ -491,9 +491,9 @@ describe('Challenger M2-1: Concurrency & Atomic Capacity Race Conditions', () =>
     expect(allocations?.count).toBe(0);
   }, 30000);
 
-  it('Scenario 7: Owner sets flat advance to 0 -> create-hold creates booking with advance 0 and full balance', async () => {
+  it('Scenario 7: Owner sets category advance_paise to 0 -> create-hold confirms counter-pay booking with advance 0 and full balance', async () => {
     await db
-      .prepare('UPDATE business_settings SET flat_advance_paise = 0 WHERE id = 1')
+      .prepare('UPDATE vehicle_categories SET advance_paise = 0 WHERE id = 4')
       .run();
 
     const payload = {
@@ -512,6 +512,9 @@ describe('Challenger M2-1: Concurrency & Atomic Capacity Race Conditions', () =>
     expect(res.status).toBe(201);
 
     const json = (await res.json()) as any;
+    expect(json.data.reservationState).toBe('CONFIRMED');
+    expect(json.data.paymentState).toBe('PAID_AT_COUNTER');
+    expect(json.data.upiUri).toBeNull();
     expect(json.data.pricing.advancePaise).toBe(0);
     expect(json.data.pricing.balancePaise).toBe(295000);
     expect(json.data.pricing.totalPricePaise).toBe(295000);

@@ -9,8 +9,8 @@ if (env?.DB) {
   try {
     const res = await env.DB.prepare(
       `SELECT b.id as bookingId, b.booking_token as bookingToken,
-              COALESCE(b.display_reg_no, v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
-              COALESCE(b.vehicle_category, v.vehicle_category, 'CAR') as vehicleCategory,
+              COALESCE(v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
+              COALESCE(v.vehicle_category, v.vehicle_type, 'CAR') as vehicleCategory,
               COALESCE(b.booked_cylinder_count, b.cylinder_count_snapshot, 1) as cylinderCount,
               ctr.observed_weight_kg as obsWeight,
               ctr.weight_loss_pct as weightLoss,
@@ -38,11 +38,13 @@ if (env?.DB) {
   }
 }
 
-let flatAdvanceInr = 500;
+let defaultAdvanceInr = 0;
 if (env?.DB) {
   try {
-    const s = await env.DB.prepare('SELECT flat_advance_paise FROM business_settings LIMIT 1').first<any>();
-    if (s?.flat_advance_paise) flatAdvanceInr = Math.round(s.flat_advance_paise / 100);
+    const cat = await env.DB.prepare('SELECT advance_paise FROM vehicle_categories WHERE cylinder_count = 1 LIMIT 1').first<any>();
+    if (cat?.advance_paise !== null && cat?.advance_paise !== undefined) {
+      defaultAdvanceInr = Math.round(cat.advance_paise / 100);
+    }
   } catch {}
 }
 ---
@@ -160,7 +162,7 @@ if (env?.DB) {
     </div>
   )}
 
-  <script is:inline define:vars={{ flatAdvanceInr }}>
+  <script is:inline define:vars={{ defaultAdvanceInr }}>
     function copyPesoPayload(item) {
       const payload = {
         serialNumber: item.serialNo || 'EKC-0001',
@@ -202,8 +204,8 @@ if (env?.DB) {
           baseAmountInr: 2500,
           gstAmountInr: 450,
           totalAmountInr: 2950,
-          advancePaidInr: flatAdvanceInr,
-          balanceDueInr: 2950 - flatAdvanceInr,
+          advancePaidInr: defaultAdvanceInr,
+          balanceDueInr: Math.max(0, 2950 - defaultAdvanceInr),
           paymentMode: 'UPI / Counter',
           retestDueDate: new Date(Date.now() + 3 * 365 * 86400000).toISOString().slice(0, 10)
         });

@@ -72,7 +72,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     MARK_PAID_AT_COUNTER: {
       reservation: 'CONFIRMED',
       payment: 'PAID_AT_COUNTER',
-      from: "reservation_state = 'CONFIRMED' AND payment_state IN ('ADVANCE_PENDING','ADVANCE_VERIFIED')",
+      from: "reservation_state = 'CONFIRMED' AND payment_state IN ('ADVANCE_PENDING','ADVANCE_VERIFIED','PAID_AT_COUNTER') AND amount_paid_paise < total_price_paise_snapshot",
     },
     REJECT: {
       reservation: 'REJECTED',

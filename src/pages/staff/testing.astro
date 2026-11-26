@@ -9,8 +9,8 @@ if (env?.DB) {
   try {
     const res = await env.DB.prepare(
       `SELECT b.id as bookingId, b.booking_token as bookingToken,
-              COALESCE(b.display_reg_no, v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
-              COALESCE(b.vehicle_category, v.vehicle_category, 'CAR') as vehicleCategory,
+              COALESCE(v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
+              COALESCE(v.vehicle_category, v.vehicle_type, 'CAR') as vehicleCategory,
               COALESCE(b.booked_cylinder_count, b.cylinder_count_snapshot, 1) as cylinderCount,
               b.testing_status as testingStatus,
               b.assigned_bay_id as bayId,

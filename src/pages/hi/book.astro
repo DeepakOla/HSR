@@ -2,10 +2,19 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import InlineBooking from '../../components/booking/InlineBooking';
 import { getDb, getBusinessSettings } from '../../lib/db';
+import { fetchVehicleCategories } from '../../lib/booking-engine';
 import { getSeoMeta } from '../../lib/content';
 
 const db = getDb(Astro);
-const [settings, seo] = await Promise.all([getBusinessSettings(db), getSeoMeta(db, 'hi')]);
+const [settings, seo, categories] = await Promise.all([
+  getBusinessSettings(db),
+  getSeoMeta(db, 'hi'),
+  fetchVehicleCategories(db, 'hi').catch(() => []),
+]);
+const publicAdvances = categories
+  .filter((c) => c.cylinderCount <= 6 && c.advancePaise !== null && c.advancePaise !== undefined)
+  .map((c) => c.advancePaise as number);
+const minAdvancePaise = publicAdvances.length > 0 ? Math.min(...publicAdvances) : null;
 const cityName = settings.city !== 'SETUP_REQUIRED' ? settings.city : 'रेवाड़ी';
 ---
 
@@ -21,7 +30,7 @@ const cityName = settings.city !== 'SETUP_REQUIRED' ? settings.city : 'रेव
           अपना समर्पित टेस्टिंग स्लॉट त्वरित पुष्टि के साथ सुरक्षित करें। {cityName}, हरियाणा में 2 से 3 घंटे में त्वरित सेवा।
         </p>
       </div>
-      <InlineBooking client:load locale="hi" stationPhone={settings.contact_phone} stationCity={cityName} initialFlatAdvancePaise={settings.flat_advance_paise || 50000} />
+      <InlineBooking client:load locale="hi" stationPhone={settings.contact_phone} stationCity={cityName} initialFlatAdvancePaise={minAdvancePaise} />
     </div>
   </section>
 </BaseLayout>

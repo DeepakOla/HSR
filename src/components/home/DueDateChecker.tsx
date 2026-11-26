@@ -18,7 +18,7 @@ interface DueDateCheckerProps {
   locale: Locale;
   bookUrl?: string;
   stationPhone?: string;
-  initialFlatAdvancePaise?: number;
+  initialFlatAdvancePaise?: number | null;
 }
 
 export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, stationPhone, initialFlatAdvancePaise }: DueDateCheckerProps) {

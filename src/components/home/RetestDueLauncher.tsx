@@ -8,7 +8,7 @@ interface RetestDueLauncherProps {
   style?: React.CSSProperties;
   buttonText?: string;
   bookUrl?: string;
-  initialFlatAdvancePaise?: number;
+  initialFlatAdvancePaise?: number | null;
 }
 
 export default function RetestDueLauncher({

@@ -10,14 +10,14 @@ if (env?.DB && token) {
   try {
     booking = await env.DB.prepare(
       `SELECT b.id, b.booking_token as bookingToken, b.booking_code as bookingCode,
-              COALESCE(b.display_reg_no, v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
-              COALESCE(b.vehicle_category, v.vehicle_category, 'CAR') as vehicleCategory,
+              COALESCE(v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
+              COALESCE(v.vehicle_category, v.vehicle_type, 'CAR') as vehicleCategory,
               COALESCE(b.booked_cylinder_count, b.cylinder_count_snapshot, 1) as cylinderCount,
               COALESCE(b.slot_date, b.service_date) as slotDate,
               COALESCE(b.slot_start_time, b.slot_start_snapshot, '09:00') as slotStartTime,
               b.booking_status as bookingStatus,
               b.testing_status as testingStatus,
-              sr.resource_name as bayName,
+              sr.resource_name as stationUnitName,
               ctr.peso_certificate_number as certNo
        FROM bookings b
        LEFT JOIN vehicles v ON v.id = b.vehicle_id
@@ -36,7 +36,7 @@ if (env?.DB && token) {
 <BaseLayout
   locale="en"
   title={`Live Inspection Status | ${booking?.displayRegNo || 'HSR Green Energy'}`}
-  description="Real-time statutory hydro test progress, bay status, and compliance tracker."
+  description="Real-time statutory hydro test progress, appointment status, and compliance tracker."
   canonicalPath={`/booking-status/${token}`}
   businessName="HSR Green Energy"
 >
@@ -77,9 +77,9 @@ if (env?.DB && token) {
             </div>
           </div>
           <div>
-            <div style="color: #64748b; font-size: 0.75rem;">Assigned Bay</div>
+            <div style="color: #64748b; font-size: 0.75rem;">Testing Station Unit</div>
             <div style="font-weight: 700; color: #0284c7; margin-top: 0.15rem;">
-              {booking.bayName || 'Pending Gate Arrival'}
+              {booking.stationUnitName || 'Pending Gate Arrival'}
             </div>
           </div>
         </div>

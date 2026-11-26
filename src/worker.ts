@@ -14,8 +14,10 @@ export default {
       console.log(`HSR availability horizon extended; new daily slot snapshots: ${createdCount}`);
     }
 
-    const { expiredHolds, reconciledCredits, zohoConsolidated } = await handleMultiplexedCron(env.DB);
-    console.log(`HSR multiplexed cron: expiredHolds=${expiredHolds}, reconciledCredits=${reconciledCredits}, zohoConsolidated=${zohoConsolidated}`);
+    const { expiredHolds, expiredStationHolds, reconciledCredits, zohoConsolidated } = await handleMultiplexedCron(env.DB);
+    console.log(
+      `HSR multiplexed cron: expiredHolds=${expiredHolds}, expiredStationHolds=${expiredStationHolds}, reconciledCredits=${reconciledCredits}, zohoConsolidated=${zohoConsolidated}`
+    );
   },
 
   async email(message: any, env: Env): Promise<void> {

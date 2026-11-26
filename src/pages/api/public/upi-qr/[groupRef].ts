@@ -17,9 +17,17 @@ export const GET: APIRoute = async ({ params, locals }) => {
      WHERE group_reference = ? OR id = ?`
   ).bind(groupRef, groupRef).first<{ id: string; group_reference: string; advance_amount_paise: number }>();
 
-  const amountPaise = group?.advance_amount_paise || settings.flat_advance_paise || 50000;
-  const payeeVpa = settings.vpa_id && settings.vpa_id !== 'SETUP_REQUIRED' ? settings.vpa_id : 'hsrgreen@icici';
-  const payeeName = settings.vpa_payee_name && settings.vpa_payee_name !== 'SETUP_REQUIRED' ? settings.vpa_payee_name : settings.business_name_en;
+  const amountPaise = Number(group?.advance_amount_paise ?? 0);
+  const rawVpa = settings.vpa_id?.trim() || '';
+  const rawPayee = settings.vpa_payee_name?.trim() || '';
+  if (!rawVpa || rawVpa === 'SETUP_REQUIRED' || !rawPayee || rawPayee === 'SETUP_REQUIRED') {
+    return new Response('Online UPI payment is not configured', { status: 422 });
+  }
+  if (!Number.isFinite(amountPaise) || amountPaise <= 0) {
+    return new Response('No positive UPI advance required for this booking', { status: 400 });
+  }
+  const payeeVpa = rawVpa;
+  const payeeName = rawPayee;
 
   const svg = generateUpiSvgQr({
     payeeVpa,

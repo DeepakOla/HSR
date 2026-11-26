@@ -37,7 +37,7 @@ export interface Props {
   locale: Locale;
   stationPhone?: string;
   stationCity?: string;
-  initialFlatAdvancePaise?: number;
+  initialFlatAdvancePaise?: number | null;
 }
 
 export interface VehicleTier {
@@ -172,7 +172,9 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
 
   // Promotions & Discounts
   const [publicConfig, setPublicConfig] = useState<any>(() =>
-    initialFlatAdvancePaise ? { flatAdvancePaise: initialFlatAdvancePaise } : null
+    initialFlatAdvancePaise !== undefined && initialFlatAdvancePaise !== null
+      ? { flatAdvancePaise: initialFlatAdvancePaise }
+      : null
   );
   const [appliedCoupon, setAppliedCoupon] = useState<string>('');
   const [couponInput, setCouponInput] = useState<string>('');
@@ -256,7 +258,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
       gstRateBps: 1800,
       gstPaise: gst,
       totalPaise: base + gst,
-      advancePaise: initialFlatAdvancePaise ?? 50000,
+      advancePaise: initialFlatAdvancePaise !== undefined ? initialFlatAdvancePaise : null,
     };
   }, [categories, cylinderCount]);
 
@@ -967,7 +969,43 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   </div>
 
                   {(() => {
-                    const effectiveAdvancePaise = publicConfig?.flatAdvancePaise ?? selectedCategory.advancePaise ?? 50000;
+                    const effectiveAdvancePaise = selectedCategory.advancePaise;
+                    if (effectiveAdvancePaise === null || effectiveAdvancePaise === undefined) {
+                      return (
+                        <div className="advance-highlight-banner" style={{ borderColor: '#f59e0b', background: '#fffbeb' }}>
+                          <div className="advance-info">
+                            <span className="adv-tag" style={{ background: '#fef3c7', color: '#92400e' }}>
+                              {hindi ? 'फ़ोन / व्हाट्सएप बुकिंग' : 'Phone / WhatsApp Desk Required'}
+                            </span>
+                            <strong className="adv-amt" style={{ fontSize: '1rem', color: '#92400e' }}>
+                              {hindi ? 'इस श्रेणी की ऑनलाइन बुकिंग अभी बंद है' : 'Online self-service paused for this cylinder tier'}
+                            </strong>
+                            <span className="adv-desc">
+                              {hindi
+                                ? `केंद्र पर कुल देय: ${inr(finalTotalPaise)}। अपॉइंटमेंट हेतु कॉल (${stationPhone}) या WhatsApp करें।`
+                                : `Total tariff ${inr(finalTotalPaise)}. Please call ${stationPhone} or message WhatsApp to book this slot.`}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    }
+                    if (effectiveAdvancePaise === 0) {
+                      return (
+                        <div className="advance-highlight-banner" style={{ borderColor: '#16a34a', background: '#f0fdf4' }}>
+                          <div className="advance-info">
+                            <span className="adv-tag" style={{ background: '#dcfce7', color: '#166534' }}>
+                              {hindi ? 'मुफ़्त ऑनलाइन स्लॉट आरक्षण' : 'Free Online Reservation'}
+                            </span>
+                            <strong className="adv-amt" style={{ color: '#166534' }}>₹0 {hindi ? 'ऑनलाइन' : 'Online Advance'}</strong>
+                            <span className="adv-desc">
+                              {hindi
+                                ? `स्लॉट अभी मुफ़्त बुक करें। पूरी राशि (${inr(finalTotalPaise)}) टेस्टिंग पूर्ण होने पर केंद्र पर देय होगी।`
+                                : `Reserve your testing slot online for free. Full tariff (${inr(finalTotalPaise)}) payable at the station after handover.`}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    }
                     const remainingBalancePaise = Math.max(0, finalTotalPaise - effectiveAdvancePaise);
                     return (
                       <div className="advance-highlight-banner">
@@ -1049,9 +1087,9 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
               <div className="action-row">
                 <button
                   type="submit"
-                  aria-label="Reserve Testing Bay"
+                  aria-label="Book Testing Slot"
                   className="btn btn-primary submit-book-btn"
-                  disabled={isSubmitting || !selectedSlotId || !termsAccepted}
+                  disabled={isSubmitting || !selectedSlotId || !termsAccepted || selectedCategory?.advancePaise === null || selectedCategory?.advancePaise === undefined}
                 >
                   {isSubmitting ? (
                     <span>⏳ {hindi ? 'स्लॉट सुरक्षित हो रहा है...' : 'Reserving Appointment Slot...'}</span>
@@ -1061,6 +1099,32 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                 </button>
               </div>
             </form>
+          ) : holdResult.reservationState === 'CONFIRMED' && (holdResult.pricing?.advancePaise ?? 0) === 0 ? (
+            <div className="verified-confirmation-pane">
+              <div className="success-icon-badge">✓</div>
+              <h3 className="success-title">
+                {hindi ? 'स्लॉट कन्फर्म — केंद्र पर भुगतान करें' : 'Booking Confirmed — Pay at Station'}
+              </h3>
+              <p className="success-desc">
+                {hindi
+                  ? 'आपका टेस्टिंग स्लॉट मुफ़्त आरक्षित हो गया है। कृपया टेस्टिंग पूर्ण होने पर स्टेशन काउंटर पर शुल्क अदा करें।'
+                  : 'Your testing slot is confirmed with zero online advance. Pay full station tariff after testing handover.'}
+              </p>
+              <div className="booking-receipt-box">
+                <div className="receipt-row">
+                  <span>{hindi ? 'बुकिंग कोड' : 'Booking Code'}:</span>
+                  <strong>{holdResult?.bookingCode}</strong>
+                </div>
+                <div className="receipt-row">
+                  <span>{hindi ? 'वाहन नंबर' : 'Vehicle Reg'}:</span>
+                  <strong className="font-mono-num">{regNumber}</strong>
+                </div>
+                <div className="receipt-row">
+                  <span>{hindi ? 'केंद्र पर देय' : 'Payable at Station'}:</span>
+                  <strong>{inr(holdResult?.pricing?.balancePaise ?? holdResult?.pricing?.totalPaise ?? finalTotalPaise)}</strong>
+                </div>
+              </div>
+            </div>
           ) : !evidenceSubmitted ? (
             /* STEP 2: HOLD CREATED — UPI PAYMENT & UTR SUBMISSION */
             <div className="hold-confirmation-card">
@@ -1068,7 +1132,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                 <span className="metric-chip metric-amber">⏳ {hindi ? 'स्लॉट 15 मिनट के लिए सुरक्षित' : 'Slot Held for 15 Minutes'}</span>
                 <h3 className="hold-title">
                   {hindi ? 'ऑनलाइन टोकन अग्रिम: ' : 'Online Advance Payment: '}
-                  {inr(holdResult.pricing?.advancePaise || publicConfig?.flatAdvancePaise || 50000)}
+                  {inr(holdResult.pricing?.advancePaise ?? 0)}
                 </h3>
                 <p className="hold-meta">
                   <strong>{hindi ? 'बुकिंग कोड:' : 'Booking Reference:'}</strong> <code className="booking-code">{holdResult.bookingCode}</code>

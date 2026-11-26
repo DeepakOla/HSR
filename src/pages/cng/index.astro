@@ -3,12 +3,20 @@
 // Comprehensive SEO Pillar Page: The Complete Guide to CNG Cylinder Hydrostatic Testing
 import { getCollection } from 'astro:content';
 import { getDb, getBusinessSettings } from '../../lib/db';
+import { fetchVehicleCategories } from '../../lib/booking-engine';
 import { inr } from '../../lib/booking-wizard-helpers';
 import FloatingWhatsApp from '../../components/FloatingWhatsApp.astro';
 import '../../styles/design-tokens.css';
 
 const db = getDb(Astro);
-const settings = await getBusinessSettings(db);
+const [settings, categories] = await Promise.all([
+  getBusinessSettings(db),
+  fetchVehicleCategories(db, 'en').catch(() => []),
+]);
+const configuredAdvances = categories
+  .filter((c) => c.cylinderCount <= 6 && c.advancePaise !== null && c.advancePaise !== undefined)
+  .map((c) => c.advancePaise as number);
+const minAdvancePaise = configuredAdvances.length > 0 ? Math.min(...configuredAdvances) : null;
 
 const businessName = settings.business_name_en || 'HSR Green Energy';
 const cityName = settings.city || 'Rewari';
@@ -18,7 +26,7 @@ const brandLogo = settings.brand_logo_url || '/images/hsr-gauge-logo.jpg';
 const stationAddress = settings.address_line && settings.address_line !== 'SETUP_REQUIRED'
   ? settings.address_line
   : `${cityName} Industrial Corridor (NH-48), Haryana 123401`;
-const advanceFormatted = inr(settings.flat_advance_paise || 50000);
+const advanceFormatted = minAdvancePaise === null ? 'Phone/WhatsApp Desk' : minAdvancePaise === 0 ? '₹0 (Pay at Station)' : inr(minAdvancePaise);
 
 const pageTitle = `CNG Cylinder Hydro Testing Guide India (PESO 3-Year Rule) | ${businessName}`;
 const pageDescription = "Comprehensive authority guide on CNG cylinder hydrostatic stretch testing in India. Gas Cylinders Rules 2016 Rule 35, 3-year testing mandate, PESO Form C certification, 300 bar procedure, and avoiding pump refilling refusals.";

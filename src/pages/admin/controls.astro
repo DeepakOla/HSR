@@ -1,0 +1,208 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { requireRole } from '../../lib/auth';
+import { getDb, queryAll } from '../../lib/db';
+import { getRuntimeEnv } from '../../lib/runtime-env';
+
+const env = getRuntimeEnv(Astro.locals);
+const auth = await requireRole(Astro.request, env, ['OWNER']);
+if (!auth.ok) return auth.response;
+
+const db = getDb(Astro);
+const settings = await db.prepare('SELECT * FROM platform_settings WHERE id = 1').first<any>().catch(() => null);
+const fees = await queryAll<any>(
+  db,
+  `SELECT f.*, s.name AS station_name
+   FROM booking_platform_fees f LEFT JOIN stations s ON s.id = f.station_id
+   ORDER BY f.created_at DESC LIMIT 50`
+).catch(() => []);
+---
+
+<AdminLayout title="Platform Governance & Fee Ledger" activeNav="controls">
+  <div class="ctrl-wrap">
+    <header class="ctrl-head">
+      <div>
+        <p class="eyebrow">MARKETPLACE GOVERNANCE / INDIAN LEGAL GUARDRAILS</p>
+        <h1>Platform Fee Bands, GST Toggle &amp; Grievance Controls</h1>
+        <p class="sub">
+          Control HSR's independent online convenience fee, no-show station split, GST registration toggle (0% vs 18%), and E-Commerce Rules 2026 disclosures. Partner station tariffs cannot be price-floored here.
+        </p>
+      </div>
+      <div class="actions">
+        <a href="/api/admin/platform-controls/?export=ledger_csv" class="btn-outline">⬇ Export Fee Ledger CSV</a>
+        <a href="/admin/stations/" class="btn-outline">Manage Partner Stations →</a>
+      </div>
+    </header>
+
+    <div class="banner-law">
+      <strong>Competition Act Sec 3 Safeguard:</strong> Global minimum station price floors and price-parity locks are hard-blocked at API and database level. Partners set gate tariffs independently; HSR controls only its separate booking convenience fee.
+    </div>
+
+    <section class="card">
+      <form id="controls-form" class="stack">
+        <div class="grid-3">
+          <label class="field">
+            <span>Global Marketplace Booking Switch</span>
+            <select id="pc-enabled" class="input">
+              <option value="1" selected={settings?.booking_enabled !== 0}>ENABLED (Live)</option>
+              <option value="0" selected={settings?.booking_enabled === 0}>PAUSED (Maintenance)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>GST Mode (Platform Convenience Fee)</span>
+            <select id="pc-gst" class="input">
+              <option value="0" selected={settings?.gst_enabled !== 1}>0% GST (Pre-Registration / Below Threshold)</option>
+              <option value="1" selected={settings?.gst_enabled === 1}>18% GST Active (SAC 998599 Split CGST/SGST)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Unpaid Slot Hold Expiry (Minutes)</span>
+            <input id="pc-expiry" type="number" min="5" max="120" value={settings?.pending_slot_expiry_minutes ?? 15} class="input" />
+          </label>
+        </div>
+
+        <div class="grid-4">
+          <label class="field">
+            <span>Car Fee Min (₹)</span>
+            <input id="pc-car-min" type="number" min="0" value={settings?.car_platform_fee_min_inr ?? 99} class="input" />
+          </label>
+          <label class="field">
+            <span>Car Fee Max (₹)</span>
+            <input id="pc-car-max" type="number" min="0" value={settings?.car_platform_fee_max_inr ?? 199} class="input" />
+          </label>
+          <label class="field">
+            <span>Truck Flat Fee (₹)</span>
+            <input id="pc-truck-fee" type="number" min="0" value={settings?.truck_flat_fee_inr ?? 499} class="input" />
+          </label>
+          <label class="field">
+            <span>Truck No-Show Station Split (₹)</span>
+            <input id="pc-noshow" type="number" min="0" value={settings?.truck_noshow_station_share_inr ?? 250} class="input" />
+          </label>
+        </div>
+
+        <div class="grid-3">
+          <label class="field">
+            <span>Grievance Officer Name *</span>
+            <input id="pc-go-name" required value={settings?.grievance_officer_name ?? 'Deepak Ola'} class="input" />
+          </label>
+          <label class="field">
+            <span>Grievance Officer Email *</span>
+            <input id="pc-go-email" type="email" required value={settings?.grievance_officer_email ?? 'contact@hsrgreenenergy.com'} class="input" />
+          </label>
+          <label class="field">
+            <span>Grievance Officer Phone *</span>
+            <input id="pc-go-phone" required value={settings?.grievance_officer_phone ?? '+919910055355'} class="input" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>National Consumer Helpline (NCH) Convergence Status</span>
+          <input id="pc-nch" value={settings?.nch_partner_status ?? 'Convergence registration pending launch'} class="input" />
+        </label>
+
+        <button type="submit" class="btn-primary">Save Governance &amp; Tax Settings</button>
+        <div id="pc-msg" class="msg" hidden></div>
+      </form>
+    </section>
+
+    <section class="card" style="margin-top: 1.5rem;">
+      <h2>Separate Platform Fee &amp; Tax Ledger ({fees.length} recent)</h2>
+      <div class="table-wrap">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>Booking ID</th>
+              <th>Station</th>
+              <th>Type</th>
+              <th>Gross Fee (₹)</th>
+              <th>GST (CGST + SGST)</th>
+              <th>Status</th>
+              <th>Timestamp</th>
+            </tr>
+          </thead>
+          <tbody>
+            {fees.map((f) => (
+              <tr>
+                <td class="mono">{f.booking_id}</td>
+                <td>{f.station_name || f.station_id}</td>
+                <td>{f.fee_type}</td>
+                <td><strong>&#8377;{f.gross_fee_inr}</strong></td>
+                <td>{f.gst_rate_bps > 0 ? `₹${((f.cgst_paise + f.sgst_paise) / 100).toFixed(2)} (18%)` : '₹0 (0%)'}</td>
+                <td><span class="pill">{f.payment_status}</span></td>
+                <td class="sub">{f.created_at}</td>
+              </tr>
+            ))}
+            {fees.length === 0 && (
+              <tr><td colspan="7" class="sub">No marketplace convenience fee entries yet.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const form = document.getElementById('controls-form') as HTMLFormElement | null;
+    const msg = document.getElementById('pc-msg') as HTMLElement | null;
+    form?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!msg) return;
+      msg.hidden = false;
+      msg.className = 'msg';
+      msg.textContent = 'Updating governance controls...';
+
+      const payload = {
+        booking_enabled: Number((document.getElementById('pc-enabled') as unknown as HTMLSelectElement | null)?.value ?? 1),
+        gst_enabled: Number((document.getElementById('pc-gst') as unknown as HTMLSelectElement | null)?.value ?? 0),
+        pending_slot_expiry_minutes: Number((document.getElementById('pc-expiry') as HTMLInputElement).value),
+        car_platform_fee_min_inr: Number((document.getElementById('pc-car-min') as HTMLInputElement).value),
+        car_platform_fee_max_inr: Number((document.getElementById('pc-car-max') as HTMLInputElement).value),
+        truck_flat_fee_inr: Number((document.getElementById('pc-truck-fee') as HTMLInputElement).value),
+        truck_noshow_station_share_inr: Number((document.getElementById('pc-noshow') as HTMLInputElement).value),
+        grievance_officer_name: (document.getElementById('pc-go-name') as HTMLInputElement).value.trim(),
+        grievance_officer_email: (document.getElementById('pc-go-email') as HTMLInputElement).value.trim(),
+        grievance_officer_phone: (document.getElementById('pc-go-phone') as HTMLInputElement).value.trim(),
+        nch_partner_status: (document.getElementById('pc-nch') as HTMLInputElement).value.trim(),
+      };
+
+      const res = await fetch('/api/admin/platform-controls/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json: any = await res.json();
+      msg.className = res.ok ? 'msg ok' : 'msg err';
+      msg.textContent = res.ok
+        ? `Saved! GST Mode: ${json.data?.gstRateBps ? '18%' : '0%'}`
+        : (json?.error?.message || 'Save failed');
+    });
+  </script>
+
+  <style>
+    .ctrl-wrap { max-width: 1160px; margin: 0 auto; }
+    .ctrl-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .eyebrow { font-size: 0.72rem; font-weight: 800; color: #0284c7; margin: 0 0 0.25rem; }
+    .ctrl-head h1 { margin: 0; font-size: 1.6rem; color: #0a1128; }
+    .sub { color: #64748b; font-size: 0.85rem; margin: 0.25rem 0 0; }
+    .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .btn-outline { border: 1px solid #0a1128; color: #0a1128; padding: 0.5rem 0.85rem; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 0.84rem; }
+    .banner-law { background: #ecfeff; border: 1px solid #67e8f9; color: #164e63; border-radius: 10px; padding: 0.75rem 1rem; font-size: 0.86rem; margin-bottom: 1rem; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.25rem; }
+    .card h2 { margin: 0 0 0.75rem; font-size: 1.1rem; color: #0a1128; }
+    .stack { display: flex; flex-direction: column; gap: 0.85rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.75rem; }
+    .field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.78rem; font-weight: 600; color: #334155; }
+    .input { padding: 0.5rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 0.86rem; }
+    .btn-primary { background: #ea580c; color: #fff; border: none; padding: 0.65rem 1rem; border-radius: 8px; font-weight: 700; cursor: pointer; max-width: 300px; }
+    .msg { padding: 0.55rem 0.75rem; border-radius: 7px; font-size: 0.84rem; }
+    .msg.ok { background: #dcfce7; color: #166534; }
+    .msg.err { background: #fee2e2; color: #991b1b; }
+    .table-wrap { overflow-x: auto; }
+    .ledger-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    .ledger-table th, .ledger-table td { text-align: left; padding: 0.55rem; border-bottom: 1px solid #e2e8f0; }
+    .ledger-table th { background: #f8fafc; font-weight: 700; }
+    .pill { background: #f1f5f9; padding: 0.2rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
+    .mono { font-family: monospace; }
+  </style>
+</AdminLayout>

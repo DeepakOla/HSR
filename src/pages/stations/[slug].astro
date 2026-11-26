@@ -1,0 +1,157 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getBusinessSettings, getDb, queryAll } from '../../lib/db';
+import { todayInIndia } from '../../lib/expiry';
+
+const { slug } = Astro.params;
+const db = getDb(Astro);
+const settings = await getBusinessSettings(db);
+const todayIst = todayInIndia();
+
+const station = slug
+  ? await db
+      .prepare('SELECT * FROM stations WHERE id = ? AND onboarding_status != ?')
+      .bind(slug, 'DRAFT')
+      .first<any>()
+      .catch(() => null)
+  : null;
+
+if (!station) {
+  return new Response('Station not found or pending verification', { status: 404 });
+}
+
+const [quotas, reviews] = await Promise.all([
+  queryAll<any>(
+    db,
+    `SELECT day_of_week, slot_code, slot_start_time, slot_end_time, vehicle_class, max_vehicles, max_cylinders
+     FROM station_weekday_quotas WHERE station_id = ? AND is_enabled = 1 ORDER BY day_of_week, slot_start_time`,
+    [station.id]
+  ).catch(() => []),
+  queryAll<any>(
+    db,
+    `SELECT rating, turnaround_minutes, price_matched_quote, review_text, verified_via, created_at
+     FROM station_reviews WHERE station_id = ? AND is_published = 1 ORDER BY created_at DESC LIMIT 30`,
+    [station.id]
+  ).catch(() => []),
+]);
+
+const pesoValid = Boolean(station.peso_license_no && station.peso_valid_until && String(station.peso_valid_until) >= todayIst);
+const canBook = station.onboarding_status === 'PARTNER_ACTIVE' && pesoValid;
+const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+---
+
+<BaseLayout
+  locale="en"
+  title={`${station.name} | PESO CNG Hydrotesting Station`}
+  description={`Verified details, PESO Form GCT license ${station.peso_license_no || 'pending'}, independent gate tariff ₹${station.car_station_tariff_inr}, and customer reviews for ${station.name} in ${station.district}.`}
+  canonicalPath={`/stations/${station.id}/`}
+  businessName={settings.business_name_en}
+  settings={settings}
+>
+  <section class="section" style="padding: 2.5rem 0 4rem;">
+    <div class="container st-profile">
+      <nav class="crumbs"><a href="/stations/">Stations Directory</a> / <span>{station.name}</span></nav>
+
+      <header class="hero-card">
+        <div class="badges">
+          {station.is_sponsored === 1 && <span class="badge sp">Sponsored</span>}
+          <span class={`badge ${canBook ? 'ok' : 'warn'}`}>
+            {canBook ? 'Active Verified Partner' : pesoValid ? station.onboarding_status : 'PESO Verification / Renewal Pending'}
+          </span>
+        </div>
+        <h1>{station.name}</h1>
+        <p class="sub">{station.legal_entity_name || station.name} &bull; {station.address_line}, {station.district}, {station.state} {station.pincode || ''}</p>
+
+        <div class="spec-grid">
+          <div><span>PESO License No.</span><strong class="mono">{station.peso_license_no || 'Pending'}</strong></div>
+          <div><span>Valid Until</span><strong>{station.peso_valid_until || 'Pending'}</strong></div>
+          <div><span>GSTIN / Udyam</span><strong class="mono">{station.gstin || station.msme_udyam_no || 'Disclosed on Invoice'}</strong></div>
+          <div><span>Daily PESO Cap</span><strong>{station.daily_peso_cap_cylinders} cylinders/day</strong></div>
+          <div><span>Car Gate Tariff</span><strong>&#8377;{station.car_station_tariff_inr}</strong></div>
+          <div><span>Truck / Bus Support</span><strong>{station.supports_heavy_trucks_buses ? `Yes (up to ${station.max_cylinder_length_mm || 1950} mm)` : 'Cars Only'}</strong></div>
+        </div>
+
+        <div class="cta-bar">
+          {canBook ? (
+            <a href={`/book/${station.id}/`} class="btn-primary">Book Verified Mon–Fri Slot →</a>
+          ) : (
+            <span class="blocked-note">Online slot booking disabled until valid active PESO Form GCT credentials are verified.</span>
+          )}
+          {station.contact_phone_e164 && <a href={`tel:${station.contact_phone_e164}`} class="btn-outline">Call {station.contact_phone_e164}</a>}
+        </div>
+      </header>
+
+      <div class="two-col">
+        <section class="card">
+          <h2>Weekday Slot Quotas (Sat/Sun Closed by Default)</h2>
+          {quotas.length === 0 ? (
+            <p class="sub">No active weekly schedule published yet.</p>
+          ) : (
+            <table class="q-table">
+              <thead><tr><th>Day</th><th>Window</th><th>Class</th><th>Cap (Veh / Cyl)</th></tr></thead>
+              <tbody>
+                {quotas.map((q) => (
+                  <tr>
+                    <td>{dayNames[q.day_of_week]}</td>
+                    <td class="mono">{q.slot_start_time}–{q.slot_end_time}</td>
+                    <td>{q.vehicle_class}</td>
+                    <td>{q.max_vehicles} veh / {q.max_cylinders} cyl</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+
+        <section class="card">
+          <h2>Verified Visit Reviews ({reviews.length})</h2>
+          {reviews.length === 0 ? (
+            <p class="sub">No verified customer reviews yet. Only completed booking holders can leave a review.</p>
+          ) : (
+            <ul class="rev-list">
+              {reviews.map((r) => (
+                <li>
+                  <div class="rev-head">
+                    <strong>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</strong>
+                    <span class="rev-meta">Verified ({r.verified_via}) &bull; {r.price_matched_quote ? 'Price matched quote' : 'Price variation flagged'}</span>
+                  </div>
+                  <p>{r.review_text}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <style>
+    .st-profile { max-width: 1020px; margin: 0 auto; }
+    .crumbs { font-size: 0.85rem; color: #64748b; margin-bottom: 1rem; }
+    .crumbs a { color: #0284c7; text-decoration: none; font-weight: 600; }
+    .hero-card, .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.5rem; margin-bottom: 1.25rem; }
+    .badges { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; }
+    .badge { font-size: 0.74rem; font-weight: 700; padding: 0.2rem 0.6rem; border-radius: 999px; }
+    .badge.ok { background: #dcfce7; color: #166534; }
+    .badge.warn { background: #fef3c7; color: #92400e; }
+    .badge.sp { background: #e0f2fe; color: #0369a1; }
+    .hero-card h1 { margin: 0 0 0.35rem; font-size: 1.75rem; color: #0a1128; }
+    .sub { color: #64748b; font-size: 0.9rem; margin: 0 0 1rem; }
+    .spec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; background: #f8fafc; padding: 1rem; border-radius: 12px; margin-bottom: 1rem; }
+    .spec-grid span { display: block; font-size: 0.72rem; color: #64748b; }
+    .spec-grid strong { color: #0a1128; font-size: 0.92rem; }
+    .mono { font-family: monospace; }
+    .cta-bar { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
+    .btn-primary { background: #ea580c; color: #fff; padding: 0.7rem 1.25rem; border-radius: 8px; font-weight: 700; text-decoration: none; }
+    .btn-outline { border: 1px solid #cbd5e1; color: #0a1128; padding: 0.65rem 1rem; border-radius: 8px; font-weight: 700; text-decoration: none; }
+    .blocked-note { color: #991b1b; font-weight: 600; font-size: 0.88rem; }
+    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+    .card h2 { margin: 0 0 0.75rem; font-size: 1.1rem; color: #0a1128; }
+    .q-table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    .q-table th, .q-table td { text-align: left; padding: 0.45rem; border-bottom: 1px solid #e2e8f0; }
+    .rev-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem; }
+    .rev-list li { border-bottom: 1px solid #f1f5f9; padding-bottom: 0.65rem; }
+    .rev-head { display: flex; justify-content: space-between; font-size: 0.82rem; color: #0a1128; }
+    .rev-meta { color: #64748b; font-size: 0.75rem; }
+  </style>
+</BaseLayout>

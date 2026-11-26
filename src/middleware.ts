@@ -1,6 +1,6 @@
 import type { MiddlewareHandler } from 'astro';
 import { getCustomerSessionFromCookie } from './lib/customer-auth';
-import { getStaffSessionFromCookie } from './lib/auth';
+import { getStaffContext } from './lib/auth';
 import { getRuntimeEnv } from './lib/runtime-env';
 
 export const onRequest: MiddlewareHandler = async (context, next) => {
@@ -51,9 +51,9 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
     }
   }
 
-  // 2. Staff Workspace Guard (/staff/*)
+  // 2. Staff Workspace Guard (/staff/*) — supports Cloudflare Access JWT and HMAC session cookie
   if (pathname.startsWith('/staff') && env) {
-    const staffSession = await getStaffSessionFromCookie(context.request, env);
+    const staffSession = await getStaffContext(context.request, env);
     if (!staffSession) {
       const redirectUrl = `/login/?tab=staff&redirect=${encodeURIComponent(pathname + context.url.search)}`;
       return context.redirect(redirectUrl, 302);
@@ -62,7 +62,7 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
 
   // 3. Admin Workspace Guard (/admin/*, excluding /admin/login)
   if (pathname.startsWith('/admin') && !pathname.startsWith('/admin/login') && env) {
-    const staffSession = await getStaffSessionFromCookie(context.request, env);
+    const staffSession = await getStaffContext(context.request, env);
     if (!staffSession) {
       const redirectUrl = `/admin/login/?redirect=${encodeURIComponent(pathname + context.url.search)}`;
       return context.redirect(redirectUrl, 302);

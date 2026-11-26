@@ -1,77 +1,128 @@
+import { expireDueHolds } from './booking-engine';
 import { generateDailyB2cConsolidation } from './zoho-books-free';
+
+/**
+ * Atomically expires unpaid PENDING multi-station slot holds older than
+ * `platform_settings.pending_slot_expiry_minutes` (default 15m), decrementing
+ * `station_slot_allocations` only when the booking state transitions once.
+ */
+export async function expirePendingStationSlots(db: D1Database): Promise<number> {
+  let expiryMinutes = 15;
+  try {
+    const ps = await db
+      .prepare('SELECT pending_slot_expiry_minutes AS mins FROM platform_settings WHERE id = 1')
+      .first<{ mins: number }>();
+    if (ps?.mins && Number.isFinite(ps.mins) && ps.mins > 0) {
+      expiryMinutes = ps.mins;
+    }
+  } catch {
+    return 0;
+  }
+
+  const staleSlots = await db
+    .prepare(
+      `SELECT id, station_id AS stationId, slot_date AS slotDate, slot_code AS slotCode, booked_cylinder_count AS cylCount
+       FROM station_bookings
+       WHERE status = 'PENDING'
+         AND datetime(created_at) <= datetime('now', '-' || ? || ' minutes')`
+    )
+    .bind(expiryMinutes)
+    .all<{ id: string; stationId: string; slotDate: string; slotCode: string; cylCount: number }>()
+    .catch(() => ({ results: [] as any[] }));
+
+  const rows = staleSlots.results || [];
+  if (rows.length === 0) return 0;
+
+  let expiredCount = 0;
+  for (const row of rows) {
+    const transition = await db
+      .prepare(
+        `UPDATE station_bookings
+         SET status = 'EXPIRED', updated_at = datetime('now')
+         WHERE id = ? AND status = 'PENDING'`
+      )
+      .bind(row.id)
+      .run();
+
+    if ((transition.meta?.changes ?? 0) === 1) {
+      await db.batch([
+        db
+          .prepare(
+            `UPDATE station_slot_allocations
+             SET booked_vehicles = MAX(0, booked_vehicles - 1),
+                 booked_cylinders = MAX(0, booked_cylinders - ?),
+                 updated_at = datetime('now')
+             WHERE station_id = ? AND slot_date = ? AND slot_code = ?`
+          )
+          .bind(row.cylCount, row.stationId, row.slotDate, row.slotCode),
+        db
+          .prepare(
+            `UPDATE booking_platform_fees
+             SET payment_status = 'FAILED', updated_at = datetime('now')
+             WHERE booking_id = ? AND payment_status = 'PENDING'`
+          )
+          .bind(row.id),
+      ]);
+      expiredCount++;
+    }
+  }
+
+  return expiredCount;
+}
 
 export async function handleMultiplexedCron(db: D1Database): Promise<{
   expiredHolds: number;
+  expiredStationHolds: number;
   reconciledCredits: number;
   zohoConsolidated: boolean;
 }> {
   const now = new Date();
   const nowIso = now.toISOString();
 
-  // 1. Release expired unpaid holds (Agent Invariant: only HELD + ADVANCE_PENDING)
-  const staleHolds = await db.prepare(`
-    SELECT id, booking_group_id 
-    FROM bookings 
-    WHERE booking_status = 'HELD' 
-      AND payment_status = 'ADVANCE_PENDING'
-      AND hold_expires_at IS NOT NULL 
-      AND hold_expires_at < ?
-  `).bind(nowIso).all<{ id: string; booking_group_id: string }>();
+  // 1a. Expire stale single-station HELD + ADVANCE_PENDING holds safely
+  const expiredHolds = await expireDueHolds(db);
 
-  let expiredHolds = 0;
-  if (staleHolds.results && staleHolds.results.length > 0) {
-    const bookingIds = staleHolds.results.map(r => r.id);
-    const groupIds = Array.from(new Set(staleHolds.results.map(r => r.booking_group_id).filter(Boolean)));
-
-    const placeholders = bookingIds.map(() => '?').join(',');
-    await db.batch([
-      db.prepare(`
-        UPDATE bookings 
-        SET reservation_state = 'CANCELLED', payment_state = 'REFUNDED', updated_at = ? 
-        WHERE id IN (${placeholders})
-      `).bind(nowIso, ...bookingIds),
-      ...(groupIds.length > 0 ? [
-        db.prepare(`
-          UPDATE booking_groups 
-          SET payment_status = 'REFUNDED', updated_at = ? 
-          WHERE id IN (${groupIds.map(() => '?').join(',')})
-        `).bind(nowIso, ...groupIds)
-      ] : []),
-      ...bookingIds.map(id => 
-        db.prepare(`
-          INSERT INTO booking_audit_events (booking_id, event_type, actor_type, actor_id, event_payload_json)
-          VALUES (?, 'HOLD_EXPIRED_AUTO_RELEASED', 'SYSTEM', 'CRON_MULTIPLEXER', ?)
-        `).bind(id, JSON.stringify({ expiredAt: nowIso }))
-      )
-    ]);
-    expiredHolds = bookingIds.length;
-  }
+  // 1b. Expire unpaid PENDING multi-station marketplace slots (15-min default)
+  const expiredStationHolds = await expirePendingStationSlots(db);
 
   // 2. Unmatched UPI alerts matching pass
-  const unmatchedCredits = await db.prepare(`
-    SELECT id, utr_number, amount_paise, reference_id 
-    FROM bank_upi_credits_inbox 
-    WHERE status = 'UNMATCHED' 
-    LIMIT 10
-  `).all<{ id: string; utr_number: string; amount_paise: number; reference_id?: string }>();
+  const unmatchedCredits = await db
+    .prepare(
+      `SELECT id, utr_number, amount_paise, reference_id
+       FROM bank_upi_credits_inbox
+       WHERE status = 'UNMATCHED'
+       LIMIT 10`
+    )
+    .all<{ id: string; utr_number: string; amount_paise: number; reference_id?: string }>()
+    .catch(() => ({ results: [] as any[] }));
 
   let reconciledCredits = 0;
   if (unmatchedCredits.results && unmatchedCredits.results.length > 0) {
     for (const credit of unmatchedCredits.results) {
       if (credit.reference_id) {
-        const group = await db.prepare(`
-          SELECT id FROM booking_groups 
-          WHERE (group_reference = ? OR id = ?) AND payment_status IN ('UNPAID', 'VERIFICATION_PENDING')
-        `).bind(credit.reference_id, credit.reference_id).first<{ id: string }>();
+        const group = await db
+          .prepare(
+            `SELECT id FROM booking_groups
+             WHERE (group_reference = ? OR id = ?) AND payment_status IN ('UNPAID', 'VERIFICATION_PENDING')`
+          )
+          .bind(credit.reference_id, credit.reference_id)
+          .first<{ id: string }>();
 
         if (group) {
           await db.batch([
-            db.prepare(`UPDATE bank_upi_credits_inbox SET status = 'RECONCILED', matched_booking_group_id = ?, matched_at = ? WHERE id = ?`)
+            db
+              .prepare(
+                `UPDATE bank_upi_credits_inbox SET status = 'RECONCILED', matched_booking_group_id = ?, matched_at = ? WHERE id = ?`
+              )
               .bind(group.id, nowIso, credit.id),
-            db.prepare(`UPDATE booking_groups SET payment_status = 'PAID', updated_at = ? WHERE id = ?`)
+            db
+              .prepare(`UPDATE booking_groups SET payment_status = 'PAID', updated_at = ? WHERE id = ?`)
               .bind(nowIso, group.id),
-            db.prepare(`UPDATE bookings SET reservation_state = 'CONFIRMED', payment_state = 'ADVANCE_VERIFIED', updated_at = ? WHERE booking_group_id = ?`)
-              .bind(nowIso, group.id)
+            db
+              .prepare(
+                `UPDATE bookings SET reservation_state = 'CONFIRMED', payment_state = 'ADVANCE_VERIFIED', updated_at = ? WHERE booking_group_id = ?`
+              )
+              .bind(nowIso, group.id),
           ]);
           reconciledCredits++;
         }
@@ -84,7 +135,6 @@ export async function handleMultiplexedCron(db: D1Database): Promise<{
   const utcHours = now.getUTCHours();
   const utcMinutes = now.getUTCMinutes();
   if (utcHours === 18 && utcMinutes >= 0 && utcMinutes <= 20) {
-    // Current IST date
     const istOffsetMs = 5.5 * 60 * 60 * 1000;
     const istDate = new Date(now.getTime() + istOffsetMs);
     const dateStr = istDate.toISOString().slice(0, 10);
@@ -92,5 +142,5 @@ export async function handleMultiplexedCron(db: D1Database): Promise<{
     zohoConsolidated = !!res;
   }
 
-  return { expiredHolds, reconciledCredits, zohoConsolidated };
+  return { expiredHolds, expiredStationHolds, reconciledCredits, zohoConsolidated };
 }

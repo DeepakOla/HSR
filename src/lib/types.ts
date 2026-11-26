@@ -32,6 +32,16 @@ export interface BusinessSettings {
   voucher_amount_paise?: number;
   voucher_enabled?: number;
   brand_logo_url?: string;
+  google_place_id?: string | null;
+  google_maps_url?: string | null;
+  google_review_url?: string | null;
+  facility_street?: string | null;
+  facility_pincode?: string | null;
+  geo_latitude?: number | null;
+  geo_longitude?: number | null;
+  grievance_officer_name?: string | null;
+  grievance_officer_email?: string | null;
+  grievance_officer_phone?: string | null;
   r2_enabled: number;
   evidence_budget_bytes: number;
   timezone: string;
