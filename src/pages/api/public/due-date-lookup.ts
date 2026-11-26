@@ -327,6 +327,121 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       });
     }
 
+    // Priority 3: Field-captured & imported fleet assets (parties/phones -> vehicles -> cylinders, zero PII)
+    const clean10 = normalizedPhone.replace(/^\+91/, '');
+    const fieldMobileRows = await queryAll<{
+      registrationDisplay: string;
+      registrationNormalized: string;
+      cylinderSerial: string | null;
+      manufacturer: string | null;
+      manufacturingDate: string | null;
+      lastTestedAt: string | null;
+      nextRetestDueDate: string | null;
+      pesoFillingPermissionNo: string | null;
+      vehicleLastTestDate: string | null;
+      vehicleDueDate: string | null;
+    }>(
+      db,
+      `SELECT DISTINCT
+        v.registration_display AS registrationDisplay,
+        v.registration_normalized AS registrationNormalized,
+        c.serial_number AS cylinderSerial,
+        c.manufacturer AS manufacturer,
+        c.manufacturing_date AS manufacturingDate,
+        c.last_tested_at AS lastTestedAt,
+        c.next_retest_due_date AS nextRetestDueDate,
+        c.peso_filling_permission_no AS pesoFillingPermissionNo,
+        v.last_test_date AS vehicleLastTestDate,
+        v.next_test_due_date AS vehicleDueDate
+      FROM vehicles v
+      LEFT JOIN cylinders c ON c.vehicle_id = CAST(v.id AS TEXT) AND c.current_status = 'ACTIVE'
+      WHERE (
+        v.owner_party_id IN (
+          SELECT pp.party_id
+          FROM contact_phones cp
+          JOIN party_phones pp ON pp.phone_id = cp.id
+          WHERE cp.phone_e164 = ? OR cp.display_phone = ?
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM party_vehicle_access pva
+          JOIN party_phones pp ON pp.party_id = pva.party_id
+          JOIN contact_phones cp ON cp.id = pp.phone_id
+          WHERE pva.vehicle_id = CAST(v.id AS TEXT)
+            AND (cp.phone_e164 = ? OR cp.display_phone = ?)
+        )
+        OR v.owner_party_id IN (
+          SELECT pfl.party_id
+          FROM pilot_fleet_leads pfl
+          WHERE pfl.party_id IS NOT NULL
+            AND (pfl.verified_phone LIKE '%' || ? || '%')
+        )
+      )
+      AND COALESCE(v.is_active, 1) = 1
+      LIMIT 20`,
+      [normalizedPhone, clean10, normalizedPhone, clean10, clean10]
+    ).catch(() => []);
+
+    const normMonthOrIso = (raw: string | null | undefined): string | null => {
+      if (!raw) return null;
+      const trimmed = raw.trim();
+      const candidate = /^\d{4}-\d{2}$/.test(trimmed) ? `${trimmed}-01` : trimmed;
+      return isValidIsoDate(candidate) ? candidate : null;
+    };
+
+    const byReg = new Map<
+      string,
+      {
+        registration: string;
+        lastTestDate: string | null;
+        nextDueDate: string;
+        daysRemaining: number;
+        timeRemainingFormatted: string;
+        status: string;
+        statusLabel: string;
+        certificateReference: string | null;
+        cylinderSerial: string | null;
+        manufacturer: string | null;
+      }
+    >();
+
+    for (const row of fieldMobileRows) {
+      const baseline =
+        normMonthOrIso(row.lastTestedAt) ??
+        normMonthOrIso(row.manufacturingDate) ??
+        normMonthOrIso(row.vehicleLastTestDate);
+      const dueDate =
+        normMonthOrIso(row.nextRetestDueDate) ??
+        normMonthOrIso(row.vehicleDueDate) ??
+        (baseline ? calculateNextRetestDate(baseline) : null);
+      if (!dueDate) continue;
+      const regKey = row.registrationNormalized;
+      const existing = byReg.get(regKey);
+      if (!existing || dueDate < existing.nextDueDate) {
+        const validity = calculateRemainingValidity(dueDate, today, locale);
+        byReg.set(regKey, {
+          registration: row.registrationDisplay || regKey,
+          lastTestDate: baseline ?? dueDate,
+          nextDueDate: dueDate,
+          daysRemaining: validity.daysRemaining,
+          timeRemainingFormatted: validity.timeRemainingFormatted,
+          status: validity.status,
+          statusLabel: validity.statusLabel,
+          certificateReference: row.pesoFillingPermissionNo ?? null,
+          cylinderSerial: row.cylinderSerial ?? null,
+          manufacturer: row.manufacturer ?? null,
+        });
+      }
+    }
+
+    if (byReg.size > 0) {
+      return jsonResponse({
+        found: true,
+        mode: 'MOBILE_LOOKUP',
+        records: Array.from(byReg.values()),
+      });
+    }
+
     return jsonResponse({
       found: false,
       mode: 'MOBILE_LOOKUP',

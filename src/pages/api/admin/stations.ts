@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
-import { requireRole } from '../../../lib/auth';
+import { hashStaffPassword, requireRole } from '../../../lib/auth';
 import { getDb, queryAll } from '../../../lib/db';
 import { todayInIndia } from '../../../lib/expiry';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
@@ -68,8 +68,16 @@ const stationUpsertSchema = z
 
 const patchSchema = z
   .object({
-    action: z.enum(['UPDATE_STATUS', 'UPDATE_TARIFF', 'UPSERT_QUOTAS', 'UPSERT_OVERRIDE', 'ASSIGN_STAFF']),
-    stationId: z.string().trim().min(2).max(64),
+    action: z.enum([
+      'UPDATE_STATUS',
+      'UPDATE_TARIFF',
+      'UPSERT_QUOTAS',
+      'UPSERT_OVERRIDE',
+      'ASSIGN_STAFF',
+      'REVOKE_STAFF',
+      'UPDATE_STAFF_PREFERENCES',
+    ]),
+    stationId: z.string().trim().min(2).max(64).optional(),
     onboardingStatus: z.enum(['DRAFT', 'LISTED_UNCLAIMED', 'PARTNER_ACTIVE', 'PAUSED', 'SUSPENDED']).optional(),
     pesoLicenseNo: z.string().trim().max(80).nullable().optional(),
     pesoValidUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
@@ -80,8 +88,17 @@ const patchSchema = z
     isSponsored: z.boolean().optional(),
     quotas: z.array(quotaItemSchema).optional(),
     override: dateOverrideSchema.optional(),
+    staffUserId: z.number().int().positive().optional(),
     staffEmailOrPhone: z.string().trim().min(3).max(120).optional(),
     staffRole: z.enum(['SUPER_ADMIN', 'STATION_OWNER', 'STATION_OPERATOR']).optional(),
+    unifiedStaffRole: z.enum(['ADMIN_OWNER', 'RECEPTIONIST', 'TECHNICIAN']).optional(),
+    staffUserRole: z.enum(['OWNER', 'RECEPTIONIST']).optional(),
+    defaultStationId: z.string().trim().min(2).max(64).nullable().optional(),
+    setAsDefault: z.boolean().optional(),
+    canAccessAllStations: z.boolean().optional(),
+    canVerifyPayments: z.boolean().optional(),
+    isActive: z.boolean().optional(),
+    password: z.string().min(4).max(128).optional(),
   })
   .strict();
 
@@ -107,14 +124,21 @@ export const GET: APIRoute = async ({ request, locals }) => {
   if (!auth.ok) return auth.response;
 
   const db = getDb({ locals } as any);
-  const [stations, quotas, overrides, staffAccess] = await Promise.all([
+  const [stations, quotas, overrides, staffAccess, staffUsers] = await Promise.all([
     queryAll(db, 'SELECT * FROM stations ORDER BY is_owned_by_hsr DESC, created_at ASC'),
     queryAll(db, 'SELECT * FROM station_weekday_quotas ORDER BY station_id, day_of_week, slot_start_time'),
     queryAll(db, 'SELECT * FROM station_date_overrides ORDER BY slot_date DESC LIMIT 100'),
     queryAll(db, 'SELECT * FROM station_staff_access ORDER BY station_id, user_identifier'),
+    queryAll(
+      db,
+      `SELECT id, email, username_or_email, full_name, phone_e164, role, staff_role,
+              default_station_id, can_access_all_stations, can_verify_payments, is_active, last_login_at
+       FROM staff_users
+       ORDER BY id ASC`
+    ),
   ]);
 
-  return jsonResponse({ stations, quotas, overrides, staffAccess });
+  return jsonResponse({ stations, quotas, overrides, staffAccess, staffUsers });
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -332,6 +356,111 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
 
   const p = parsed.data;
   const db = getDb({ locals } as any);
+
+  if (p.action === 'UPDATE_STAFF_PREFERENCES') {
+    if (!p.staffUserId && !p.staffEmailOrPhone) {
+      return errorResponse('staffUserId or staffEmailOrPhone is required', 400, 'VALIDATION_ERROR');
+    }
+
+    const staffIdentifier = (p.staffEmailOrPhone || '').trim().toLowerCase();
+    const staffRow = p.staffUserId
+      ? await db.prepare('SELECT id, email, role, staff_role, default_station_id FROM staff_users WHERE id = ?').bind(p.staffUserId).first<any>()
+      : await db
+          .prepare(
+            `SELECT id, email, role, staff_role, default_station_id
+             FROM staff_users
+             WHERE lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ? OR lower(phone_e164) = ?`
+          )
+          .bind(staffIdentifier, staffIdentifier, staffIdentifier)
+          .first<any>();
+
+    if (!staffRow) {
+      return errorResponse('Staff user not found', 404, 'STAFF_NOT_FOUND');
+    }
+
+    if (p.defaultStationId) {
+      const targetStation = await db.prepare('SELECT id FROM stations WHERE id = ?').bind(p.defaultStationId).first();
+      if (!targetStation) {
+        return errorResponse('Default station not found', 404, 'STATION_NOT_FOUND');
+      }
+    }
+
+    const nextPasswordHash = p.password ? await hashStaffPassword(p.password) : null;
+    const nextDefaultStation = p.defaultStationId !== undefined ? p.defaultStationId : staffRow.default_station_id;
+
+    let nextRoleUpdate: 'OWNER' | 'RECEPTIONIST' | null = null;
+    let nextUnifiedRoleUpdate: 'ADMIN_OWNER' | 'RECEPTIONIST' | 'TECHNICIAN' | null = null;
+
+    if (p.unifiedStaffRole !== undefined) {
+      nextUnifiedRoleUpdate = p.unifiedStaffRole;
+      nextRoleUpdate = p.unifiedStaffRole === 'ADMIN_OWNER' ? 'OWNER' : 'RECEPTIONIST';
+    } else if (p.staffUserRole !== undefined) {
+      nextRoleUpdate = p.staffUserRole;
+      if (p.staffUserRole === 'OWNER') {
+        nextUnifiedRoleUpdate = 'ADMIN_OWNER';
+      } else if (staffRow.staff_role === 'ADMIN_OWNER' || !staffRow.staff_role) {
+        nextUnifiedRoleUpdate = 'RECEPTIONIST';
+      }
+    }
+
+    const effectiveRole = nextRoleUpdate ?? staffRow.role;
+    const effectiveUnifiedRole = nextUnifiedRoleUpdate ?? staffRow.staff_role;
+
+    await db
+      .prepare(
+        `UPDATE staff_users
+         SET default_station_id = ?,
+             can_access_all_stations = COALESCE(?, can_access_all_stations),
+             staff_role = COALESCE(?, staff_role),
+             role = COALESCE(?, role),
+             can_verify_payments = COALESCE(?, can_verify_payments),
+             is_active = COALESCE(?, is_active),
+             password_hash = COALESCE(?, password_hash),
+             updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+         WHERE id = ?`
+      )
+      .bind(
+        nextDefaultStation ?? null,
+        p.canAccessAllStations !== undefined ? (p.canAccessAllStations ? 1 : 0) : null,
+        nextUnifiedRoleUpdate,
+        nextRoleUpdate,
+        p.canVerifyPayments !== undefined ? (p.canVerifyPayments ? 1 : 0) : null,
+        p.isActive !== undefined ? (p.isActive ? 1 : 0) : null,
+        nextPasswordHash,
+        staffRow.id
+      )
+      .run();
+
+    if (p.defaultStationId) {
+      const accessRole =
+        p.staffRole ??
+        (effectiveRole === 'OWNER' || effectiveUnifiedRole === 'ADMIN_OWNER' ? 'SUPER_ADMIN' : 'STATION_OPERATOR');
+      const conflictRoleUpdate =
+        p.staffRole ?? (nextRoleUpdate !== null || nextUnifiedRoleUpdate !== null ? accessRole : null);
+      await db
+        .prepare(
+          `INSERT INTO station_staff_access (station_id, user_identifier, role, is_active)
+           VALUES (?, ?, ?, 1)
+           ON CONFLICT(station_id, user_identifier) DO UPDATE SET
+             role = COALESCE(?, role),
+             is_active = 1`
+        )
+        .bind(p.defaultStationId, staffRow.email.toLowerCase(), accessRole, conflictRoleUpdate)
+        .run();
+    }
+
+    return jsonResponse({
+      updated: true,
+      staffUserId: Number(staffRow.id),
+      email: staffRow.email,
+      defaultStationId: nextDefaultStation ?? null,
+    });
+  }
+
+  if (!p.stationId) {
+    return errorResponse('stationId is required', 400, 'VALIDATION_ERROR');
+  }
+
   const current = await db.prepare('SELECT * FROM stations WHERE id = ?').bind(p.stationId).first<any>();
   if (!current) return errorResponse('Station not found', 404, 'STATION_NOT_FOUND');
 
@@ -444,17 +573,81 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
   }
 
   if (p.action === 'ASSIGN_STAFF' && p.staffEmailOrPhone) {
+    const identifier = p.staffEmailOrPhone.toLowerCase();
+    const isActive = p.isActive ?? true;
     await db
       .prepare(
         `INSERT INTO station_staff_access (station_id, user_identifier, role, is_active)
-         VALUES (?, ?, ?, 1)
+         VALUES (?, ?, ?, ?)
          ON CONFLICT(station_id, user_identifier) DO UPDATE SET
            role = excluded.role,
-           is_active = 1`
+           is_active = excluded.is_active`
       )
-      .bind(p.stationId, p.staffEmailOrPhone.toLowerCase(), p.staffRole ?? 'STATION_OPERATOR')
+      .bind(p.stationId, identifier, p.staffRole ?? 'STATION_OPERATOR', isActive ? 1 : 0)
       .run();
-    return jsonResponse({ updated: true, stationId: p.stationId, assigned: p.staffEmailOrPhone.toLowerCase() });
+
+    const matchingStaff = await db
+      .prepare(
+        `SELECT id, default_station_id
+         FROM staff_users
+         WHERE lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ? OR lower(phone_e164) = ?`
+      )
+      .bind(identifier, identifier, identifier)
+      .first<{ id: number; default_station_id: string | null }>();
+
+    if (matchingStaff) {
+      const nextPasswordHash = p.password ? await hashStaffPassword(p.password) : null;
+      const shouldSetDefault = p.setAsDefault === true || (isActive && !matchingStaff.default_station_id);
+      await db
+        .prepare(
+          `UPDATE staff_users
+           SET default_station_id = CASE WHEN ? = 1 THEN ? ELSE default_station_id END,
+               can_access_all_stations = COALESCE(?, can_access_all_stations),
+               password_hash = COALESCE(?, password_hash),
+               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+           WHERE id = ?`
+        )
+        .bind(
+          shouldSetDefault ? 1 : 0,
+          p.stationId,
+          p.canAccessAllStations !== undefined ? (p.canAccessAllStations ? 1 : 0) : null,
+          nextPasswordHash,
+          matchingStaff.id
+        )
+        .run();
+    }
+
+    return jsonResponse({
+      updated: true,
+      stationId: p.stationId,
+      assigned: identifier,
+      isActive,
+    });
+  }
+
+  if (p.action === 'REVOKE_STAFF' && p.staffEmailOrPhone) {
+    const identifier = p.staffEmailOrPhone.toLowerCase();
+    await db
+      .prepare(
+        `UPDATE station_staff_access
+         SET is_active = 0
+         WHERE station_id = ? AND lower(user_identifier) = ?`
+      )
+      .bind(p.stationId, identifier)
+      .run();
+
+    await db
+      .prepare(
+        `UPDATE staff_users
+         SET default_station_id = NULL,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+         WHERE (lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ? OR lower(phone_e164) = ?)
+           AND default_station_id = ?`
+      )
+      .bind(identifier, identifier, identifier, p.stationId)
+      .run();
+
+    return jsonResponse({ updated: true, stationId: p.stationId, revoked: identifier });
   }
 
   return errorResponse('Unsupported station update action', 400);

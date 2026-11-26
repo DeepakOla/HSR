@@ -1,11 +1,60 @@
 import type { APIRoute } from 'astro';
-import { getStaffContext } from '../../../../lib/auth';
+import { assertStationAccess, getStaffContext } from '../../../../lib/auth';
+import { calculateNextRetestDate, todayInIndia } from '../../../../lib/expiry';
 import { evaluatePesoTestOutcome } from '../../../../types/hsr-contracts';
 import { jsonResponse, errorResponse } from '../../../../lib/utils';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
+import { validateOrigin } from '../../../../lib/security';
 import type { SubmitCylinderTestReadingRequest } from '../../../../types/hsr-contracts';
 
+function detectImageMime(bytes: Uint8Array): { mime: string; ext: string } | null {
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return { mime: 'image/png', ext: 'png' };
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { mime: 'image/jpeg', ext: 'jpg' };
+  }
+  if (
+    bytes.length >= 12 &&
+    String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
+    String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP'
+  ) {
+    return { mime: 'image/webp', ext: 'webp' };
+  }
+  return null;
+}
+
+function decodeBase64Bytes(b64: string): Uint8Array | null {
+  const raw = b64.includes(',') ? b64.split(',').pop() || '' : b64;
+  const clean = raw.replace(/\s+/g, '');
+  if (!clean) return null;
+  try {
+    const bin = atob(clean);
+    if (bin.length === 0) return null;
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) {
+      out[i] = bin.charCodeAt(i);
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 export const POST: APIRoute = async ({ request, locals }) => {
+  const originErr = validateOrigin(request);
+  if (originErr) return originErr;
+
   const env = getRuntimeEnv(locals);
   if (!env?.DB) return errorResponse('DB unavailable', 500, 'DB_UNAVAILABLE');
 
@@ -15,14 +64,95 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   try {
-    const body = (await request.json()) as SubmitCylinderTestReadingRequest;
-    const bookingId = (body.bookingId || '').trim();
+    const contentType = (request.headers.get('content-type') || '').toLowerCase();
+    let body: SubmitCylinderTestReadingRequest & { neckMarkingPhotoBase64?: unknown };
+    let photoFile: File | null = null;
+
+    if (contentType.includes('multipart/form-data')) {
+      const form = await request.formData();
+      const rawPayload = form.get('payload');
+      let jsonPart: Record<string, any> = {};
+      if (typeof rawPayload === 'string' && rawPayload.trim()) {
+        try {
+          const parsedPayload = JSON.parse(rawPayload);
+          if (!parsedPayload || typeof parsedPayload !== 'object' || Array.isArray(parsedPayload)) {
+            return errorResponse('Invalid JSON payload', 400, 'INVALID_JSON');
+          }
+          jsonPart = parsedPayload as Record<string, any>;
+        } catch {
+          return errorResponse('Invalid JSON payload', 400, 'INVALID_JSON');
+        }
+      }
+      const f = form.get('neckMarkingPhoto');
+      if (f instanceof File && f.size > 0) {
+        photoFile = f;
+      }
+      body = {
+        ...jsonPart,
+        bookingId: String(form.get('bookingId') ?? jsonPart.bookingId ?? ''),
+        serialNumber: String(form.get('serialNumber') ?? jsonPart.serialNumber ?? ''),
+        manufacturer: String(form.get('manufacturer') ?? jsonPart.manufacturer ?? ''),
+      } as SubmitCylinderTestReadingRequest & { neckMarkingPhotoBase64?: unknown };
+    } else {
+      let rawJson: unknown;
+      try {
+        rawJson = await request.json();
+      } catch {
+        return errorResponse('Invalid JSON request body', 400, 'INVALID_JSON');
+      }
+      if (!rawJson || typeof rawJson !== 'object' || Array.isArray(rawJson)) {
+        return errorResponse('Invalid JSON request body', 400, 'INVALID_JSON');
+      }
+      body = rawJson as SubmitCylinderTestReadingRequest & { neckMarkingPhotoBase64?: unknown };
+    }
+
+    let decodedPhotoBytes: Uint8Array | null = null;
+    if (body.neckMarkingPhotoBase64 !== undefined && body.neckMarkingPhotoBase64 !== null) {
+      if (typeof body.neckMarkingPhotoBase64 !== 'string') {
+        return errorResponse('Invalid base64 encoding in neckMarkingPhotoBase64', 400, 'INVALID_BASE64');
+      }
+      if (body.neckMarkingPhotoBase64.trim().length > 0) {
+        decodedPhotoBytes = decodeBase64Bytes(body.neckMarkingPhotoBase64);
+        if (!decodedPhotoBytes || decodedPhotoBytes.byteLength === 0) {
+          return errorResponse('Invalid base64 encoding in neckMarkingPhotoBase64', 400, 'INVALID_BASE64');
+        }
+      }
+    }
+
+    const rawBookingId = (body.bookingId || '').trim();
     const serialNumber = (body.serialNumber || '').trim();
     const manufacturer = (body.manufacturer || '').trim();
 
-    if (!bookingId || !serialNumber || !manufacturer) {
+    if (!rawBookingId || !serialNumber || !manufacturer) {
       return errorResponse('Booking ID, cylinder serial number, and manufacturer are required', 400, 'MISSING_FIELDS');
     }
+
+    // Resolve booking & enforce station scope
+    const hsrBooking = await env.DB.prepare(
+      `SELECT id, booking_code, vehicle_id, COALESCE(station_id, 'hsr-primary') AS station_id
+       FROM bookings
+       WHERE CAST(id AS TEXT) = ? OR booking_code = ?`
+    )
+      .bind(rawBookingId, rawBookingId)
+      .first<{ id: number; booking_code: string; vehicle_id: number | null; station_id: string }>();
+
+    const stationBooking = !hsrBooking
+      ? await env.DB.prepare('SELECT id, station_id FROM station_bookings WHERE id = ?')
+          .bind(rawBookingId)
+          .first<{ id: string; station_id: string }>()
+      : null;
+
+    if (!hsrBooking && !stationBooking) {
+      return errorResponse('Booking not found for cylinder test recording', 404, 'BOOKING_NOT_FOUND');
+    }
+
+    const stationId = hsrBooking ? hsrBooking.station_id : stationBooking!.station_id;
+    if (!assertStationAccess(staff, stationId)) {
+      return errorResponse('Forbidden: staff account does not have access to this station', 403, 'STATION_FORBIDDEN');
+    }
+
+    const canonicalBookingId = hsrBooking ? String(hsrBooking.id) : stationBooking!.id;
+    const staffActorId = String(staff.id);
 
     // Evaluate mathematical outcome according to statutory PESO Gas Cylinders Rules 2016 / IS 8451
     const evaluation = evaluatePesoTestOutcome({
@@ -42,13 +172,49 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const isPass = evaluation.calculatedOutcome === 'PASS';
     const failureReason = evaluation.failureReasons.length > 0 ? evaluation.failureReasons.join('; ') : null;
 
-    // Calculate retest due date (+3 years from today if pass, null if fail)
-    const testedDate = new Date();
-    const retestDueDate = isPass
-      ? new Date(testedDate.getFullYear() + 3, testedDate.getMonth(), testedDate.getDate())
-          .toISOString()
-          .slice(0, 10)
-      : null;
+    const testedDateIst = todayInIndia();
+    const retestDueDate = isPass ? calculateNextRetestDate(testedDateIst) : null;
+
+    // Handle optional neck marking photo upload to R2
+    let neckPhotoDocumentId: string | null = body.neckMarkingPhotoDocumentId || null;
+    if (photoFile || decodedPhotoBytes) {
+      const maxBytes = Number(env.R2_MAX_EVIDENCE_BYTES ?? '1048576');
+      const photoBytes = photoFile ? new Uint8Array(await photoFile.arrayBuffer()) : decodedPhotoBytes!;
+
+      if (photoBytes.byteLength < 1 || photoBytes.byteLength > maxBytes) {
+        return errorResponse('Neck marking photo exceeds maximum size limit', 413, 'FILE_TOO_LARGE');
+      }
+      const detected = detectImageMime(photoBytes);
+      if (!detected) {
+        return errorResponse('Invalid neck marking image format (PNG, JPEG, or WebP required)', 400, 'INVALID_FILE_CONTENT');
+      }
+
+      if (env.EVIDENCE_BUCKET) {
+        const year = new Date().getUTCFullYear();
+        const r2Key = `neck-photos/${year}/${canonicalBookingId}_${crypto.randomUUID()}.${detected.ext}`;
+        await env.EVIDENCE_BUCKET.put(r2Key, photoBytes, {
+          httpMetadata: { contentType: detected.mime },
+          customMetadata: { bookingId: canonicalBookingId, stationId, serialNumber },
+        });
+
+        neckPhotoDocumentId = `doc_${crypto.randomUUID()}`;
+        await env.DB.prepare(
+          `INSERT INTO documents (
+            id, booking_id, doc_type, r2_object_key, file_name, mime_type, file_size_bytes, uploaded_by_staff_id
+          ) VALUES (?, ?, 'NECK_MARKING_PHOTO', ?, ?, ?, ?, ?)`
+        )
+          .bind(
+            neckPhotoDocumentId,
+            canonicalBookingId,
+            r2Key,
+            photoFile?.name || `neck_${serialNumber}.${detected.ext}`,
+            detected.mime,
+            photoBytes.byteLength,
+            staffActorId
+          )
+          .run();
+      }
+    }
 
     // Find or create cylinder record
     const cylinder = await env.DB.prepare(
@@ -58,17 +224,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
       .first<{ id: string }>();
 
     let cylinderId = cylinder?.id;
+    const vehicleIdStr = hsrBooking?.vehicle_id != null ? String(hsrBooking.vehicle_id) : null;
+
     if (!cylinderId) {
       cylinderId = `cyl_${crypto.randomUUID()}`;
       await env.DB.prepare(
         `INSERT INTO cylinders (
-          id, serial_number, manufacturer, country_of_origin, manufacturing_date,
+          id, vehicle_id, serial_number, manufacturer, country_of_origin, manufacturing_date,
           water_capacity_liters, original_tare_weight_kg, test_pressure_bar,
           current_status, last_tested_at, next_retest_due_date
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
         .bind(
           cylinderId,
+          vehicleIdStr,
           serialNumber,
           manufacturer,
           body.countryOfOrigin || 'INDIA',
@@ -77,19 +246,24 @@ export const POST: APIRoute = async ({ request, locals }) => {
           Number(body.originalTareWeightKg),
           Number(body.testPressureBar || 300),
           isPass ? 'ACTIVE' : 'CONDEMNED',
-          testedDate.toISOString().slice(0, 10),
+          testedDateIst,
           retestDueDate
         )
         .run();
     } else {
       await env.DB.prepare(
-        `UPDATE cylinders 
-         SET current_status = ?, last_tested_at = ?, next_retest_due_date = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+        `UPDATE cylinders
+         SET vehicle_id = COALESCE(vehicle_id, ?),
+             current_status = ?,
+             last_tested_at = ?,
+             next_retest_due_date = ?,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
          WHERE id = ?`
       )
         .bind(
+          vehicleIdStr,
           isPass ? 'ACTIVE' : 'CONDEMNED',
-          testedDate.toISOString().slice(0, 10),
+          testedDateIst,
           retestDueDate,
           cylinderId
         )
@@ -109,10 +283,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
     )
       .bind(
         testRecordId,
-        bookingId,
+        canonicalBookingId,
         cylinderId,
         body.hydroRigId || 'res-rig-a',
-        staff.email,
+        staffActorId,
         body.visualCheck,
         body.threadCheck,
         body.internalCheck,
@@ -136,24 +310,37 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     // Update booking testing status
     const nextTestingStatus = isPass ? 'PASS_CERT_PENDING' : 'FAIL_CONDEMNED';
-    await env.DB.prepare(
-      `UPDATE bookings 
-       SET testing_status = ?, testing_completed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-       WHERE id = ?`
-    )
-      .bind(nextTestingStatus, bookingId)
-      .run();
+    if (hsrBooking) {
+      await env.DB.prepare(
+        `UPDATE bookings
+         SET testing_status = ?, testing_completed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+         WHERE id = ?`
+      )
+        .bind(nextTestingStatus, hsrBooking.id)
+        .run();
+    } else if (stationBooking) {
+      await env.DB.prepare(
+        `UPDATE station_bookings
+         SET updated_at = datetime('now')
+         WHERE id = ?`
+      )
+        .bind(stationBooking.id)
+        .run();
+    }
 
     return jsonResponse(
       {
         success: true,
         testRecordId,
+        bookingId: canonicalBookingId,
+        stationId,
         outcome: evaluation.calculatedOutcome,
         weightLossPct: evaluation.weightLossPct,
         permanentExpansionPct: evaluation.permanentExpansionPct,
         nextTestingStatus,
         failureReasons: evaluation.failureReasons,
         retestDueDate,
+        neckMarkingPhotoDocumentId: neckPhotoDocumentId,
       },
       200
     );

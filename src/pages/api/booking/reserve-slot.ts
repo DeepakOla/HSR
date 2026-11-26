@@ -1,12 +1,13 @@
 import type { APIRoute } from 'astro';
+import QRCode from 'qrcode';
 import { z } from 'zod';
-import { getStaffContext } from '../../../lib/auth';
-import { getDb, queryAll, querySingle } from '../../../lib/db';
+import { assertStationAccess, getStaffContext } from '../../../lib/auth';
+import { getBusinessSettings, getDb, queryAll, querySingle } from '../../../lib/db';
 import { isValidIsoDate, todayInIndia } from '../../../lib/expiry';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { validateOrigin } from '../../../lib/security';
-import { errorResponse, jsonResponse, normalizePhoneIndian, sha256 } from '../../../lib/utils';
+import { errorResponse, jsonResponse, normalizePhoneIndian, nowIso, sha256 } from '../../../lib/utils';
 import { validateVehicleRegistration } from '../../../lib/vehicle-registration';
 
 const postSchema = z.object({
@@ -17,8 +18,10 @@ const postSchema = z.object({
   vehicleClass: z.enum(['CAR', 'TRUCK_BUS']),
   bookedCylinderCount: z.number().int().min(1).max(12),
   cylinderLengthMm: z.number().positive().max(10000).optional().nullable(),
-  customerName: z.string().trim().min(2).max(120).optional().nullable(),
+  customerName: z.string().trim().max(120).optional().nullable(),
   customerMobile: z.string().trim().max(20).optional().nullable(),
+  fleetPartyId: z.string().trim().max(80).optional().nullable(),
+  emptyTankConfirmed: z.boolean().optional().default(true),
   bookingSource: z.enum(['DIRECT_WEB', 'EMBED_WIDGET', 'FLEET_DESK']).default('DIRECT_WEB'),
   acceptedDisclosures: z.boolean().optional(),
 });
@@ -216,6 +219,12 @@ export const GET: APIRoute = async ({ url, locals }) => {
       truckNoshowStationShareInr: platform?.truck_noshow_station_share_inr ?? 250,
       gstEnabled: Boolean(platform?.gst_enabled),
       gstRateBps: platform?.gst_enabled ? platform?.gst_rate_bps ?? 1800 : 0,
+      carFeeLabelEn: platform?.car_fee_label_en || 'Express Slot Pass',
+      carFeeLabelHi: platform?.car_fee_label_hi || 'एक्सप्रेस स्लॉट पास',
+      truckFeeLabelEn:
+        platform?.truck_fee_label_en || 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee',
+      truckFeeLabelHi:
+        platform?.truck_fee_label_hi || 'सेम-डे ट्रक बे आरक्षण एवं वाहन समन्वय शुल्क',
     },
     slotDate: dateParam,
     dayOfWeek,
@@ -236,12 +245,30 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   const input = parsed.data;
+  if (input.bookingSource !== 'FLEET_DESK' && input.bookedCylinderCount > 6) {
+    return errorResponse(
+      'Public online booking is limited to 1–6 cylinders. For fleets or >6 cylinders, contact our concierge desk.',
+      400,
+      'PUBLIC_CYLINDER_LIMIT_EXCEEDED'
+    );
+  }
   if (input.acceptedDisclosures === false) {
     return errorResponse(
       'You must review and accept station identity, PESO license, empty-tank, and cancellation disclosures before booking.',
       400,
       'DISCLOSURE_REQUIRED'
     );
+  }
+
+  const env = getRuntimeEnv(locals);
+  if (input.bookingSource === 'FLEET_DESK') {
+    const staff = env ? await getStaffContext(request, env).catch(() => null) : null;
+    if (!staff) {
+      return errorResponse('Staff authentication is required for fleet concierge desk reservations.', 401, 'UNAUTHORIZED');
+    }
+    if (!assertStationAccess(staff, input.stationId)) {
+      return errorResponse('Forbidden: staff account is not assigned to this station.', 403, 'STATION_FORBIDDEN');
+    }
   }
 
   const db = getDb({ locals } as any);
@@ -445,7 +472,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const cancelTokenHash = sha256(cancelToken);
   const initialStatus = platformFeeInr === 0 ? 'CONFIRMED' : 'PENDING';
   const feePaymentStatus = platformFeeInr === 0 ? 'WAIVED' : 'PENDING';
-  const mobileNormalized = input.customerMobile ? normalizePhoneIndian(input.customerMobile) : null;
+  let mobileNormalized: string | null = null;
+  if (input.customerMobile && input.customerMobile.trim()) {
+    try {
+      mobileNormalized = normalizePhoneIndian(input.customerMobile);
+    } catch {
+      return errWithCors('Please enter a valid 10-digit Indian mobile number.', 400, 'INVALID_PHONE');
+    }
+  }
+  const cleanCustomerName = input.customerName?.trim() || null;
+  const emptyTankConfirmedAt = input.emptyTankConfirmed !== false ? nowIso() : null;
+  const platformFeeLabelSnapshot =
+    input.vehicleClass === 'TRUCK_BUS'
+      ? (platform?.truck_fee_label_en || 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee')
+      : (platform?.car_fee_label_en || 'Express Slot Pass');
 
   try {
     await db.batch([
@@ -454,8 +494,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
           `INSERT INTO station_bookings (
             id, station_id, slot_date, slot_code, vehicle_registration, vehicle_class,
             booked_cylinder_count, customer_name, customer_mobile,
-            station_payable_inr, platform_fee_inr, booking_source, status, cancel_token_hash
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            station_payable_inr, platform_fee_inr, booking_source, status, cancel_token_hash,
+            fleet_party_id, empty_tank_confirmed_at, platform_fee_label_snapshot
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           bookingId,
@@ -465,13 +506,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
           regValidation.normalized,
           input.vehicleClass,
           input.bookedCylinderCount,
-          input.customerName ?? null,
+          cleanCustomerName,
           mobileNormalized,
           stationPayableInr,
           platformFeeInr,
           input.bookingSource,
           initialStatus,
-          cancelTokenHash
+          cancelTokenHash,
+          input.fleetPartyId ?? null,
+          emptyTankConfirmedAt,
+          platformFeeLabelSnapshot
         ),
       db
         .prepare(
@@ -509,6 +553,25 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return errWithCors(err?.message || 'Could not finalize slot reservation', 500, 'RESERVATION_FAILED');
   }
 
+  let upiUri: string | null = null;
+  let upiQrDataUrl: string | null = null;
+  if (initialStatus === 'PENDING' && platformFeeInr > 0) {
+    const biz = await getBusinessSettings(db).catch(() => null);
+    const vpa = biz?.vpa_id?.trim() || '';
+    const payee = biz?.vpa_payee_name?.trim() || '';
+    if (vpa && vpa !== 'SETUP_REQUIRED' && payee && payee !== 'SETUP_REQUIRED') {
+      const upiParams = new URLSearchParams({
+        pa: vpa,
+        pn: payee,
+        cu: 'INR',
+        tn: `${bookingId} ${regValidation.normalized}`.slice(0, 60),
+        am: platformFeeInr.toFixed(2),
+      });
+      upiUri = `upi://pay?${upiParams.toString()}`;
+      upiQrDataUrl = await QRCode.toDataURL(upiUri, { width: 280, margin: 1 }).catch(() => null);
+    }
+  }
+
   return jsonWithCors(
     {
       bookingId,
@@ -525,8 +588,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
       vehicleRegistration: regValidation.normalized,
       vehicleClass: input.vehicleClass,
       bookedCylinderCount: input.bookedCylinderCount,
+      customerName: cleanCustomerName,
+      customerMobile: mobileNormalized,
       stationPayableInr,
       platformFeeInr,
+      platformFeeLabelSnapshot,
+      upiUri,
+      upiQrDataUrl,
       gstEnabled: gstActive,
       gstRateBps,
       truckNoshowStationShareInr: platform?.truck_noshow_station_share_inr ?? 250,
@@ -571,18 +639,7 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
   const staff = env ? await getStaffContext(request, env).catch(() => null) : null;
   let authorized = false;
   if (staff) {
-    if (staff.role === 'OWNER') {
-      authorized = true;
-    } else {
-      const access = await db
-        .prepare(
-          `SELECT id FROM station_staff_access
-           WHERE station_id = ? AND lower(user_identifier) = ? AND is_active = 1`
-        )
-        .bind(existing.station_id, staff.email.toLowerCase())
-        .first();
-      authorized = Boolean(access);
-    }
+    authorized = assertStationAccess(staff, existing.station_id);
   } else if (cancelToken && existing.cancel_token_hash) {
     const providedHash = sha256(cancelToken);
     authorized = providedHash === existing.cancel_token_hash;

@@ -18,8 +18,8 @@ if (env?.DB && session) {
               v.last_test_date as lastTestDate,
               v.next_test_due_date as nextTestDueDate
        FROM vehicles v
-       JOIN party_vehicle_access pva ON pva.vehicle_id = v.id
-       WHERE pva.party_id = ? AND v.is_active = 1
+       JOIN party_vehicle_access pva ON pva.vehicle_id = CAST(v.id AS TEXT)
+       WHERE pva.party_id = ? AND COALESCE(v.is_active, 1) = 1
        ORDER BY v.created_at DESC`
     )
       .bind(session.partyId)
@@ -100,7 +100,7 @@ if (env?.DB && session) {
       <h3 style="margin-top: 0; margin-bottom: 1rem; font-size: 1.25rem; font-family: 'Plus Jakarta Sans', sans-serif; color: #0a1128;">
         Register Vehicle
       </h3>
-      <form id="form-new-vehicle" onsubmit="submitNewVehicle(event)">
+      <form id="form-new-vehicle">
         <div style="margin-bottom: 1rem;">
           <label style="display: block; font-weight: 600; font-size: 0.85rem; margin-bottom: 0.35rem; color: #334155;">
             Registration Plate (e.g. HR-26-AB-1234)
@@ -124,6 +124,8 @@ if (env?.DB && session) {
           <input type="number" id="add-cylinders" min="1" max="24" value="1" style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem;" />
         </div>
 
+        <div id="vehicle-modal-error" hidden style="margin-bottom: 0.85rem; padding: 0.65rem; border-radius: 6px; background: #fee2e2; color: #991b1b; font-size: 0.85rem;"></div>
+
         <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
           <button type="button" onclick="document.getElementById('modal-add-vehicle').style.display='none'" style="padding: 0.6rem 1rem; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; font-weight: 600; cursor: pointer;">
             Cancel
@@ -137,33 +139,46 @@ if (env?.DB && session) {
   </div>
 
   <script is:inline>
-    async function submitNewVehicle(e) {
-      e.preventDefault();
-      const reg = document.getElementById('add-reg').value.trim();
-      const category = document.getElementById('add-category').value;
-      const cylinderCount = document.getElementById('add-cylinders').value;
-      const btn = document.getElementById('btn-save-vehicle');
-      btn.disabled = true;
-      btn.textContent = 'Saving...';
+    (function () {
+      const form = document.getElementById('form-new-vehicle');
+      const errBox = document.getElementById('vehicle-modal-error');
+      if (!form) return;
 
-      try {
-        const res = await fetch('/api/customer/vehicles/', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ registration: reg, category, cylinderCount }),
-        });
-        const json = await res.json();
-        if (!res.ok || !json.success) {
-          alert(json?.error?.message || 'Failed to add vehicle');
-          return;
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (errBox) errBox.hidden = true;
+        const reg = document.getElementById('add-reg').value.trim();
+        const category = document.getElementById('add-category').value;
+        const cylinderCount = document.getElementById('add-cylinders').value;
+        const btn = document.getElementById('btn-save-vehicle');
+        btn.disabled = true;
+        btn.textContent = 'Saving...';
+
+        try {
+          const res = await fetch('/api/customer/vehicles/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ registration: reg, category, cylinderCount }),
+          });
+          const json = await res.json();
+          if (!res.ok || !json.success) {
+            if (errBox) {
+              errBox.textContent = json?.error?.message || 'Failed to add vehicle';
+              errBox.hidden = false;
+            }
+            return;
+          }
+          window.location.reload();
+        } catch {
+          if (errBox) {
+            errBox.textContent = 'Network error adding vehicle';
+            errBox.hidden = false;
+          }
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Save Vehicle';
         }
-        window.location.reload();
-      } catch (err) {
-        alert('Network error adding vehicle');
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'Save Vehicle';
-      }
-    }
+      });
+    })();
   </script>
 </CustomerLayout>

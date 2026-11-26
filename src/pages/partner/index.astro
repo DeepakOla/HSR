@@ -1,0 +1,261 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { getStaffContext } from '../../lib/auth';
+import { getRuntimeEnv } from '../../lib/runtime-env';
+
+const env = getRuntimeEnv(Astro.locals);
+const staff = await getStaffContext(Astro.request, env);
+if (!staff) {
+  return Astro.redirect('/login/?role=staff&redirect=/partner/');
+}
+
+const requestedStationId = (Astro.url.searchParams.get('stationId') || '').trim();
+const initialStationId = requestedStationId || staff.defaultStationId || staff.allowedStationIds[0] || 'hsr-primary';
+---
+
+<AdminLayout title="Partner Station Portal | Schedule & Operations" activeNav="partner">
+  <div class="partner-wrap">
+    <header class="admin-heading">
+      <div>
+        <p class="admin-eyebrow">PARTNER STATION PORTAL • STATION-SCOPED WORKSPACE</p>
+        <h1 id="partner-station-name">Station Operations &amp; Weekday Quota Calendar</h1>
+        <p class="admin-subtitle" id="partner-station-meta">
+          Manage weekly testing quotas, maintenance blackout overrides, and live customer arrivals for your assigned station.
+        </p>
+      </div>
+      <div class="admin-actions">
+        <select id="partner-station-select" class="admin-select" style="min-width: 240px;"></select>
+        <a href="/admin/reception/" class="admin-button secondary" style="text-decoration: none;">Open Reception Desk →</a>
+      </div>
+    </header>
+
+    <div id="partner-alert" hidden role="status" class="admin-alert" style="margin-bottom: 1rem;"></div>
+
+    <div class="partner-grid">
+      <section class="admin-card">
+        <h2 class="admin-section-title">Weekly Quotas (Mon–Fri Active)</h2>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Day</th>
+                <th>Slot</th>
+                <th>Window</th>
+                <th>Class</th>
+                <th>Max Veh / Cyl</th>
+              </tr>
+            </thead>
+            <tbody id="partner-quotas-body">
+              <tr><td colspan="5" class="admin-empty">Loading schedule...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-card">
+        <h2 class="admin-section-title">Holiday / Maintenance Blackout Override</h2>
+        <form id="partner-override-form" class="admin-form">
+          <label class="admin-field">
+            Override Date (YYYY-MM-DD) *
+            <input type="date" id="po-date" required class="admin-input" />
+          </label>
+          <label class="admin-field">
+            Target Slot Code
+            <select id="po-slot" class="admin-select">
+              <option value="__ALL__">Entire Day Closure (__ALL__)</option>
+            </select>
+          </label>
+          <label class="admin-field">
+            Reason / Notice
+            <input type="text" id="po-reason" placeholder="Calibration / Gazetted Holiday" class="admin-input" />
+          </label>
+          <label class="admin-check">
+            <input type="checkbox" id="po-closed" checked />
+            Close this date / window for bookings
+          </label>
+          <button type="submit" class="admin-button">Save Schedule Override</button>
+        </form>
+
+        <h3 style="margin: 1.25rem 0 0.5rem; font-size: 0.95rem;">Active Date Overrides</h3>
+        <div id="partner-overrides-list" style="display: flex; flex-direction: column; gap: 0.45rem; font-size: 0.84rem;"></div>
+      </section>
+    </div>
+
+    <section class="admin-card" style="margin-top: 1.5rem;">
+      <h2 class="admin-section-title">Station Arrivals &amp; Scheduled Bookings</h2>
+      <div class="admin-table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Booking ID</th>
+              <th>Vehicle Reg</th>
+              <th>Date / Slot</th>
+              <th>Cylinders</th>
+              <th>Customer</th>
+              <th>Gate Tariff</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="partner-bookings-body">
+            <tr><td colspan="8" class="admin-empty">Loading station bookings...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script is:inline define:vars={{ initialStationId }}>
+    (function () {
+      const stationSel = document.getElementById('partner-station-select');
+      const alertBox = document.getElementById('partner-alert');
+      const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      let currentStationId = initialStationId || '';
+
+      function showAlert(msg, isError) {
+        if (!alertBox) return;
+        alertBox.hidden = false;
+        alertBox.className = isError ? 'admin-alert error' : 'admin-alert';
+        alertBox.textContent = msg;
+      }
+
+      function esc(val) {
+        return String(val ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      async function loadSchedule(stationId) {
+        const qs = stationId ? `?stationId=${encodeURIComponent(stationId)}` : '';
+        const res = await fetch(`/api/partner/schedule/${qs}`);
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.success) {
+          showAlert(json?.error?.message || 'Unable to load station schedule.', true);
+          return;
+        }
+        const d = json.data;
+        currentStationId = d.station.id;
+
+        document.getElementById('partner-station-name').textContent = `${d.station.name} — Station Portal`;
+        document.getElementById('partner-station-meta').textContent =
+          `PESO: ${d.station.peso_license_no || 'Pending'} (Valid until ${d.station.peso_valid_until || '—'}) • Gate Tariff: ₹${d.station.car_station_tariff_inr} Car`;
+
+        if (stationSel) {
+          stationSel.innerHTML = (d.accessibleStations || [])
+            .map((s) => `<option value="${esc(s.id)}" ${s.id === currentStationId ? 'selected' : ''}>${esc(s.name)} (${esc(s.id)})</option>`)
+            .join('');
+        }
+
+        const quotasBody = document.getElementById('partner-quotas-body');
+        const quotas = d.quotas || [];
+        quotasBody.innerHTML = quotas.length
+          ? quotas.map((q) => `
+              <tr>
+                <td>${dayNames[q.day_of_week] || q.day_of_week}</td>
+                <td><code>${esc(q.slot_code)}</code></td>
+                <td>${esc(q.slot_start_time)}–${esc(q.slot_end_time)}</td>
+                <td>${esc(q.vehicle_class)}</td>
+                <td>${q.max_vehicles} veh / ${q.max_cylinders} cyl</td>
+              </tr>
+            `).join('')
+          : '<tr><td colspan="5" class="admin-empty">No weekday quotas configured yet.</td></tr>';
+
+        const slotSel = document.getElementById('po-slot');
+        if (slotSel) {
+          const uniqueSlots = Array.from(new Set(quotas.map((q) => q.slot_code)));
+          slotSel.innerHTML = '<option value="__ALL__">Entire Day Closure (__ALL__)</option>' +
+            uniqueSlots.map((code) => `<option value="${esc(code)}">${esc(code)}</option>`).join('');
+        }
+
+        const ovList = document.getElementById('partner-overrides-list');
+        const ovs = d.overrides || [];
+        ovList.innerHTML = ovs.length
+          ? ovs.map((o) => `
+              <div class="staff-subbox" style="padding: 0.55rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; display: flex; justify-content: space-between; gap: 0.5rem;">
+                <span><strong>${esc(o.slot_date)}</strong> (${esc(o.slot_code)}) — ${esc(o.reason || 'Override')}</span>
+                <span class="pill">${o.is_closed ? 'CLOSED' : 'CUSTOM'}</span>
+              </div>
+            `).join('')
+          : '<div class="admin-note">No upcoming blackout dates.</div>';
+
+        const bBody = document.getElementById('partner-bookings-body');
+        const bookings = d.bookings || [];
+        bBody.innerHTML = bookings.length
+          ? bookings.map((b) => `
+              <tr>
+                <td><code>${esc(b.id)}</code></td>
+                <td><strong>${esc(b.vehicle_registration)}</strong><div class="admin-note">${esc(b.vehicle_class)}</div></td>
+                <td>${esc(b.slot_date)}<div class="admin-note">${esc(b.slot_code)}</div></td>
+                <td>${b.booked_cylinder_count}</td>
+                <td>${esc(b.customer_name || '—')}<div class="admin-note">${esc(b.customer_mobile || '')}</div></td>
+                <td>₹${b.station_payable_inr ?? 0}</td>
+                <td><span class="admin-status">${esc(b.status)}</span></td>
+                <td>
+                  <div class="admin-row-actions">
+                    <button type="button" class="admin-button secondary" data-status-act="CHECKED_IN" data-bid="${esc(b.id)}">Check In</button>
+                    <button type="button" class="admin-button" data-status-act="COMPLETED" data-bid="${esc(b.id)}">Complete</button>
+                  </div>
+                </td>
+              </tr>
+            `).join('')
+          : '<tr><td colspan="8" class="admin-empty">No bookings scheduled for this station yet.</td></tr>';
+
+        bBody.querySelectorAll('[data-status-act]').forEach((btn) => {
+          btn.addEventListener('click', async function () {
+            const bid = btn.getAttribute('data-bid');
+            const status = btn.getAttribute('data-status-act');
+            const r = await fetch('/api/partner/schedule/', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                action: 'UPDATE_BOOKING_STATUS',
+                stationId: currentStationId,
+                bookingId: bid,
+                status,
+              }),
+            });
+            const rj = await r.json().catch(() => ({}));
+            if (!r.ok) {
+              showAlert(rj?.error?.message || 'Status update failed', true);
+              return;
+            }
+            showAlert(`Updated ${bid} -> ${status}`, false);
+            await loadSchedule(currentStationId);
+          });
+        });
+      }
+
+      stationSel?.addEventListener('change', function () {
+        loadSchedule(stationSel.value);
+      });
+
+      document.getElementById('partner-override-form')?.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const res = await fetch('/api/partner/schedule/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            action: 'UPSERT_OVERRIDE',
+            stationId: currentStationId,
+            slotDate: document.getElementById('po-date').value,
+            slotCode: document.getElementById('po-slot').value,
+            isClosed: document.getElementById('po-closed').checked,
+            reason: document.getElementById('po-reason').value.trim() || 'Station maintenance',
+          }),
+        });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showAlert(j?.error?.message || 'Could not save override', true);
+          return;
+        }
+        showAlert('Schedule override saved successfully.', false);
+        await loadSchedule(currentStationId);
+      });
+
+      loadSchedule(initialStationId);
+    })();
+  </script>
+
+  <style>
+    .partner-wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.25rem; }
+    .partner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1.25rem; }
+  </style>
+</AdminLayout>

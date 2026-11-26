@@ -73,16 +73,17 @@ export async function generateDailyB2cConsolidation(
   const agg = await db.prepare(`
     SELECT 
       COUNT(b.id) as total_tests,
-      COALESCE(SUM(b.cylinder_count), 0) as total_cylinders,
-      COALESCE(SUM(b.base_price_paise), 0) as total_base_paise,
-      COALESCE(SUM(b.gst_paise), 0) as total_gst_paise,
-      COALESCE(SUM(b.total_price_paise), 0) as total_amount_paise
+      COALESCE(SUM(COALESCE(b.booked_cylinder_count, b.cylinder_count_snapshot)), 0) as total_cylinders,
+      COALESCE(SUM(b.base_price_paise_snapshot), 0) as total_base_paise,
+      COALESCE(SUM(b.gst_amount_paise_snapshot), 0) as total_gst_paise,
+      COALESCE(SUM(b.total_price_paise_snapshot), 0) as total_amount_paise
     FROM bookings b
-    LEFT JOIN parties p ON b.party_id = p.id
-    WHERE DATE(b.booking_date) = ?
+    LEFT JOIN booking_groups bg ON bg.id = b.booking_group_id
+    LEFT JOIN parties p ON COALESCE(b.rc_owner_party_id, bg.booker_party_id) = p.id
+    WHERE DATE(COALESCE(b.slot_date, b.service_date)) = ?
       AND (p.party_type = 'INDIVIDUAL' OR p.party_type IS NULL)
       AND (p.gstin IS NULL OR p.gstin = '')
-      AND b.booking_status IN ('COMPLETED', 'CHECKED_IN', 'IN_PROGRESS')
+      AND COALESCE(b.booking_status, b.reservation_state) IN ('COMPLETED', 'CHECKED_IN', 'IN_PROGRESS')
   `).bind(targetDate).first<{
     total_tests: number;
     total_cylinders: number;

@@ -1,86 +1,102 @@
 ---
 import StaffLayout from '../../layouts/StaffLayout.astro';
+import { getStaffContext } from '../../lib/auth';
 import { getRuntimeEnv } from '../../lib/runtime-env';
 
 const env = getRuntimeEnv(Astro.locals);
+const staff = await getStaffContext(Astro.request, env);
 
 let paymentsList: any[] = [];
-if (env?.DB) {
+if (env?.DB && staff) {
   try {
+    const scopeWhere =
+      !staff.canAccessAllStations && staff.allowedStationIds.length > 0
+        ? `WHERE EXISTS (
+             SELECT 1 FROM bookings b
+             WHERE (CAST(b.id AS TEXT) = p.booking_id OR b.booking_group_id = p.booking_group_id)
+               AND COALESCE(b.station_id, 'hsr-primary') IN (${staff.allowedStationIds.map(() => '?').join(',')})
+           )`
+        : !staff.canAccessAllStations
+          ? 'WHERE 1 = 0'
+          : '';
     const res = await env.DB.prepare(
       `SELECT p.id, p.amount_paise as amountPaise, p.payment_mode as paymentMode,
               p.utr_or_reference as utr, p.payment_state as paymentState,
               p.paid_at as paidAt, bg.group_reference as groupRef
        FROM payments p
        LEFT JOIN booking_groups bg ON bg.id = p.booking_group_id
+       ${scopeWhere}
        ORDER BY p.paid_at DESC
-       LIMIT 20`
+       LIMIT 25`
     )
+      .bind(...(!staff.canAccessAllStations && staff.allowedStationIds.length > 0 ? staff.allowedStationIds : []))
       .all<any>();
     paymentsList = res.results || [];
-  } catch (e) {
+  } catch {
     // Fallback
   }
 }
 ---
 
 <StaffLayout title="Counter Settlements & UPI Verification | HSR Operations" activeTab="payments">
-  <div style="margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: flex-end;">
+  <div style="margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 0.75rem;">
     <div>
       <h1 style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.8rem; font-weight: 800; color: #0a1128; margin: 0 0 0.25rem;">
-        Counter Settlements & UPI Verification
+        Counter Settlements &amp; UPI Verification
       </h1>
       <p style="color: #64748b; font-size: 0.92rem; margin: 0;">
-        Log Cash payments, verify 12-digit UPI UTR numbers, and settle fleet invoices.
+        Log Cash payments, verify 12-digit UPI UTR numbers, and settle station collections.
       </p>
     </div>
   </div>
 
-  <div style="display: grid; grid-template-columns: 360px 1fr; gap: 1.5rem;">
+  <div style="display: grid; grid-template-columns: minmax(280px, 360px) 1fr; gap: 1.5rem;">
     <!-- Record Payment Box -->
-    <div style="background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.5rem;">
+    <div class="admin-card" style="padding: 1.5rem;">
       <h3 style="margin-top: 0; font-size: 1.1rem; color: #0a1128; margin-bottom: 1rem;">
         Record Counter Collection
       </h3>
-      <form onsubmit="handleRecordPayment(event)">
+      <form id="staff-payment-form">
         <div style="margin-bottom: 1rem;">
-          <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.3rem;">
-            Booking Reference / Group ID
+          <label for="pay-group-ref" style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.3rem;">
+            Booking Code / Reference
           </label>
           <input type="text" id="pay-group-ref" required placeholder="HSR-20261114-4821" style="width: 100%; padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px;" />
         </div>
         <div style="margin-bottom: 1rem;">
-          <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.3rem;">
+          <label for="pay-amount" style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.3rem;">
             Amount Collected (₹)
           </label>
-          <input type="number" id="pay-amount" required value="1500" style="width: 100%; padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; font-weight: 700;" />
+          <input type="number" id="pay-amount" required min="1" value="1500" style="width: 100%; padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; font-weight: 700;" />
         </div>
         <div style="margin-bottom: 1rem;">
-          <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.3rem;">
+          <label for="pay-mode" style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.3rem;">
             Payment Method
           </label>
-          <select id="pay-mode" onchange="toggleUtrField(this.value)" style="width: 100%; padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px;">
+          <select id="pay-mode" style="width: 100%; padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px;">
             <option value="UPI_QR">UPI QR Code</option>
             <option value="CASH">Counter Cash</option>
             <option value="BANK_TRANSFER">Direct Bank Transfer / NEFT</option>
           </select>
         </div>
-        <div style="margin-bottom: 1.5rem;" id="utr-group">
-          <label style="display: block; font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 0.3rem;">
+        <div style="margin-bottom: 1.25rem;" id="utr-group">
+          <label for="pay-utr" style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.3rem;">
             12-Digit UPI UTR Reference
           </label>
-          <input type="text" id="pay-utr" placeholder="431988201928" maxlength="12" style="width: 100%; padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; font-family: 'JetBrains Mono', monospace;" />
+          <input type="text" id="pay-utr" placeholder="431988201928" maxlength="24" style="width: 100%; padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; font-family: 'JetBrains Mono', monospace;" />
         </div>
 
-        <button type="submit" style="width: 100%; background: #0a1128; color: #fff; padding: 0.75rem; border: none; border-radius: 6px; font-weight: 700; cursor: pointer;">
-          ✓ Record & Verify Payment
+        <div id="pay-feedback" hidden role="status" style="margin-bottom: 1rem; padding: 0.65rem 0.85rem; border-radius: 8px; font-size: 0.85rem; font-weight: 600;"></div>
+
+        <button type="submit" id="pay-submit-btn" style="width: 100%; background: #0a1128; color: #fff; padding: 0.75rem; border: none; border-radius: 6px; font-weight: 700; cursor: pointer;">
+          ✓ Record &amp; Verify Payment
         </button>
       </form>
     </div>
 
     <!-- Payments Ledger Table -->
-    <div style="background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
-      <div style="padding: 1rem 1.5rem; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #0a1128;">
+    <div class="admin-card admin-table-wrap" style="overflow: hidden;">
+      <div style="padding: 1rem 1.5rem; border-bottom: 1px solid #cbd5e1; font-weight: 700;">
         Recent Station Collections Ledger
       </div>
       <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.88rem;">
@@ -99,8 +115,8 @@ if (env?.DB) {
               <td style="padding: 0.85rem 1.25rem; font-family: 'JetBrains Mono', monospace; font-weight: 600;">
                 {p.groupRef || 'HSR-COUNTER'}
               </td>
-              <td style="padding: 0.85rem 1rem; font-weight: 700; color: #0a1128;">
-                ₹{(p.amountPaise / 100).toLocaleString('en-IN')}
+              <td style="padding: 0.85rem 1rem; font-weight: 700;">
+                ₹{Math.round(Number(p.amountPaise || 0) / 100).toLocaleString('en-IN')}
               </td>
               <td style="padding: 0.85rem 1rem;">{p.paymentMode}</td>
               <td style="padding: 0.85rem 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.82rem;">
@@ -119,41 +135,71 @@ if (env?.DB) {
   </div>
 
   <script is:inline>
-    function toggleUtrField(mode) {
-      const group = document.getElementById('utr-group');
-      if (group) group.style.display = mode === 'CASH' ? 'none' : 'block';
-    }
+    (function () {
+      const form = document.getElementById('staff-payment-form');
+      const modeSel = document.getElementById('pay-mode');
+      const utrGroup = document.getElementById('utr-group');
+      const feedback = document.getElementById('pay-feedback');
+      const submitBtn = document.getElementById('pay-submit-btn');
 
-    async function handleRecordPayment(e) {
-      e.preventDefault();
-      const refInput = document.getElementById('pay-group-ref');
-      const modeInput = document.getElementById('pay-mode');
-      const utrInput = document.getElementById('pay-utr');
-      const bookingCode = refInput ? refInput.value.trim() : '';
-      const mode = modeInput ? modeInput.value : 'CASH';
-      const utr = utrInput ? utrInput.value.trim() : '';
-      if (!bookingCode) return;
-
-      try {
-        const res = await fetch('/api/admin/bookings/', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            bookingCode,
-            action: 'MARK_PAID_AT_COUNTER',
-            note: `${mode}${utr ? ' UTR:' + utr : ''}`,
-          }),
+      if (modeSel && utrGroup) {
+        modeSel.addEventListener('change', function () {
+          utrGroup.style.display = modeSel.value === 'CASH' ? 'none' : 'block';
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          alert(data?.error?.message || 'Could not verify counter collection for booking.');
-          return;
-        }
-        alert('Payment recorded and verified successfully in station ledger.');
-        window.location.reload();
-      } catch {
-        alert('Network error recording payment.');
       }
-    }
+
+      if (form) {
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          if (feedback) feedback.hidden = true;
+          const bookingCode = document.getElementById('pay-group-ref')?.value?.trim() || '';
+          const amountInr = Number(document.getElementById('pay-amount')?.value || 0);
+          const paymentMode = modeSel?.value || 'CASH';
+          const utrOrReference = document.getElementById('pay-utr')?.value?.trim() || '';
+          if (!bookingCode || !amountInr) return;
+
+          if (submitBtn) submitBtn.disabled = true;
+          try {
+            const res = await fetch('/api/staff/payments/', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                bookingCode,
+                amountPaise: Math.round(amountInr * 100),
+                paymentMode,
+                utrOrReference: utrOrReference || undefined,
+                markAsVerified: true,
+              }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+              if (feedback) {
+                feedback.hidden = false;
+                feedback.style.background = '#fee2e2';
+                feedback.style.color = '#991b1b';
+                feedback.textContent = data?.error?.message || 'Could not record station payment.';
+              }
+              return;
+            }
+            if (feedback) {
+              feedback.hidden = false;
+              feedback.style.background = '#dcfce7';
+              feedback.style.color = '#166534';
+              feedback.textContent = 'Payment recorded and verified in station ledger.';
+            }
+            window.location.reload();
+          } catch {
+            if (feedback) {
+              feedback.hidden = false;
+              feedback.style.background = '#fee2e2';
+              feedback.style.color = '#991b1b';
+              feedback.textContent = 'Network error recording payment.';
+            }
+          } finally {
+            if (submitBtn) submitBtn.disabled = false;
+          }
+        });
+      }
+    })();
   </script>
 </StaffLayout>

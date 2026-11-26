@@ -52,13 +52,17 @@ describe('Website Redesign & Inline Booking Verification', () => {
     }
   });
 
-  it('verifies BaseLayout.astro includes mobile navigation toggle and accessible drawer', async () => {
+  it('verifies BaseLayout.astro includes SiteHeader mobile navigation toggle and SiteFooter staff login', async () => {
     const layout = await fs.readFile('src/layouts/BaseLayout.astro', 'utf-8');
-    expect(layout).toContain('id="mobile-nav-toggle"');
-    expect(layout).toContain('id="mobile-nav-drawer"');
-    expect(layout).toContain('hamburger-bar');
-    expect(layout).toContain('Staff / Admin Login');
-    expect(layout).toContain('/admin/login/');
+    const header = await fs.readFile('src/components/SiteHeader.astro', 'utf-8');
+    const footer = await fs.readFile('src/components/SiteFooter.astro', 'utf-8');
+    expect(layout).toContain('<SiteHeader');
+    expect(layout).toContain('<SiteFooter');
+    expect(header).toContain('id="mobile-nav-toggle"');
+    expect(header).toContain('id="mobile-nav-drawer"');
+    expect(header).toContain('hamburger-bar');
+    expect(footer).toContain('Staff / Partner Login');
+    expect(footer).toContain('/login/?role=staff');
   });
 
   it('verifies flat ₹500 advance formatting helper', () => {

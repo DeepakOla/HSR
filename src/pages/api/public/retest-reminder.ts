@@ -26,22 +26,28 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const { vehicleRegistration, mobile, lastTestDate, dueDate, reminderChannel = 'WHATSAPP', locale = 'en' } = body;
 
-  if (!vehicleRegistration || !mobile || !dueDate) {
+  if (!mobile || !dueDate) {
     return errorResponse(
-      locale === 'hi' ? 'वाहन रजिस्ट्रेशन, मोबाइल और देय तिथि आवश्यक हैं।' : 'Vehicle registration, mobile number and due date are required.',
+      locale === 'hi' ? 'मोबाइल और देय तिथि आवश्यक हैं।' : 'Mobile number and due date are required.',
       400,
       'MISSING_REQUIRED_FIELDS'
     );
   }
 
-  // Validate Indian vehicle registration
-  const regCheck = validateVehicleRegistration(vehicleRegistration, locale as 'en' | 'hi');
-  if (!regCheck.valid) {
-    return errorResponse(
-      regCheck.error || (locale === 'hi' ? 'अमान्य वाहन रजिस्ट्रेशन संख्या' : 'Invalid vehicle registration number'),
-      400,
-      'INVALID_REGISTRATION'
-    );
+  const rawReg = (vehicleRegistration ?? '').trim().toUpperCase();
+  const isUnprovidedReg = !rawReg || ['N/A', 'NA', 'UNSPECIFIED', 'PENDING_REG', 'NONE'].includes(rawReg);
+  let normalizedReg = 'UNSPECIFIED';
+  if (!isUnprovidedReg) {
+    // Validate Indian vehicle registration when provided
+    const regCheck = validateVehicleRegistration(rawReg, locale as 'en' | 'hi');
+    if (!regCheck.valid) {
+      return errorResponse(
+        regCheck.error || (locale === 'hi' ? 'अमान्य वाहन रजिस्ट्रेशन संख्या' : 'Invalid vehicle registration number'),
+        400,
+        'INVALID_REGISTRATION'
+      );
+    }
+    normalizedReg = regCheck.normalized;
   }
 
   // Validate 10-digit Indian mobile number
@@ -76,7 +82,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       `INSERT INTO retest_reminders (vehicle_registration, mobile, last_test_date, due_date, reminder_channel, status, locale, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, 'PENDING', ?, datetime('now'), datetime('now'))`
     ).bind(
-      regCheck.normalized,
+      normalizedReg,
       cleanPhone,
       lastTestDate || null,
       dueDate,
@@ -87,9 +93,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return jsonResponse({
       success: true,
       message: locale === 'hi'
-        ? `वाहन ${regCheck.normalized} के लिए रिमाइंडर सफलतापूर्वक दर्ज कर लिया गया है।`
-        : `Retest reminder scheduled for vehicle ${regCheck.normalized}.`,
-      vehicleRegistration: regCheck.normalized,
+        ? `वाहन ${normalizedReg} के लिए रिमाइंडर सफलतापूर्वक दर्ज कर लिया गया है।`
+        : `Retest reminder scheduled for vehicle ${normalizedReg}.`,
+      vehicleRegistration: normalizedReg,
       dueDate,
       reminderChannel: channel,
     }, 201);

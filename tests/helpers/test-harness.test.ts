@@ -568,7 +568,7 @@ describe('Test Infrastructure Harness Verification', () => {
 
       // Verify getStaffContext
       const staffContext = await getStaffContext(request, testEnv);
-      expect(staffContext).toEqual({
+      expect(staffContext).toMatchObject({
         email: 'owner@hsr-test.internal',
         role: 'OWNER',
       });

@@ -133,6 +133,54 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return errorResponse('Booking cannot make this status transition. Refresh the booking and check its current status.', 409, 'INVALID_STATE_TRANSITION');
   }
 
+  if (parsed.data.action === 'MARK_PAID_AT_COUNTER') {
+    const bRow = await db
+      .prepare(
+        `SELECT id, booking_group_id, total_price_paise_snapshot, advance_paise_snapshot
+         FROM bookings WHERE booking_code = ?`
+      )
+      .bind(parsed.data.bookingCode)
+      .first<{
+        id: number;
+        booking_group_id: string | null;
+        total_price_paise_snapshot: number;
+        advance_paise_snapshot: number | null;
+      }>()
+      .catch(() => null);
+
+    if (bRow?.booking_group_id) {
+      const counterPaidPaise = Math.max(
+        1,
+        Number(bRow.total_price_paise_snapshot ?? 0) - Number(bRow.advance_paise_snapshot ?? 0)
+      );
+      await db
+        .batch([
+          db
+            .prepare(`UPDATE booking_groups SET payment_status = 'PAID', updated_at = ? WHERE id = ?`)
+            .bind(timestamp, bRow.booking_group_id),
+          db
+            .prepare(
+              `INSERT INTO payments (
+                id, booking_group_id, booking_id, amount_paise, payment_mode, payment_state,
+                recorded_by_staff_id, verified_by_staff_id, notes, paid_at, verified_at
+              ) VALUES (?, ?, ?, ?, 'CASH', 'VERIFIED', ?, ?, ?, ?, ?)`
+            )
+            .bind(
+              `pay_${crypto.randomUUID()}`,
+              bRow.booking_group_id,
+              String(bRow.id),
+              counterPaidPaise,
+              String(auth.staff.id),
+              String(auth.staff.id),
+              parsed.data.note ?? 'Settled at counter',
+              timestamp,
+              timestamp
+            ),
+        ])
+        .catch(() => null);
+    }
+  }
+
   return jsonResponse({
     bookingCode: parsed.data.bookingCode,
     reservationState: target.reservation,

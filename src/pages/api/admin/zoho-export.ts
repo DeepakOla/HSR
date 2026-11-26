@@ -25,22 +25,25 @@ export const GET: APIRoute = async ({ request, locals }) => {
     // 2. Get any individual B2B bookings for this date (parties with GSTIN)
     const b2bBookings = await db.prepare(`
       SELECT 
-        b.id,
-        b.booking_date,
-        b.cylinder_count,
-        b.base_price_paise,
-        b.gst_paise,
-        b.total_price_paise,
+        CAST(b.id AS TEXT) AS id,
+        b.booking_code,
+        COALESCE(b.slot_date, b.service_date) AS booking_date,
+        COALESCE(b.booked_cylinder_count, b.cylinder_count_snapshot) AS cylinder_count,
+        b.base_price_paise_snapshot AS base_price_paise,
+        b.gst_amount_paise_snapshot AS gst_paise,
+        b.total_price_paise_snapshot AS total_price_paise,
         p.full_name as party_name,
         p.gstin
       FROM bookings b
-      JOIN parties p ON b.party_id = p.id
-      WHERE DATE(b.booking_date) = ?
+      LEFT JOIN booking_groups bg ON bg.id = b.booking_group_id
+      JOIN parties p ON COALESCE(b.rc_owner_party_id, bg.booker_party_id) = p.id
+      WHERE DATE(COALESCE(b.slot_date, b.service_date)) = ?
         AND p.gstin IS NOT NULL 
         AND p.gstin != ''
-        AND b.booking_status IN ('COMPLETED', 'CHECKED_IN', 'IN_PROGRESS')
+        AND COALESCE(b.booking_status, b.reservation_state) IN ('COMPLETED', 'CHECKED_IN', 'IN_PROGRESS')
     `).bind(dateParam).all<{
       id: string;
+      booking_code?: string;
       booking_date: string;
       cylinder_count: number;
       base_price_paise: number;

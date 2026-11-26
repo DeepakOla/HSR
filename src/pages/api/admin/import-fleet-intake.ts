@@ -1,5 +1,4 @@
 import type { APIRoute } from 'astro';
-import * as XLSX from 'xlsx';
 import { z } from 'zod';
 import { requireRole } from '../../../lib/auth';
 import { getDb, queryAll, querySingle } from '../../../lib/db';
@@ -50,6 +49,15 @@ const jsonPayloadSchema = z.discriminatedUnion('mode', [
   }),
   z.object({
     mode: z.literal('BULK_IMPORT'),
+    leadUpdates: z
+      .array(
+        z.object({
+          leadId: z.string().trim().min(1),
+          cngVehiclesCount: z.number().int().min(0).max(5000).optional().nullable(),
+        })
+      )
+      .optional()
+      .default([]),
     vehicles: z.array(vehicleInputSchema).default([]),
     cylinders: z
       .array(
@@ -329,95 +337,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       const lowerName = file.name.toLowerCase();
 
       if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
-        const buf = await file.arrayBuffer();
-        const wb = XLSX.read(buf, { type: 'array' });
-
-        // 1. Call tracker lead counts (if sheet present)
-        const trackerSheet = wb.Sheets['05_Printable_Call_Tracker'];
-        if (trackerSheet) {
-          const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(trackerSheet);
-          for (const r of rows) {
-            const leadId = String(pickField(r, ['Lead_ID', 'lead_id']) ?? '').trim();
-            const cngCount = parseOptionalNumber(pickField(r, ['CNG_Vehicles_Count', 'cng_vehicles_count']));
-            if (leadId && cngCount !== null) {
-              leadLeadUpdates.push({ leadId, cngVehiclesCount: Math.trunc(cngCount) });
-            }
-          }
-        }
-
-        // 2. Fleet vehicle roster
-        const vehicleSheet =
-          wb.Sheets['08_Fleet_Vehicle_Roster'] ??
-          (wb.SheetNames.length === 1 && sheetType === 'VEHICLES' ? wb.Sheets[wb.SheetNames[0]] : undefined);
-        if (vehicleSheet) {
-          const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(vehicleSheet);
-          for (const r of rows) {
-            const reg = String(
-              pickField(r, ['Vehicle_Reg_No', 'Registration_Normalized', 'Registration', 'registration_display', 'Reg_No']) ?? ''
-            ).trim();
-            if (!reg) continue;
-            const cylCountRaw = parseOptionalNumber(
-              pickField(r, ['Default_Cylinder_Count', 'Cylinder_Count', 'Cylinders', 'default_cylinder_count'])
-            );
-            const cat = inferVehicleCategory(
-              pickField(r, ['Vehicle_Category', 'Vehicle_Type', 'Category']),
-              cylCountRaw ? Math.trunc(cylCountRaw) : null
-            );
-            vehiclesToUpsert.push({
-              leadId: String(pickField(r, ['Lead_ID', 'lead_id']) ?? '').trim() || null,
-              companyName: String(pickField(r, ['Company_Name', 'Fleet_Name', 'company_name']) ?? '').trim() || null,
-              ownerName: String(pickField(r, ['Owner_Handler', 'Owner_Name', 'Contact_Name']) ?? '').trim() || null,
-              phone: String(pickField(r, ['Verified_Phone', 'Phone', 'Mobile']) ?? '').trim() || null,
-              registration: reg,
-              vehicleCategory: cat,
-              makeModel: String(pickField(r, ['Make_Model', 'Model', 'Make']) ?? '').trim() || null,
-              rcRegDate: normalizeExcelOrStringDate(pickField(r, ['RC_Reg_Date', 'RC_Date', 'rc_reg_date'])),
-              defaultCylinderCount: cylCountRaw ? Math.min(20, Math.max(1, Math.trunc(cylCountRaw))) : null,
-              cylinders: [],
-            });
-          }
-        }
-
-        // 3. Individual cylinder asset log
-        const cylSheet =
-          wb.Sheets['09_Cylinder_Asset_Log'] ??
-          (wb.SheetNames.length === 1 && sheetType !== 'VEHICLES' ? wb.Sheets[wb.SheetNames[0]] : undefined);
-        if (cylSheet) {
-          const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(cylSheet);
-          for (const r of rows) {
-            const reg = String(
-              pickField(r, ['Vehicle_Reg_No', 'Registration', 'Reg_No', 'registration_normalized']) ?? ''
-            ).trim();
-            const serial = String(pickField(r, ['Serial_Number', 'Cylinder_Serial', 'serial_number']) ?? '').trim();
-            if (!reg || !serial) continue;
-            looseCylinders.push({
-              registration: reg,
-              leadId: String(pickField(r, ['Lead_ID', 'lead_id']) ?? '').trim() || null,
-              phone: String(pickField(r, ['Verified_Phone', 'Phone', 'Mobile']) ?? '').trim() || null,
-              companyName: String(pickField(r, ['Company_Name', 'Fleet_Name']) ?? '').trim() || null,
-              serialNumber: serial.toUpperCase(),
-              manufacturer: String(pickField(r, ['Manufacturer', 'Make', 'manufacturer']) ?? 'UNKNOWN').trim().toUpperCase(),
-              manufacturingDate: normalizeExcelOrStringDate(
-                pickField(r, ['Manufacturing_Date', 'Mfg_Date', 'manufacturing_date'])
-              ),
-              lastTestedAt: normalizeExcelOrStringDate(
-                pickField(r, ['Last_Tested_At', 'Last_Test_Date', 'last_tested_at'])
-              ),
-              nextRetestDueDate: normalizeExcelOrStringDate(
-                pickField(r, ['Next_Retest_Due_Date', 'Next_Retest_Due_Date_[Auto]', 'next_retest_due_date'])
-              ),
-              cylinderLengthMm: parseOptionalNumber(
-                pickField(r, ['Cylinder_Length_mm', 'Length_mm', 'cylinder_length_mm'])
-              ),
-              waterCapacityLiters: parseOptionalNumber(
-                pickField(r, ['Water_Capacity_L', 'Water_Capacity_Liters', 'water_capacity_liters'])
-              ),
-              pesoFillingPermissionNo: String(
-                pickField(r, ['PESO_Permission_No', 'peso_filling_permission_no']) ?? ''
-              ).trim() || null,
-            });
-          }
-        }
+        return errorResponse(
+          'Binary .xlsx/.xls workbooks are parsed client-side in /admin/fleet-intake/ to keep the Worker fast. Upload from the Fleet Intake dashboard or send CSV / JSON BULK_IMPORT.',
+          400,
+          'CLIENT_SIDE_XLSX_REQUIRED'
+        );
       } else {
         // CSV fallback
         const csvText = await file.text();
@@ -493,6 +417,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
           phone: v.phone ?? visitData.phone ?? null,
         }));
       } else {
+        for (const lu of parsed.data.leadUpdates ?? []) {
+          leadLeadUpdates.push({ leadId: lu.leadId, cngVehiclesCount: lu.cngVehiclesCount ?? null });
+        }
         vehiclesToUpsert = parsed.data.vehicles;
         looseCylinders = parsed.data.cylinders;
       }

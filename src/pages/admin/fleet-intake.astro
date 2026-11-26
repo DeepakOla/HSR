@@ -49,11 +49,14 @@ const recentVisits = await queryAll<any>(
   <div class="intake-wrap">
     <header class="page-head">
       <div>
-        <p class="eyebrow">PILOT CRM & 3-LEVEL ASSET INTAKE</p>
-        <h1>Fleet Intake, Excel Upload & Lead Tracker</h1>
+        <p class="eyebrow">PILOT CRM &amp; 3-LEVEL ASSET INTAKE</p>
+        <h1>Fleet Intake, Excel Upload &amp; Lead Tracker</h1>
         <p class="subtitle">
           Log commercial fleets (e.g., 10 total trucks -> 5 CNG trucks -> individual 4/5/6/8/10 cylinder logs) via Excel/CSV upload or instant field visit entry. Records appear live in the homepage Due Date Checker.
         </p>
+      </div>
+      <div>
+        <button type="button" id="btn-export-csv" class="btn-secondary">⬇ Export Leads CSV</button>
       </div>
     </header>
 
@@ -215,10 +218,107 @@ const recentVisits = await queryAll<any>(
   </div>
 
   <script>
+    import * as XLSX from 'xlsx';
+
     const uploadForm = document.getElementById('excel-upload-form') as HTMLFormElement | null;
     const uploadStatus = document.getElementById('upload-status') as HTMLElement | null;
     const visitForm = document.getElementById('field-visit-form') as HTMLFormElement | null;
     const visitStatus = document.getElementById('visit-status') as HTMLElement | null;
+
+    function pickField(row: Record<string, unknown>, candidates: string[]): unknown {
+      for (const k of candidates) {
+        if (row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== '') return row[k];
+      }
+      const lowerMap = new Map(Object.entries(row).map(([k, v]) => [k.toLowerCase().trim(), v]));
+      for (const k of candidates) {
+        const v = lowerMap.get(k.toLowerCase());
+        if (v !== undefined && v !== null && String(v).trim() !== '') return v;
+      }
+      return undefined;
+    }
+
+    function inferCategory(rawCat: unknown, cylCount: number | null): 'CAR' | 'TEMPO_LCV' | 'TRUCK_BUS' {
+      const s = String(rawCat ?? '').toUpperCase();
+      if (s.includes('CAR') || s.includes('CAB') || s.includes('TAXI')) return 'CAR';
+      if (s.includes('TEMPO') || s.includes('LCV') || s.includes('AUTO')) return 'TEMPO_LCV';
+      if (s.includes('TRUCK') || s.includes('BUS') || s.includes('COMMERCIAL')) return 'TRUCK_BUS';
+      if (cylCount && cylCount >= 4) return 'TRUCK_BUS';
+      return 'CAR';
+    }
+
+    function toIntOrNull(val: unknown): number | null {
+      if (val === undefined || val === null || String(val).trim() === '') return null;
+      const n = Math.round(Number(val));
+      return Number.isFinite(n) && n > 0 ? n : null;
+    }
+
+    function buildBulkPayloadFromRows(
+      leadRows: Record<string, unknown>[],
+      vehicleRows: Record<string, unknown>[],
+      cylinderRows: Record<string, unknown>[]
+    ) {
+      const leadUpdates = leadRows
+        .map((r) => {
+          const leadId = String(pickField(r, ['Lead_ID', 'lead_id', 'leadId']) || '').trim();
+          const cngCount = toIntOrNull(pickField(r, ['CNG_Vehicles_Count', 'cng_vehicles_count']));
+          return leadId ? { leadId, cngVehiclesCount: cngCount } : null;
+        })
+        .filter((x): x is { leadId: string; cngVehiclesCount: number | null } => x !== null);
+
+      const vehiclesMap = new Map<string, any>();
+      for (const r of vehicleRows) {
+        const reg = String(
+          pickField(r, ['Vehicle_Reg_No', 'Registration', 'registration', 'Reg_No', 'vehicle_registration']) || ''
+        )
+          .trim()
+          .toUpperCase();
+        if (reg.length < 4) continue;
+        const cylCount = toIntOrNull(pickField(r, ['Default_Cylinder_Count', 'Cylinders', 'default_cylinder_count']));
+        vehiclesMap.set(reg, {
+          leadId: pickField(r, ['Lead_ID', 'lead_id']) ? String(pickField(r, ['Lead_ID', 'lead_id'])).trim() : null,
+          companyName: pickField(r, ['Company_Name', 'company_name']) ? String(pickField(r, ['Company_Name', 'company_name'])).trim() : null,
+          ownerName: pickField(r, ['Owner_Handler', 'Owner_Name', 'owner_name']) ? String(pickField(r, ['Owner_Handler', 'Owner_Name', 'owner_name'])).trim() : null,
+          phone: pickField(r, ['Verified_Phone', 'Phone', 'Mobile', 'phone']) ? String(pickField(r, ['Verified_Phone', 'Phone', 'Mobile', 'phone'])).trim() : null,
+          registration: reg,
+          vehicleCategory: inferCategory(pickField(r, ['Vehicle_Category', 'Category', 'vehicle_category']), cylCount),
+          makeModel: pickField(r, ['Make_Model', 'make_model']) ? String(pickField(r, ['Make_Model', 'make_model'])).trim() : null,
+          rcRegDate: pickField(r, ['RC_Reg_Date', 'rc_reg_date']) ? String(pickField(r, ['RC_Reg_Date', 'rc_reg_date'])).trim() : null,
+          defaultCylinderCount: cylCount,
+          cylinders: [],
+        });
+      }
+
+      const cylinders = cylinderRows
+        .map((r) => {
+          const serial = String(pickField(r, ['Serial_Number', 'serial_number', 'Cylinder_Serial']) || '').trim().toUpperCase();
+          const reg = String(pickField(r, ['Vehicle_Reg_No', 'Registration', 'registration']) || '').trim().toUpperCase();
+          if (!serial || reg.length < 4) return null;
+          return {
+            serialNumber: serial,
+            manufacturer: String(pickField(r, ['Manufacturer', 'manufacturer']) || 'UNKNOWN').trim().toUpperCase(),
+            manufacturingDate: pickField(r, ['Manufacturing_Date', 'Mfg_Date', 'manufacturing_date'])
+              ? String(pickField(r, ['Manufacturing_Date', 'Mfg_Date', 'manufacturing_date'])).trim()
+              : null,
+            lastTestedAt: pickField(r, ['Last_Tested_At', 'Last_Test_Date', 'last_tested_at'])
+              ? String(pickField(r, ['Last_Tested_At', 'Last_Test_Date', 'last_tested_at'])).trim()
+              : null,
+            cylinderLengthMm: toIntOrNull(pickField(r, ['Cylinder_Length_mm', 'Length_mm', 'cylinder_length_mm'])),
+            waterCapacityLiters: toIntOrNull(pickField(r, ['Water_Capacity_L', 'water_capacity_liters'])),
+            registration: reg,
+            leadId: pickField(r, ['Lead_ID', 'lead_id']) ? String(pickField(r, ['Lead_ID', 'lead_id'])).trim() : null,
+            phone: pickField(r, ['Verified_Phone', 'Phone', 'phone']) ? String(pickField(r, ['Verified_Phone', 'Phone', 'phone'])).trim() : null,
+            companyName: pickField(r, ['Company_Name', 'company_name']) ? String(pickField(r, ['Company_Name', 'company_name'])).trim() : null,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      return {
+        mode: 'BULK_IMPORT' as const,
+        leadUpdates,
+        vehicles: Array.from(vehiclesMap.values()),
+        cylinders,
+      };
+    }
 
     uploadForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -229,15 +329,53 @@ const recentVisits = await queryAll<any>(
       if (!file) return;
 
       uploadStatus.hidden = false;
-      uploadStatus.textContent = 'Uploading & processing...';
+      uploadStatus.textContent = 'Parsing file locally in browser & importing...';
       uploadStatus.className = 'status-msg';
 
-      const fd = new FormData();
-      fd.append('file', file);
-      fd.append('sheetType', sheetSelect?.value || 'AUTO');
-
       try {
-        const res = await fetch('/api/admin/import-fleet-intake/', { method: 'POST', body: fd });
+        const lower = file.name.toLowerCase();
+        const role = sheetSelect?.value || 'AUTO';
+        let payload: any;
+
+        if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+          const buf = await file.arrayBuffer();
+          const wb = XLSX.read(buf, { type: 'array' });
+          const sheetToRows = (name: string) =>
+            wb.Sheets[name] ? XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[name], { defval: '' }) : [];
+
+          const leadRows = sheetToRows('05_Printable_Call_Tracker');
+          const vehRows = sheetToRows('08_Fleet_Vehicle_Roster');
+          const cylRows = sheetToRows('09_Cylinder_Asset_Log');
+
+          if (!leadRows.length && !vehRows.length && !cylRows.length && wb.SheetNames.length > 0) {
+            const firstRows = sheetToRows(wb.SheetNames[0]);
+            payload = buildBulkPayloadFromRows(
+              role === 'AUTO' ? firstRows : [],
+              role === 'CYLINDERS' ? [] : firstRows,
+              role === 'VEHICLES' ? [] : firstRows
+            );
+          } else {
+            payload = buildBulkPayloadFromRows(leadRows, vehRows, cylRows);
+          }
+        } else {
+          const text = await file.text();
+          const wb = XLSX.read(text, { type: 'string' });
+          const firstSheet = wb.SheetNames[0];
+          const rows = firstSheet
+            ? XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[firstSheet], { defval: '' })
+            : [];
+          payload = buildBulkPayloadFromRows(
+            role === 'AUTO' ? rows : [],
+            role === 'CYLINDERS' ? [] : rows,
+            role === 'VEHICLES' ? [] : rows
+          );
+        }
+
+        const res = await fetch('/api/admin/import-fleet-intake/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
         const json: any = await res.json();
         if (!res.ok) throw new Error(json?.error?.message || 'Import failed');
         const d = json.data || json;
@@ -247,6 +385,22 @@ const recentVisits = await queryAll<any>(
         uploadStatus.className = 'status-msg err';
         uploadStatus.textContent = err?.message || 'Import error';
       }
+    });
+
+    document.getElementById('btn-export-csv')?.addEventListener('click', () => {
+      const rows = Array.from(document.querySelectorAll('#leads-tbody tr')).filter((tr) => !(tr as HTMLElement).hidden);
+      const headers = ['Lead_ID', 'Cluster', 'Company', 'Phone', 'Total_CNG', 'Next_Due'];
+      const escCsv = (s: string) => `"${s.replace(/"/g, '""')}"`;
+      const csvLines = [headers.join(',')];
+      rows.forEach((tr) => {
+        const tds = Array.from(tr.querySelectorAll('td')).slice(0, 6).map((td) => escCsv(td.textContent?.trim() || ''));
+        if (tds.length) csvLines.push(tds.join(','));
+      });
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `hsr-fleet-leads-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
     });
 
     visitForm?.addEventListener('submit', async (e) => {
@@ -398,5 +552,12 @@ const recentVisits = await queryAll<any>(
     .mono { font-family: monospace; }
     .sub { font-size: 0.74rem; color: #64748b; }
     .prefill-btn { background: #e0f2fe; color: #0369a1; border: none; padding: 0.3rem 0.6rem; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 0.76rem; }
+    .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    :global(html.dark) .m-card, :global(html.dark) .panel { background: #131b2e !important; border-color: #1e293b !important; color: #f1f5f9 !important; }
+    :global(html.dark) .page-head h1, :global(html.dark) .panel h2, :global(html.dark) .m-card strong { color: #f8fafc !important; }
+    :global(html.dark) .subtitle, :global(html.dark) .field, :global(html.dark) .hint { color: #cbd5e1 !important; }
+    :global(html.dark) .crm-table th, :global(html.dark) .crm-table td { border-color: #1e293b; }
+    :global(html.dark) .tab-btn { background: #1e293b; border-color: #334155; color: #cbd5e1; }
+    :global(html.dark) .tab-btn.active { background: #ea580c; border-color: #ea580c; color: #fff; }
   </style>
 </AdminLayout>

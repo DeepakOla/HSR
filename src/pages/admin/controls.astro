@@ -95,6 +95,25 @@ const fees = await queryAll<any>(
           </label>
         </div>
 
+        <div class="grid-2" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem;">
+          <label class="field">
+            <span>Car Booking Fee Label (English)</span>
+            <input id="pc-car-label-en" value={settings?.car_fee_label_en ?? 'Express Slot Pass'} class="input" />
+          </label>
+          <label class="field">
+            <span>Car Booking Fee Label (Hindi)</span>
+            <input id="pc-car-label-hi" value={settings?.car_fee_label_hi ?? 'एक्सप्रेस स्लॉट पास'} class="input" />
+          </label>
+          <label class="field">
+            <span>Truck Booking Fee Label (English)</span>
+            <input id="pc-truck-label-en" value={settings?.truck_fee_label_en ?? 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee'} class="input" />
+          </label>
+          <label class="field">
+            <span>Truck Booking Fee Label (Hindi)</span>
+            <input id="pc-truck-label-hi" value={settings?.truck_fee_label_hi ?? 'सेम-डे ट्रक बे आरक्षण एवं वाहन समन्वय शुल्क'} class="input" />
+          </label>
+        </div>
+
         <label class="field">
           <span>National Consumer Helpline (NCH) Convergence Status</span>
           <input id="pc-nch" value={settings?.nch_partner_status ?? 'Convergence registration pending launch'} class="input" />
@@ -162,6 +181,10 @@ const fees = await queryAll<any>(
         grievance_officer_name: (document.getElementById('pc-go-name') as HTMLInputElement).value.trim(),
         grievance_officer_email: (document.getElementById('pc-go-email') as HTMLInputElement).value.trim(),
         grievance_officer_phone: (document.getElementById('pc-go-phone') as HTMLInputElement).value.trim(),
+        car_fee_label_en: (document.getElementById('pc-car-label-en') as HTMLInputElement).value.trim(),
+        car_fee_label_hi: (document.getElementById('pc-car-label-hi') as HTMLInputElement).value.trim(),
+        truck_fee_label_en: (document.getElementById('pc-truck-label-en') as HTMLInputElement).value.trim(),
+        truck_fee_label_hi: (document.getElementById('pc-truck-label-hi') as HTMLInputElement).value.trim(),
         nch_partner_status: (document.getElementById('pc-nch') as HTMLInputElement).value.trim(),
       };
 
@@ -188,6 +211,11 @@ const fees = await queryAll<any>(
     .btn-outline { border: 1px solid #0a1128; color: #0a1128; padding: 0.5rem 0.85rem; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 0.84rem; }
     .banner-law { background: #ecfeff; border: 1px solid #67e8f9; color: #164e63; border-radius: 10px; padding: 0.75rem 1rem; font-size: 0.86rem; margin-bottom: 1rem; }
     .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.25rem; }
+    :global(html.dark) .ctrl-head h1, :global(html.dark) .card h2 { color: #f8fafc; }
+    :global(html.dark) .btn-outline { border-color: #475569; color: #e2e8f0; }
+    :global(html.dark) .field { color: #cbd5e1; }
+    :global(html.dark) .banner-law { background: #0f172a; border-color: #0e7490; color: #bae6fd; }
+    :global(html.dark) .ledger-table th, :global(html.dark) .ledger-table td { border-color: #1e293b; }
     .card h2 { margin: 0 0 0.75rem; font-size: 1.1rem; color: #0a1128; }
     .stack { display: flex; flex-direction: column; gap: 0.85rem; }
     .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }

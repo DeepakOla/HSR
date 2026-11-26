@@ -19,6 +19,10 @@ const platformUpdateSchema = z
     grievance_officer_email: z.email().max(160).optional(),
     grievance_officer_phone: z.string().trim().min(7).max(20).optional(),
     nch_partner_status: z.string().trim().min(3).max(160).optional(),
+    car_fee_label_en: z.string().trim().min(2).max(120).optional(),
+    car_fee_label_hi: z.string().trim().min(2).max(160).optional(),
+    truck_fee_label_en: z.string().trim().min(2).max(160).optional(),
+    truck_fee_label_hi: z.string().trim().min(2).max(200).optional(),
   })
   .strict();
 
@@ -129,6 +133,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   const p = parsed.data;
+  const feeLabels = [
+    p.car_fee_label_en,
+    p.car_fee_label_hi,
+    p.truck_fee_label_en,
+    p.truck_fee_label_hi,
+  ];
+  if (feeLabels.some((lbl) => lbl && /advance\s+booking\s+fee/i.test(lbl))) {
+    return errorResponse(
+      'Fee labels must not refer to "Advance Booking Fee" — use Express Slot Pass or VAHAN Coordination Fee framing.',
+      400,
+      'INVALID_FEE_LABEL'
+    );
+  }
+
   const db = getDb({ locals } as any);
   const current = await db.prepare('SELECT * FROM platform_settings WHERE id = 1').first<any>();
 
@@ -156,6 +174,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
            grievance_officer_email = COALESCE(?, grievance_officer_email),
            grievance_officer_phone = COALESCE(?, grievance_officer_phone),
            nch_partner_status = COALESCE(?, nch_partner_status),
+           car_fee_label_en = COALESCE(?, car_fee_label_en),
+           car_fee_label_hi = COALESCE(?, car_fee_label_hi),
+           truck_fee_label_en = COALESCE(?, truck_fee_label_en),
+           truck_fee_label_hi = COALESCE(?, truck_fee_label_hi),
            updated_at = datetime('now')
        WHERE id = 1`
     )
@@ -171,7 +193,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       p.grievance_officer_name ?? null,
       p.grievance_officer_email ?? null,
       p.grievance_officer_phone ?? null,
-      p.nch_partner_status ?? null
+      p.nch_partner_status ?? null,
+      p.car_fee_label_en ?? null,
+      p.car_fee_label_hi ?? null,
+      p.truck_fee_label_en ?? null,
+      p.truck_fee_label_hi ?? null
     )
     .run();
 

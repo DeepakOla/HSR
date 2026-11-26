@@ -4,9 +4,14 @@ import { getRuntimeEnv } from '../../../../lib/runtime-env';
 import {
   createStaffSessionToken,
   getStaffContext,
+  isHttpsRequest,
   SESSION_COOKIE_NAME,
+  verifyAccessJwt,
+  verifyStaffPassword,
   type StaffRole,
 } from '../../../../lib/auth';
+import { validateOrigin } from '../../../../lib/security';
+import { checkRateLimit, limitKey } from '../../../../lib/rate-limit';
 import { jsonResponse, errorResponse } from '../../../../lib/utils';
 
 export const prerender = false;
@@ -21,41 +26,105 @@ export const GET: APIRoute = async ({ request, locals }) => {
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
+  const originErr = validateOrigin(request);
+  if (originErr) return originErr;
+
+  if (!checkRateLimit(limitKey(request, 'staff-session'), 15, 60_000)) {
+    return errorResponse('Too many login attempts. Please try again shortly.', 429, 'RATE_LIMITED');
+  }
+
   const env = getRuntimeEnv(locals);
   const db = getDb({ locals });
 
-  let body: any;
+  let body: any = null;
   try {
-    body = await request.json();
+    const raw = await request.text();
+    body = raw ? JSON.parse(raw) : {};
   } catch {
     return errorResponse('Invalid JSON payload', 400, 'INVALID_BODY');
   }
 
-  const email = (body?.email || '').trim().toLowerCase();
+  const accessEmail = await verifyAccessJwt(request, env);
+  const requestedEmail = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const email = requestedEmail || accessEmail || '';
+
   if (!email || !email.includes('@')) {
     return errorResponse('Please provide a valid staff email address', 400, 'INVALID_EMAIL');
   }
 
-  const staffUser = await db
-    .prepare('SELECT id, email, role FROM staff_users WHERE lower(email) = ? AND is_active = 1')
-    .bind(email)
-    .first<{ id: number; email: string; role: StaffRole }>();
+  let staffUser: {
+    id: number;
+    email: string;
+    role: StaffRole;
+    staff_role?: string | null;
+    password_hash?: string | null;
+  } | null = null;
+
+  try {
+    staffUser = await db
+      .prepare('SELECT id, email, role, staff_role, password_hash FROM staff_users WHERE lower(email) = ? AND is_active = 1')
+      .bind(email)
+      .first();
+  } catch {
+    staffUser = await db
+      .prepare('SELECT id, email, role FROM staff_users WHERE lower(email) = ? AND is_active = 1')
+      .bind(email)
+      .first();
+  }
 
   if (!staffUser) {
     return errorResponse('Unauthorized staff email or account inactive', 401, 'INVALID_STAFF_ACCOUNT');
   }
 
-  const token = await createStaffSessionToken(staffUser.email, staffUser.role, env);
+  const accessVerified = Boolean(accessEmail && accessEmail === staffUser.email.toLowerCase());
+  if (!accessVerified) {
+    const credential =
+      typeof body?.password === 'string' && body.password.length > 0
+        ? body.password
+        : typeof body?.pin === 'string'
+          ? body.pin
+          : '';
+    const passwordVerified = await verifyStaffPassword(credential, staffUser.password_hash);
+    if (!passwordVerified) {
+      return errorResponse(
+        'Valid staff password/PIN or Cloudflare Access verification is required',
+        401,
+        'INVALID_CREDENTIALS'
+      );
+    }
+  }
 
-  const cookie = `${SESSION_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`;
+  try {
+    await db
+      .prepare("UPDATE staff_users SET last_login_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?")
+      .bind(staffUser.id)
+      .run();
+  } catch {
+    // Ignore if column absent in partial mock schema
+  }
+
+  const token = await createStaffSessionToken(staffUser.email, staffUser.role, env);
+  const secureFlag = isHttpsRequest(request) ? '; Secure' : '';
+  const cookie = `${SESSION_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${secureFlag}`;
+
+  const effectiveRole = staffUser.staff_role || (staffUser.role === 'OWNER' ? 'ADMIN_OWNER' : 'RECEPTIONIST');
+  const redirect =
+    staffUser.role === 'OWNER' || effectiveRole === 'ADMIN_OWNER'
+      ? '/admin/owner/'
+      : effectiveRole === 'TECHNICIAN'
+        ? '/staff/testing/'
+        : '/admin/reception/';
 
   return new Response(
     JSON.stringify({
       success: true,
       message: 'Authentication successful',
+      redirect,
       staff: {
+        id: Number(staffUser.id),
         email: staffUser.email,
         role: staffUser.role,
+        staffRole: effectiveRole,
       },
     }),
     {
@@ -69,8 +138,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
   );
 };
 
-export const DELETE: APIRoute = async () => {
-  const clearCookie = `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+export const DELETE: APIRoute = async ({ request }) => {
+  const originErr = validateOrigin(request);
+  if (originErr) return originErr;
+
+  const secureFlag = isHttpsRequest(request) ? '; Secure' : '';
+  const clearCookie = `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureFlag}`;
   return new Response(
     JSON.stringify({
       success: true,

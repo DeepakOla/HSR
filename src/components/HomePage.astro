@@ -5,7 +5,6 @@ import { inr } from '../lib/booking-wizard-helpers';
 import { getDb } from '../lib/db';
 import { fetchVehicleCategories } from '../lib/booking-engine';
 import DueDateChecker from './home/DueDateChecker';
-import ComplianceModal from './ComplianceModal.astro';
 import InlineBooking from './booking/InlineBooking';
 
 interface Props {
@@ -521,13 +520,13 @@ const subHeading = locale === 'en'
         <details class="faq-item">
           <summary class="faq-question">
             {locale === 'en'
-              ? 'What is the booking advance and cancellation policy?'
-              : 'बुकिंग अग्रिम और रद्दीकरण नीति क्या है?'}
+              ? 'What is the Express Slot Pass and cancellation/refund policy?'
+              : 'एक्सप्रेस स्लॉट पास और रद्दीकरण/रिफंड नीति क्या है?'}
           </summary>
           <p class="faq-answer">
             {locale === 'en'
-              ? 'Online booking requires a flat advance to lock your dedicated testing appointment slot and technician schedule. To prevent phantom reservations and protect slot capacity for waiting motorists, the booking advance is strictly non-refundable upon slot confirmation. The remaining balance is payable upon certificate and brass plate handover at our station.'
-              : 'समर्पित टेस्टिंग अपॉइंटमेंट स्लॉट और तकनीशियन का समय आरक्षित करने के लिए ऑनलाइन अग्रिम लिया जाता है। वास्तविक ग्राहकों के लिए स्लॉट क्षमता सुरक्षित रखने हेतु, स्लॉट पुष्टि के बाद बुकिंग अग्रिम अप्रतिदेय (non-refundable) है। शेष राशि परीक्षण पूर्ण होने एवं प्लेट लगने पर केंद्र पर देय होती है।'}
+              ? 'Confirmed appointments include a 12-hour free cancellation & rescheduling window, a 100% reciprocal refund within 5–7 business days if the station cannot service your verified slot, and transparent disclosures per our Refund Policy.'
+              : 'पुष्ट अपॉइंटमेंट में स्लॉट समय से 12 घंटे पहले तक निःशुल्क रद्दीकरण व पुनर्निर्धारण मिलता है; स्टेशन-पक्ष से रद्दीकरण पर 5–7 कार्यदिवसों में 100% रिफंड हमारी रिफंड नीति के अनुसार वापस किया जाता है।'}
           </p>
         </details>
 
@@ -1090,5 +1089,3 @@ const subHeading = locale === 'en'
     background: #e2e8f0;
   }
 </style>
-
-<ComplianceModal locale={locale} bookUrl={`/${locale}/book/`} />

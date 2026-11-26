@@ -14,6 +14,8 @@ export const createHoldSchema = z.object({
   mobile: z.string().trim().min(10).max(20),
   vehicleRegistration: z.string().trim().min(4).max(20),
   source: z.literal('WEB').default('WEB'),
+  promoCode: z.string().trim().max(50).optional().nullable(),
+  voucherCode: z.string().trim().max(50).optional().nullable(),
   idempotencyKey: z.string().trim().min(8).max(120),
 });
 

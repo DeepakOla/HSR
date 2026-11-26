@@ -58,8 +58,15 @@ export function otherLocale(locale: Locale): Locale {
 }
 
 export function localizePath(pathname: string, to: Locale): string {
-  const normalized = pathname.endsWith('/') ? pathname : `${pathname}/`;
-  if (normalized.startsWith('/en/')) return normalized.replace('/en/', `/${to}/`);
-  if (normalized.startsWith('/hi/')) return normalized.replace('/hi/', `/${to}/`);
-  return `/${to}/`;
+  const [rawPath, rawQuery] = pathname.split('?');
+  const normalized = rawPath.endsWith('/') ? rawPath : `${rawPath}/`;
+  if (normalized.startsWith('/en/')) {
+    return `${normalized.replace('/en/', `/${to}/`)}${rawQuery ? `?${rawQuery}` : ''}`;
+  }
+  if (normalized.startsWith('/hi/')) {
+    return `${normalized.replace('/hi/', `/${to}/`)}${rawQuery ? `?${rawQuery}` : ''}`;
+  }
+  const params = new URLSearchParams(rawQuery || '');
+  params.set('lang', to);
+  return `${normalized}?${params.toString()}`;
 }

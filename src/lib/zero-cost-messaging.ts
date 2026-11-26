@@ -132,3 +132,92 @@ export async function sendMetaFreeServiceReply(env: any, toDigits: string, text:
   }
 }
 
+export interface OtpDispatchOptions {
+  identifier: string;
+  channel: 'SMS_OTP' | 'WHATSAPP_OTP' | 'EMAIL_MAGIC_LINK';
+  code: string;
+  magicToken?: string | null;
+}
+
+export interface OtpDispatchResult {
+  dispatched: boolean;
+  provider: 'META_CLOUD_API' | 'SMS_GATEWAY' | 'WA_ME_FALLBACK' | 'NONE';
+  fallbackLink?: string;
+}
+
+export async function dispatchOtpChallenge(
+  env: Partial<Env> | undefined,
+  options: OtpDispatchOptions
+): Promise<OtpDispatchResult> {
+  const { identifier, channel, code } = options;
+
+  if (channel === 'EMAIL_MAGIC_LINK') {
+    if (env?.SMS_GATEWAY_URL) {
+      try {
+        const res = await fetch(env.SMS_GATEWAY_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(env.SMS_API_KEY ? { Authorization: `Bearer ${env.SMS_API_KEY}` } : {}),
+          },
+          body: JSON.stringify({
+            channel: 'EMAIL',
+            to: identifier,
+            message: `Your HSR verification code is ${code}. Valid for 10 minutes.`,
+          }),
+        });
+        if (res.ok) return { dispatched: true, provider: 'SMS_GATEWAY' };
+      } catch {
+        // Fall through
+      }
+    }
+    return { dispatched: false, provider: 'NONE' };
+  }
+
+  const digits = identifier.replace(/\D/g, '');
+  const messageText = `Your HSR CNG Hydrotesting verification OTP is ${code}. Valid for 10 minutes. Do not share with anyone.`;
+
+  // 1. WhatsApp via Meta Cloud API when configured
+  if (channel === 'WHATSAPP_OTP' && env?.META_WA_ACCESS_TOKEN && env?.META_WA_PHONE_NUMBER_ID) {
+    const sent = await sendMetaFreeServiceReply(env, digits, messageText);
+    if (sent) {
+      return { dispatched: true, provider: 'META_CLOUD_API' };
+    }
+  }
+
+  // 2. SMS Gateway when configured
+  if (env?.SMS_GATEWAY_URL) {
+    try {
+      const res = await fetch(env.SMS_GATEWAY_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(env.SMS_API_KEY ? { Authorization: `Bearer ${env.SMS_API_KEY}` } : {}),
+        },
+        body: JSON.stringify({
+          to: identifier,
+          channel,
+          message: messageText,
+        }),
+      });
+      if (res.ok) {
+        return { dispatched: true, provider: 'SMS_GATEWAY' };
+      }
+    } catch {
+      // Fall through to WhatsApp/wa.me fallback
+    }
+  }
+
+  // 3. Fallback to Meta Cloud API even if SMS_OTP was requested, if Meta WA is configured
+  if (env?.META_WA_ACCESS_TOKEN && env?.META_WA_PHONE_NUMBER_ID) {
+    const sent = await sendMetaFreeServiceReply(env, digits, messageText);
+    if (sent) {
+      return { dispatched: true, provider: 'META_CLOUD_API' };
+    }
+  }
+
+  // 4. Zero-cost wa.me fallback link (never returned to client in production)
+  const fallbackLink = generateDirectWaMeLink(identifier, messageText);
+  return { dispatched: false, provider: 'WA_ME_FALLBACK', fallbackLink };
+}
+

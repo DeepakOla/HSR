@@ -4,8 +4,11 @@ import {
   createCustomerSessionToken,
   CUSTOMER_SESSION_COOKIE_NAME,
 } from '../../../../lib/customer-auth';
+import { isHttpsRequest } from '../../../../lib/auth';
 import { jsonResponse, errorResponse } from '../../../../lib/utils';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
+import { validateOrigin } from '../../../../lib/security';
+import { checkRateLimit, limitKey } from '../../../../lib/rate-limit';
 import type {
   VerifyCustomerChallengeRequest,
   VerifyCustomerChallengeResponse,
@@ -14,6 +17,15 @@ import type {
 } from '../../../../types/hsr-contracts';
 
 export const POST: APIRoute = async ({ request, locals }) => {
+  if (request.headers.has('origin')) {
+    const originErr = validateOrigin(request);
+    if (originErr) return originErr;
+  }
+
+  if (!checkRateLimit(limitKey(request, 'customer-otp-verify'), 20, 60_000)) {
+    return errorResponse('Too many verification attempts. Please wait and try again.', 429, 'RATE_LIMITED');
+  }
+
   const env = getRuntimeEnv(locals);
   if (!env?.DB) {
     return errorResponse('Database connection unavailable', 500, 'DB_UNAVAILABLE');
@@ -235,12 +247,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
       env
     );
 
-    const isHttps = request.url.startsWith('https:');
+    const isHttps = isHttpsRequest(request);
     const secureFlag = isHttps ? '; Secure' : '';
     const cookieHeader = `${CUSTOMER_SESSION_COOKIE_NAME}=${sessionToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secureFlag}`;
-
-    const headers = new Headers();
-    headers.set('Set-Cookie', cookieHeader);
 
     const responsePayload: VerifyCustomerChallengeResponse = {
       authenticated: true,
@@ -259,6 +268,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       headers: {
         'Content-Type': 'application/json',
         'Set-Cookie': cookieHeader,
+        'Cache-Control': 'no-store',
       },
     });
   } catch (err: any) {

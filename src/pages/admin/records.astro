@@ -80,7 +80,7 @@ if (env?.DB) {
     </div>
 
     <!-- Central Registry Notice Banner -->
-    <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 0.85rem 1.15rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: 0.85rem; color: #166534; margin-bottom: 1.25rem;">
+    <div class="staff-subbox" style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 0.85rem 1.15rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: 0.85rem; color: #166534; margin-bottom: 1.25rem;">
       <div>
         <strong>📌 Central Database:</strong> Master Station Records archives all historical customer accounts, vehicle registrations, and issued certificates. To log a newly tested cylinder into the daily statutory PESO logbook, use the Cylinder Retest Register.
       </div>
@@ -311,7 +311,7 @@ if (env?.DB) {
                     <td class="font-mono-col">#{d.bookingId}</td>
                     <td class="font-mono-col">{d.uploadedAt?.slice(0, 10)}</td>
                     <td>
-                      <button class="admin-button secondary" onclick="alert('Viewing document preview')">
+                      <button type="button" class="admin-button secondary" data-doc-preview={d.id}>
                         Preview
                       </button>
                     </td>
@@ -351,7 +351,57 @@ if (env?.DB) {
         row.style.display = text.includes(q) ? '' : 'none';
       });
     }
+
+    const modal = document.getElementById('doc-preview-modal');
+    const modalBody = document.getElementById('doc-preview-body');
+    document.getElementById('doc-preview-close')?.addEventListener('click', () => {
+      if (modal) modal.hidden = true;
+    });
+    modal?.addEventListener('click', (e) => {
+      if (e.target === modal) modal.hidden = true;
+    });
+
+    document.querySelectorAll('[data-doc-preview]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const docId = btn.getAttribute('data-doc-preview');
+        if (!docId || !modal || !modalBody) return;
+        modal.hidden = false;
+        modalBody.innerHTML = '<p>Loading document record...</p>';
+        try {
+          const res = await fetch(`/api/admin/documents/?id=${encodeURIComponent(docId)}&mode=json`);
+          const json = await res.json();
+          if (!res.ok || !json.success) {
+            modalBody.innerHTML = `<p style="color:#dc2626">${json?.error?.message || 'Document preview unavailable.'}</p>`;
+            return;
+          }
+          const d = json.data.document;
+          const esc = (s) => String(s ?? '—').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          modalBody.innerHTML = `
+            <div style="display:grid;gap:0.5rem;font-size:0.88rem;">
+              <div><strong>File:</strong> ${esc(d.fileName)}</div>
+              <div><strong>Type:</strong> ${esc(d.docType)} (${esc(d.mimeType)})</div>
+              <div><strong>Booking ID:</strong> #${esc(d.bookingId)}</div>
+              <div><strong>R2 Key:</strong> <code>${esc(d.r2ObjectKey)}</code></div>
+              <div><strong>Uploaded:</strong> ${esc(d.createdAt)}</div>
+              ${d.r2Available ? `<a href="${esc(d.rawUrl)}" target="_blank" rel="noopener noreferrer" class="admin-button" style="display:inline-block;margin-top:0.5rem;text-decoration:none;">Open Raw Document ↗</a>` : '<p class="admin-note">R2 storage object unavailable in preview mode; metadata verified in D1.</p>'}
+            </div>
+          `;
+        } catch {
+          modalBody.innerHTML = '<p style="color:#dc2626">Network error loading document metadata.</p>';
+        }
+      });
+    });
   </script>
+
+  <div id="doc-preview-modal" hidden style="position:fixed;inset:0;background:rgba(10,17,40,0.65);z-index:10050;display:flex;align-items:center;justify-content:center;padding:1rem;">
+    <div class="admin-card" style="max-width:520px;width:100%;padding:1.5rem;position:relative;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.85rem;">
+        <h3 style="margin:0;">Document Preview</h3>
+        <button type="button" id="doc-preview-close" class="admin-button secondary">✕ Close</button>
+      </div>
+      <div id="doc-preview-body"></div>
+    </div>
+  </div>
 </AdminLayout>
 
 <style>

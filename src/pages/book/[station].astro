@@ -25,12 +25,14 @@ const platform = await db
 
 const pesoValid = Boolean(station.peso_license_no && station.peso_valid_until && String(station.peso_valid_until) >= todayIst);
 const isBookable = station.onboarding_status === 'PARTNER_ACTIVE' && pesoValid && platform?.booking_enabled !== 0;
+const carFeeLabel = platform?.car_fee_label_en?.trim() || 'Express Slot Pass';
+const truckFeeLabel = platform?.truck_fee_label_en?.trim() || 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee';
 ---
 
 <BaseLayout
   locale="en"
   title={`Book Slot at ${station.name}`}
-  description={`Reserve verified CNG cylinder hydrotesting at ${station.name} with transparent station gate tariff vs HSR booking fee disclosures.`}
+  description={`Reserve verified CNG cylinder hydrotesting at ${station.name} with transparent station gate tariff vs HSR platform slot fee disclosures.`}
   canonicalPath={`/book/${station.id}/`}
   businessName={settings.business_name_en}
   settings={settings}
@@ -46,7 +48,7 @@ const isBookable = station.onboarding_status === 'PARTNER_ACTIVE' && pesoValid &
           <div><span>PESO Valid Until</span><strong>{station.peso_valid_until || 'PENDING'}</strong></div>
           <div><span>GSTIN / Udyam</span><strong class="mono">{station.gstin || station.msme_udyam_no || 'As per invoice'}</strong></div>
           <div><span>Station Gate Tariff</span><strong>&#8377;{station.car_station_tariff_inr} (Car)</strong></div>
-          <div><span>HSR Convenience Fee</span><strong>&#8377;{station.default_car_platform_fee_inr} (Car) / &#8377;{station.default_truck_flat_platform_fee_inr} (Truck)</strong></div>
+          <div><span>{carFeeLabel} / Truck Reservation</span><strong>&#8377;{station.default_car_platform_fee_inr} (Car) / &#8377;{station.default_truck_flat_platform_fee_inr} (Truck)</strong></div>
           <div><span>GST Status</span><strong>{platform?.gst_enabled ? '18% GST Included on Fee' : '0% (No GST)'}</strong></div>
         </div>
       </div>
@@ -60,7 +62,18 @@ const isBookable = station.onboarding_status === 'PARTNER_ACTIVE' && pesoValid &
           </p>
         </div>
       ) : (
-        <form id="ms-book-form" class="checkout-card" data-station={station.id} data-car-tariff={station.car_station_tariff_inr} data-truck-tariff={station.truck_station_tariff_per_cyl_inr || station.car_station_tariff_inr} data-car-fee={station.default_car_platform_fee_inr} data-truck-fee={station.default_truck_flat_platform_fee_inr} data-noshow={platform?.truck_noshow_station_share_inr ?? 250}>
+        <form
+          id="ms-book-form"
+          class="checkout-card"
+          data-station={station.id}
+          data-car-tariff={station.car_station_tariff_inr}
+          data-truck-tariff={station.truck_station_tariff_per_cyl_inr ?? station.car_station_tariff_inr}
+          data-car-fee={station.default_car_platform_fee_inr}
+          data-truck-fee={station.default_truck_flat_platform_fee_inr}
+          data-car-fee-label={carFeeLabel}
+          data-truck-fee-label={truckFeeLabel}
+          data-noshow={platform?.truck_noshow_station_share_inr ?? 250}
+        >
           <div class="grid-2">
             <label class="field">
               <span>Preferred Date (Mon–Fri Only) *</span>
@@ -83,8 +96,8 @@ const isBookable = station.onboarding_status === 'PARTNER_ACTIVE' && pesoValid &
               </select>
             </label>
             <label class="field">
-              <span>Cylinders *</span>
-              <input type="number" id="ms-cyls" min="1" max="12" value="1" required class="input" />
+              <span>Cylinders (1–6 Self-Service) *</span>
+              <input type="number" id="ms-cyls" min="1" max="6" value="1" required class="input" />
             </label>
             <label class="field">
               <span>Max Cylinder Length (mm, optional)</span>
@@ -108,8 +121,8 @@ const isBookable = station.onboarding_status === 'PARTNER_ACTIVE' && pesoValid &
           </div>
 
           <div class="fare-split">
-            <div><span>Paid at Station Gate:</span><strong id="fee-station">&#8377;{station.car_station_tariff_inr}</strong></div>
-            <div><span>Separate HSR Booking Fee:</span><strong id="fee-hsr">&#8377;{station.default_car_platform_fee_inr}</strong></div>
+            <div><span>Paid at Station Gate:</span> <strong id="fee-station">&#8377;{station.car_station_tariff_inr}</strong></div>
+            <div><span id="fee-hsr-label">Separate {carFeeLabel}:</span> <strong id="fee-hsr">&#8377;{station.default_car_platform_fee_inr}</strong></div>
           </div>
 
           <label class="consent-box">
@@ -134,20 +147,33 @@ const isBookable = station.onboarding_status === 'PARTNER_ACTIVE' && pesoValid &
     const cylInput = document.getElementById('ms-cyls') as HTMLInputElement | null;
     const statusBox = document.getElementById('ms-status') as HTMLElement | null;
 
+    const parseNumAttr = (raw: string | undefined, fallback: number): number => {
+      if (raw === undefined || raw === null || raw.trim() === '') return fallback;
+      const n = Number(raw);
+      return Number.isFinite(n) ? n : fallback;
+    };
+
     const updateSplitPreview = () => {
       if (!form || !classSel || !cylInput) return;
       const cls = classSel.value;
-      const cyls = Math.max(1, Number(cylInput.value || 1));
-      const carTariff = Number(form.dataset.carTariff || 1800);
-      const truckTariff = Number(form.dataset.truckTariff || 1500);
-      const carFee = Number(form.dataset.carFee || 199);
-      const truckFee = Number(form.dataset.truckFee || 499);
+      const cyls = Math.min(6, Math.max(1, Number(cylInput.value || 1)));
+      const carTariff = parseNumAttr(form.dataset.carTariff, 0);
+      const truckTariff = parseNumAttr(form.dataset.truckTariff, carTariff);
+      const carFee = parseNumAttr(form.dataset.carFee, 0);
+      const truckFee = parseNumAttr(form.dataset.truckFee, 0);
+      const carLabel = form.dataset.carFeeLabel || 'Express Slot Pass';
+      const truckLabel = form.dataset.truckFeeLabel || 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee';
+
       const stPayable = cls === 'CAR' ? carTariff : truckTariff * cyls;
       const hsrPayable = cls === 'CAR' ? carFee : truckFee;
+      const activeFeeLabel = cls === 'TRUCK_BUS' ? truckLabel : carLabel;
+
       const elSt = document.getElementById('fee-station');
       const elHsr = document.getElementById('fee-hsr');
+      const elHsrLabel = document.getElementById('fee-hsr-label');
       if (elSt) elSt.textContent = `₹${stPayable}`;
       if (elHsr) elHsr.textContent = `₹${hsrPayable}`;
+      if (elHsrLabel) elHsrLabel.textContent = `Separate ${activeFeeLabel}:`;
     };
 
     const loadSlots = async () => {
@@ -170,9 +196,19 @@ const isBookable = station.onboarding_status === 'PARTNER_ACTIVE' && pesoValid &
     };
 
     if (form) {
+      if (classSel?.value === 'TRUCK_BUS' && cylInput) {
+        cylInput.value = '4';
+      }
+      updateSplitPreview();
       loadSlots();
       dateInput?.addEventListener('change', loadSlots);
-      classSel?.addEventListener('change', () => { updateSplitPreview(); loadSlots(); });
+      classSel?.addEventListener('change', () => {
+        if (cylInput) {
+          cylInput.value = classSel.value === 'TRUCK_BUS' ? '4' : '1';
+        }
+        updateSplitPreview();
+        loadSlots();
+      });
       cylInput?.addEventListener('input', updateSplitPreview);
 
       form.addEventListener('submit', async (e) => {
@@ -210,7 +246,14 @@ const isBookable = station.onboarding_status === 'PARTNER_ACTIVE' && pesoValid &
         }
         const d = json.data;
         statusBox.className = 'status-msg ok';
-        statusBox.innerHTML = `<strong>Slot Reserved (${d.status})!</strong><br/>Booking ID: <code>${d.bookingId}</code><br/>Gate Payable: ₹${d.stationPayableInr} | HSR Fee: ₹${d.platformFeeInr}<br/>Window: ${d.slotDate} (${d.slotTimeWindow})`;
+        const qrBlock = d.upiQrDataUrl
+          ? `<div style="margin-top:0.75rem;padding:0.75rem;background:#fff;border:1px solid #cbd5e1;border-radius:10px;display:inline-block;">
+               <div style="font-weight:700;margin-bottom:0.35rem;color:#0a1128;">Scan UPI QR (${d.platformFeeLabelSnapshot || 'Online Fee'}: ₹${d.platformFeeInr})</div>
+               <img src="${d.upiQrDataUrl}" alt="UPI Payment QR" width="160" height="160" style="display:block;border-radius:6px;" />
+               ${d.upiUri ? `<a href="${d.upiUri}" style="display:inline-block;margin-top:0.4rem;color:#ea580c;font-weight:700;text-decoration:underline;">Open in UPI App</a>` : ''}
+             </div>`
+          : '';
+        statusBox.innerHTML = `<strong>Slot Reserved (${d.status})!</strong><br/>Booking ID: <code>${d.bookingId}</code><br/>Gate Payable: ₹${d.stationPayableInr} | ${d.platformFeeLabelSnapshot || 'HSR Fee'}: ₹${d.platformFeeInr}<br/>Window: ${d.slotDate} (${d.slotTimeWindow})${qrBlock}`;
       });
     }
   </script>

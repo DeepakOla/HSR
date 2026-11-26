@@ -889,11 +889,31 @@ html.dark .commercials-table .cell-calc.text-navy {
 /* ==========================================================================
    Dark Mode Support (Precision Telemetry)
    ========================================================================== */
+html.dark body,
+html.dark .mgmt-body,
+html.dark .mgmt-canvas { background: #0b1120 !important; color: #f1f5f9 !important; }
+html.dark .admin-heading { border-color: #1e293b; }
 html.dark .admin-heading h1 { color: #f8fafc; }
 html.dark .admin-eyebrow { color: #94a3b8; }
 html.dark .admin-subtitle { color: #cbd5e1; }
-html.dark .admin-card { background: #131b2e; border-color: #1e293b; color: #f1f5f9; }
-html.dark .admin-section-title { color: #f8fafc; }
+html.dark .admin-card,
+html.dark .card,
+html.dark .panel,
+html.dark .stat-card,
+html.dark .kpi-card,
+html.dark .filter-card,
+html.dark .mgmt-card,
+html.dark .table-wrap,
+html.dark .ops-card,
+html.dark .mgmt-content .card,
+html.dark .mgmt-content .panel { background: #131b2e !important; border-color: #1e293b !important; color: #f1f5f9 !important; }
+html.dark .admin-section-title,
+html.dark .card h2,
+html.dark .card h3,
+html.dark .panel h2,
+html.dark .panel h3,
+html.dark .stat-val,
+html.dark .kpi-val { color: #f8fafc !important; }
 html.dark .admin-inline, html.dark .admin-lang { background: #1e293b; border-color: #334155; color: #f1f5f9; }
 html.dark .admin-inline .admin-control { color: #f8fafc; }
 html.dark .admin-metrics .admin-card { background: #131b2e; }
@@ -904,12 +924,30 @@ html.dark .admin-slot { background: #1e293b; border-color: #334155; }
 html.dark .admin-slot:hover { background: #26334d; border-color: #38bdf8; }
 html.dark .admin-slot-head { color: #f8fafc; }
 html.dark .admin-slot-sub { color: #94a3b8; }
-html.dark .admin-input, html.dark .admin-select, html.dark .admin-textarea { background: #1e293b; border-color: #334155; color: #f8fafc; }
-html.dark .admin-field { color: #cbd5e1; }
-html.dark .admin-button.secondary { background: #1e293b; color: #f8fafc; border-color: #334155; }
+html.dark .admin-input,
+html.dark .admin-select,
+html.dark .admin-textarea,
+html.dark .mgmt-content input:not([type="checkbox"]):not([type="radio"]),
+html.dark .mgmt-content select,
+html.dark .mgmt-content textarea { background: #1e293b !important; border-color: #334155 !important; color: #f8fafc !important; }
+html.dark .admin-field,
+html.dark .mgmt-content label { color: #cbd5e1; }
+html.dark .admin-button.secondary,
+html.dark .mgmt-btn,
+html.dark .btn-secondary { background: #1e293b; color: #f8fafc; border-color: #334155; }
 html.dark .admin-table-wrap { background: #131b2e; border-color: #1e293b; }
-html.dark .admin-table th { background: #0f172a; border-color: #1e293b; color: #94a3b8; }
-html.dark .admin-table td { border-color: #1e293b; color: #e2e8f0; }
+html.dark .admin-table th,
+html.dark .mgmt-content th { background: #0f172a !important; border-color: #1e293b !important; color: #94a3b8 !important; }
+html.dark .mgmt-content .staff-subbox,
+html.dark .mgmt-content .owner-preview-box { background: #0f172a !important; border-color: #1e293b !important; color: #e2e8f0 !important; }
+html.dark .mgmt-content .vehicle-queue-card { background: #1e293b !important; border-color: #334155 !important; color: #f8fafc !important; }
+html.dark .mgmt-content .vehicle-queue-card.selected { background: #172554 !important; border-color: #38bdf8 !important; }
+html.dark .mgmt-content h1,
+html.dark .mgmt-content h2,
+html.dark .mgmt-content h3,
+html.dark .mgmt-content h4 { color: #f8fafc !important; }
+html.dark .admin-table td,
+html.dark .mgmt-content td { border-color: #1e293b !important; color: #e2e8f0 !important; }
 html.dark .admin-table tr:hover td { background: #1e293b; }
 html.dark .owner-category { background: #1e293b; border-color: #334155; }
 html.dark .owner-slot-table { background: #131b2e; border-color: #1e293b; }

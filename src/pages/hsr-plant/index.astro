@@ -1,0 +1,142 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import InlineBooking from '../../components/booking/InlineBooking';
+import { getDb, getBusinessSettings } from '../../lib/db';
+import { fetchVehicleCategories } from '../../lib/booking-engine';
+import { inr } from '../../lib/booking-wizard-helpers';
+
+const db = getDb(Astro);
+const [settings, categories, platformRow] = await Promise.all([
+  getBusinessSettings(db),
+  fetchVehicleCategories(db, 'en').catch(() => []),
+  db
+    .prepare(
+      `SELECT car_fee_label_en, truck_fee_label_en
+       FROM platform_settings WHERE id = 1`
+    )
+    .first<{ car_fee_label_en?: string | null; truck_fee_label_en?: string | null }>()
+    .catch(() => null),
+]);
+
+const publicAdvances = categories
+  .filter((c) => c.cylinderCount <= 6 && c.advancePaise !== null && c.advancePaise !== undefined)
+  .map((c) => c.advancePaise as number);
+const minAdvancePaise = publicAdvances.length > 0 ? Math.min(...publicAdvances) : null;
+
+const businessName = settings.business_name_en || 'HSR Green Energy';
+const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.city : 'Rewari';
+const carFeeLabel = platformRow?.car_fee_label_en?.trim() || 'Express Slot Pass';
+const truckFeeLabel =
+  platformRow?.truck_fee_label_en?.trim() || 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee';
+const passDisplay =
+  minAdvancePaise === null
+    ? 'Phone / WhatsApp Desk'
+    : minAdvancePaise === 0
+      ? `₹0 (${carFeeLabel})`
+      : `${inr(minAdvancePaise)} (${carFeeLabel})`;
+---
+
+<BaseLayout
+  locale="en"
+  title={`${businessName} Plant — CNG Cylinder Hydro Testing Station | ${cityName}`}
+  description={`Direct 20-minute arrival slot reservations at ${businessName} (${cityName}, Haryana). PESO Rule 35 300-bar hydrostatic stretch testing, brass compliance plate, and digital Form C certificate.`}
+  canonicalPath="/hsr-plant/"
+  businessName={businessName}
+  settings={settings}
+>
+  <section class="section" style="padding: 2.5rem 0 4rem;">
+    <div class="container">
+      <div class="plant-hero">
+        <span class="trust-badge trust-badge-amber">Flagship Plant • PESO Rule 35 &amp; IS 8451 Facility</span>
+        <h1>{businessName} Testing Station — {cityName}</h1>
+        <p class="lead">
+          Dedicated 20-minute arrival windows with 2 to 3 hour express turnaround, live AC customer lounge telemetry, stamped brass compliance plates, and instant digital Form C certification.
+        </p>
+
+        <div class="plant-highlights">
+          <div class="ph-card">
+            <span>Passenger Cars &amp; Taxis</span>
+            <strong>{passDisplay}</strong>
+            <small>12-hour free cancellation &amp; rescheduling included</small>
+          </div>
+          <div class="ph-card">
+            <span>Heavy Trucks &amp; Fleet Buses</span>
+            <strong>{truckFeeLabel}</strong>
+            <small>Up to 6 cylinders self-service; 7–12 cylinders via Reception Desk</small>
+          </div>
+          <div class="ph-card">
+            <span>Multi-Station Directory</span>
+            <strong><a href="/stations/" style="color: var(--color-orange-600);">Compare Nearby PESO Plants →</a></strong>
+            <small>Transparent independent gate tariffs across Haryana &amp; NCR</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="plant-booking-wrap">
+        <InlineBooking
+          client:load
+          locale="en"
+          stationPhone={settings.contact_phone}
+          stationCity={cityName}
+          initialFlatAdvancePaise={minAdvancePaise}
+        />
+      </div>
+    </div>
+  </section>
+
+  <style>
+    .plant-hero {
+      max-width: 960px;
+      margin: 0 auto 2rem;
+      text-align: center;
+    }
+    .plant-hero h1 {
+      font-size: clamp(1.85rem, 3.6vw, 2.5rem);
+      color: var(--color-navy-900);
+      margin: 0.7rem 0 0.6rem;
+      letter-spacing: -0.02em;
+    }
+    .lead {
+      color: var(--color-slate-600);
+      font-size: 1.05rem;
+      max-width: 720px;
+      margin: 0 auto 1.5rem;
+      line-height: 1.6;
+    }
+    .plant-highlights {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 0.9rem;
+      text-align: left;
+    }
+    .ph-card {
+      background: #ffffff;
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 1rem 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      box-shadow: var(--shadow-sm);
+    }
+    .ph-card span {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--color-slate-500);
+      letter-spacing: 0.04em;
+    }
+    .ph-card strong {
+      font-size: 1rem;
+      color: var(--color-navy-900);
+    }
+    .ph-card small {
+      font-size: 0.78rem;
+      color: var(--color-slate-600);
+    }
+    .plant-booking-wrap {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+  </style>
+</BaseLayout>
