@@ -69,46 +69,39 @@ const subHeading = locale === 'en'
 <section class="section hero-section" id="hero">
   <div class="container hero-grid">
     <div class="hero-content">
-      <div class="hero-brand-badge">
-        <img src={settings.brand_logo_url || '/images/hsr-gauge-logo.jpg'} alt={`${businessName || 'HSR'} CNG`} class="hero-gauge-logo" width="48" height="48" />
-        <div class="trust-badge trust-badge-amber">
-          ⚡ {locale === 'en' ? 'Authorized Testing Station Network • Online CNG Hydro Testing Booking' : 'अधिकृत टेस्टिंग स्टेशन नेटवर्क • ऑनलाइन सीएनजी हाइड्रो टेस्टिंग बुकिंग'}
-        </div>
-      </div>
-      <p class="hero-brand">{businessName || 'HSR'}</p>
+      <p class="hero-eyebrow">
+        {locale === 'en'
+          ? 'Authorized Testing Station Network · Rewari, Haryana'
+          : 'अधिकृत टेस्टिंग स्टेशन नेटवर्क · रेवाड़ी, हरियाणा'}
+      </p>
       <h1 class="hero-title">{heading}</h1>
       <p class="hero-subtitle-trust">
         {subHeading}
       </p>
 
-      <!-- Trust Badges (3 key pillars) -->
-      <div class="hero-trust-badges">
-        <div class="trust-badge-pill">
-          <span class="trust-pill-icon">🛡️</span>
+      <!-- Key Statutory Pillars (inline spec strip, zero pill clutter) -->
+      <ul class="hero-pillars">
+        <li>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
           <span>{locale === 'en' ? 'Rule 35 Statutory Standard' : 'नियम 35 वैधानिक मानक'}</span>
-        </div>
-        <div class="trust-badge-pill">
-          <span class="trust-pill-icon">📜</span>
-          <span>{locale === 'en' ? 'Govt-Approved Plate & Certificate' : 'सरकारी अनुमोदित प्लेट एवं प्रमाणपत्र'}</span>
-        </div>
-        <div class="trust-badge-pill">
-          <span class="trust-pill-icon">⚡</span>
+        </li>
+        <li>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+          <span>{locale === 'en' ? 'Stamped Brass Plate & Form C' : 'पीतल प्लेट एवं फॉर्म C प्रमाणपत्र'}</span>
+        </li>
+        <li>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
           <span>{locale === 'en' ? '2-Hour Express Service' : '2 घंटे एक्सप्रेस सेवा'}</span>
-        </div>
-      </div>
+        </li>
+      </ul>
 
       <div class="hero-actions">
         <a class="btn btn-primary hero-btn-main" href="#booking-form">
-          ⚡ {locale === 'en' ? 'Book Hydrotesting Now' : 'अभी हाइड्रो टेस्टिंग बुक करें'} →
+          {locale === 'en' ? 'Book Hydrotesting Now' : 'अभी हाइड्रो टेस्टिंग बुक करें'}
         </a>
         <button type="button" class="btn btn-secondary hero-btn-notice" id="open-compliance-notice-btn">
-          📋 {locale === 'en' ? 'Rule 35 Notice & Checker' : 'नियम 35 सूचना एवं जाँच'}
+          {locale === 'en' ? 'Rule 35 Notice & Checker' : 'नियम 35 सूचना एवं जाँच'}
         </button>
-        {phoneReady && (
-          <a class="btn btn-secondary" href={`tel:${settings.contact_phone}`}>
-            📞 {locale === 'en' ? 'Call Centre' : 'कॉल करें'}
-          </a>
-        )}
       </div>
     </div>
 
@@ -116,24 +109,20 @@ const subHeading = locale === 'en'
       <div class="hero-visual-card">
         <img
           src="/images/hydro-test-rig.webp"
-          alt={locale === 'en' ? 'Automated high-pressure hydrostatic testing water jacket apparatus' : 'स्वचालित हाई-प्रेशर हाइड्रोस्टेटिक टेस्टिंग वाटर जैकेट उपकरण'}
+          alt={locale === 'en' ? 'High-pressure hydrostatic testing water jacket apparatus' : 'हाई-प्रेशर हाइड्रोस्टेटिक टेस्टिंग वाटर जैकेट उपकरण'}
           class="hero-img"
           loading="eager"
           width="600"
           height="400"
           fetchpriority="high"
         />
-        <div class="hero-overlay-badge">
-          <span class="telemetry-dot"></span>
-          <span class="telemetry-text">{locale === 'en' ? 'Calibration & Safety: Certified' : 'कैलिब्रेशन एवं सुरक्षा: प्रमाणित'}</span>
-        </div>
       </div>
     </div>
   </div>
 </section>
 
 <!-- SECTION 2: INTELLIGENT CNG DUE-DATE CHECKER -->
-<section class="section due-date-section" id="check-due-date" style="background: var(--color-slate-100); padding: 1.75rem 0;">
+<section class="section due-date-section" id="check-due-date">
   <div class="container">
     <DueDateChecker
       client:visible
@@ -146,41 +135,40 @@ const subHeading = locale === 'en'
 </section>
 
 <!-- SECTION: REFUSED AT CNG PUMP -->
-<section class="section refused-cng-section" id="refused-cng" style="background: #ffffff; padding: 3rem 0; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
+<section class="section refused-cng-section" id="refused-cng">
   <div class="container">
-    <div style="max-width: 860px; margin: 0 auto;">
-      <div style="display: inline-flex; align-items: center; gap: 0.5rem; background: #fee2e2; color: #991b1b; padding: 0.3rem 0.8rem; border-radius: 9999px; font-size: 0.82rem; font-weight: 700; margin-bottom: 0.75rem;">
-        <span>🛑</span>
-        <span>{locale === 'en' ? 'Refused CNG at the Pump?' : 'सीएनजी पंप पर गैस भरने से इंकार?'}</span>
-      </div>
-      <h2 style="font-size: clamp(1.65rem, 3vw, 2.1rem); color: var(--color-navy-900); margin-bottom: 1rem; line-height: 1.25;">
+    <div class="refused-inner">
+      <span class="status-tag-danger">
+        {locale === 'en' ? 'Refused CNG at the Pump?' : 'सीएनजी पंप पर गैस भरने से इंकार?'}
+      </span>
+      <h2 class="section-heading refused-heading">
         {locale === 'en' ? 'Why Fuel Stations Check Your Brass Compliance Plate' : 'सीएनजी पंप आपकी अनुपालन प्लेट क्यों चेक करते हैं?'}
       </h2>
-      <p style="font-size: 1rem; color: #475569; line-height: 1.6; margin-bottom: 1.25rem;">
+      <p class="section-subtext refused-lead">
         {locale === 'en'
           ? 'Under Rule 35 of the Gas Cylinders Rules 2016 and Section 190(2) of the Motor Vehicles Act, fuel attendants are legally prohibited from refilling any vehicle whose cylinder hydrotest validity has lapsed past 36 months. A missing, unreadable, or expired brass plate means an immediate refusal at all city gas distribution (CGD) pumps across India.'
           : 'गैस सिलेंडर नियम 2016 के नियम 35 और मोटर वाहन अधिनियम की धारा 190(2) के तहत, यदि किसी वाहन के सिलेंडर की 3-वर्षीय हाइड्रो टेस्टिंग वैधता समाप्त हो चुकी है, तो पंप कर्मी गैस भरने से तुरंत इंकार करने के लिए कानूनी रूप से बाध्य हैं। बिना वैध प्लेट के गैस भरवाना गैरकानूनी व असुरक्षित है।'}
       </p>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
-        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.25rem;">
-          <div style="font-size: 1.5rem; margin-bottom: 0.5rem;">📜</div>
-          <strong style="color: #0a1128; font-size: 0.95rem; display: block; margin-bottom: 0.35rem;">
-            {locale === 'en' ? 'Official Stamped Brass Plate' : 'मोहरबंद पीतल की प्लेट'}
-          </strong>
-          <p style="font-size: 0.85rem; color: #64748b; margin: 0; line-height: 1.45;">
+      <div class="deliverables-grid">
+        <div class="deliverable-card">
+          <div class="deliverable-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="7" y1="10" x2="17" y2="10"/><line x1="7" y1="14" x2="13" y2="14"/></svg>
+          </div>
+          <h3>{locale === 'en' ? 'Official Stamped Brass Plate' : 'मोहरबंद पीतल की प्लेट'}</h3>
+          <p>
             {locale === 'en'
               ? 'Our technicians rivet a permanent stamped brass plate near your filler valve showing the new 3-year expiry date.'
               : 'हमारे तकनीशियन फिलर वाल्व के पास एक आधिकारिक पीतल की प्लेट लगाते हैं जिस पर अगली 3-वर्षीय देय तारीख अंकित होती है।'}
           </p>
         </div>
 
-        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.25rem;">
-          <div style="font-size: 1.5rem; margin-bottom: 0.5rem;">📱</div>
-          <strong style="color: #0a1128; font-size: 0.95rem; display: block; margin-bottom: 0.35rem;">
-            {locale === 'en' ? 'Digital Form C Certificate' : 'डिजिटल फॉर्म सी प्रमाणपत्र'}
-          </strong>
-          <p style="font-size: 0.85rem; color: #64748b; margin: 0; line-height: 1.45;">
+        <div class="deliverable-card">
+          <div class="deliverable-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          </div>
+          <h3>{locale === 'en' ? 'Digital Form C Certificate' : 'डिजिटल फॉर्म सी प्रमाणपत्र'}</h3>
+          <p>
             {locale === 'en'
               ? 'Download your certified test report on WhatsApp and email, accepted across RTOs and insurance providers.'
               : 'व्हाट्सएप एवं ईमेल पर अपना आधिकारिक टेस्ट प्रमाणपत्र प्राप्त करें, जो आरटीओ और बीमा कंपनियों में पूर्णतः मान्य है।'}
@@ -188,12 +176,12 @@ const subHeading = locale === 'en'
         </div>
       </div>
 
-      <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+      <div class="refused-actions">
         <a href="#booking-form" class="btn btn-primary">
-          ⚡ {locale === 'en' ? 'Book Slot & Get Certified' : 'स्लॉट बुक करें व प्रमाणपत्र पाएं'} →
+          {locale === 'en' ? 'Book Slot & Get Certified' : 'स्लॉट बुक करें व प्रमाणपत्र पाएं'}
         </a>
         <a href="#process" class="btn btn-secondary">
-          🔬 {locale === 'en' ? 'See 5-Step Testing Standard' : '5-चरणीय परीक्षण विधि देखें'}
+          {locale === 'en' ? 'See 5-Step Testing Standard' : '5-चरणीय परीक्षण विधि देखें'}
         </a>
       </div>
     </div>
@@ -204,7 +192,7 @@ const subHeading = locale === 'en'
 <section class="section process-section" id="process">
   <div class="container">
     <div class="section-title-wrap">
-      <span class="trust-badge">{locale === 'en' ? 'Testing Methodology' : 'परीक्षण कार्यप्रणाली'}</span>
+      <span class="section-kicker">{locale === 'en' ? 'Testing Methodology' : 'परीक्षण कार्यप्रणाली'}</span>
       <h2 class="section-heading">
         {locale === 'en' ? 'Certified 5-Step Hydrostatic Testing Standard' : 'प्रमाणित 5-चरणीय हाइड्रोस्टेटिक टेस्टिंग मानक'}
       </h2>
@@ -250,116 +238,116 @@ const subHeading = locale === 'en'
 </section>
 
 <!-- SECTION: TRANSPARENT HSR PRICING -->
-<section class="section pricing-section" id="pricing" style="background: #f8fafc; padding: 3.5rem 0;">
+<section class="section pricing-section" id="pricing">
   <div class="container">
-    <div class="section-title-wrap" style="text-align: center; max-width: 720px; margin: 0 auto 2.5rem;">
-      <span class="trust-badge trust-badge-amber">💰 {locale === 'en' ? 'Statutory Transparency' : 'पारदर्शी शुल्क'}</span>
-      <h2 class="section-heading" style="font-size: clamp(1.85rem, 3.5vw, 2.3rem); margin: 0.5rem 0 0.5rem;">
+    <div class="section-title-wrap">
+      <span class="section-kicker">{locale === 'en' ? 'Statutory Transparency' : 'पारदर्शी शुल्क'}</span>
+      <h2 class="section-heading">
         {locale === 'en' ? 'Transparent Cylinder Hydro Testing Tariffs' : 'पारदर्शी सीएनजी सिलेंडर हाइड्रो टेस्टिंग दरें'}
       </h2>
-      <p class="section-subtext" style="color: #64748b; font-size: 1rem; margin: 0;">
+      <p class="section-subtext">
         {locale === 'en'
           ? `Flat ${advanceFormatted} advance locks your dedicated express slot. Balance payable on-site after testing & brass plate stamping. Zero hidden middleman markups.`
           : `फ्लैट ${advanceFormatted} अग्रिम से आपका समर्पित स्लॉट सुरक्षित होता है। शेष राशि परीक्षण पूर्ण होने पर देय। कोई छुपा हुआ शुल्क नहीं।`}
       </p>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.25rem; max-width: 1040px; margin: 0 auto 2rem;">
-      <div style="background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 16px; padding: 1.5rem; display: flex; flex-direction: column; justify-content: space-between;">
+    <div class="tariff-cards-grid">
+      <article class="tariff-card">
         <div>
-          <span style="font-size: 1.75rem; display: block; margin-bottom: 0.5rem;">🚗</span>
-          <h3 style="font-size: 1.15rem; color: #0a1128; margin-bottom: 0.35rem;">{locale === 'en' ? 'Passenger Car / Taxi' : 'यात्री कार / टैक्सी'}</h3>
-          <p style="font-size: 0.82rem; color: #64748b; margin-bottom: 1rem;">1 Cylinder (Sedan, Hatchback, Cab)</p>
-          <div style="margin-bottom: 1rem;">
-            <div style="font-size: 1.75rem; font-weight: 800; color: #0a1128;">₹2,950</div>
-            <span style="font-size: 0.78rem; color: #64748b;">(₹2,500 Base + 18% GST)</span>
+          <span class="tariff-cap">1 Cylinder</span>
+          <h3>{locale === 'en' ? 'Passenger Car / Taxi' : 'यात्री कार / टैक्सी'}</h3>
+          <p class="tariff-desc">Sedan, Hatchback, Cab</p>
+          <div class="tariff-price-block">
+            <div class="tariff-price font-mono-num">₹2,950</div>
+            <span class="tariff-tax">(₹2,500 Base + 18% GST)</span>
           </div>
-          <div style="font-size: 0.82rem; color: #334155; line-height: 1.5; border-top: 1px solid #f1f5f9; padding-top: 0.75rem;">
-            <div>⚡ <strong>{carTier.advLabel}</strong> {locale === 'en' ? (carTier.adv === 0 ? 'Free reservation' : carTier.adv === null ? 'Booking mode' : 'Advance to lock slot') : 'बुकिंग मोड'}</div>
-            <div class="tariff-balance-chip">🏷️ <strong>{carBalanceFormatted}</strong> {locale === 'en' ? (carTier.adv ? 'Balance upon handover' : 'Payable at station') : 'केंद्र पर देय राशि'}</div>
+          <div class="tariff-split">
+            <div><strong>{carTier.advLabel}</strong> {locale === 'en' ? (carTier.adv === 0 ? 'Free reservation' : carTier.adv === null ? 'Booking mode' : 'Online advance') : 'बुकिंग मोड'}</div>
+            <div class="tariff-balance-chip"><strong>{carBalanceFormatted}</strong> {locale === 'en' ? (carTier.adv ? 'Balance at station' : 'Payable at station') : 'केंद्र पर देय राशि'}</div>
           </div>
         </div>
-        <a href="#booking-form" class="btn btn-primary" style="margin-top: 1.25rem; text-align: center; font-size: 0.88rem; width: 100%;">
-          {locale === 'en' ? 'Book Car Slot →' : 'कार स्लॉट बुक करें →'}
+        <a href="#booking-form" class="btn btn-primary tariff-cta">
+          {locale === 'en' ? 'Book Car Slot' : 'कार स्लॉट बुक करें'}
         </a>
-      </div>
+      </article>
 
-      <div style="background: #ffffff; border: 2px solid #ea580c; border-radius: 16px; padding: 1.5rem; display: flex; flex-direction: column; justify-content: space-between; position: relative;">
-        <span style="position: absolute; top: -11px; right: 16px; background: #ea580c; color: #fff; font-size: 0.72rem; font-weight: 800; padding: 0.15rem 0.6rem; border-radius: 9999px;">
-          POPULAR
-        </span>
+      <article class="tariff-card">
         <div>
-          <span style="font-size: 1.75rem; display: block; margin-bottom: 0.5rem;">🚕</span>
-          <h3 style="font-size: 1.15rem; color: #0a1128; margin-bottom: 0.35rem;">{locale === 'en' ? 'Dual-Cylinder Vehicle' : 'दो-सिलेंडर वाहन'}</h3>
-          <p style="font-size: 0.82rem; color: #64748b; margin-bottom: 1rem;">2 Cylinders (Twin-Tank Cabs & Sedans)</p>
-          <div style="margin-bottom: 1rem;">
-            <div style="font-size: 1.75rem; font-weight: 800; color: #0a1128;">₹5,900</div>
-            <span style="font-size: 0.78rem; color: #64748b;">(₹5,000 Base + 18% GST)</span>
+          <span class="tariff-cap">2 Cylinders</span>
+          <h3>{locale === 'en' ? 'Dual-Cylinder Vehicle' : 'दो-सिलेंडर वाहन'}</h3>
+          <p class="tariff-desc">Twin-Tank Cabs &amp; Sedans</p>
+          <div class="tariff-price-block">
+            <div class="tariff-price font-mono-num">₹5,900</div>
+            <span class="tariff-tax">(₹5,000 Base + 18% GST)</span>
           </div>
-          <div style="font-size: 0.82rem; color: #334155; line-height: 1.5; border-top: 1px solid #f1f5f9; padding-top: 0.75rem;">
-            <div>⚡ <strong>{dualTier.advLabel}</strong> {locale === 'en' ? (dualTier.adv === 0 ? 'Free reservation' : dualTier.adv === null ? 'Booking mode' : 'Advance to lock slot') : 'बुकिंग मोड'}</div>
-            <div class="tariff-balance-chip">🏷️ <strong>{dualBalanceFormatted}</strong> {locale === 'en' ? (dualTier.adv ? 'Balance upon handover' : 'Payable at station') : 'केंद्र पर देय राशि'}</div>
+          <div class="tariff-split">
+            <div><strong>{dualTier.advLabel}</strong> {locale === 'en' ? (dualTier.adv === 0 ? 'Free reservation' : dualTier.adv === null ? 'Booking mode' : 'Online advance') : 'बुकिंग मोड'}</div>
+            <div class="tariff-balance-chip"><strong>{dualBalanceFormatted}</strong> {locale === 'en' ? (dualTier.adv ? 'Balance at station' : 'Payable at station') : 'केंद्र पर देय राशि'}</div>
           </div>
         </div>
-        <a href="#booking-form" class="btn btn-primary" style="margin-top: 1.25rem; text-align: center; font-size: 0.88rem; width: 100%;">
-          {locale === 'en' ? 'Book 2-Cyl Slot →' : '2-सिलेंडर स्लॉट बुक करें →'}
+        <a href="#booking-form" class="btn btn-primary tariff-cta">
+          {locale === 'en' ? 'Book 2-Cyl Slot' : '2-सिलेंडर स्लॉट बुक करें'}
         </a>
-      </div>
+      </article>
 
-      <div style="background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 16px; padding: 1.5rem; display: flex; flex-direction: column; justify-content: space-between;">
+      <article class="tariff-card">
         <div>
-          <span style="font-size: 1.75rem; display: block; margin-bottom: 0.5rem;">🚐</span>
-          <h3 style="font-size: 1.15rem; color: #0a1128; margin-bottom: 0.35rem;">{locale === 'en' ? 'Commercial Van / Tempo' : 'कमर्शियल वैन / टेम्पो'}</h3>
-          <p style="font-size: 0.82rem; color: #64748b; margin-bottom: 1rem;">4 Cylinders (Delivery Vans, Compact LCVs)</p>
-          <div style="margin-bottom: 1rem;">
-            <div style="font-size: 1.75rem; font-weight: 800; color: #0a1128;">₹11,800</div>
-            <span style="font-size: 0.78rem; color: #64748b;">(₹10,000 Base + 18% GST)</span>
+          <span class="tariff-cap">4 Cylinders</span>
+          <h3>{locale === 'en' ? 'Commercial Van / Tempo' : 'कमर्शियल वैन / टेम्पो'}</h3>
+          <p class="tariff-desc">Delivery Vans &amp; Compact LCVs</p>
+          <div class="tariff-price-block">
+            <div class="tariff-price font-mono-num">₹11,800</div>
+            <span class="tariff-tax">(₹10,000 Base + 18% GST)</span>
           </div>
-          <div style="font-size: 0.82rem; color: #334155; line-height: 1.5; border-top: 1px solid #f1f5f9; padding-top: 0.75rem;">
-            <div>⚡ <strong>{vanTier.advLabel}</strong> {locale === 'en' ? (vanTier.adv === 0 ? 'Free reservation' : vanTier.adv === null ? 'Booking mode' : 'Advance to lock slot') : 'बुकिंग मोड'}</div>
-            <div class="tariff-balance-chip">🏷️ <strong>{vanBalanceFormatted}</strong> {locale === 'en' ? (vanTier.adv ? 'Balance upon handover' : 'Payable at station') : 'केंद्र पर देय राशि'}</div>
+          <div class="tariff-split">
+            <div><strong>{vanTier.advLabel}</strong> {locale === 'en' ? (vanTier.adv === 0 ? 'Free reservation' : vanTier.adv === null ? 'Booking mode' : 'Online advance') : 'बुकिंग मोड'}</div>
+            <div class="tariff-balance-chip"><strong>{vanBalanceFormatted}</strong> {locale === 'en' ? (vanTier.adv ? 'Balance at station' : 'Payable at station') : 'केंद्र पर देय राशि'}</div>
           </div>
         </div>
-        <a href="#booking-form" class="btn btn-primary" style="margin-top: 1.25rem; text-align: center; font-size: 0.88rem; width: 100%;">
-          {locale === 'en' ? 'Book Van Slot →' : 'वैन स्लॉट बुक करें →'}
+        <a href="#booking-form" class="btn btn-primary tariff-cta">
+          {locale === 'en' ? 'Book Van Slot' : 'वैन स्लॉट बुक करें'}
         </a>
-      </div>
+      </article>
 
-      <div style="background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 16px; padding: 1.5rem; display: flex; flex-direction: column; justify-content: space-between;">
+      <article class="tariff-card">
         <div>
-          <span style="font-size: 1.75rem; display: block; margin-bottom: 0.5rem;">🚛</span>
-          <h3 style="font-size: 1.15rem; color: #0a1128; margin-bottom: 0.35rem;">{locale === 'en' ? 'Heavy Commercial / Bus' : 'भारी कमर्शियल / बस'}</h3>
-          <p style="font-size: 0.82rem; color: #64748b; margin-bottom: 1rem;">6 Cylinders (Haulage Trucks & Buses)</p>
-          <div style="margin-bottom: 1rem;">
-            <div style="font-size: 1.75rem; font-weight: 800; color: #0a1128;">₹17,700</div>
-            <span style="font-size: 0.78rem; color: #64748b;">(₹15,000 Base + 18% GST)</span>
+          <span class="tariff-cap">6 Cylinders</span>
+          <h3>{locale === 'en' ? 'Heavy Commercial / Bus' : 'भारी कमर्शियल / बस'}</h3>
+          <p class="tariff-desc">Haulage Trucks &amp; Buses</p>
+          <div class="tariff-price-block">
+            <div class="tariff-price font-mono-num">₹17,700</div>
+            <span class="tariff-tax">(₹15,000 Base + 18% GST)</span>
           </div>
-          <div style="font-size: 0.82rem; color: #334155; line-height: 1.5; border-top: 1px solid #f1f5f9; padding-top: 0.75rem;">
-            <div>⚡ <strong>{truckTier.advLabel}</strong> {locale === 'en' ? (truckTier.adv === 0 ? 'Free reservation' : truckTier.adv === null ? 'Booking mode' : 'Advance to lock slot') : 'बुकिंग मोड'}</div>
-            <div class="tariff-balance-chip">🏷️ <strong>{truckBalanceFormatted}</strong> {locale === 'en' ? (truckTier.adv ? 'Balance upon handover' : 'Payable at station') : 'केंद्र पर देय राशि'}</div>
+          <div class="tariff-split">
+            <div><strong>{truckTier.advLabel}</strong> {locale === 'en' ? (truckTier.adv === 0 ? 'Free reservation' : truckTier.adv === null ? 'Booking mode' : 'Online advance') : 'बुकिंग मोड'}</div>
+            <div class="tariff-balance-chip"><strong>{truckBalanceFormatted}</strong> {locale === 'en' ? (truckTier.adv ? 'Balance at station' : 'Payable at station') : 'केंद्र पर देय राशि'}</div>
           </div>
         </div>
-        <a href="#booking-form" class="btn btn-primary" style="margin-top: 1.25rem; text-align: center; font-size: 0.88rem; width: 100%;">
-          {locale === 'en' ? 'Book Truck Slot →' : 'ट्रक स्लॉट बुक करें →'}
+        <a href="#booking-form" class="btn btn-primary tariff-cta">
+          {locale === 'en' ? 'Book Truck Slot' : 'ट्रक स्लॉट बुक करें'}
         </a>
-      </div>
+      </article>
     </div>
 
-    <div style="text-align: center; max-width: 680px; margin: 0 auto; font-size: 0.82rem; color: #64748b; line-height: 1.45;">
-      <span>⚠️ <strong>{locale === 'en' ? 'Per-Category Advance Policy:' : 'अग्रिम एवं भुगतान नीति:'}</strong> {locale === 'en' ? `Per-category advance policy (from ${advanceFormatted}) applies as shown on each tier above. See our refund policy before confirming.` : `प्रत्येक वाहन श्रेणी की अग्रिम (${advanceFormatted} से) या केंद्र भुगतान नीति ऊपर दर्शाई गई है।`}</span>
-    </div>
+    <p class="pricing-policy-note">
+      <strong>{locale === 'en' ? 'Per-Category Advance Policy:' : 'अग्रिम एवं भुगतान नीति:'}</strong>{' '}
+      {locale === 'en'
+        ? `Per-category advance policy (from ${advanceFormatted}) applies as shown on each tier above. See our refund policy before confirming.`
+        : `प्रत्येक वाहन श्रेणी की अग्रिम (${advanceFormatted} से) या केंद्र भुगतान नीति ऊपर दर्शाई गई है।`}
+    </p>
   </div>
 </section>
 
 <!-- SECTION 4: INLINE BOOKING WIZARD -->
-<section class="section booking-section" id="booking-form" style="background: #ffffff; padding: 3.5rem 0; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
+<section class="section booking-section" id="booking-form">
   <div class="container">
-    <div class="section-title-wrap" style="text-align: center; max-width: 720px; margin: 0 auto 2.5rem;">
-      <span class="trust-badge trust-badge-amber">⚡ {locale === 'en' ? 'Direct Slot Reservation' : 'सीधी स्लॉट बुकिंग'}</span>
-      <h2 class="section-heading" style="font-size: clamp(1.85rem, 3.5vw, 2.3rem); margin: 0.5rem 0 0.5rem;">
+    <div class="section-title-wrap">
+      <span class="section-kicker">{locale === 'en' ? 'Direct Slot Reservation' : 'सीधी स्लॉट बुकिंग'}</span>
+      <h2 class="section-heading">
         {locale === 'en' ? 'Book Cylinder Hydro Testing Appointment' : 'सिलेंडर हाइड्रो टेस्टिंग अपॉइंटमेंट बुक करें'}
       </h2>
-      <p class="section-subtext" style="color: #64748b; font-size: 1rem; margin: 0;">
+      <p class="section-subtext">
         {locale === 'en'
           ? `Lock your 20-minute testing slot in ${cityName}, Haryana. Official stamped brass plate & WhatsApp certificate in 2 to 3 hours.`
           : `${cityName}, हरियाणा में अपना 20-मिनट स्लॉट बुक करें। 2 से 3 घंटे में पीतल की प्लेट और व्हाट्सएप सर्टिफिकेट।`}
@@ -445,36 +433,36 @@ const subHeading = locale === 'en'
     <div class="location-grid">
       <!-- Facility Info Card -->
       <div class="facility-info-card">
-        <h3 class="facility-card-title">📍 {businessName || 'HSR'} {locale === 'en' ? 'Testing Station' : 'टेस्टिंग केंद्र'}</h3>
+        <h3 class="facility-card-title">{businessName || 'HSR'} {locale === 'en' ? 'Testing Station' : 'टेस्टिंग केंद्र'}</h3>
         <p class="facility-address">
           <strong>{locale === 'en' ? 'Facility Location:' : 'स्थान:'}</strong> {cityName}, Haryana, India
         </p>
 
         <div class="facility-meta-list">
           <div class="facility-meta-item">
-            <span>🕒 {locale === 'en' ? 'Working Hours:' : 'कार्य समय:'}</span>
+            <span>{locale === 'en' ? 'Working Hours:' : 'कार्य समय:'}</span>
             <strong>Monday – Saturday, 09:00 AM – 06:00 PM</strong>
           </div>
           <div class="facility-meta-item">
-            <span>⏱️ {locale === 'en' ? 'Turnaround Time:' : 'समय अवधि:'}</span>
+            <span>{locale === 'en' ? 'Turnaround Time:' : 'समय अवधि:'}</span>
             <strong>2 to 3 Hours per Vehicle</strong>
           </div>
           {phoneReady && (
             <div class="facility-meta-item">
-              <span>📞 {locale === 'en' ? 'Phone Desk:' : 'फ़ोन डेस्क:'}</span>
-              <a href={`tel:${settings.contact_phone}`} style={{ color: 'var(--color-steel-600)', fontWeight: 700 }}>
+              <span>{locale === 'en' ? 'Phone Desk:' : 'फ़ोन डेस्क:'}</span>
+              <a href={`tel:${settings.contact_phone}`} class="facility-phone-link">
                 {settings.contact_phone}
               </a>
             </div>
           )}
           {settings.whatsapp_number !== 'SETUP_REQUIRED' && (
             <div class="facility-meta-item">
-              <span>💬 WhatsApp:</span>
+              <span>WhatsApp:</span>
               <a
                 href={`https://wa.me/${settings.whatsapp_number.replace(/\D/g, '')}`}
                 target="_blank"
                 rel="noreferrer"
-                style={{ color: '#16a34a', fontWeight: 700 }}
+                class="facility-wa-link"
               >
                 {settings.whatsapp_number}
               </a>
@@ -483,8 +471,8 @@ const subHeading = locale === 'en'
         </div>
 
         {mapReady && (
-          <a href={settings.map_url} target="_blank" rel="noreferrer" class="btn btn-outline" style={{ width: '100%', marginTop: '1.25rem' }}>
-            🗺️ {locale === 'en' ? 'Open in Google Maps' : 'गूगल मैप्स में रास्ता देखें'}
+          <a href={settings.map_url} target="_blank" rel="noreferrer" class="btn btn-outline facility-map-btn">
+            {locale === 'en' ? 'Open in Google Maps' : 'गूगल मैप्स में रास्ता देखें'}
           </a>
         )}
       </div>
@@ -551,135 +539,287 @@ const subHeading = locale === 'en'
   /* Common Section Title Utilities */
   .section-title-wrap {
     text-align: center;
-    max-width: 720px;
-    margin: 0 auto 2.5rem;
+    max-width: 680px;
+    margin: 0 auto 2.25rem;
+  }
+  .section-kicker {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--color-action);
+    letter-spacing: 0.03em;
+    margin-bottom: 0.35rem;
   }
   .section-heading {
-    font-size: clamp(1.75rem, 3.5vw, 2.35rem);
+    font-size: clamp(1.75rem, 3.2vw, 2.25rem);
     color: var(--color-navy-900);
-    margin-top: 0.65rem;
-    margin-bottom: 0.75rem;
+    margin: 0 0 0.65rem;
     line-height: 1.2;
     letter-spacing: -0.02em;
   }
   .section-subtext {
     font-size: 1rem;
     color: var(--color-slate-600);
-    margin: 0;
+    margin: 0 auto;
     line-height: 1.6;
   }
 
   /* Section 1: Hero Styles */
   .hero-section {
-    padding-top: 3.5rem;
-    padding-bottom: 3.5rem;
+    padding-top: 2.75rem;
+    padding-bottom: 3rem;
   }
   .hero-grid {
     display: grid;
-    grid-template-columns: 1.25fr 1fr;
-    gap: 3rem;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 2.75rem;
     align-items: center;
   }
-  .hero-brand {
-    font-size: 1.05rem;
+  .hero-eyebrow {
+    font-size: 0.84rem;
     font-weight: 700;
     color: var(--color-steel-600);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    margin-top: 1rem;
-    margin-bottom: 0.5rem;
+    margin: 0 0 0.65rem;
   }
   .hero-title {
-    font-size: clamp(2rem, 4vw, 2.85rem);
-    line-height: 1.15;
-    margin-bottom: 1.25rem;
-    letter-spacing: -0.02em;
+    font-size: clamp(2rem, 3.8vw, 2.8rem);
+    line-height: 1.14;
+    margin-bottom: 1rem;
+    letter-spacing: -0.025em;
     color: var(--color-navy-900);
   }
-  .hero-description {
-    font-size: 1.1rem;
-    line-height: 1.65;
+  .hero-subtitle-trust {
+    font-size: 1.05rem;
+    line-height: 1.6;
     color: var(--color-slate-600);
-    margin-bottom: 2rem;
+    margin-bottom: 1.25rem;
+  }
+  .hero-pillars {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 1.65rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem 1.25rem;
+  }
+  .hero-pillars li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--color-slate-800);
+  }
+  .hero-pillars svg {
+    color: var(--color-success);
+    flex-shrink: 0;
   }
   .hero-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.85rem;
-    margin-bottom: 2.25rem;
+    gap: 0.75rem;
+    margin-bottom: 0.5rem;
   }
   .hero-btn-main {
     min-height: 48px;
     padding: 0.65rem 1.5rem;
     font-size: 1rem;
   }
-  .hero-specs-row {
-    display: flex;
-    align-items: center;
-    gap: 1.25rem;
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--border-default);
-    flex-wrap: wrap;
-  }
-  .spec-item strong {
-    display: block;
-    font-size: 1.35rem;
-    color: var(--color-navy-900);
-    line-height: 1.1;
-  }
-  .spec-item span {
-    font-size: 0.75rem;
-    color: var(--color-slate-600);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    font-weight: 600;
-  }
-  .spec-divider {
-    width: 1px;
-    height: 32px;
-    background-color: var(--border-default);
-  }
   .hero-visual-card {
-    position: relative;
     border-radius: var(--radius-lg);
     overflow: hidden;
-    box-shadow: var(--shadow-lg);
-    border: 1px solid var(--border-default);
+    box-shadow: var(--shadow-md);
+    border: 1px solid var(--border-subtle);
+    background: var(--color-slate-200);
   }
   .hero-img {
     display: block;
     width: 100%;
-    height: 100%;
-    min-height: 380px;
-    max-height: 440px;
+    height: auto;
+    aspect-ratio: 3 / 2;
     object-fit: cover;
-    background-color: var(--color-slate-200);
   }
-  .hero-overlay-badge {
-    position: absolute;
-    bottom: 1rem;
-    left: 1rem;
-    background: rgba(10, 17, 40, 0.85);
-    backdrop-filter: blur(4px);
-    border: 1px solid rgba(255, 255, 255, 0.2);
+
+  /* Section 2: Due Date Checker */
+  .due-date-section {
+    background: var(--color-slate-100);
+    padding: 2rem 0;
+    border-top: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  /* Section: Refused at CNG Pump */
+  .refused-cng-section {
+    background: #ffffff;
+    padding: 3.25rem 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .refused-inner {
+    max-width: 880px;
+    margin: 0 auto;
+  }
+  .status-tag-danger {
+    display: inline-block;
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+    border: 1px solid #fecaca;
+    padding: 0.25rem 0.75rem;
     border-radius: var(--radius-full);
-    padding: 0.4rem 0.85rem;
-    display: flex;
+    font-size: 0.8rem;
+    font-weight: 700;
+    margin-bottom: 0.75rem;
+  }
+  .refused-heading {
+    margin-bottom: 0.75rem;
+  }
+  .refused-lead {
+    margin: 0 0 1.5rem;
+    max-width: 72ch;
+  }
+  .deliverables-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+  .deliverable-card {
+    background: var(--color-slate-50);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 1.25rem;
+  }
+  .deliverable-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-md);
+    background: #ffffff;
+    border: 1px solid var(--border-subtle);
+    color: var(--color-navy-900);
+    display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
+    justify-content: center;
+    margin-bottom: 0.75rem;
   }
-  .telemetry-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background-color: #22c55e;
-    box-shadow: 0 0 8px #22c55e;
+  .deliverable-card h3 {
+    color: var(--color-navy-900);
+    font-size: 1rem;
+    margin: 0 0 0.35rem;
   }
-  .telemetry-text {
-    color: #ffffff;
-    font-size: 0.78rem;
-    font-weight: 600;
+  .deliverable-card p {
+    font-size: 0.88rem;
+    color: var(--color-slate-600);
+    margin: 0;
+    line-height: 1.5;
+  }
+  .refused-actions {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  /* Section: Pricing Tariffs */
+  .pricing-section {
+    background: var(--color-slate-50);
+    padding: 3.5rem 0;
+  }
+  .tariff-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 1.25rem;
+    max-width: 1080px;
+    margin: 0 auto 1.75rem;
+  }
+  .tariff-card {
+    background: #ffffff;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .tariff-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
+  .tariff-cap {
+    display: inline-block;
     font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--color-steel-600);
+    background: var(--color-steel-50);
+    padding: 0.2rem 0.55rem;
+    border-radius: var(--radius-sm);
+    margin-bottom: 0.65rem;
+  }
+  .tariff-card h3 {
+    font-size: 1.12rem;
+    color: var(--color-navy-900);
+    margin: 0 0 0.25rem;
+  }
+  .tariff-desc {
+    font-size: 0.84rem;
+    color: var(--color-slate-600);
+    margin: 0 0 1rem;
+  }
+  .tariff-price-block {
+    margin-bottom: 1rem;
+  }
+  .tariff-price {
+    font-size: 1.75rem;
+    font-weight: 800;
+    color: var(--color-navy-900);
+    line-height: 1.15;
+  }
+  .tariff-tax {
+    font-size: 0.78rem;
+    color: var(--color-slate-600);
+  }
+  .tariff-split {
+    font-size: 0.84rem;
+    color: var(--color-slate-700);
+    line-height: 1.55;
+    border-top: 1px solid var(--border-subtle);
+    padding-top: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .tariff-cta {
+    margin-top: 1.25rem;
+    width: 100%;
+    font-size: 0.9rem;
+  }
+  .pricing-policy-note {
+    text-align: center;
+    max-width: 680px;
+    margin: 0 auto;
+    font-size: 0.84rem;
+    color: var(--color-slate-600);
+    line-height: 1.5;
+  }
+
+  /* Section: Booking Wizard */
+  .booking-section {
+    background: #ffffff;
+    padding: 3.5rem 0;
+    border-top: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .facility-phone-link {
+    color: var(--color-steel-600);
+    font-weight: 700;
+  }
+  .facility-wa-link {
+    color: var(--color-success);
+    font-weight: 700;
+  }
+  .facility-map-btn {
+    width: 100%;
+    margin-top: 1.25rem;
   }
 
   /* Section 2: Pump Refusal Styles */
@@ -1042,50 +1182,13 @@ const subHeading = locale === 'en'
     }
   }
 
-  /* Hero Extensions: Brand Badge, Official Logo & Trust Badges */
-  .hero-brand-badge {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 0.75rem;
-  }
-  .hero-gauge-logo {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 2px solid #ea580c;
-    box-shadow: 0 2px 8px rgba(234, 88, 12, 0.25);
-  }
-  .hero-trust-badges {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.65rem;
-    margin: 1.25rem 0 1.5rem;
-  }
-  .trust-badge-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    background: #ffffff;
-    border: 1px solid #cbd5e1;
-    border-radius: 9999px;
-    padding: 0.35rem 0.85rem;
-    font-size: 0.82rem;
-    font-weight: 600;
-    color: #1e293b;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-  }
-  .trust-pill-icon {
-    font-size: 1rem;
-  }
   .hero-btn-notice {
-    background: #f1f5f9;
-    color: #0f172a;
-    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: var(--color-navy-900);
+    border: 1px solid var(--border-default);
     font-weight: 600;
   }
   .hero-btn-notice:hover {
-    background: #e2e8f0;
+    background: var(--color-slate-100);
   }
 </style>

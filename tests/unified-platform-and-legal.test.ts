@@ -497,4 +497,91 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
     expect(closedJson.data.slots).toHaveLength(0);
     expect(closedJson.data.dayClosedReason).toBe('Maintenance');
   });
+
+  it('Stage D: Phase 1 field-visit readiness — unconfirmed station defaults omitted & AGGREGATE_SURVEY fleet intake', async () => {
+    const db = createMockD1({ applyMigrations: true });
+    activeServer = await setupMockJwksServer();
+    const auth = await seedStaffAndCreateAuth(db, 'OWNER', 'owner@hsrgreenenergy.com', activeServer);
+
+    const ownerHeaders = new Headers(auth.headers);
+    ownerHeaders.set('content-type', 'application/json');
+    ownerHeaders.set('origin', 'https://hsr.example');
+
+    // Station saved during field visit with unknown capacity/tariff -> defaults to CALL_FOR_PRICE & unconfirmed cap
+    const stRes = await stationsPost({
+      request: new Request('https://hsr.example/api/admin/stations/', {
+        method: 'POST',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          id: 'field-visit-listed',
+          name: 'Field Visit Station',
+          district: 'Rewari',
+          cityOrHub: 'Bawal',
+          addressLine: 'NH-48 Bawal Service Lane',
+          contactName: 'Ramesh',
+          contactPhoneE164: '+919811001122',
+          whatsappPhoneE164: '+919811001122',
+          googleMapsUrl: 'https://maps.google.com/?q=28.08,76.58',
+          operatingHoursNotes: 'Mon-Sat 9:00 AM - 6:00 PM',
+          verificationNotes: 'Saw PESO license photo; owner agreed to directory listing only',
+          pesoVerified: true,
+          onboardingStatus: 'LISTED_UNCLAIMED',
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(stRes.status).toBe(201);
+
+    const savedStation = await db
+      .prepare('SELECT * FROM stations WHERE id = ?')
+      .bind('field-visit-listed')
+      .first<Record<string, any>>();
+    expect(savedStation?.pricing_display_mode).toBe('CALL_FOR_PRICE');
+    expect(savedStation?.booking_consent).toBe('LISTED_ONLY');
+    expect(savedStation?.daily_peso_cap_confirmed).toBe(0);
+    expect(savedStation?.car_station_tariff_inr).toBe(0);
+    expect(savedStation?.peso_verified).toBe(1);
+    expect(savedStation?.google_maps_url).toBe('https://maps.google.com/?q=28.08,76.58');
+
+    // Union / Fleet Aggregate Survey without individual vehicle registration or cylinder serial
+    const surveyRes = await fleetIntakePost({
+      request: new Request('https://hsr.example/api/admin/import-fleet-intake/', {
+        method: 'POST',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          mode: 'AGGREGATE_SURVEY',
+          unionOrCompanyName: 'Dharuhera Truck Union',
+          areaTown: 'Dharuhera',
+          contactPerson: 'Suresh Yadav',
+          phone: '9811334455',
+          whatsappPhone: '9811334455',
+          totalFleetVehicles: 60,
+          cngVehiclesCount: 28,
+          dueIn30Days: 8,
+          dueIn60Days: 10,
+          dueIn90Days: 10,
+          currentTestingCentre: 'Gurgaon Plant',
+          typicalPricePaidInr: 1550,
+          avgWaitDowntime: '3 days',
+          onlineBookingInterest: 'YES',
+          notes: 'Drivers lose 1 trip waiting at current plant',
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(surveyRes.status).toBe(200);
+    const surveyJson = (await surveyRes.json()) as any;
+    expect(surveyJson.data.surveyMode).toBe('AGGREGATE_SURVEY');
+    expect(surveyJson.data.visitId).toBeGreaterThan(0);
+
+    const visitRow = await db
+      .prepare('SELECT * FROM field_fleet_visits WHERE id = ?')
+      .bind(surveyJson.data.visitId)
+      .first<Record<string, any>>();
+    expect(visitRow?.survey_mode).toBe('AGGREGATE_SURVEY');
+    expect(visitRow?.union_or_company_name).toBe('Dharuhera Truck Union');
+    expect(visitRow?.due_in_30_days).toBe(8);
+    expect(visitRow?.typical_price_paid_inr).toBe(1550);
+    expect(visitRow?.online_booking_interest).toBe('YES');
+  });
 });

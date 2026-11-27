@@ -50,13 +50,25 @@ const stationUpsertSchema = z
     supportsCars: z.boolean().default(true),
     supportsHeavyTrucksBuses: z.boolean().default(false),
     maxCylinderLengthMm: z.number().int().min(500).max(5000).nullable().optional(),
-    dailyPesoCapCylinders: z.number().int().min(1).max(500).default(25),
-    carStationTariffInr: z.number().int().min(0).max(100_000),
+    dailyPesoCapCylinders: z.number().int().min(1).max(500).nullable().optional(),
+    carStationTariffInr: z.number().int().min(0).max(100_000).nullable().optional(),
     truckStationTariffPerCylInr: z.number().int().min(0).max(100_000).nullable().optional(),
+    pricingDisplayMode: z.enum(['FIXED', 'CALL_FOR_PRICE']).optional(),
+    bookingConsent: z.enum(['LISTED_ONLY', 'BOOKING_ENABLED']).optional(),
+    googleMapsUrl: z
+      .string()
+      .trim()
+      .max(500)
+      .refine((v) => !v || /^https?:\/\//i.test(v), 'Google Maps URL must start with http:// or https://')
+      .nullable()
+      .optional(),
+    operatingHoursNotes: z.string().trim().max(500).nullable().optional(),
+    verificationNotes: z.string().trim().max(500).nullable().optional(),
+    pesoVerified: z.boolean().default(false),
     feeModel: z.enum(['CUSTOMER_PLATFORM_FEE', 'WHOLESALE_SPREAD', 'SAAS_SUBSCRIPTION']).default('CUSTOMER_PLATFORM_FEE'),
-    defaultCarPlatformFeeInr: z.number().int().min(0).max(5000).default(199),
-    defaultTruckPlatformFeePerCylInr: z.number().int().min(0).max(5000).default(150),
-    defaultTruckFlatPlatformFeeInr: z.number().int().min(0).max(10000).default(499),
+    defaultCarPlatformFeeInr: z.number().int().min(0).max(5000).nullable().optional(),
+    defaultTruckPlatformFeePerCylInr: z.number().int().min(0).max(5000).nullable().optional(),
+    defaultTruckFlatPlatformFeeInr: z.number().int().min(0).max(10000).nullable().optional(),
     isSponsored: z.boolean().default(false),
     embedAllowedOrigins: z.string().trim().max(500).nullable().optional(),
     onboardingStatus: z.enum(['DRAFT', 'LISTED_UNCLAIMED', 'PARTNER_ACTIVE', 'PAUSED', 'SUSPENDED']).default('DRAFT'),
@@ -175,6 +187,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
   }
 
+  const resolvedPricingMode = s.pricingDisplayMode ?? (s.carStationTariffInr == null ? 'CALL_FOR_PRICE' : 'FIXED');
+  const resolvedBookingConsent = s.bookingConsent ?? (s.onboardingStatus === 'PARTNER_ACTIVE' ? 'BOOKING_ENABLED' : 'LISTED_ONLY');
+  const dailyPesoCapConfirmed = s.dailyPesoCapCylinders != null ? 1 : 0;
+  // Satisfy legacy NOT NULL CHECK (> 0) constraint without silently assuming 25; daily_peso_cap_confirmed tracks confirmation.
+  const persistedDailyPesoCap = s.dailyPesoCapCylinders ?? 1;
+  const persistedCarTariff = s.carStationTariffInr ?? 0;
+  const persistedCarFee = s.defaultCarPlatformFeeInr ?? 0;
+  const persistedTruckPerCylFee = s.defaultTruckPlatformFeePerCylInr ?? 0;
+  const persistedTruckFlatFee = s.defaultTruckFlatPlatformFeeInr ?? 0;
+
   const db = getDb({ locals } as any);
   await db
     .prepare(
@@ -182,11 +204,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
         id, name, legal_entity_name, peso_license_no, peso_station_code, peso_valid_until,
         gstin, msme_udyam_no, state, district, city_or_hub, address_line, pincode,
         latitude, longitude, contact_name, contact_phone_e164, whatsapp_phone_e164,
-        supports_cars, supports_heavy_trucks_buses, max_cylinder_length_mm, daily_peso_cap_cylinders,
-        car_station_tariff_inr, truck_station_tariff_per_cyl_inr, fee_model,
-        default_car_platform_fee_inr, default_truck_platform_fee_per_cyl_inr, default_truck_flat_platform_fee_inr,
+        supports_cars, supports_heavy_trucks_buses, max_cylinder_length_mm,
+        daily_peso_cap_cylinders, daily_peso_cap_confirmed,
+        car_station_tariff_inr, truck_station_tariff_per_cyl_inr, pricing_display_mode,
+        booking_consent, google_maps_url, operating_hours_notes, verification_notes, peso_verified,
+        fee_model, default_car_platform_fee_inr, default_truck_platform_fee_per_cyl_inr, default_truck_flat_platform_fee_inr,
         is_sponsored, embed_allowed_origins, onboarding_status, is_owned_by_hsr, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         legal_entity_name = excluded.legal_entity_name,
@@ -209,8 +233,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
         supports_heavy_trucks_buses = excluded.supports_heavy_trucks_buses,
         max_cylinder_length_mm = excluded.max_cylinder_length_mm,
         daily_peso_cap_cylinders = excluded.daily_peso_cap_cylinders,
+        daily_peso_cap_confirmed = excluded.daily_peso_cap_confirmed,
         car_station_tariff_inr = excluded.car_station_tariff_inr,
         truck_station_tariff_per_cyl_inr = excluded.truck_station_tariff_per_cyl_inr,
+        pricing_display_mode = excluded.pricing_display_mode,
+        booking_consent = excluded.booking_consent,
+        google_maps_url = excluded.google_maps_url,
+        operating_hours_notes = excluded.operating_hours_notes,
+        verification_notes = excluded.verification_notes,
+        peso_verified = excluded.peso_verified,
         fee_model = excluded.fee_model,
         default_car_platform_fee_inr = excluded.default_car_platform_fee_inr,
         default_truck_platform_fee_per_cyl_inr = excluded.default_truck_platform_fee_per_cyl_inr,
@@ -243,13 +274,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
       s.supportsCars ? 1 : 0,
       s.supportsHeavyTrucksBuses ? 1 : 0,
       s.maxCylinderLengthMm ?? null,
-      s.dailyPesoCapCylinders,
-      s.carStationTariffInr,
+      persistedDailyPesoCap,
+      dailyPesoCapConfirmed,
+      persistedCarTariff,
       s.truckStationTariffPerCylInr ?? null,
+      resolvedPricingMode,
+      resolvedBookingConsent,
+      s.googleMapsUrl || null,
+      s.operatingHoursNotes ?? null,
+      s.verificationNotes ?? null,
+      s.pesoVerified ? 1 : 0,
       s.feeModel,
-      s.defaultCarPlatformFeeInr,
-      s.defaultTruckPlatformFeePerCylInr,
-      s.defaultTruckFlatPlatformFeeInr,
+      persistedCarFee,
+      persistedTruckPerCylFee,
+      persistedTruckFlatFee,
       s.isSponsored ? 1 : 0,
       s.embedAllowedOrigins ?? null,
       s.onboardingStatus,

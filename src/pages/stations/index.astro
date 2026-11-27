@@ -85,7 +85,7 @@ const stations = await queryAll<any>(
                 <div class="st-actions">
                   <a href={`/stations/${s.id}/`} class="btn-outline">View PESO Details</a>
                   {canBookOnline ? (
-                    <a href={`/book/${s.id}/`} class="btn-primary">Book Mon–Fri Slot →</a>
+                    <a href={`/book/${s.id}/`} class="btn-primary">Book Mon–Fri Slot</a>
                   ) : (
                     <a href="/en/contact/" class="btn-muted">Request Callback</a>
                   )}

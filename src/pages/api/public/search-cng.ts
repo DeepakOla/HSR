@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { getDb, queryAll } from '../../../lib/db';
+import { todayInIndia } from '../../../lib/expiry';
 import { jsonResponse } from '../../../lib/utils';
 
 interface StationRecord {
@@ -11,13 +12,21 @@ interface StationRecord {
   address_line: string;
   landmark: string;
   pincode: string;
-  lat: number;
-  lng: number;
-  car_price_inr: number;
+  lat: number | null;
+  lng: number | null;
+  car_price_inr: number | null;
+  pricing_display_mode: string;
+  pricing_label: string;
   price_transparency_note: string;
-  median_turnaround_mins: number;
   accepts_maruti_eeco: number;
   supports_heavy_trucks: number;
+  max_cylinder_length_mm: number | null;
+  booking_consent: string;
+  can_book_online: boolean;
+  contact_phone_e164: string | null;
+  whatsapp_phone_e164: string | null;
+  google_maps_url: string | null;
+  operating_hours_notes: string | null;
   booking_mode_summary: string;
   refund_policy_summary: string;
   deduplication_and_audit_note: string;
@@ -30,33 +39,10 @@ const HUBS: Record<string, { lat: number; lng: number; label: string }> = {
   manesar: { lat: 28.3537, lng: 76.9388, label: 'IMT Manesar / Bilaspur Chowk (NH-48)' },
   dharuhera: { lat: 28.2054, lng: 76.7946, label: 'Dharuhera / Bhiwadi Bypass (NH-48)' },
   rewari: { lat: 28.192, lng: 76.6186, label: 'Rewari City / Mahendergarh Rd / Sec-1' },
+  bhiwadi: { lat: 28.2084, lng: 76.845, label: 'Bhiwadi Industrial Area' },
   bahadurgarh: { lat: 28.6924, lng: 76.924, label: 'Bahadurgarh / Jhajjar' },
   faridabad: { lat: 28.4089, lng: 77.3178, label: 'Faridabad / Ballabhgarh' },
 };
-
-const FALLBACK_STATIONS: StationRecord[] = [
-  {
-    id: 'hsr-primary',
-    station_name: 'HSR Green Energy (Rewari Corridor)',
-    is_hsr_flagship: 1,
-    peso_approval_no: 'SETUP_REQUIRED',
-    peso_doc_no: 'FORM-GCT',
-    address_line: 'Rewari Industrial Corridor (NH-48), Rewari, Haryana 123401',
-    landmark: 'Near NH-48 Express Exit & Toll Plaza',
-    pincode: '123401',
-    lat: 28.195,
-    lng: 76.625,
-    car_price_inr: 2950,
-    price_transparency_note: 'Direct slot booking with transparent gate vs online breakdown',
-    median_turnaround_mins: 120,
-    accepts_maruti_eeco: 1,
-    supports_heavy_trucks: 1,
-    booking_mode_summary: 'Online appointment slot or phone/WhatsApp coordination',
-    refund_policy_summary: '12-hour free cancellation window; full refund on station fault',
-    deduplication_and_audit_note: 'Corridor hub awaiting final facility PESO license activation.',
-    license_verification_badge: 'PRE_LAUNCH_PENDING',
-  },
-];
 
 const FEEDER_WARNINGS = [
   {
@@ -71,8 +57,9 @@ const FEEDER_WARNINGS = [
   },
 ];
 
-function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371; // Earth radius in km
+// Approximate straight-line Haversine * 1.28 curvature estimate — NOT actual road routing or live drive time.
+function calculateApproxDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
   const a =
@@ -82,7 +69,6 @@ function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: num
       Math.sin(dLon / 2) *
       Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  // Multiply by road winding curvature factor (approx 1.28x straight line)
   return Math.round(R * c * 1.28 * 10) / 10;
 }
 
@@ -91,6 +77,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const vehicleFilter = url.searchParams.get('vehicle') || 'ALL';
   const latParam = url.searchParams.get('lat');
   const lngParam = url.searchParams.get('lng');
+  const todayIst = todayInIndia();
 
   let liveStations: StationRecord[] = [];
   try {
@@ -98,38 +85,53 @@ export const GET: APIRoute = async ({ url, locals }) => {
     const dbRows = await queryAll<any>(
       db,
       `SELECT id, name, peso_license_no, address_line, district, city_or_hub, pincode,
-              latitude, longitude, car_station_tariff_inr, supports_cars,
-              supports_heavy_trucks_buses, onboarding_status, is_owned_by_hsr, peso_valid_until
+              latitude, longitude, car_station_tariff_inr, pricing_display_mode,
+              supports_cars, supports_heavy_trucks_buses, max_cylinder_length_mm,
+              onboarding_status, booking_consent, contact_phone_e164, whatsapp_phone_e164,
+              google_maps_url, operating_hours_notes, is_owned_by_hsr, peso_valid_until
        FROM stations
        WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
-       ORDER BY is_owned_by_hsr DESC, avg_rating DESC`
+       ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END ASC, avg_rating DESC, name ASC`
     );
-    liveStations = dbRows.map((row) => ({
-      id: row.id,
-      station_name: row.name,
-      is_hsr_flagship: Number(row.is_owned_by_hsr ?? 0),
-      peso_approval_no: row.peso_license_no || 'PENDING_VERIFICATION',
-      peso_doc_no: 'FORM-GCT',
-      address_line: row.address_line,
-      landmark: `${row.city_or_hub}, ${row.district}`,
-      pincode: row.pincode || '123401',
-      lat: Number(row.latitude ?? 28.195),
-      lng: Number(row.longitude ?? 76.625),
-      car_price_inr: Number(row.car_station_tariff_inr ?? 1800),
-      price_transparency_note: 'Station gate tariff shown separately from any platform booking fee',
-      median_turnaround_mins: 120,
-      accepts_maruti_eeco: Number(row.supports_cars ?? 1),
-      supports_heavy_trucks: Number(row.supports_heavy_trucks_buses ?? 0),
-      booking_mode_summary: row.onboarding_status === 'PARTNER_ACTIVE' ? 'Instant Mon-Fri slot reservation' : 'Directory listing only',
-      refund_policy_summary: '12-hour free cancellation; full refund if station cancels',
-      deduplication_and_audit_note: row.peso_valid_until ? `PESO License Valid Until ${row.peso_valid_until}` : 'PESO verification in progress',
-      license_verification_badge: row.onboarding_status,
-    }));
+    liveStations = dbRows.map((row) => {
+      const pesoValid = Boolean(row.peso_license_no && row.peso_valid_until && String(row.peso_valid_until) >= todayIst);
+      const canBookOnline = row.onboarding_status === 'PARTNER_ACTIVE' && pesoValid && row.booking_consent === 'BOOKING_ENABLED';
+      const pricingMode = row.pricing_display_mode === 'CALL_FOR_PRICE' || !row.car_station_tariff_inr ? 'CALL_FOR_PRICE' : 'FIXED';
+      const carPrice = pricingMode === 'FIXED' ? Number(row.car_station_tariff_inr) : null;
+      return {
+        id: row.id,
+        station_name: row.name,
+        is_hsr_flagship: Number(row.is_owned_by_hsr ?? 0),
+        peso_approval_no: row.peso_license_no || 'PENDING_VERIFICATION',
+        peso_doc_no: 'FORM-GCT',
+        address_line: row.address_line,
+        landmark: `${row.city_or_hub}, ${row.district}`,
+        pincode: row.pincode || '',
+        lat: row.latitude != null ? Number(row.latitude) : null,
+        lng: row.longitude != null ? Number(row.longitude) : null,
+        car_price_inr: carPrice,
+        pricing_display_mode: pricingMode,
+        pricing_label: carPrice != null ? `₹${carPrice}` : 'Call for Price',
+        price_transparency_note: 'Station gate tariff shown separately from any platform booking fee',
+        accepts_maruti_eeco: Number(row.supports_cars ?? 1),
+        supports_heavy_trucks: Number(row.supports_heavy_trucks_buses ?? 0),
+        max_cylinder_length_mm: row.max_cylinder_length_mm != null ? Number(row.max_cylinder_length_mm) : null,
+        booking_consent: row.booking_consent || 'LISTED_ONLY',
+        can_book_online: canBookOnline,
+        contact_phone_e164: row.contact_phone_e164 || null,
+        whatsapp_phone_e164: row.whatsapp_phone_e164 || null,
+        google_maps_url: row.google_maps_url || null,
+        operating_hours_notes: row.operating_hours_notes || null,
+        booking_mode_summary: canBookOnline ? 'Online slot booking enabled' : 'Verified station · Call or WhatsApp',
+        refund_policy_summary: '12-hour free cancellation; full refund if station cancels',
+        deduplication_and_audit_note: row.peso_valid_until ? `PESO License Valid Until ${row.peso_valid_until}` : 'PESO verification in progress',
+        license_verification_badge: row.onboarding_status,
+      };
+    });
   } catch {
-    // Fallback below if stations table is unavailable
+    // Return empty list honestly when DB is unavailable
+    liveStations = [];
   }
-
-  const sourceStations = liveStations.length > 0 ? liveStations : FALLBACK_STATIONS;
 
   let originLat: number;
   let originLng: number;
@@ -146,9 +148,8 @@ export const GET: APIRoute = async ({ url, locals }) => {
     originLabel = hub.label;
   }
 
-  // Filter stations based on vehicle type
-  const filtered = sourceStations.filter((s) => {
-    if (vehicleFilter === 'EECO') {
+  const filtered = liveStations.filter((s) => {
+    if (vehicleFilter === 'EECO' || vehicleFilter === 'CAR') {
       return s.accepts_maruti_eeco === 1;
     }
     if (vehicleFilter === 'TRUCK_BUS') {
@@ -157,23 +158,23 @@ export const GET: APIRoute = async ({ url, locals }) => {
     return true;
   });
 
-  // Calculate road distance and drive time
   const enriched = filtered.map((st) => {
-    const roadDistanceKm = calculateDistanceKm(originLat, originLng, st.lat, st.lng);
-    // Estimated drive speed ~42 km/h average in Haryana NCR corridors
-    const estimatedDriveMins = Math.max(12, Math.round((roadDistanceKm / 42) * 60));
+    const approxDistanceKm =
+      st.lat != null && st.lng != null
+        ? calculateApproxDistanceKm(originLat, originLng, st.lat, st.lng)
+        : null;
     return {
       ...st,
-      roadDistanceKm,
-      estimatedDriveMins,
+      approxDistanceKm,
     };
   });
 
-  // Sort: HSR flagship first, then by ascending road distance
   enriched.sort((a, b) => {
-    if (a.is_hsr_flagship && !b.is_hsr_flagship) return -1;
-    if (!a.is_hsr_flagship && b.is_hsr_flagship) return 1;
-    return a.roadDistanceKm - b.roadDistanceKm;
+    if (a.can_book_online !== b.can_book_online) return a.can_book_online ? -1 : 1;
+    if (a.approxDistanceKm == null && b.approxDistanceKm == null) return 0;
+    if (a.approxDistanceKm == null) return 1;
+    if (b.approxDistanceKm == null) return -1;
+    return a.approxDistanceKm - b.approxDistanceKm;
   });
 
   return jsonResponse({
@@ -186,6 +187,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       hub: hubParam,
       vehicle: vehicleFilter,
     },
+    distanceDisclaimer: 'Distances shown are approximate estimates, not live road routing.',
     stations: enriched,
     feederWarnings: FEEDER_WARNINGS,
   });

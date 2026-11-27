@@ -1,4 +1,16 @@
 import React, { useEffect, useState, lazy, Suspense } from 'react';
+import {
+  AlertTriangle,
+  Bell,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  HelpCircle,
+  Phone,
+  RotateCcw,
+  Search,
+  Tag,
+} from 'lucide-react';
 import type { Locale } from '../../lib/constants';
 
 const RetestDueModal = lazy(() => import('./RetestDueModal'));
@@ -196,7 +208,10 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
           {/* Line 1: Header / Title */}
           <div className="checker-compact-header">
             <div className="checker-title-inline">
-              <span className="metric-chip metric-cyan">🔍 {hindi ? 'वैधता जाँच' : 'Retest Due Checker'}</span>
+              <span className="metric-chip metric-cyan">
+                <Search size={13} strokeWidth={2.2} aria-hidden="true" />
+                <span>{hindi ? 'वैधता जाँच' : 'Retest Due Checker'}</span>
+              </span>
               <h3 className="checker-title-compact">
                 {hindi ? 'सीएनजी सिलेंडर रीटेस्ट ड्यू-डेट' : 'Check CNG Cylinder Retest Due Date'}
               </h3>
@@ -226,34 +241,24 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
                 />
               </div>
               <button type="submit" className="btn btn-primary checker-compact-btn" disabled={loading}>
-                {loading ? (hindi ? 'जाँच हो रही है...' : 'Checking...') : (hindi ? 'स्थिति जाँचें →' : 'Check Status →')}
+                {loading ? (hindi ? 'जाँच हो रही है...' : 'Checking...') : (hindi ? 'स्थिति जाँचें' : 'Check Status')}
               </button>
             </div>
           </form>
 
           {/* Quick 2-path action chips for vehicle owners who don't know cylinder dates */}
-          <div style={{ marginTop: '0.85rem', display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ marginTop: '0.35rem', display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
             <button
               type="button"
               onClick={() => {
                 setModalInitialPath('assist');
                 setModalOpen(true);
               }}
-              style={{
-                background: '#fff7ed',
-                border: '1.5px solid #ea580c',
-                color: '#c2410c',
-                fontSize: '0.82rem',
-                fontWeight: 700,
-                padding: '0.4rem 0.85rem',
-                borderRadius: '10px',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-              }}
+              className="btn btn-outline"
+              style={{ minHeight: '40px', padding: '0.4rem 0.85rem', fontSize: '0.84rem', borderColor: 'var(--color-action)', color: 'var(--color-action-active)' }}
             >
-              <span>🎁</span> {hindi ? 'तारीख नहीं पता? सहायता लें व ₹200 वाउचर पाएँ' : "Don't know test date? Get Help & ₹200 Voucher"}
+              <Tag size={15} strokeWidth={2} aria-hidden="true" />
+              <span>{hindi ? 'तारीख नहीं पता? सहायता लें व ₹200 वाउचर पाएँ' : "Don't know test date? Get Help & ₹200 Voucher"}</span>
             </button>
             <button
               type="button"
@@ -261,28 +266,19 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
                 setModalInitialPath('calculate');
                 setModalOpen(true);
               }}
-              style={{
-                background: '#f8fafc',
-                border: '1px solid #cbd5e1',
-                color: '#475569',
-                fontSize: '0.82rem',
-                fontWeight: 600,
-                padding: '0.4rem 0.85rem',
-                borderRadius: '10px',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-              }}
+              className="btn btn-secondary"
+              style={{ minHeight: '40px', padding: '0.4rem 0.85rem', fontSize: '0.84rem' }}
             >
-              <span>🔍</span> {hindi ? 'सिलेंडर प्लेट गाइड' : 'How to Read Cylinder Plate'}
+              <HelpCircle size={15} strokeWidth={2} aria-hidden="true" />
+              <span>{hindi ? 'सिलेंडर प्लेट गाइड' : 'How to Read Cylinder Plate'}</span>
             </button>
           </div>
 
           {/* Error Message */}
           {error && (
-            <div className="checker-error-alert" role="alert">
-              ⚠️ {error}
+            <div className="checker-error-alert" role="alert" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              <AlertTriangle size={16} strokeWidth={2} aria-hidden="true" />
+              <span>{error}</span>
             </div>
           )}
 
@@ -290,7 +286,7 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
           {notFoundMsg && showManualDateFallback && (
             <div className="checker-fallback-box">
               <div className="fallback-header">
-                <strong>💡 {hindi ? 'पिछला रिकॉर्ड उपलब्ध नहीं' : 'No Past HSR Record Found'}</strong>
+                <strong>{hindi ? 'पिछला रिकॉर्ड उपलब्ध नहीं' : 'No Past HSR Record Found'}</strong>
                 <p>{notFoundMsg}</p>
               </div>
 
@@ -321,12 +317,12 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
                     setModalInitialPath('assist');
                     setModalOpen(true);
                   }}
-                  style={{ background: '#fff7ed', border: '1.5px solid #ea580c', color: '#c2410c', fontWeight: 700 }}
                 >
-                  🎁 {hindi ? 'तारीख खोजने में सहायता लें (₹200 वाउचर)' : 'Help me find my due date (₹200 Voucher)'}
+                  <Tag size={15} strokeWidth={2} aria-hidden="true" />
+                  <span>{hindi ? 'तारीख खोजने में सहायता लें (₹200 वाउचर)' : 'Help me find my due date (₹200 Voucher)'}</span>
                 </button>
                 <a href={bookUrl} className="btn btn-primary">
-                  ⚡ {hindi ? 'नया स्लॉट बुक करें' : 'Book Appointment Slot'}
+                  {hindi ? 'नया स्लॉट बुक करें' : 'Book Appointment Slot'}
                 </a>
               </div>
             </div>
@@ -349,8 +345,14 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
                     </div>
                     <div className="result-status-badge">
                       <span className={`metric-chip ${isOverdue ? 'metric-fail' : isExpiringSoon ? 'metric-amber' : 'metric-pass'}`}>
-                        {isOverdue ? '🚨 ' : isExpiringSoon ? '⏳ ' : '✅ '}
-                        {rec.statusLabel}
+                        {isOverdue ? (
+                          <AlertTriangle size={13} strokeWidth={2.2} aria-hidden="true" />
+                        ) : isExpiringSoon ? (
+                          <Clock size={13} strokeWidth={2.2} aria-hidden="true" />
+                        ) : (
+                          <CheckCircle2 size={13} strokeWidth={2.2} aria-hidden="true" />
+                        )}
+                        <span>{rec.statusLabel}</span>
                       </span>
                     </div>
                   </div>
@@ -385,28 +387,29 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
                       <div className="urgent-refill-alert">
                         <span>
                           {isOverdue
-                            ? (hindi ? '⚠️ आपका सिलेंडर रीटेस्ट ओवरड्यू है। सीएनजी पंप पर गैस भरने से इंकार किया जा सकता है।' : '⚠️ Your cylinder testing is overdue. CNG fuel stations may refuse refilling.')
-                            : (hindi ? '💡 आपका परीक्षण जल्द ही देय है। पंप पर असुविधा से बचने के लिए समय पूर्व बुक करें।' : '💡 Testing is due shortly. Book in advance to avoid refilling disruption.')}
+                            ? (hindi ? 'आपका सिलेंडर रीटेस्ट ओवरड्यू है। सीएनजी पंप पर गैस भरने से इंकार किया जा सकता है।' : 'Your cylinder testing is overdue. CNG fuel stations may refuse refilling.')
+                            : (hindi ? 'आपका परीक्षण जल्द ही देय है। पंप पर असुविधा से बचने के लिए समय पूर्व बुक करें।' : 'Testing is due shortly. Book in advance to avoid refilling disruption.')}
                         </span>
                         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.5rem', alignItems: 'center' }}>
                           <a href={bookUrl} className="btn btn-primary result-book-btn">
-                            ⚡ {hindi ? 'तुरंत स्लॉट बुक करें' : 'Book Testing Appointment'}
+                            {hindi ? 'तुरंत स्लॉट बुक करें' : 'Book Testing Appointment'}
                           </a>
                           <button
                             type="button"
                             className="btn btn-secondary"
                             onClick={() => (window as any).openComplianceModal?.()}
-                            style={{ fontSize: '0.8rem', padding: '0.45rem 0.85rem' }}
+                            style={{ fontSize: '0.84rem', padding: '0.45rem 0.85rem', minHeight: '42px' }}
                           >
-                            📋 {hindi ? 'नियम 35 नोटिस देखें' : 'View Rule 35 Notice'}
+                            {hindi ? 'नियम 35 नोटिस देखें' : 'View Rule 35 Notice'}
                           </button>
                         </div>
                       </div>
                     ) : (
                       <div className="valid-safe-bar">
-                        <span>{hindi ? '✅ आपका सीएनजी सिलेंडर वर्तमान में वैधानिक मानकों के अनुसार प्रमाणित है।' : '✅ Your CNG cylinder is currently certified and compliant with safety norms.'}</span>
+                        <span>{hindi ? 'आपका सीएनजी सिलेंडर वर्तमान में वैधानिक मानकों के अनुसार प्रमाणित है।' : 'Your CNG cylinder is currently certified and compliant with safety norms.'}</span>
                         <a href={bookUrl} className="btn btn-outline" style={{ background: '#ffffff' }}>
-                          📅 {hindi ? 'अग्रिम में स्लॉट बुक करें' : 'Schedule Future Test'}
+                          <Calendar size={16} strokeWidth={2} aria-hidden="true" />
+                          <span>{hindi ? 'अग्रिम में स्लॉट बुक करें' : 'Schedule Future Test'}</span>
                         </a>
                       </div>
                     )}
@@ -416,7 +419,7 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
                   {remindersEnabled && (
                     <div className="retest-reminder-box">
                       <div className="reminder-header">
-                        <span className="reminder-icon">🔔</span>
+                        <Bell size={18} strokeWidth={2} aria-hidden="true" style={{ color: 'var(--color-steel-600)', flexShrink: 0, marginTop: '2px' }} />
                         <div className="reminder-text">
                           <strong>{hindi ? 'रीटेस्ट रिमाइंडर अलर्ट प्राप्त करें' : 'Get Free Expiry & Retest Reminder Alert'}</strong>
                           <p>{hindi ? 'अंतिम तारीख से 30 दिन पहले WhatsApp या SMS द्वारा सूचना प्राप्त करें।' : 'Receive timely WhatsApp / SMS alerts 30 days before statutory expiry to prevent pump refusal.'}</p>
@@ -424,8 +427,9 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
                       </div>
 
                       {reminderStatus[rec.registration]?.success ? (
-                        <div className="reminder-success-msg" role="status">
-                          ✅ {reminderStatus[rec.registration].message}
+                        <div className="reminder-success-msg" role="status" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                          <CheckCircle2 size={15} strokeWidth={2} aria-hidden="true" />
+                          <span>{reminderStatus[rec.registration].message}</span>
                         </div>
                       ) : (
                         <form onSubmit={(e) => handleSetReminder(e, rec.registration, rec.nextDueDate, rec.lastTestDate)} className="reminder-inline-form">
@@ -453,7 +457,7 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
                       )}
                       {reminderStatus[rec.registration]?.success === false && (
                         <div className="reminder-error-msg" role="alert">
-                          ⚠️ {reminderStatus[rec.registration].message}
+                          {reminderStatus[rec.registration].message}
                         </div>
                       )}
                     </div>
@@ -465,11 +469,13 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
 
           <div className="results-footer-row">
             <button type="button" onClick={resetForm} className="btn btn-secondary">
-              🔄 {hindi ? 'अन्य वाहन की जाँच करें' : 'Check Another Vehicle'}
+              <RotateCcw size={15} strokeWidth={2} aria-hidden="true" />
+              <span>{hindi ? 'अन्य वाहन की जाँच करें' : 'Check Another Vehicle'}</span>
             </button>
             {stationPhone && (
-              <a href={`tel:${stationPhone}`} className="contact-help-link">
-                📞 {hindi ? 'मदद चाहिए? कॉल करें: ' : 'Need assistance? Call: '} {stationPhone}
+              <a href={`tel:${stationPhone}`} className="contact-help-link" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                <Phone size={15} strokeWidth={2} aria-hidden="true" />
+                <span>{hindi ? 'मदद चाहिए? कॉल करें: ' : 'Need assistance? Call: '} {stationPhone}</span>
               </a>
             )}
           </div>
@@ -478,7 +484,7 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
 
       <div className="checker-disclaimer">
         <p>
-          ⚖️ {hindi
+          {hindi
             ? 'सूचनात्मक अनुस्मारक मात्र। आधिकारिक सिलेंडर मार्किंग, पीतल की प्लेट, टेस्टिंग प्रमाणपत्र एवं लागू गैस सिलेंडर नियम 2016 अंतिम वैधता निर्धारित करते हैं।'
             : 'Informational reminder only. Official cylinder collar markings, stamped brass plate, test certificate, and Gas Cylinders Rules 2016 govern final legal validity.'}
         </p>

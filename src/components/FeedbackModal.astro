@@ -9,14 +9,16 @@ const { locale } = Astro.props;
 const isHi = locale === 'hi';
 ---
 
-<!-- Floating Feedback button on bottom right (single feedback control) -->
+<!-- Floating Feedback button on bottom left -->
 <button
   type="button"
   class="feedback-floating-btn"
   id="open-feedback-btn-pill"
   aria-label={isHi ? 'प्रतिक्रिया साझा करें' : 'Share Feedback'}
 >
-  <span class="feedback-icon" aria-hidden="true">💬</span>
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+  </svg>
   <span class="feedback-btn-label">{isHi ? 'प्रतिक्रिया दें' : 'Give Feedback'}</span>
 </button>
 

@@ -135,359 +135,179 @@ const articleSchema = {
   <script type="application/ld+json" set:html={JSON.stringify(articleSchema)} />
 
   <style>
-    :root {
-      --font-heading: 'Plus Jakarta Sans', system-ui, sans-serif;
-      --font-body: 'Inter', system-ui, sans-serif;
-      --primary: #ea580c;
-      --primary-dark: #c2410c;
-      --navy: #0a1128;
-      --navy-dark: #050b18;
-      --steel: #0284c7;
-      --slate-bg: #f8fafc;
-      --border-color: #e2e8f0;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-    body { font-family: var(--font-body); background: var(--slate-bg); color: #0f172a; line-height: 1.6; }
-
-    /* Sticky Navigation Header */
-    .pillar-header {
-      background: rgba(255, 255, 255, 0.98);
-      backdrop-filter: blur(8px);
-      border-bottom: 1px solid var(--border-color);
-      padding: 0.75rem 1.25rem;
-      position: sticky;
-      top: 0;
-      z-index: 50;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
-    }
-    .header-inner {
-      max-width: 1140px;
-      margin: 0 auto;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .brand-link {
-      display: flex;
-      align-items: center;
-      gap: 0.6rem;
-      text-decoration: none;
-      color: var(--navy);
-      font-family: var(--font-heading);
-      font-weight: 800;
-      font-size: 1.15rem;
-    }
-    .header-nav { display: flex; gap: 1rem; align-items: center; }
-    .header-nav a { font-size: 0.85rem; font-weight: 600; color: #475569; text-decoration: none; }
-    .header-nav a:hover { color: var(--primary); }
-    .btn-header-cta {
-      background: var(--primary);
-      color: #fff !important;
-      padding: 0.5rem 1rem;
-      border-radius: 8px;
-      font-weight: 700 !important;
-      box-shadow: 0 2px 4px rgba(234, 88, 12, 0.3);
-    }
-    .cng-mobile-toggle {
-      display: none;
-      background: none;
-      border: 1px solid var(--border-color);
-      border-radius: 8px;
-      padding: 0.5rem;
-      cursor: pointer;
-      flex-direction: column;
-      gap: 4px;
-      justify-content: center;
-      align-items: center;
-      width: 40px;
-      height: 40px;
-    }
-    .cng-hamburger-bar {
-      display: block;
-      width: 20px;
-      height: 2px;
-      background: var(--navy);
-      border-radius: 2px;
-      transition: all 0.2s ease;
-    }
-    @media (max-width: 860px) {
-      .header-nav { display: none !important; }
-      .cng-mobile-toggle { display: flex !important; }
-    }
-    .cng-mobile-drawer[hidden] { display: none; }
-    .cng-mobile-drawer {
-      position: fixed;
-      inset: 0;
-      z-index: 100;
-      display: flex;
-    }
-    .cng-drawer-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(10, 17, 40, 0.6);
-      backdrop-filter: blur(4px);
-    }
-    .cng-drawer-panel {
-      position: relative;
-      margin-left: auto;
-      width: 85%;
-      max-width: 320px;
-      height: 100%;
-      background: #ffffff;
-      box-shadow: -4px 0 20px rgba(0, 0, 0, 0.2);
-      display: flex;
-      flex-direction: column;
-      padding: 1.25rem;
-      z-index: 101;
-      overflow-y: auto;
-    }
-    .cng-drawer-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding-bottom: 1rem;
-      border-bottom: 1px solid var(--border-color);
-      margin-bottom: 1rem;
-    }
-    .cng-drawer-close {
-      background: none;
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      width: 32px;
-      height: 32px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.1rem;
-      cursor: pointer;
-      color: #64748b;
-    }
-    .cng-drawer-nav {
-      display: flex;
-      flex-direction: column;
-      gap: 0.85rem;
-    }
-    .cng-drawer-link {
-      font-size: 0.95rem;
-      font-weight: 600;
-      color: #334155;
-      text-decoration: none;
-      padding: 0.4rem 0;
-    }
-    .cng-drawer-link:hover { color: var(--primary); }
-    .cng-drawer-cta {
-      background: var(--primary);
-      color: #ffffff !important;
-      font-weight: 800;
-      font-size: 0.92rem;
-      padding: 0.75rem 1rem;
-      border-radius: 10px;
-      text-align: center;
-      text-decoration: none;
-      box-shadow: 0 2px 6px rgba(234, 88, 12, 0.3);
-      margin-bottom: 0.5rem;
-    }
-
-    /* Hero Section */
+    /* Unified Precision Hydro Test Hero & Article Layout */
     .pillar-hero {
-      background: linear-gradient(135deg, #0a1128 0%, #1e293b 100%);
-      color: #ffffff;
-      padding: 4.5rem 1.25rem 3.5rem;
-      text-align: center;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--color-navy-900);
+      padding: 3rem 1.25rem 2.75rem;
     }
-    .hero-container { max-width: 880px; margin: 0 auto; }
-    .hero-badge {
+    .hero-container { max-width: 1080px; margin: 0 auto; }
+    .hero-kicker {
       display: inline-block;
-      background: rgba(234, 88, 12, 0.2);
-      border: 1px solid rgba(234, 88, 12, 0.45);
-      color: #fb923c;
-      font-size: 0.78rem;
-      font-weight: 800;
-      padding: 0.35rem 0.95rem;
-      border-radius: 9999px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 1.25rem;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--color-steel-600);
+      margin-bottom: 0.6rem;
     }
     .hero-title {
       font-family: var(--font-heading);
-      font-size: clamp(2rem, 4.5vw, 3rem);
+      font-size: clamp(1.9rem, 3.8vw, 2.65rem);
       font-weight: 800;
-      line-height: 1.25;
+      line-height: 1.18;
       letter-spacing: -0.02em;
-      margin-bottom: 1.25rem;
+      color: var(--color-navy-900);
+      margin-bottom: 0.9rem;
+      max-width: 24ch;
     }
     .hero-subtitle {
-      font-size: 1.15rem;
-      color: #cbd5e1;
-      max-width: 760px;
-      margin: 0 auto 2rem;
+      font-size: 1.05rem;
+      color: var(--color-slate-600);
+      max-width: 68ch;
+      margin: 0 0 1.65rem;
       line-height: 1.6;
     }
     .hero-cta-group {
       display: flex;
-      gap: 1rem;
-      justify-content: center;
+      gap: 0.75rem;
       flex-wrap: wrap;
-    }
-    .btn-primary-cta {
-      background: var(--primary);
-      color: #ffffff;
-      font-weight: 800;
-      font-size: 1rem;
-      padding: 0.9rem 1.8rem;
-      border-radius: 12px;
-      text-decoration: none;
-      box-shadow: 0 4px 14px rgba(234, 88, 12, 0.4);
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .btn-secondary-cta {
-      background: #0284c7;
-      color: #ffffff;
-      font-weight: 700;
-      font-size: 1rem;
-      padding: 0.9rem 1.8rem;
-      border-radius: 12px;
-      text-decoration: none;
-      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
     }
 
     /* Content Layout */
     .pillar-layout {
       max-width: 1080px;
-      margin: 3rem auto;
+      margin: 2.5rem auto;
       padding: 0 1.25rem;
       display: grid;
       grid-template-columns: 1fr;
-      gap: 2.5rem;
+      gap: 2rem;
     }
     .content-article {
       background: #ffffff;
-      border: 1px solid var(--border-color);
-      border-radius: 20px;
-      padding: 2.5rem 2rem;
-      box-shadow: 0 4px 15px rgba(0,0,0,0.02);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 2.25rem 2rem;
+      box-shadow: var(--shadow-sm);
     }
     .content-article h2 {
       font-family: var(--font-heading);
-      font-size: 1.75rem;
+      font-size: 1.55rem;
       font-weight: 800;
-      color: var(--navy);
+      color: var(--color-navy-900);
       margin-top: 2.25rem;
-      margin-bottom: 1rem;
-      padding-bottom: 0.5rem;
-      border-bottom: 2px solid #f1f5f9;
+      margin-bottom: 0.9rem;
+      padding-bottom: 0.45rem;
+      border-bottom: 1px solid var(--border-subtle);
     }
     .content-article h2:first-of-type { margin-top: 0; }
     .content-article h3 {
       font-family: var(--font-heading);
-      font-size: 1.25rem;
+      font-size: 1.2rem;
       font-weight: 700;
-      color: #1e293b;
-      margin: 1.5rem 0 0.75rem;
+      color: var(--color-slate-800);
+      margin: 1.5rem 0 0.65rem;
     }
     .content-article p {
-      font-size: 1.05rem;
-      color: #334155;
-      margin-bottom: 1.2rem;
-      line-height: 1.75;
+      font-size: 1rem;
+      color: var(--color-slate-700);
+      margin-bottom: 1.1rem;
+      line-height: 1.7;
     }
     .highlight-card {
-      background: #f0fdf4;
-      border-left: 4px solid #16a34a;
-      padding: 1.25rem 1.5rem;
-      border-radius: 0 12px 12px 0;
-      margin: 1.75rem 0;
+      background: var(--color-success-bg);
+      border-left: 4px solid var(--color-success);
+      padding: 1.15rem 1.35rem;
+      border-radius: 0 var(--radius-md) var(--radius-md) 0;
+      margin: 0 0 1.75rem;
+      font-size: 0.95rem;
+      color: var(--color-slate-800);
     }
     .highlight-card strong {
+      color: var(--color-success);
+    }
+    .highlight-card-title {
       display: block;
-      color: #15803d;
-      font-size: 1.05rem;
+      font-size: 1rem;
       margin-bottom: 0.35rem;
     }
     .procedure-step-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 1.25rem;
-      margin: 1.75rem 0;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 1rem;
+      margin: 1.5rem 0;
     }
     .step-card {
-      background: #f8fafc;
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
-      padding: 1.25rem;
+      background: var(--color-slate-50);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 1.2rem;
     }
     .step-num {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       width: 28px;
       height: 28px;
       border-radius: 50%;
-      background: #0a1128;
-      color: #fff;
-      font-size: 0.85rem;
-      font-weight: 800;
-      text-align: center;
-      line-height: 28px;
-      margin-bottom: 0.75rem;
+      background: var(--color-navy-900);
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin-bottom: 0.65rem;
     }
     .step-card h4 {
       font-family: var(--font-heading);
-      font-size: 1.05rem;
+      font-size: 1rem;
       font-weight: 700;
-      color: #0f172a;
-      margin-bottom: 0.5rem;
+      color: var(--color-navy-900);
+      margin-bottom: 0.4rem;
     }
     .step-card p {
-      font-size: 0.9rem;
-      color: #64748b;
+      font-size: 0.88rem;
+      color: var(--color-slate-600);
       margin-bottom: 0;
       line-height: 1.5;
     }
 
     /* FAQ Accordion */
-    .faq-list { margin-top: 1.5rem; }
+    .faq-list { margin-top: 1.25rem; }
     .faq-item {
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
-      margin-bottom: 1rem;
-      background: #fff;
-      overflow: hidden;
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      margin-bottom: 0.85rem;
+      background: #ffffff;
     }
     .faq-summary {
-      padding: 1.15rem 1.25rem;
+      padding: 1rem 1.2rem;
       font-family: var(--font-heading);
-      font-size: 1.05rem;
+      font-size: 1rem;
       font-weight: 700;
-      color: var(--navy);
+      color: var(--color-navy-900);
       cursor: pointer;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      list-style: none;
     }
     .faq-content {
-      padding: 0 1.25rem 1.25rem;
-      font-size: 0.95rem;
-      color: #475569;
-      line-height: 1.65;
+      padding: 0 1.2rem 1.1rem;
+      font-size: 0.94rem;
+      color: var(--color-slate-600);
+      line-height: 1.6;
     }
 
     /* Articles Row */
     .articles-row {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 1.5rem;
-      margin-top: 1.5rem;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1.25rem;
+      margin-top: 1.25rem;
     }
     .article-pill-card {
-      background: #f8fafc;
-      border: 1px solid var(--border-color);
-      border-radius: 14px;
+      background: var(--color-slate-50);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
       padding: 1.25rem;
       text-decoration: none;
       color: inherit;
@@ -498,51 +318,25 @@ const articleSchema = {
     }
     .article-pill-card:hover {
       transform: translateY(-2px);
-      box-shadow: 0 8px 20px rgba(0,0,0,0.06);
+      box-shadow: var(--shadow-md);
     }
     .article-pill-title {
       font-family: var(--font-heading);
-      font-size: 1.05rem;
+      font-size: 1.02rem;
       font-weight: 700;
-      color: #0a1128;
-      margin-bottom: 0.5rem;
+      color: var(--color-navy-900);
+      margin-bottom: 0.45rem;
     }
     .article-pill-desc {
-      font-size: 0.85rem;
-      color: #64748b;
+      font-size: 0.86rem;
+      color: var(--color-slate-600);
       line-height: 1.5;
-      margin-bottom: 1rem;
+      margin-bottom: 0.85rem;
     }
     .article-pill-link {
-      font-size: 0.82rem;
+      font-size: 0.84rem;
       font-weight: 700;
-      color: var(--primary);
-    }
-
-    /* Footer */
-    .pillar-footer {
-      background: #ffffff;
-      border-top: 1px solid var(--border-color);
-      padding: 3rem 1.25rem;
-      text-align: center;
-      margin-top: 4rem;
-    }
-    .footer-social-bar {
-      display: flex;
-      gap: 0.85rem;
-      justify-content: center;
-      margin: 1.25rem 0;
-      flex-wrap: wrap;
-    }
-    .social-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 38px;
-      height: 38px;
-      border-radius: 50%;
-      color: #fff;
-      text-decoration: none;
+      color: var(--color-action);
     }
   </style>
 </head>
@@ -552,8 +346,8 @@ const articleSchema = {
   <!-- Hero Section -->
   <section class="pillar-hero">
     <div class="hero-container">
-      <span class="hero-badge">Statutory Educational Resource • Gas Cylinders Rules (2016)</span>
-      
+      <span class="hero-kicker">Gas Cylinders Rules (2016) · Statutory Guide</span>
+
       <h1 class="hero-title">
         The Complete Guide to CNG Cylinder Hydro Testing in India
       </h1>
@@ -563,11 +357,11 @@ const articleSchema = {
       </p>
 
       <div class="hero-cta-group">
-        <a href="/cng/cylinder-test/" class="btn-primary-cta">
-          <span>⚡</span> Book Cylinder Test Slot ({advanceFormatted} Advance) →
+        <a href="/cng/cylinder-test/" class="btn btn-primary">
+          Book Cylinder Test ({advanceFormatted} Advance)
         </a>
-        <a href="/cng/cylinder-test/?action=check-due-date" class="btn-secondary-cta">
-          <span>📅</span> Check Retest Due Date & Claim ₹200 Voucher
+        <a href="/cng/cylinder-test/?action=check-due-date" class="btn btn-secondary">
+          Check Retest Due Date &amp; Claim ₹200 Voucher
         </a>
       </div>
     </div>
@@ -576,9 +370,9 @@ const articleSchema = {
   <!-- Main Pillar Content -->
   <main class="pillar-layout">
     <article class="content-article">
-      
+
       <div class="highlight-card">
-        <strong>⚖️ Executive Regulatory Summary</strong>
+        <strong class="highlight-card-title">Executive Regulatory Summary</strong>
         Under <strong>Rule 35 of the Gas Cylinders Rules (2016)</strong> and Indian Standard <strong>IS 8451</strong>, every CNG vehicle cylinder must undergo high-pressure water-jacket hydrostatic testing every <strong>3 years</strong>. Without an active compliance plate stamped by a PESO-certified testing facility, CNG pumps will reject refueling.
       </div>
 
@@ -665,13 +459,13 @@ const articleSchema = {
         <li><strong>Online Reservation Fee ({carFeeLabel}):</strong> {advanceFormatted} locks your designated slot, with station tariff balance payable at testing.</li>
       </ul>
 
-      <div style="text-align: center; margin: 2.5rem 0; padding: 2rem; background: #f0f9ff; border: 1.5px solid #bae6fd; border-radius: 16px;">
-        <h3 style="margin-top: 0; color: #0369a1;">Need to Book Your 3-Year CNG Cylinder Hydro Test?</h3>
-        <p style="color: #0c4a6e; font-size: 0.95rem; margin-bottom: 1.5rem;">
+      <div style="text-align: center; margin: 2.25rem 0; padding: 1.75rem; background: var(--color-steel-50); border: 1px solid var(--color-steel-100); border-radius: var(--radius-lg);">
+        <h3 style="margin-top: 0; color: var(--color-navy-900);">Need to Book Your 3-Year CNG Cylinder Hydro Test?</h3>
+        <p style="color: var(--color-slate-600); font-size: 0.95rem; margin: 0 auto 1.25rem;">
           Lock your preferred 20-minute arrival slot at our {cityName} Class-A testing plant with express 2-hour turnaround.
         </p>
-        <a href="/cng/cylinder-test/" class="btn-primary-cta" style="margin-right: 0.5rem;">
-          Book Testing Slot ({carFeeLabel}: {advanceFormatted}) →
+        <a href="/cng/cylinder-test/" class="btn btn-primary">
+          Book Testing Slot ({carFeeLabel}: {advanceFormatted})
         </a>
       </div>
 

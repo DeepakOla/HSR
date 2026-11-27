@@ -48,6 +48,28 @@ const jsonPayloadSchema = z.discriminatedUnion('mode', [
     vehicles: z.array(vehicleInputSchema).default([]),
   }),
   z.object({
+    mode: z.literal('AGGREGATE_SURVEY'),
+    leadId: z.string().trim().optional().nullable(),
+    unionOrCompanyName: z.string().trim().min(2),
+    areaTown: z.string().trim().optional().nullable(),
+    contactPerson: z.string().trim().optional().nullable(),
+    phone: z.string().trim().optional().nullable(),
+    whatsappPhone: z.string().trim().optional().nullable(),
+    totalFleetVehicles: z.number().int().min(0).max(10000).optional().nullable(),
+    cngVehiclesCount: z.number().int().min(0).max(10000).optional().nullable(),
+    dueIn30Days: z.number().int().min(0).max(10000).optional().nullable(),
+    dueIn60Days: z.number().int().min(0).max(10000).optional().nullable(),
+    dueIn90Days: z.number().int().min(0).max(10000).optional().nullable(),
+    currentTestingCentre: z.string().trim().max(200).optional().nullable(),
+    typicalPricePaidInr: z.number().int().min(0).max(100000).optional().nullable(),
+    avgWaitDowntime: z.string().trim().max(120).optional().nullable(),
+    onlineBookingInterest: z.enum(['YES', 'MAYBE', 'NO']).optional().nullable(),
+    visitedBy: z.string().trim().optional().nullable(),
+    visitDate: z.string().trim().optional().nullable(),
+    notes: z.string().trim().max(1000).optional().nullable(),
+    vehicles: z.array(vehicleInputSchema).optional().default([]),
+  }),
+  z.object({
     mode: z.literal('BULK_IMPORT'),
     leadUpdates: z
       .array(
@@ -314,12 +336,22 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
   > = [];
   let visitMetadata: {
+    surveyMode: 'VEHICLE_VISIT' | 'AGGREGATE_SURVEY';
     leadId?: string | null;
     companyName: string;
     contactName?: string | null;
     phone?: string | null;
+    whatsappPhone?: string | null;
+    areaTown?: string | null;
     totalFleetVehicles?: number | null;
     cngVehiclesCount?: number | null;
+    dueIn30Days?: number | null;
+    dueIn60Days?: number | null;
+    dueIn90Days?: number | null;
+    currentTestingCentre?: string | null;
+    typicalPricePaidInr?: number | null;
+    avgWaitDowntime?: string | null;
+    onlineBookingInterest?: string | null;
     visitedBy?: string | null;
     visitDate?: string | null;
     notes?: string | null;
@@ -399,6 +431,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       if (parsed.data.mode === 'FIELD_VISIT') {
         const visitData = parsed.data;
         visitMetadata = {
+          surveyMode: 'VEHICLE_VISIT',
           leadId: visitData.leadId ?? null,
           companyName: visitData.companyName,
           contactName: visitData.contactName ?? null,
@@ -415,6 +448,36 @@ export const POST: APIRoute = async ({ request, locals }) => {
           companyName: v.companyName ?? visitData.companyName,
           ownerName: v.ownerName ?? visitData.contactName ?? visitData.companyName,
           phone: v.phone ?? visitData.phone ?? null,
+        }));
+      } else if (parsed.data.mode === 'AGGREGATE_SURVEY') {
+        const survey = parsed.data;
+        visitMetadata = {
+          surveyMode: 'AGGREGATE_SURVEY',
+          leadId: survey.leadId ?? null,
+          companyName: survey.unionOrCompanyName,
+          contactName: survey.contactPerson ?? null,
+          phone: survey.phone ?? survey.whatsappPhone ?? null,
+          whatsappPhone: survey.whatsappPhone ?? null,
+          areaTown: survey.areaTown ?? null,
+          totalFleetVehicles: survey.totalFleetVehicles ?? null,
+          cngVehiclesCount: survey.cngVehiclesCount ?? null,
+          dueIn30Days: survey.dueIn30Days ?? null,
+          dueIn60Days: survey.dueIn60Days ?? null,
+          dueIn90Days: survey.dueIn90Days ?? null,
+          currentTestingCentre: survey.currentTestingCentre ?? null,
+          typicalPricePaidInr: survey.typicalPricePaidInr ?? null,
+          avgWaitDowntime: survey.avgWaitDowntime ?? null,
+          onlineBookingInterest: survey.onlineBookingInterest ?? null,
+          visitedBy: survey.visitedBy ?? auth.staff.email,
+          visitDate: survey.visitDate ?? null,
+          notes: survey.notes ?? null,
+        };
+        vehiclesToUpsert = (survey.vehicles ?? []).map((v) => ({
+          ...v,
+          leadId: v.leadId ?? survey.leadId ?? null,
+          companyName: v.companyName ?? survey.unionOrCompanyName,
+          ownerName: v.ownerName ?? survey.contactPerson ?? survey.unionOrCompanyName,
+          phone: v.phone ?? survey.phone ?? survey.whatsappPhone ?? null,
         }));
       } else {
         for (const lu of parsed.data.leadUpdates ?? []) {
@@ -797,17 +860,33 @@ export const POST: APIRoute = async ({ request, locals }) => {
       const visitRes = await db
         .prepare(
           `INSERT INTO field_fleet_visits (
-            lead_id, party_id, total_fleet_vehicles, cng_vehicles_count, visited_by, visit_date, notes
-          ) VALUES (?, ?, ?, ?, ?, COALESCE(?, date('now', '+330 minutes')), ?)`
+            lead_id, party_id, total_fleet_vehicles, cng_vehicles_count, visited_by, visit_date, notes,
+            survey_mode, union_or_company_name, area_town, contact_person, contact_phone, whatsapp_phone,
+            due_in_30_days, due_in_60_days, due_in_90_days, current_testing_centre,
+            typical_price_paid_inr, avg_wait_downtime, online_booking_interest
+          ) VALUES (?, ?, ?, ?, ?, COALESCE(?, date('now', '+330 minutes')), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           visitMetadata.leadId ?? null,
           visitParty.partyId,
           visitMetadata.totalFleetVehicles ?? null,
-          visitMetadata.cngVehiclesCount ?? vehiclesUpserted,
+          visitMetadata.cngVehiclesCount ?? (visitMetadata.surveyMode === 'AGGREGATE_SURVEY' ? null : vehiclesUpserted),
           visitMetadata.visitedBy ?? null,
           visitMetadata.visitDate ?? null,
-          visitMetadata.notes ?? null
+          visitMetadata.notes ?? null,
+          visitMetadata.surveyMode,
+          visitMetadata.companyName,
+          visitMetadata.areaTown ?? null,
+          visitMetadata.contactName ?? null,
+          visitMetadata.phone ?? null,
+          visitMetadata.whatsappPhone ?? null,
+          visitMetadata.dueIn30Days ?? null,
+          visitMetadata.dueIn60Days ?? null,
+          visitMetadata.dueIn90Days ?? null,
+          visitMetadata.currentTestingCentre ?? null,
+          visitMetadata.typicalPricePaidInr ?? null,
+          visitMetadata.avgWaitDowntime ?? null,
+          visitMetadata.onlineBookingInterest ?? null
         )
         .run();
       visitId = Number(visitRes.meta?.last_row_id ?? 0) || null;
@@ -815,6 +894,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     return jsonResponse({
       success: true,
+      surveyMode: visitMetadata?.surveyMode ?? null,
       leadsUpdated: leadsLinked,
       vehiclesUpserted,
       cylindersUpserted,

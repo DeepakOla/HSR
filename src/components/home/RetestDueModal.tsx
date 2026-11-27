@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Bell, Calendar, CheckCircle2, Info, Search, Tag } from 'lucide-react';
 import type { Locale } from '../../lib/constants';
 import { inr } from '../../lib/booking-wizard-helpers';
 
@@ -385,7 +386,8 @@ export default function RetestDueModal({
               gap: '0.4rem',
             }}
           >
-            <span>🔍 {hindi ? 'मदद लें (अनुशंसित)' : 'Help me find it'}</span>
+            <Search size={15} strokeWidth={2} aria-hidden="true" />
+            <span>{hindi ? 'मदद लें (अनुशंसित)' : 'Help me find it'}</span>
           </button>
 
           <button
@@ -407,7 +409,8 @@ export default function RetestDueModal({
               gap: '0.4rem',
             }}
           >
-            <span>📅 {hindi ? 'मुझे तारीख पता है' : 'I know my date'}</span>
+            <Calendar size={15} strokeWidth={2} aria-hidden="true" />
+            <span>{hindi ? 'मुझे तारीख पता है' : 'I know my date'}</span>
           </button>
         </div>
 
@@ -418,7 +421,7 @@ export default function RetestDueModal({
               <form onSubmit={handleAssistSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                 <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '1rem' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem' }}>
-                    <span style={{ fontSize: '1.1rem' }}>💡</span>
+                    <Info size={16} strokeWidth={2} aria-hidden="true" style={{ color: '#0284c7' }} />
                     <strong style={{ fontSize: '0.85rem', color: '#0a1128' }}>
                       {hindi ? 'तारीख नहीं पता? कोई चिंता नहीं!' : "Don't know the exact date? No problem!"}
                     </strong>
@@ -529,8 +532,8 @@ export default function RetestDueModal({
                 </div>
 
                 <div style={{ background: '#fef3c7', border: '1px solid #fde68a', borderRadius: '12px', padding: '0.75rem 1rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <span style={{ fontSize: '1.25rem' }}>🎁</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                    <Tag size={18} strokeWidth={2} aria-hidden="true" style={{ color: '#92400e', flexShrink: 0 }} />
                     <div>
                       <strong style={{ fontSize: '0.82rem', color: '#92400e' }}>
                         {hindi ? '₹200 एचएसआर वाउचर गारंटी' : 'Guaranteed ₹200 HSR Discount Voucher'}
@@ -547,26 +550,13 @@ export default function RetestDueModal({
                 <button
                   type="submit"
                   disabled={assistLoading}
-                  style={{
-                    background: '#ea580c',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: '14px',
-                    padding: '0.95rem',
-                    fontSize: '0.98rem',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 10px rgba(234, 88, 12, 0.3)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '0.5rem',
-                  }}
+                  className="btn btn-primary"
+                  style={{ width: '100%' }}
                 >
                   {assistLoading ? (
-                    <span>⏳ {hindi ? 'जाँच एवं सबमिट हो रहा है...' : 'Searching & Processing...'}</span>
+                    <span>{hindi ? 'जाँच एवं सबमिट हो रहा है...' : 'Searching & Processing...'}</span>
                   ) : (
-                    <span>🔍 {hindi ? 'तारीख खोजें व ₹200 वाउचर पाएँ →' : 'Find My Due Date & Claim ₹200 Voucher →'}</span>
+                    <span>{hindi ? 'तारीख खोजें व ₹200 वाउचर पाएँ' : 'Find My Due Date & Claim ₹200 Voucher'}</span>
                   )}
                 </button>
               </form>
@@ -575,7 +565,9 @@ export default function RetestDueModal({
             {/* Assistance Success Screen */}
             {assistSubmitted && (
               <div style={{ textAlign: 'center', padding: '1rem 0' }}>
-                <div style={{ fontSize: '3rem', marginBottom: '0.5rem' }}>🎉</div>
+                <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '48px', height: '48px', borderRadius: '50%', background: '#dcfce7', color: '#15803d', marginBottom: '0.75rem' }}>
+                  <CheckCircle2 size={24} strokeWidth={2} aria-hidden="true" />
+                </div>
                 <h3 style={{ fontSize: '1.35rem', color: '#0a1128', fontWeight: 800, marginBottom: '0.5rem' }}>
                   {hindi ? 'अनुरोध सफलतापूर्वक दर्ज हुआ!' : 'Assistance Request Logged!'}
                 </h3>
@@ -622,21 +614,13 @@ export default function RetestDueModal({
                   <a
                     href={bookUrl}
                     onClick={onClose}
-                    style={{
-                      background: '#0a1128',
-                      color: '#ffffff',
-                      padding: '0.8rem 1.5rem',
-                      borderRadius: '12px',
-                      fontSize: '0.9rem',
-                      fontWeight: 700,
-                      textDecoration: 'none',
-                    }}
+                    className="btn btn-primary"
                   >
-                    ⚡ {flatAdvancePaise === null
-                      ? (hindi ? 'फ़ोन/WhatsApp द्वारा स्लॉट बुक करें →' : 'Contact Station to Book Slot →')
+                    {flatAdvancePaise === null
+                      ? (hindi ? 'फ़ोन/WhatsApp द्वारा स्लॉट बुक करें' : 'Contact Station to Book Slot')
                       : flatAdvancePaise === 0
-                        ? (hindi ? 'मुफ़्त स्लॉट बुक करें (केंद्र पर भुगतान) →' : 'Book Free Slot (Pay at Station) →')
-                        : (hindi ? `अभी ${inr(flatAdvancePaise)} (${feeLabelCar}) पर स्लॉट बुक करें` : `Book Testing Slot (${inr(flatAdvancePaise)} ${feeLabelCar}) →`)}
+                        ? (hindi ? 'मुफ़्त स्लॉट बुक करें (केंद्र पर भुगतान)' : 'Book Free Slot (Pay at Station)')
+                        : (hindi ? `अभी ${inr(flatAdvancePaise)} (${feeLabelCar}) पर स्लॉट बुक करें` : `Book Testing Slot (${inr(flatAdvancePaise)} ${feeLabelCar})`)}
                   </a>
                   <button
                     type="button"
@@ -724,23 +708,14 @@ export default function RetestDueModal({
                       <a
                         href={bookUrl}
                         onClick={onClose}
-                        style={{
-                          display: 'block',
-                          textAlign: 'center',
-                          background: '#ea580c',
-                          color: '#ffffff',
-                          padding: '0.75rem',
-                          borderRadius: '10px',
-                          fontWeight: 700,
-                          fontSize: '0.88rem',
-                          textDecoration: 'none',
-                        }}
+                        className="btn btn-primary"
+                        style={{ width: '100%' }}
                       >
-                        ⚡ {flatAdvancePaise === null
-                          ? (hindi ? 'फ़ोन/WhatsApp द्वारा स्लॉट बुक करें →' : 'Contact Station to Book Slot →')
+                        {flatAdvancePaise === null
+                          ? (hindi ? 'फ़ोन/WhatsApp द्वारा स्लॉट बुक करें' : 'Contact Station to Book Slot')
                           : flatAdvancePaise === 0
-                            ? (hindi ? 'मुफ़्त रीटेस्ट स्लॉट बुक करें →' : 'Book Free Retest Slot →')
-                            : (hindi ? `स्लॉट बुक करें (${inr(flatAdvancePaise)} ${feeLabelCar})` : `Book Retest Slot (${inr(flatAdvancePaise)} ${feeLabelCar}) →`)}
+                            ? (hindi ? 'मुफ़्त रीटेस्ट स्लॉट बुक करें' : 'Book Free Retest Slot')
+                            : (hindi ? `स्लॉट बुक करें (${inr(flatAdvancePaise)} ${feeLabelCar})` : `Book Retest Slot (${inr(flatAdvancePaise)} ${feeLabelCar})`)}
                       </a>
                     </div>
                   );
@@ -750,7 +725,7 @@ export default function RetestDueModal({
 
             {assistError && (
               <div style={{ marginTop: '1rem', padding: '0.75rem', borderRadius: '10px', background: '#fee2e2', border: '1px solid #fca5a5', color: '#991b1b', fontSize: '0.82rem' }}>
-                ⚠️ {assistError}
+                {assistError}
               </div>
             )}
           </div>
@@ -763,7 +738,7 @@ export default function RetestDueModal({
               {/* How to find stamping guide card */}
               <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '1rem' }}>
                 <strong style={{ fontSize: '0.82rem', color: '#0a1128', display: 'block', marginBottom: '0.35rem' }}>
-                  🔎 {hindi ? 'तारीख कहाँ मिलेगी?' : 'Where to find your test/fitment date:'}
+                  {hindi ? 'तारीख कहाँ मिलेगी?' : 'Where to find your test/fitment date:'}
                 </strong>
                 <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.76rem', color: '#475569', lineHeight: 1.5 }}>
                   <li><strong>Brass Compliance Plate:</strong> Near the filling valve or boot frame (e.g. 05/2023).</li>
@@ -819,32 +794,20 @@ export default function RetestDueModal({
               <button
                 type="submit"
                 disabled={calcLoading}
-                style={{
-                  background: '#0a1128',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: '12px',
-                  padding: '0.85rem',
-                  fontSize: '0.95rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '0.5rem',
-                }}
+                className="btn btn-primary"
+                style={{ width: '100%' }}
               >
                 {calcLoading ? (
-                  <span>⏳ {hindi ? 'गणना हो रही है...' : 'Calculating Expiry...'}</span>
+                  <span>{hindi ? 'गणना हो रही है...' : 'Calculating Expiry...'}</span>
                 ) : (
-                  <span>📅 {hindi ? 'वैधानिक देय तारीख निकालें' : 'Calculate 3-Year Due Date'}</span>
+                  <span>{hindi ? 'वैधानिक देय तारीख निकालें' : 'Calculate 3-Year Due Date'}</span>
                 )}
               </button>
             </form>
 
             {calcError && (
               <div style={{ marginTop: '1rem', padding: '0.75rem', borderRadius: '10px', background: '#fee2e2', border: '1px solid #fca5a5', color: '#991b1b', fontSize: '0.82rem' }}>
-                ⚠️ {calcError}
+                {calcError}
               </div>
             )}
 
@@ -908,8 +871,9 @@ export default function RetestDueModal({
                     gap: '0.5rem',
                   }}
                 >
-                  <strong style={{ fontSize: '0.78rem', color: '#0a1128' }}>
-                    🔔 {hindi ? 'निशुल्क WhatsApp रिमाइंडर सेट करें (+ ₹200 वाउचर)' : 'Set Free WhatsApp Alert (+ Claim ₹200 Voucher)'}
+                  <strong style={{ fontSize: '0.78rem', color: '#0a1128', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <Bell size={14} strokeWidth={2} aria-hidden="true" />
+                    <span>{hindi ? 'निशुल्क WhatsApp रिमाइंडर सेट करें (+ ₹200 वाउचर)' : 'Set Free WhatsApp Alert (+ Claim ₹200 Voucher)'}</span>
                   </strong>
                   <div style={{ display: 'flex', gap: '0.4rem' }}>
                     <input
@@ -941,7 +905,7 @@ export default function RetestDueModal({
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {reminderLoading ? 'Saving...' : 'Set Alert →'}
+                      {reminderLoading ? 'Saving...' : 'Set Alert'}
                     </button>
                   </div>
                   {reminderSuccess && (

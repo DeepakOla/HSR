@@ -44,14 +44,18 @@ const stations = await queryAll<any>(
               <input id="st-name" required placeholder="VSM CNG Hydrotest Plant" class="input" />
             </label>
           </div>
-          <div class="grid-2">
+          <div class="grid-3">
             <label class="field">
               <span>Legal Entity Name (G.S.R. 789(E))</span>
               <input id="st-legal" placeholder="VSM Energy Systems Pvt Ltd" class="input" />
             </label>
             <label class="field">
-              <span>GSTIN / Udyam Reg No.</span>
+              <span>GSTIN</span>
               <input id="st-gstin" placeholder="06AAACV1234F1Z5" class="input mono" />
+            </label>
+            <label class="field">
+              <span>MSME / Udyam Reg No.</span>
+              <input id="st-udyam" placeholder="UDYAM-HR-00-0000000" class="input mono" />
             </label>
           </div>
           <div class="grid-3">
@@ -68,7 +72,7 @@ const stations = await queryAll<any>(
               <select id="st-status" class="input">
                 <option value="DRAFT">DRAFT (Hidden)</option>
                 <option value="LISTED_UNCLAIMED">LISTED_UNCLAIMED (Directory Only)</option>
-                <option value="PARTNER_ACTIVE">PARTNER_ACTIVE (Bookable)</option>
+                <option value="PARTNER_ACTIVE">PARTNER_ACTIVE (Verified Partner)</option>
                 <option value="PAUSED">PAUSED</option>
                 <option value="SUSPENDED">SUSPENDED</option>
               </select>
@@ -77,50 +81,142 @@ const stations = await queryAll<any>(
           <div class="grid-3">
             <label class="field">
               <span>District *</span>
-              <input id="st-district" required value="Rewari" class="input" />
+              <input id="st-district" required placeholder="e.g. Rewari" class="input" />
             </label>
             <label class="field">
               <span>City / Hub *</span>
-              <input id="st-hub" required value="Dharuhera" class="input" />
+              <input id="st-hub" required placeholder="e.g. Dharuhera" class="input" />
             </label>
             <label class="field">
-              <span>Daily PESO Cap (Cylinders)</span>
-              <input id="st-cap" type="number" min="1" value="25" class="input" />
+              <span>Pincode</span>
+              <input id="st-pincode" placeholder="e.g. 123401" maxlength="10" class="input mono" />
             </label>
           </div>
           <label class="field">
             <span>Street Address *</span>
             <input id="st-addr" required placeholder="NH-48 Service Road, Tehsil..." class="input" />
           </label>
-          <div class="grid-2">
+          <div class="grid-3">
             <label class="field">
-              <span>Partner Car Gate Tariff (₹, set by Partner) *</span>
-              <input id="st-car-tariff" type="number" min="0" value="1800" class="input" />
+              <span>Latitude</span>
+              <input id="st-lat" type="number" step="any" placeholder="e.g. 28.2054" class="input mono" />
             </label>
             <label class="field">
-              <span>Partner Truck Tariff per Cylinder (₹)</span>
-              <input id="st-truck-tariff" type="number" min="0" value="1500" class="input" />
+              <span>Longitude</span>
+              <input id="st-lng" type="number" step="any" placeholder="e.g. 76.7946" class="input mono" />
+            </label>
+            <label class="field">
+              <span>Google Maps Pin URL</span>
+              <input id="st-maps-url" type="url" placeholder="https://maps.google.com/..." class="input" />
             </label>
           </div>
-          <div class="grid-2">
+          <div class="grid-3">
             <label class="field">
-              <span>HSR Car Platform Fee (₹)</span>
-              <input id="st-car-fee" type="number" min="0" value="199" class="input" />
+              <span>Owner / Manager Name</span>
+              <input id="st-contact-name" placeholder="Contact person" class="input" />
             </label>
             <label class="field">
-              <span>HSR Truck Flat Platform Fee (₹)</span>
-              <input id="st-truck-fee" type="number" min="0" value="499" class="input" />
+              <span>Contact Phone (+91)</span>
+              <input id="st-contact-phone" type="tel" placeholder="+9198XXXXXXXX" class="input mono" />
+            </label>
+            <label class="field">
+              <span>WhatsApp Number (+91)</span>
+              <input id="st-whatsapp" type="tel" placeholder="+9198XXXXXXXX" class="input mono" />
+            </label>
+          </div>
+          <div class="grid-3">
+            <label class="field">
+              <span>Pricing Display Mode</span>
+              <select id="st-pricing-mode" class="input">
+                <option value="CALL_FOR_PRICE">CALL_FOR_PRICE (Rate not published)</option>
+                <option value="FIXED">FIXED (Show confirmed tariff)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Partner Car Tariff (₹)</span>
+              <input id="st-car-tariff" type="number" min="0" placeholder="Leave blank if Call for price" class="input" />
+            </label>
+            <label class="field">
+              <span>Partner Truck Tariff / Cyl (₹)</span>
+              <input id="st-truck-tariff" type="number" min="0" placeholder="Leave blank if unconfirmed" class="input" />
+            </label>
+          </div>
+          <div class="grid-3">
+            <label class="field">
+              <span>Booking Consent</span>
+              <select id="st-booking-consent" class="input">
+                <option value="LISTED_ONLY">Directory Listing Only (Call/WhatsApp)</option>
+                <option value="BOOKING_ENABLED">Accepts Online Slot Bookings</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Agreed HSR Car Fee (₹)</span>
+              <input id="st-car-fee" type="number" min="0" placeholder="Leave blank if not agreed" class="input" />
+            </label>
+            <label class="field">
+              <span>Agreed HSR Truck Fee (₹)</span>
+              <input id="st-truck-fee" type="number" min="0" placeholder="Leave blank if not agreed" class="input" />
+            </label>
+          </div>
+          <div class="grid-3">
+            <label class="field">
+              <span>Actual Daily Capacity (Cylinders)</span>
+              <input id="st-cap" type="number" min="1" placeholder="Confirm with station" class="input" />
+            </label>
+            <label class="field">
+              <span>Max Cylinder Length (mm)</span>
+              <input id="st-max-len" type="number" min="500" placeholder="Confirm equipment limit" class="input" />
+            </label>
+            <label class="field">
+              <span>Confirmed Working Hours</span>
+              <input id="st-hours-notes" placeholder="e.g. Mon-Sat 9 AM - 6 PM, Sun closed" class="input" />
             </label>
           </div>
           <div class="grid-3">
             <label class="check"><input type="checkbox" id="st-cars" checked /> Supports Cars</label>
             <label class="check"><input type="checkbox" id="st-trucks" /> Supports Heavy Trucks/Buses</label>
-            <label class="check"><input type="checkbox" id="st-seed-quotas" checked /> Seed Mon–Fri Quotas (Sat/Sun Closed)</label>
+            <label class="check"><input type="checkbox" id="st-peso-verified" /> PESO Form GCT Proof Verified</label>
+          </div>
+          <div class="schedule-box">
+            <div class="schedule-head">
+              <strong>Custom Weekly Booking Schedule (Optional — only if station accepts online slots)</strong>
+              <label class="check"><input type="checkbox" id="st-seed-quotas" /> Use standard Mon–Fri template instead</label>
+            </div>
+            <div class="day-grid">
+              {[
+                { dow: 1, label: 'Mon' },
+                { dow: 2, label: 'Tue' },
+                { dow: 3, label: 'Wed' },
+                { dow: 4, label: 'Thu' },
+                { dow: 5, label: 'Fri' },
+                { dow: 6, label: 'Sat' },
+                { dow: 0, label: 'Sun' },
+              ].map((d) => (
+                <label class="day-chip">
+                  <input type="checkbox" class="st-open-day" value={String(d.dow)} />
+                  <span>{d.label}</span>
+                </label>
+              ))}
+            </div>
+            <div class="grid-3" style="margin-top: 0.45rem;">
+              <label class="field">
+                <span>Slot Start (HH:MM)</span>
+                <input id="st-slot-start" type="time" value="09:00" class="input" />
+              </label>
+              <label class="field">
+                <span>Slot End (HH:MM)</span>
+                <input id="st-slot-end" type="time" value="17:00" class="input" />
+              </label>
+              <label class="field">
+                <span>Max Vehicles / Day</span>
+                <input id="st-slot-max-veh" type="number" min="1" placeholder="e.g. 5" class="input" />
+              </label>
+            </div>
           </div>
           <div class="grid-2">
             <label class="field">
-              <span>Max Cylinder Length (mm, e.g. 1950 jumbo)</span>
-              <input id="st-max-len" type="number" min="500" value="1950" class="input" />
+              <span>Verification &amp; Consent Notes</span>
+              <input id="st-verification-notes" placeholder="e.g. Verified PESO certificate photo &amp; owner consent on visit" class="input" />
             </label>
             <label class="field">
               <span>Embed Allowed Origins (comma-separated HTTPS)</span>
@@ -128,7 +224,7 @@ const stations = await queryAll<any>(
             </label>
           </div>
           <label class="check"><input type="checkbox" id="st-sponsored" /> Mark as Sponsored Listing (requires explicit badge)</label>
-          <button type="submit" class="btn-primary">Save Station &amp; Weekday Quotas</button>
+          <button type="submit" class="btn-primary">Save Station &amp; Schedule</button>
           <div id="st-msg" class="msg" hidden></div>
         </form>
       </section>
@@ -224,11 +320,21 @@ const stations = await queryAll<any>(
                       {s.peso_valid_until ? `Valid until ${s.peso_valid_until}` : 'Expiry missing'} {expired ? '(Booking Blocked)' : '(Active)'}
                     </div>
                   </td>
-                  <td><span class="pill">{s.onboarding_status}</span></td>
-                  <td>Car: &#8377;{s.car_station_tariff_inr} {s.truck_station_tariff_per_cyl_inr ? `| Truck: ₹${s.truck_station_tariff_per_cyl_inr}/cyl` : ''}</td>
+                  <td>
+                    <span class="pill">{s.onboarding_status}</span>
+                    <div class="sub">{s.booking_consent === 'BOOKING_ENABLED' ? 'Booking On' : 'Listing Only'} {s.peso_verified ? '• PESO Checked' : ''}</div>
+                  </td>
+                  <td>
+                    {s.pricing_display_mode === 'CALL_FOR_PRICE'
+                      ? 'Call for Price'
+                      : `Car: ₹${s.car_station_tariff_inr}${s.truck_station_tariff_per_cyl_inr != null ? ` | Truck: ₹${s.truck_station_tariff_per_cyl_inr}/cyl` : ''}`}
+                    <div class="sub">{s.daily_peso_cap_confirmed ? `Cap: ${s.daily_peso_cap_cylinders}/day` : 'Cap unconfirmed'}</div>
+                  </td>
                   <td>Car: &#8377;{s.default_car_platform_fee_inr} | Truck: &#8377;{s.default_truck_flat_platform_fee_inr}</td>
                   <td>
-                    <a href={`/book/${s.id}/`} class="link-btn">Preview Checkout</a>
+                    <button type="button" class="link-btn load-station-btn" data-station={JSON.stringify(s)}>Load</button>
+                    {' · '}
+                    <a href={`/book/${s.id}/`} class="link-btn">Preview</a>
                   </td>
                 </tr>
               );
@@ -243,34 +349,131 @@ const stations = await queryAll<any>(
     const stationForm = document.getElementById('station-form') as HTMLFormElement | null;
     const stMsg = document.getElementById('st-msg') as HTMLElement | null;
 
+    const val = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() || '';
+    const numOrNull = (id: string) => {
+      const raw = val(id);
+      if (!raw) return null;
+      const n = Number(raw);
+      return Number.isFinite(n) ? n : null;
+    };
+
+    document.querySelectorAll('.load-station-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const raw = (btn as HTMLElement).dataset.station;
+        if (!raw) return;
+        const s = JSON.parse(raw);
+        const setVal = (id: string, v: unknown) => {
+          const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null;
+          if (el) el.value = v == null ? '' : String(v);
+        };
+        const setChk = (id: string, v: unknown) => {
+          const el = document.getElementById(id) as HTMLInputElement | null;
+          if (el) el.checked = Boolean(v);
+        };
+        setVal('st-id', s.id);
+        setVal('st-name', s.name);
+        setVal('st-legal', s.legal_entity_name);
+        setVal('st-gstin', s.gstin);
+        setVal('st-udyam', s.msme_udyam_no);
+        setVal('st-peso-no', s.peso_license_no);
+        setVal('st-peso-exp', s.peso_valid_until);
+        setVal('st-status', s.onboarding_status || 'DRAFT');
+        setVal('st-district', s.district);
+        setVal('st-hub', s.city_or_hub);
+        setVal('st-pincode', s.pincode);
+        setVal('st-addr', s.address_line);
+        setVal('st-lat', s.latitude);
+        setVal('st-lng', s.longitude);
+        setVal('st-maps-url', s.google_maps_url);
+        setVal('st-contact-name', s.contact_name);
+        setVal('st-contact-phone', s.contact_phone_e164);
+        setVal('st-whatsapp', s.whatsapp_phone_e164);
+        setVal('st-pricing-mode', s.pricing_display_mode || 'FIXED');
+        setVal('st-car-tariff', s.pricing_display_mode === 'CALL_FOR_PRICE' && s.car_station_tariff_inr === 0 ? '' : s.car_station_tariff_inr);
+        setVal('st-truck-tariff', s.truck_station_tariff_per_cyl_inr);
+        setVal('st-booking-consent', s.booking_consent || 'LISTED_ONLY');
+        setVal('st-car-fee', s.default_car_platform_fee_inr || '');
+        setVal('st-truck-fee', s.default_truck_flat_platform_fee_inr || '');
+        setVal('st-cap', s.daily_peso_cap_confirmed ? s.daily_peso_cap_cylinders : '');
+        setVal('st-max-len', s.max_cylinder_length_mm);
+        setVal('st-hours-notes', s.operating_hours_notes);
+        setVal('st-verification-notes', s.verification_notes);
+        setVal('st-origins', s.embed_allowed_origins);
+        setChk('st-cars', s.supports_cars);
+        setChk('st-trucks', s.supports_heavy_trucks_buses);
+        setChk('st-peso-verified', s.peso_verified);
+        setChk('st-sponsored', s.is_sponsored);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
     stationForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!stMsg) return;
+
+      const selectedDays = Array.from(document.querySelectorAll('.st-open-day:checked')).map((el) =>
+        Number((el as HTMLInputElement).value)
+      );
+      const supportsCars = (document.getElementById('st-cars') as HTMLInputElement).checked;
+      const supportsTrucks = (document.getElementById('st-trucks') as HTMLInputElement).checked;
+      const seedDefault = (document.getElementById('st-seed-quotas') as HTMLInputElement).checked;
+      const maxVeh = numOrNull('st-slot-max-veh') ?? 2;
+      const startT = val('st-slot-start') || '09:00';
+      const endT = val('st-slot-end') || '17:00';
+
+      const customQuotas =
+        !seedDefault && selectedDays.length > 0
+          ? selectedDays.map((dow) => ({
+              dayOfWeek: dow,
+              slotCode: 'DAY_WINDOW',
+              slotStartTime: startT,
+              slotEndTime: endT,
+              vehicleClass: supportsCars && supportsTrucks ? ('ANY' as const) : supportsTrucks ? ('TRUCK_BUS' as const) : ('CAR' as const),
+              maxVehicles: maxVeh,
+              maxCylinders: numOrNull('st-cap') ?? maxVeh * 4,
+              isEnabled: true,
+            }))
+          : undefined;
+
       stMsg.hidden = false;
       stMsg.className = 'msg';
       stMsg.textContent = 'Saving station...';
 
       const payload = {
-        id: (document.getElementById('st-id') as HTMLInputElement).value.trim(),
-        name: (document.getElementById('st-name') as HTMLInputElement).value.trim(),
-        legalEntityName: (document.getElementById('st-legal') as HTMLInputElement).value.trim() || null,
-        gstin: (document.getElementById('st-gstin') as HTMLInputElement).value.trim() || null,
-        pesoLicenseNo: (document.getElementById('st-peso-no') as HTMLInputElement).value.trim() || null,
-        pesoValidUntil: (document.getElementById('st-peso-exp') as HTMLInputElement).value.trim() || null,
-        onboardingStatus: (document.getElementById('st-status') as unknown as HTMLSelectElement | null)?.value || 'DRAFT',
-        district: (document.getElementById('st-district') as HTMLInputElement).value.trim(),
-        cityOrHub: (document.getElementById('st-hub') as HTMLInputElement).value.trim(),
-        addressLine: (document.getElementById('st-addr') as HTMLInputElement).value.trim(),
-        dailyPesoCapCylinders: Number((document.getElementById('st-cap') as HTMLInputElement).value || 25),
-        carStationTariffInr: Number((document.getElementById('st-car-tariff') as HTMLInputElement).value || 1800),
-        truckStationTariffPerCylInr: Number((document.getElementById('st-truck-tariff') as HTMLInputElement).value || 1500),
-        defaultCarPlatformFeeInr: Number((document.getElementById('st-car-fee') as HTMLInputElement).value || 199),
-        defaultTruckFlatPlatformFeeInr: Number((document.getElementById('st-truck-fee') as HTMLInputElement).value || 499),
-        supportsCars: (document.getElementById('st-cars') as HTMLInputElement).checked,
-        supportsHeavyTrucksBuses: (document.getElementById('st-trucks') as HTMLInputElement).checked,
-        seedDefaultWeekdayQuotas: (document.getElementById('st-seed-quotas') as HTMLInputElement).checked,
-        maxCylinderLengthMm: Number((document.getElementById('st-max-len') as HTMLInputElement).value || 1950),
-        embedAllowedOrigins: (document.getElementById('st-origins') as HTMLInputElement).value.trim() || null,
+        id: val('st-id'),
+        name: val('st-name'),
+        legalEntityName: val('st-legal') || null,
+        gstin: val('st-gstin') || null,
+        msmeUdyamNo: val('st-udyam') || null,
+        pesoLicenseNo: val('st-peso-no') || null,
+        pesoValidUntil: val('st-peso-exp') || null,
+        onboardingStatus: (document.getElementById('st-status') as HTMLSelectElement | null)?.value || 'DRAFT',
+        district: val('st-district'),
+        cityOrHub: val('st-hub'),
+        pincode: val('st-pincode') || null,
+        addressLine: val('st-addr'),
+        latitude: numOrNull('st-lat'),
+        longitude: numOrNull('st-lng'),
+        googleMapsUrl: val('st-maps-url') || null,
+        contactName: val('st-contact-name') || null,
+        contactPhoneE164: val('st-contact-phone') || null,
+        whatsappPhoneE164: val('st-whatsapp') || null,
+        dailyPesoCapCylinders: numOrNull('st-cap'),
+        carStationTariffInr: numOrNull('st-car-tariff'),
+        truckStationTariffPerCylInr: numOrNull('st-truck-tariff'),
+        pricingDisplayMode: (document.getElementById('st-pricing-mode') as HTMLSelectElement | null)?.value || 'CALL_FOR_PRICE',
+        bookingConsent: (document.getElementById('st-booking-consent') as HTMLSelectElement | null)?.value || 'LISTED_ONLY',
+        defaultCarPlatformFeeInr: numOrNull('st-car-fee'),
+        defaultTruckFlatPlatformFeeInr: numOrNull('st-truck-fee'),
+        operatingHoursNotes: val('st-hours-notes') || null,
+        verificationNotes: val('st-verification-notes') || null,
+        pesoVerified: (document.getElementById('st-peso-verified') as HTMLInputElement).checked,
+        supportsCars,
+        supportsHeavyTrucksBuses: supportsTrucks,
+        seedDefaultWeekdayQuotas: seedDefault,
+        quotas: customQuotas,
+        maxCylinderLengthMm: numOrNull('st-max-len'),
+        embedAllowedOrigins: val('st-origins') || null,
         isSponsored: (document.getElementById('st-sponsored') as HTMLInputElement).checked,
       };
 
@@ -370,6 +573,10 @@ const stations = await queryAll<any>(
     .badge-sp { background: #fef3c7; color: #92400e; padding: 0.1rem 0.4rem; border-radius: 5px; font-size: 0.7rem; font-weight: 800; }
     .txt-danger { color: #b91c1c; font-weight: 600; }
     .txt-ok { color: #15803d; font-weight: 600; }
-    .link-btn { color: #0284c7; font-weight: 700; text-decoration: none; }
+    .link-btn { color: #0284c7; font-weight: 700; text-decoration: none; background: none; border: none; padding: 0; cursor: pointer; font-size: inherit; }
+    .schedule-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 9px; padding: 0.75rem; }
+    .schedule-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.8rem; margin-bottom: 0.5rem; }
+    .day-grid { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    .day-chip { display: inline-flex; align-items: center; gap: 0.3rem; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0.25rem 0.55rem; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
   </style>
 </AdminLayout>

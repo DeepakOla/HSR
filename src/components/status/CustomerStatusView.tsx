@@ -142,7 +142,7 @@ export default function CustomerStatusView({
       {/* Header */}
       <div className="status-header">
         <span className="metric-chip metric-cyan">
-          🛡️ {hindi ? 'केंद्रीय कैलेंडर एवं स्थिति पोर्टल' : 'Central Calendar & Live Status'}
+          {hindi ? 'केंद्रीय कैलेंडर एवं स्थिति पोर्टल' : 'Central Calendar & Live Status'}
         </span>
         <h1 className="status-title">
           {hindi ? 'सीएनजी सिलेंडर टेस्टिंग स्थिति एवं ट्रैकिंग' : 'Live CNG Cylinder Testing Status & Tracking'}
@@ -163,7 +163,7 @@ export default function CustomerStatusView({
           className={`status-tab ${activeTab === 'BOOKING' ? 'active' : ''}`}
           onClick={() => { setActiveTab('BOOKING'); setError(''); }}
         >
-          🎫 {hindi ? 'बुकिंग कोड द्वारा' : 'By Booking Code & Token'}
+          {hindi ? 'बुकिंग कोड द्वारा' : 'By Booking Code & Token'}
         </button>
         <button
           type="button"
@@ -172,7 +172,7 @@ export default function CustomerStatusView({
           className={`status-tab ${activeTab === 'VEHICLE' ? 'active' : ''}`}
           onClick={() => { setActiveTab('VEHICLE'); setError(''); }}
         >
-          🚗 {hindi ? 'वाहन नंबर द्वारा' : 'By Vehicle Registration'}
+          {hindi ? 'वाहन नंबर द्वारा' : 'By Vehicle Registration'}
         </button>
       </div>
 
@@ -211,11 +211,11 @@ export default function CustomerStatusView({
               </div>
             </div>
             <button type="submit" className="btn btn-primary submit-btn" disabled={loading}>
-              {loading ? '⏳ ...' : (hindi ? '🔍 स्थिति खोजें' : '🔍 Track Appointment')}
+              {loading ? '...' : (hindi ? 'स्थिति खोजें' : 'Track Appointment')}
             </button>
           </form>
           <span className="lookup-hint">
-            💡 {hindi
+            {hindi
               ? 'टिप: यदि आपने बुकिंग पेज से लिंक खोला है, तो आपका टोकन अपने-आप भरा होना चाहिए।'
               : 'Tip: If you clicked the secure link in your booking confirmation, your token is loaded automatically.'}
           </span>
@@ -241,7 +241,7 @@ export default function CustomerStatusView({
                   className="form-input font-mono-num"
                 />
                 <button type="submit" className="btn btn-primary submit-btn" disabled={loading}>
-                  {loading ? '⏳ ...' : (hindi ? '🔍 स्थिति जांचें' : '🔍 Check Validity')}
+                  {loading ? '...' : (hindi ? 'स्थिति जांचें' : 'Check Validity')}
                 </button>
               </div>
             </div>
@@ -252,7 +252,7 @@ export default function CustomerStatusView({
       {/* Error alert */}
       {error && (
         <div className="status-error-alert" role="alert">
-          ⚠️ {error}
+          {error}
         </div>
       )}
 
@@ -266,7 +266,6 @@ export default function CustomerStatusView({
             </div>
             <div className="status-badge-wrap">
               <span className={`metric-chip ${bookingData.reservationState === 'COMPLETED' ? 'metric-pass' : bookingData.reservationState === 'IN_PROGRESS' ? 'metric-cyan' : bookingData.reservationState === 'PENDING_VERIFICATION' ? 'metric-amber' : 'metric-navy'}`}>
-                {bookingData.reservationState === 'COMPLETED' ? '✅ ' : '⚡ '}
                 {bookingData.reservationState.replaceAll('_', ' ')}
               </span>
             </div>
@@ -296,19 +295,19 @@ export default function CustomerStatusView({
           {/* Synchronized Calendar Details */}
           <div className="booking-details-grid">
             <div className="detail-card">
-              <span className="detail-label">📅 {hindi ? 'अपॉइंटमेंट तिथि' : 'Scheduled Service Date'}</span>
+              <span className="detail-label">{hindi ? 'अपॉइंटमेंट तिथि' : 'Scheduled Service Date'}</span>
               <strong className="detail-value font-mono-num">{bookingData.serviceDate}</strong>
             </div>
             <div className="detail-card">
-              <span className="detail-label">⏰ {hindi ? 'आरक्षित समय स्लॉट' : 'Reserved Time Slot'}</span>
+              <span className="detail-label">{hindi ? 'आरक्षित समय स्लॉट' : 'Reserved Time Slot'}</span>
               <strong className="detail-value">{bookingData.slotLabel}</strong>
             </div>
             <div className="detail-card">
-              <span className="detail-label">🛢️ {hindi ? 'सिलेंडर संख्या' : 'CNG Cylinders'}</span>
+              <span className="detail-label">{hindi ? 'सिलेंडर संख्या' : 'CNG Cylinders'}</span>
               <strong className="detail-value">{bookingData.cylinderCount} {bookingData.cylinderCount === 1 ? 'Cylinder' : 'Cylinders'}</strong>
             </div>
             <div className="detail-card">
-              <span className="detail-label">💳 {hindi ? 'भुगतान स्थिति' : 'Payment Status'}</span>
+              <span className="detail-label">{hindi ? 'भुगतान स्थिति' : 'Payment Status'}</span>
               <strong className="detail-value text-success">{bookingData.paymentState.replaceAll('_', ' ')}</strong>
             </div>
           </div>
@@ -316,15 +315,15 @@ export default function CustomerStatusView({
           {/* Station Location & Contact */}
           <div className="station-info-banner">
             <div className="station-text">
-              <strong>📍 {hindi ? 'परीक्षण केंद्र का पता:' : 'Testing Centre Location:'}</strong>
+              <strong>{hindi ? 'परीक्षण केंद्र का पता:' : 'Testing Centre Location:'}</strong>
               <p>{stationAddress} ({stationCity})</p>
             </div>
             <div className="station-actions">
               <a href={stationMapUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
-                🗺️ {hindi ? 'गूगल मैप्स पर दिशा देखें' : 'Get Directions'}
+                {hindi ? 'गूगल मैप्स पर दिशा देखें' : 'Get Directions'}
               </a>
               <a href={`https://wa.me/${stationPhone.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" className="btn btn-outline" style={{ background: '#ffffff' }}>
-                💬 {hindi ? 'व्हाट्सएप सहायता' : 'WhatsApp Desk'}
+                {hindi ? 'व्हाट्सएप सहायता' : 'WhatsApp Desk'}
               </a>
             </div>
           </div>
@@ -336,7 +335,7 @@ export default function CustomerStatusView({
               style={{ background: '#ffffff' }}
               onClick={() => { setBookingData(null); setBookingCode(''); setStatusToken(''); }}
             >
-              🔄 {hindi ? 'अन्य बुकिंग खोजें' : 'Check Another Booking'}
+              {hindi ? 'अन्य बुकिंग खोजें' : 'Check Another Booking'}
             </button>
           </div>
         </div>
@@ -382,11 +381,11 @@ export default function CustomerStatusView({
 
           <div className="station-info-banner" style={{ marginTop: '1.5rem' }}>
             <div>
-              <strong>⚡ {hindi ? 'रीटेस्ट अपॉइंटमेंट की आवश्यकता है?' : 'Need to Schedule Retesting?'}</strong>
+              <strong>{hindi ? 'रीटेस्ट अपॉइंटमेंट की आवश्यकता है?' : 'Need to Schedule Retesting?'}</strong>
               <p>{hindi ? 'हमारे रेवाड़ी स्टेशन पर 2 से 3 घंटे में त्वरित प्रमाणित टेस्टिंग कराएँ।' : 'Express 2-3 hour turnaround with official compliance plate stamping.'}</p>
             </div>
             <a href={`/${locale}/book/`} className="btn btn-primary">
-              ⚡ {hindi ? 'नया स्लॉट बुक करें' : 'Book Testing Slot'}
+              {hindi ? 'नया स्लॉट बुक करें' : 'Book Testing Slot'}
             </a>
           </div>
         </div>

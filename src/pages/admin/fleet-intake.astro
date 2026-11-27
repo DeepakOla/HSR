@@ -94,70 +94,133 @@ const recentVisits = await queryAll<any>(
       </section>
 
       <section class="panel">
-        <h2>Option B — Quick Field Visit Entry</h2>
-        <p class="hint">Mobile-friendly capture for on-site transporter visits: link to a Lead ID, log total vs. CNG vehicles, and add cylinder specs.</p>
+        <h2>Option B — Field Visit &amp; Union Survey</h2>
+        <p class="hint">Switch between aggregate truck-union demand surveys (no vehicle reg needed) and individual vehicle logging.</p>
+        <div class="mode-switch" role="tablist" aria-label="Field visit capture mode">
+          <button type="button" class="mode-btn active" id="mode-btn-survey" data-mode="AGGREGATE_SURVEY">Union / Fleet Aggregate Survey</button>
+          <button type="button" class="mode-btn" id="mode-btn-vehicle" data-mode="FIELD_VISIT">Individual Vehicle Visit</button>
+        </div>
         <form id="field-visit-form" class="stack">
+          <input type="hidden" id="fv-mode" value="AGGREGATE_SURVEY" />
           <div class="grid-2">
             <label class="field">
               <span>Pilot Lead ID (Optional)</span>
               <input type="text" id="fv-lead-id" placeholder="e.g. L001" class="admin-input" />
             </label>
             <label class="field">
-              <span>Company / Fleet Name *</span>
-              <input type="text" id="fv-company" required placeholder="e.g. Sharma Roadlines" class="admin-input" />
+              <span>Union / Company / Fleet Name *</span>
+              <input type="text" id="fv-company" required placeholder="e.g. Rewari Truck Union / Sharma Roadlines" class="admin-input" />
             </label>
           </div>
           <div class="grid-3">
+            <label class="field">
+              <span>Area / Town</span>
+              <input type="text" id="fv-area" placeholder="e.g. Dharuhera / Bawal" class="admin-input" />
+            </label>
+            <label class="field">
+              <span>Contact Person</span>
+              <input type="text" id="fv-contact" placeholder="Union head / manager" class="admin-input" />
+            </label>
             <label class="field">
               <span>Owner / Manager Phone</span>
               <input type="tel" id="fv-phone" placeholder="9811XXXXXX" class="admin-input" />
             </label>
+          </div>
+          <div class="grid-3">
+            <label class="field">
+              <span>WhatsApp Number</span>
+              <input type="tel" id="fv-whatsapp" placeholder="9811XXXXXX (if different)" class="admin-input" />
+            </label>
             <label class="field">
               <span>Total Trucks/Buses</span>
-              <input type="number" id="fv-total-trucks" min="0" value="10" class="admin-input" />
+              <input type="number" id="fv-total-trucks" min="0" placeholder="e.g. 40" class="admin-input" />
             </label>
             <label class="field">
-              <span>CNG Vehicles Count *</span>
-              <input type="number" id="fv-cng-count" min="1" value="1" class="admin-input" />
+              <span>CNG Vehicles Count</span>
+              <input type="number" id="fv-cng-count" min="0" placeholder="e.g. 15" class="admin-input" />
             </label>
           </div>
-          <div class="grid-3">
+
+          <div id="aggregate-survey-fields" class="stack">
+            <div class="grid-3">
+              <label class="field">
+                <span>Due in 30 Days</span>
+                <input type="number" id="fv-due30" min="0" placeholder="Count" class="admin-input" />
+              </label>
+              <label class="field">
+                <span>Due in 60 Days</span>
+                <input type="number" id="fv-due60" min="0" placeholder="Count" class="admin-input" />
+              </label>
+              <label class="field">
+                <span>Due in 90 Days</span>
+                <input type="number" id="fv-due90" min="0" placeholder="Count" class="admin-input" />
+              </label>
+            </div>
+            <div class="grid-3">
+              <label class="field">
+                <span>Current Testing Centre</span>
+                <input type="text" id="fv-centre" placeholder="Where they test today" class="admin-input" />
+              </label>
+              <label class="field">
+                <span>Typical Price Paid (₹)</span>
+                <input type="number" id="fv-price" min="0" placeholder="e.g. 1600 / cyl" class="admin-input" />
+              </label>
+              <label class="field">
+                <span>Avg Wait / Downtime</span>
+                <input type="text" id="fv-wait" placeholder="e.g. 2 days / 1 week" class="admin-input" />
+              </label>
+            </div>
             <label class="field">
-              <span>Vehicle Reg No *</span>
-              <input type="text" id="fv-reg" required placeholder="HR47X1234" class="admin-input uppercase" />
-            </label>
-            <label class="field">
-              <span>Category</span>
-              <select id="fv-cat" class="admin-select">
-                <option value="TRUCK_BUS">Truck / Bus</option>
-                <option value="TEMPO_LCV">Tempo / LCV / Van</option>
-                <option value="CAR">Car / Taxi</option>
+              <span>Willingness to Use Advance Slot Booking</span>
+              <select id="fv-interest" class="admin-select">
+                <option value="">-- Select response --</option>
+                <option value="YES">YES — wants advance slot / fleet coordination</option>
+                <option value="MAYBE">MAYBE — depends on wait time &amp; price</option>
+                <option value="NO">NO — prefers walk-in / current arrangement</option>
               </select>
             </label>
-            <label class="field">
-              <span>Cylinders in Vehicle</span>
-              <input type="number" id="fv-cyl-count" min="1" max="12" value="4" class="admin-input" />
-            </label>
           </div>
-          <div class="grid-3">
-            <label class="field">
-              <span>Sample Cylinder Serial</span>
-              <input type="text" id="fv-serial" required placeholder="EKC-90812" class="admin-input uppercase" />
-            </label>
-            <label class="field">
-              <span>Mfg Date / Last Test</span>
-              <input type="text" id="fv-mfg" placeholder="YYYY-MM or YYYY-MM-DD" class="admin-input" />
-            </label>
-            <label class="field">
-              <span>Length (mm, jumbo &ge;1800)</span>
-              <input type="number" id="fv-len" placeholder="1850" class="admin-input" />
-            </label>
+
+          <div id="vehicle-visit-fields" class="stack" hidden>
+            <div class="grid-3">
+              <label class="field">
+                <span>Vehicle Reg No *</span>
+                <input type="text" id="fv-reg" placeholder="HR47X1234" class="admin-input uppercase" />
+              </label>
+              <label class="field">
+                <span>Category</span>
+                <select id="fv-cat" class="admin-select">
+                  <option value="TRUCK_BUS">Truck / Bus</option>
+                  <option value="TEMPO_LCV">Tempo / LCV / Van</option>
+                  <option value="CAR">Car / Taxi</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Cylinders in Vehicle</span>
+                <input type="number" id="fv-cyl-count" min="1" max="12" placeholder="e.g. 6" class="admin-input" />
+              </label>
+            </div>
+            <div class="grid-3">
+              <label class="field">
+                <span>Sample Cylinder Serial *</span>
+                <input type="text" id="fv-serial" placeholder="EKC-90812" class="admin-input uppercase" />
+              </label>
+              <label class="field">
+                <span>Mfg Date / Last Test</span>
+                <input type="text" id="fv-mfg" placeholder="YYYY-MM or YYYY-MM-DD" class="admin-input" />
+              </label>
+              <label class="field">
+                <span>Length (mm, jumbo &ge;1800)</span>
+                <input type="number" id="fv-len" placeholder="1850" class="admin-input" />
+              </label>
+            </div>
           </div>
+
           <label class="field">
-            <span>Visit Notes</span>
-            <input type="text" id="fv-notes" placeholder="e.g. Verified 5 of 10 trucks run CNG cascade" class="admin-input" />
+            <span>Demand / Visit Notes</span>
+            <input type="text" id="fv-notes" placeholder="e.g. Cylinder mix, downtime complaints, callback preference" class="admin-input" />
           </label>
-          <button type="submit" id="btn-save-visit" class="btn-secondary">Save Field Visit &amp; Queue Reminder</button>
+          <button type="submit" id="btn-save-visit" class="btn-secondary">Save Survey / Visit</button>
           <div id="visit-status" class="status-msg" hidden></div>
         </form>
       </section>
@@ -410,6 +473,34 @@ const recentVisits = await queryAll<any>(
       a.click();
     });
 
+    const modeInput = document.getElementById('fv-mode') as HTMLInputElement | null;
+    const aggSection = document.getElementById('aggregate-survey-fields') as HTMLElement | null;
+    const vehSection = document.getElementById('vehicle-visit-fields') as HTMLElement | null;
+    const regInput = document.getElementById('fv-reg') as HTMLInputElement | null;
+    const serialInput = document.getElementById('fv-serial') as HTMLInputElement | null;
+
+    document.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = (btn as HTMLElement).dataset.mode || 'AGGREGATE_SURVEY';
+        document.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (modeInput) modeInput.value = mode;
+        const isVeh = mode === 'FIELD_VISIT';
+        if (aggSection) aggSection.hidden = isVeh;
+        if (vehSection) vehSection.hidden = !isVeh;
+        if (regInput) regInput.required = isVeh;
+        if (serialInput) serialInput.required = isVeh;
+      });
+    });
+
+    const fvVal = (id: string) => (document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null)?.value.trim() || '';
+    const fvIntOrNull = (id: string) => {
+      const raw = fvVal(id);
+      if (!raw) return null;
+      const n = Number(raw);
+      return Number.isFinite(n) ? Math.trunc(n) : null;
+    };
+
     visitForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!visitStatus) return;
@@ -417,36 +508,60 @@ const recentVisits = await queryAll<any>(
       visitStatus.className = 'status-msg';
       visitStatus.textContent = 'Saving visit...';
 
-      const mfgVal = (document.getElementById('fv-mfg') as HTMLInputElement).value.trim() || null;
-      const lenRaw = (document.getElementById('fv-len') as HTMLInputElement).value.trim();
-      const totalRaw = (document.getElementById('fv-total-trucks') as HTMLInputElement).value.trim();
-      const cngRaw = (document.getElementById('fv-cng-count') as HTMLInputElement).value.trim();
-      const cylCount = Number((document.getElementById('fv-cyl-count') as HTMLInputElement).value || 1);
+      const activeMode = modeInput?.value === 'FIELD_VISIT' ? 'FIELD_VISIT' : 'AGGREGATE_SURVEY';
+      let payload: Record<string, unknown>;
 
-      const payload = {
-        mode: 'FIELD_VISIT',
-        leadId: (document.getElementById('fv-lead-id') as HTMLInputElement).value.trim() || null,
-        companyName: (document.getElementById('fv-company') as HTMLInputElement).value.trim(),
-        phone: (document.getElementById('fv-phone') as HTMLInputElement).value.trim() || null,
-        totalFleetVehicles: totalRaw ? Number(totalRaw) : null,
-        cngVehiclesCount: cngRaw ? Number(cngRaw) : 1,
-        notes: (document.getElementById('fv-notes') as HTMLInputElement).value.trim() || null,
-        vehicles: [
-          {
-            registration: (document.getElementById('fv-reg') as HTMLInputElement).value.trim().toUpperCase(),
-            vehicleCategory: (document.getElementById('fv-cat') as unknown as HTMLSelectElement | null)?.value || 'TRUCK_BUS',
-            defaultCylinderCount: cylCount,
-            cylinders: [
-              {
-                serialNumber: (document.getElementById('fv-serial') as HTMLInputElement).value.trim().toUpperCase(),
-                manufacturer: 'UNKNOWN',
-                manufacturingDate: mfgVal,
-                cylinderLengthMm: lenRaw ? Number(lenRaw) : null,
-              },
-            ],
-          },
-        ],
-      };
+      if (activeMode === 'AGGREGATE_SURVEY') {
+        const interestRaw = fvVal('fv-interest');
+        payload = {
+          mode: 'AGGREGATE_SURVEY',
+          leadId: fvVal('fv-lead-id') || null,
+          unionOrCompanyName: fvVal('fv-company'),
+          areaTown: fvVal('fv-area') || null,
+          contactPerson: fvVal('fv-contact') || null,
+          phone: fvVal('fv-phone') || null,
+          whatsappPhone: fvVal('fv-whatsapp') || null,
+          totalFleetVehicles: fvIntOrNull('fv-total-trucks'),
+          cngVehiclesCount: fvIntOrNull('fv-cng-count'),
+          dueIn30Days: fvIntOrNull('fv-due30'),
+          dueIn60Days: fvIntOrNull('fv-due60'),
+          dueIn90Days: fvIntOrNull('fv-due90'),
+          currentTestingCentre: fvVal('fv-centre') || null,
+          typicalPricePaidInr: fvIntOrNull('fv-price'),
+          avgWaitDowntime: fvVal('fv-wait') || null,
+          onlineBookingInterest: interestRaw === 'YES' || interestRaw === 'MAYBE' || interestRaw === 'NO' ? interestRaw : null,
+          notes: fvVal('fv-notes') || null,
+        };
+      } else {
+        const mfgVal = fvVal('fv-mfg') || null;
+        const lenVal = fvIntOrNull('fv-len');
+        const cylCount = fvIntOrNull('fv-cyl-count');
+        payload = {
+          mode: 'FIELD_VISIT',
+          leadId: fvVal('fv-lead-id') || null,
+          companyName: fvVal('fv-company'),
+          contactName: fvVal('fv-contact') || null,
+          phone: fvVal('fv-phone') || null,
+          totalFleetVehicles: fvIntOrNull('fv-total-trucks'),
+          cngVehiclesCount: fvIntOrNull('fv-cng-count'),
+          notes: fvVal('fv-notes') || null,
+          vehicles: [
+            {
+              registration: fvVal('fv-reg').toUpperCase(),
+              vehicleCategory: fvVal('fv-cat') || 'TRUCK_BUS',
+              defaultCylinderCount: cylCount,
+              cylinders: [
+                {
+                  serialNumber: fvVal('fv-serial').toUpperCase(),
+                  manufacturer: 'UNKNOWN',
+                  manufacturingDate: mfgVal,
+                  cylinderLengthMm: lenVal,
+                },
+              ],
+            },
+          ],
+        };
+      }
 
       try {
         const res = await fetch('/api/admin/import-fleet-intake/', {
@@ -458,7 +573,10 @@ const recentVisits = await queryAll<any>(
         if (!res.ok) throw new Error(json?.error?.message || 'Save failed');
         const d = json.data || json;
         visitStatus.className = 'status-msg ok';
-        visitStatus.textContent = `Saved Visit #${d.visitId ?? '-'}: ${d.vehiclesUpserted} vehicle, ${d.cylindersUpserted} cylinder logged.`;
+        visitStatus.textContent =
+          activeMode === 'AGGREGATE_SURVEY'
+            ? `Saved Union/Fleet Survey #${d.visitId ?? '-'}.`
+            : `Saved Visit #${d.visitId ?? '-'}: ${d.vehiclesUpserted} vehicle, ${d.cylindersUpserted} cylinder logged.`;
       } catch (err: any) {
         visitStatus.className = 'status-msg err';
         visitStatus.textContent = err?.message || 'Failed to save visit';
@@ -471,8 +589,8 @@ const recentVisits = await queryAll<any>(
         (document.getElementById('fv-lead-id') as HTMLInputElement).value = el.dataset.lead || '';
         (document.getElementById('fv-company') as HTMLInputElement).value = el.dataset.company || '';
         (document.getElementById('fv-phone') as HTMLInputElement).value = el.dataset.phone || '';
-        (document.getElementById('fv-total-trucks') as HTMLInputElement).value = el.dataset.total || '10';
-        document.getElementById('fv-reg')?.focus();
+        (document.getElementById('fv-total-trucks') as HTMLInputElement).value = el.dataset.total || '';
+        document.getElementById('fv-cng-count')?.focus();
       });
     });
 
@@ -566,5 +684,8 @@ const recentVisits = await queryAll<any>(
     :global(html.dark) .crm-table th, :global(html.dark) .crm-table td { border-color: #1e293b; }
     :global(html.dark) .tab-btn { background: #1e293b; border-color: #334155; color: #cbd5e1; }
     :global(html.dark) .tab-btn.active { background: #ea580c; border-color: #ea580c; color: #fff; }
+    .mode-switch { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
+    .mode-btn { padding: 0.45rem 0.8rem; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; border-radius: 8px; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+    .mode-btn.active { background: #0a1128; color: #fff; border-color: #0a1128; }
   </style>
 </AdminLayout>
