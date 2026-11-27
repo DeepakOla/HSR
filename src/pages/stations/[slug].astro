@@ -81,12 +81,12 @@ const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
           <div><span>Truck / Bus Support</span><strong>{station.supports_heavy_trucks_buses ? `Yes (${station.max_cylinder_length_mm ? `up to ${station.max_cylinder_length_mm} mm` : 'Confirm cylinder length'})` : 'Cars / LCV Only'}</strong></div>
         </div>
         {station.operating_hours_notes && (
-          <p class="sub" style="margin-top: -0.4rem;">🕒 <strong>Hours:</strong> {station.operating_hours_notes}</p>
+          <p class="sub" style="margin-top: -0.4rem;"><strong>Hours:</strong> {station.operating_hours_notes}</p>
         )}
 
         <div class="cta-bar">
           {canBook ? (
-            <a href={`/book/${station.id}/`} class="btn-primary">Book Verified Slot →</a>
+            <a href={`/book/${station.id}/`} class="btn-primary">Book Verified Slot</a>
           ) : (
             <span class="blocked-note">
               {pesoValid && station.booking_consent === 'LISTED_ONLY'
