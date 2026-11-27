@@ -3,6 +3,8 @@ import { createMockD1 } from './helpers/d1-mock';
 import { seedStaffAndCreateAuth, setupMockJwksServer, type MockJwksServer } from './helpers/jwt-mock';
 import { GET as dueDateLookupGet } from '../src/pages/api/public/due-date-lookup';
 import { GET as publicConfigGet } from '../src/pages/api/public/config';
+import { GET as searchCngGet } from '../src/pages/api/public/search-cng';
+import { POST as stationDemandPost } from '../src/pages/api/public/station-demand';
 import { POST as createHoldPost } from '../src/pages/api/booking/create-hold';
 import { POST as fleetIntakePost } from '../src/pages/api/admin/import-fleet-intake';
 import { GET as stationsGet, POST as stationsPost, PATCH as stationsPatch } from '../src/pages/api/admin/stations';
@@ -583,5 +585,38 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
     expect(visitRow?.due_in_30_days).toBe(8);
     expect(visitRow?.typical_price_paid_inr).toBe(1550);
     expect(visitRow?.online_booking_interest).toBe('YES');
+  });
+
+  it('Stage E: Phase 2 truthful marketplace — search-cng returns empty when no verified stations exist & station-demand records requests', async () => {
+    const db = createMockD1({ applyMigrations: true });
+
+    // 1. With only seeded DRAFT hsr-primary in DB, search-cng MUST return empty array (no fake fallback!)
+    const emptySearchRes = await searchCngGet({
+      url: new URL('https://hsr.example/api/public/search-cng/?hub=rewari&vehicle=ALL'),
+      locals: makeLocals(db),
+    } as any);
+    expect(emptySearchRes.status).toBe(200);
+    const emptySearchJson = (await emptySearchRes.json()) as any;
+    expect(emptySearchJson.data.stations).toHaveLength(0);
+    expect(emptySearchJson.data.distanceDisclaimer).toContain('approximate');
+
+    // 2. Public demand capture endpoint records area + vehicleType + WhatsApp cleanly
+    const demandRes = await stationDemandPost({
+      request: new Request('https://hsr.example/api/public/station-demand/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://hsr.example', 'cf-connecting-ip': '10.30.0.1' },
+        body: JSON.stringify({
+          areaTown: 'Farrukhnagar',
+          vehicleType: 'TRUCK_BUS',
+          whatsappMobile: '9811776655',
+          locale: 'en',
+        }),
+      }),
+      locals: makeLocals(db),
+    } as any);
+    expect(demandRes.status).toBe(201);
+    const demandJson = (await demandRes.json()) as any;
+    expect(demandJson.data.saved).toBe(true);
+    expect(demandJson.data.areaTown).toBe('Farrukhnagar');
   });
 });
