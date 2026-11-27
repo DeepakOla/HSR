@@ -9,20 +9,20 @@ import { POST as fleetEnquiryPost } from '../src/pages/api/public/fleet-enquiry'
 import { createMockD1 } from './helpers/d1-mock';
 
 describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status Correctness', () => {
-  it('verifies HomePage.astro has resolved broken anchor links with #refused-cng and #pricing', async () => {
+  it('verifies HomePage.astro implements marketplace station finder, #refused-cng, and local WebP hero image', async () => {
     const homeContent = await fs.readFile('src/components/HomePage.astro', 'utf-8');
 
-    // Both missing anchor sections must exist
     expect(homeContent).toContain('id="refused-cng"');
-    expect(homeContent).toContain('id="pricing"');
+    expect(homeContent).toContain('id="station-finder"');
+    expect(homeContent).toContain('href="/stations/"');
 
     // Refused at pump explanation
     expect(homeContent).toContain('Refused CNG at the Pump?');
     expect(homeContent).toContain('Gas Cylinders Rules 2016');
 
-    // Transparent pricing section with dynamic advance
-    expect(homeContent).toContain('Transparent Cylinder Hydro Testing Tariffs');
-    expect(homeContent).toContain('{advanceFormatted}');
+    // Marketplace station search instead of hardcoded own-station tariffs
+    expect(homeContent).toContain('Search Verified CNG Testing Centres');
+    expect(homeContent).toContain('id="home-demand-form"');
 
     // Local WebP hero image (0 cross-origin roundtrips)
     expect(homeContent).toContain('src="/images/hydro-test-rig.webp"');
@@ -137,19 +137,15 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
     expect(payload.vehicleCount).toBe(2);
   });
 
-  it('verifies dynamic balance pricing, checker input clarity, mobile drawer navigation, and clean 301 redirects', async () => {
-    // 1. Dynamic pricing in HomePage.astro
+  it('verifies marketplace homepage removes hardcoded tariffs, preserves checker clarity, mobile drawer navigation, and clean 301 redirects', async () => {
+    // 1. Marketplace homepage has zero hardcoded Track A tariffs or InlineBooking widget
     const homeContent = await fs.readFile('src/components/HomePage.astro', 'utf-8');
-    expect(homeContent).toContain('carBalanceFormatted');
-    expect(homeContent).toContain('dualBalanceFormatted');
-    expect(homeContent).toContain('vanBalanceFormatted');
-    expect(homeContent).toContain('truckBalanceFormatted');
-    expect(homeContent).not.toContain('🏷️ <strong>₹2,450</strong>');
-    expect(homeContent).not.toContain('🏷️ <strong>₹5,400</strong>');
-    expect(homeContent).not.toContain('🏷️ <strong>₹11,300</strong>');
-    expect(homeContent).not.toContain('🏷️ <strong>₹17,200</strong>');
-    expect(homeContent).toContain('Per-Category Advance Policy:');
-    expect(homeContent).toContain('advanceFormatted');
+    expect(homeContent).not.toContain('<InlineBooking');
+    expect(homeContent).not.toContain('₹2,950');
+    expect(homeContent).not.toContain('₹5,900');
+    expect(homeContent).not.toContain('₹11,800');
+    expect(homeContent).not.toContain('₹17,700');
+    expect(homeContent).toContain('/api/public/station-demand/');
 
     // 2. Checker input clarity without emoji obstruction
     const checkerContent = await fs.readFile('src/components/home/DueDateChecker.tsx', 'utf-8');
