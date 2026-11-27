@@ -601,7 +601,7 @@ export default function OwnerSettings(){
           </label>
           <label className="admin-field">
             Grievance Officer Email
-            <input className="admin-input" placeholder="contact@hsrgreenenergy.com" value={profile.grievance_officer_email || ''} onChange={e => setField('grievance_officer_email', e.target.value)} />
+            <input className="admin-input" placeholder="contact@hsrcng.app" value={profile.grievance_officer_email || ''} onChange={e => setField('grievance_officer_email', e.target.value)} />
           </label>
           <label className="admin-field">
             Grievance Officer Phone

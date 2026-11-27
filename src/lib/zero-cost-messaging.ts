@@ -137,6 +137,7 @@ export interface OtpDispatchOptions {
   channel: 'SMS_OTP' | 'WHATSAPP_OTP' | 'EMAIL_MAGIC_LINK';
   code: string;
   magicToken?: string | null;
+  idempotencyKey?: string;
 }
 
 export interface OtpDispatchResult {
@@ -145,30 +146,32 @@ export interface OtpDispatchResult {
   fallbackLink?: string;
 }
 
+function parseEmailSender(rawFrom?: string): { formatted: string; email: string; name: string } {
+  const fallbackEmail = 'noreply@hsrcng.app';
+  const fallbackName = 'HSR CNG Network';
+  const raw = (rawFrom || '').trim();
+  if (!raw) {
+    return { formatted: `${fallbackName} <${fallbackEmail}>`, email: fallbackEmail, name: fallbackName };
+  }
+  const match = raw.match(/^(.*?)\s*<([^<>@\s]+@[^<>@\s]+)>$/);
+  if (match) {
+    const name = match[1].trim() || fallbackName;
+    const email = match[2].trim();
+    return { formatted: `${name} <${email}>`, email, name };
+  }
+  if (raw.includes('@')) {
+    return { formatted: `${fallbackName} <${raw}>`, email: raw, name: fallbackName };
+  }
+  return { formatted: `${fallbackName} <${fallbackEmail}>`, email: fallbackEmail, name: fallbackName };
+}
+
 export async function sendTransactionalEmail(
   env: Partial<Env> | undefined,
-  options: { to: string; subject: string; text: string; html?: string }
+  options: { to: string; subject: string; text: string; html?: string; idempotencyKey?: string }
 ): Promise<{ dispatched: boolean; provider: 'CLOUDFLARE_EMAIL' | 'RESEND' | 'SMS_GATEWAY' | 'NONE' }> {
-  const fromEmail = (env?.EMAIL_FROM || 'noreply@hsrcng.app').trim();
-  const fromName = 'HSR CNG Hydrotesting';
+  const sender = parseEmailSender(env?.EMAIL_FROM);
 
-  // 1. Primary: Cloudflare Email Service (`send_email` Worker binding)
-  if (env?.EMAIL && typeof env.EMAIL.send === 'function') {
-    try {
-      await env.EMAIL.send({
-        from: { email: fromEmail, name: fromName },
-        to: options.to,
-        subject: options.subject,
-        text: options.text,
-        ...(options.html ? { html: options.html } : {}),
-      });
-      return { dispatched: true, provider: 'CLOUDFLARE_EMAIL' };
-    } catch {
-      // Domain/zone may still be pending activation — fall through cleanly
-    }
-  }
-
-  // 2. Dormant optional fallback: Resend API (active ONLY when RESEND_API_KEY secret is explicitly set)
+  // 1. Primary: Resend REST API whenever RESEND_API_KEY secret is configured (avoids CF Workers Free E_RECIPIENT_PLAN_RESTRICTED)
   if (env?.RESEND_API_KEY && env.RESEND_API_KEY.trim().length > 0) {
     try {
       const res = await fetch('https://api.resend.com/emails', {
@@ -176,9 +179,10 @@ export async function sendTransactionalEmail(
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${env.RESEND_API_KEY.trim()}`,
+          'Idempotency-Key': options.idempotencyKey || crypto.randomUUID(),
         },
         body: JSON.stringify({
-          from: `${fromName} <${fromEmail}>`,
+          from: sender.formatted,
           to: [options.to],
           subject: options.subject,
           text: options.text,
@@ -187,7 +191,23 @@ export async function sendTransactionalEmail(
       });
       if (res.ok) return { dispatched: true, provider: 'RESEND' };
     } catch {
-      // Fall through cleanly
+      // Fall through to Cloudflare Email / gateway fallback
+    }
+  }
+
+  // 2. Fallback: Cloudflare Email Service (`send_email` Worker binding)
+  if (env?.EMAIL && typeof env.EMAIL.send === 'function') {
+    try {
+      await env.EMAIL.send({
+        from: { email: sender.email, name: sender.name },
+        to: options.to,
+        subject: options.subject,
+        text: options.text,
+        ...(options.html ? { html: options.html } : {}),
+      });
+      return { dispatched: true, provider: 'CLOUDFLARE_EMAIL' };
+    } catch {
+      // Domain/recipient restrictions may apply on Workers Free — fall through cleanly
     }
   }
 
@@ -220,7 +240,7 @@ export async function dispatchOtpChallenge(
   env: Partial<Env> | undefined,
   options: OtpDispatchOptions
 ): Promise<OtpDispatchResult> {
-  const { identifier, channel, code, magicToken } = options;
+  const { identifier, channel, code, magicToken, idempotencyKey } = options;
 
   if (channel === 'EMAIL_MAGIC_LINK') {
     const siteBase = (env?.PUBLIC_SITE_URL || env?.APP_BASE_URL || 'https://hsrcng.app').replace(/\/$/, '');
@@ -245,6 +265,7 @@ export async function dispatchOtpChallenge(
       subject: `${code} is your HSR CNG verification code`,
       text,
       html,
+      idempotencyKey,
     });
   }
 

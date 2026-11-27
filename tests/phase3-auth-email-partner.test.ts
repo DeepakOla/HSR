@@ -140,16 +140,40 @@ describe('Phase 3: Unified Auth Identify, Partner Team RBAC & Cloudflare Email D
     expect(toggleRes.status).toBe(200);
   });
 
-  it('uses Cloudflare EMAIL binding first when configured, and keeps RESEND dormant unless RESEND_API_KEY is set', async () => {
+  it('prioritizes Resend with Idempotency-Key when RESEND_API_KEY is set, falling back to Cloudflare EMAIL', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: 're_123' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
     const sendMock = vi.fn().mockResolvedValue(undefined);
-    const cfResult = await dispatchOtpChallenge(
-      { EMAIL: { send: sendMock } as any, EMAIL_FROM: 'noreply@hsrcng.app', PUBLIC_SITE_URL: 'https://hsrcng.app' },
-      { identifier: 'driver@hsrcng.app', channel: 'EMAIL_MAGIC_LINK', code: '654321', magicToken: 'tok-123' }
-    );
-    expect(cfResult).toEqual({ dispatched: true, provider: 'CLOUDFLARE_EMAIL' });
-    expect(sendMock).toHaveBeenCalledTimes(1);
-    expect(sendMock.mock.calls[0][0].from.email).toBe('noreply@hsrcng.app');
-    expect(sendMock.mock.calls[0][0].text).toContain('https://hsrcng.app/login/');
+
+    try {
+      const resendResult = await dispatchOtpChallenge(
+        {
+          RESEND_API_KEY: 're_test_key',
+          EMAIL: { send: sendMock } as any,
+          EMAIL_FROM: 'HSR CNG Network <noreply@hsrcng.app>',
+          PUBLIC_SITE_URL: 'https://hsrcng.app',
+        },
+        { identifier: 'driver@hsrcng.app', channel: 'EMAIL_MAGIC_LINK', code: '654321', magicToken: 'tok-123', idempotencyKey: 'chal_123' }
+      );
+      expect(resendResult).toEqual({ dispatched: true, provider: 'RESEND' });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][0]).toBe('https://api.resend.com/emails');
+      expect((fetchMock.mock.calls[0][1] as any).headers['Idempotency-Key']).toBe('chal_123');
+      expect(sendMock).not.toHaveBeenCalled();
+
+      // When RESEND_API_KEY is unset, falls back to Cloudflare EMAIL binding
+      const cfResult = await dispatchOtpChallenge(
+        { EMAIL: { send: sendMock } as any, EMAIL_FROM: 'HSR CNG Network <noreply@hsrcng.app>', PUBLIC_SITE_URL: 'https://hsrcng.app' },
+        { identifier: 'driver@hsrcng.app', channel: 'EMAIL_MAGIC_LINK', code: '654321', magicToken: 'tok-123' }
+      );
+      expect(cfResult).toEqual({ dispatched: true, provider: 'CLOUDFLARE_EMAIL' });
+      expect(sendMock).toHaveBeenCalledTimes(1);
+      expect(sendMock.mock.calls[0][0].from.email).toBe('noreply@hsrcng.app');
+      expect(sendMock.mock.calls[0][0].from.name).toBe('HSR CNG Network');
+      expect(sendMock.mock.calls[0][0].text).toContain('https://hsrcng.app/login/');
+    } finally {
+      vi.unstubAllGlobals();
+    }
 
     // Without EMAIL or RESEND_API_KEY, returns NONE without calling external fetch
     const noneResult = await sendTransactionalEmail({}, { to: 'driver@example.com', subject: 'Test', text: 'Body' });

@@ -97,8 +97,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       )
       .run();
 
-    // Dispatch OTP via SMS/WhatsApp provider (non-blocking if fallback mode)
-    await dispatchOtpChallenge(env, { identifier, channel, code, magicToken }).catch(() => null);
+    // Dispatch OTP via Resend / Cloudflare Email / SMS / WhatsApp provider (non-blocking if fallback mode)
+    await dispatchOtpChallenge(env, { identifier, channel, code, magicToken, idempotencyKey: challengeId }).catch(() => null);
 
     // Mask identifier for safe client display
     let maskedIdentifier = identifier;

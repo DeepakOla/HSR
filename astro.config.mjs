@@ -3,6 +3,7 @@ import cloudflare from '@astrojs/cloudflare';
 import react from '@astrojs/react';
 
 export default defineConfig({
+  site: 'https://hsrcng.app',
   adapter: cloudflare({
     imageService: 'compile',
     platformProxy: {

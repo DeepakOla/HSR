@@ -14,7 +14,7 @@ interface Props {
 const { title, owner = false, activeNav: explicitActiveNav, breadcrumb } = Astro.props;
 const env = getRuntimeEnv(Astro.locals);
 const staff = await getStaffContext(Astro.request, env);
-const staffEmail = staff?.email || 'staff@hsrgreenenergy.com';
+const staffEmail = staff?.email || 'staff@hsrcng.app';
 const isOwner = staff?.role === 'OWNER' || owner;
 const staffRoleLabel = isOwner ? 'Owner Console' : 'Desk Officer';
 const userInitials = isOwner ? 'OW' : 'ST';
