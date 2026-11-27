@@ -98,7 +98,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
       .run();
 
     // Dispatch OTP via Resend / Cloudflare Email / SMS / WhatsApp provider (non-blocking if fallback mode)
-    await dispatchOtpChallenge(env, { identifier, channel, code, magicToken, idempotencyKey: challengeId }).catch(() => null);
+    const dispatchResult = await dispatchOtpChallenge(env, {
+      identifier,
+      channel,
+      code,
+      magicToken,
+      idempotencyKey: challengeId,
+    }).catch(() => ({ dispatched: false, provider: 'NONE' as const }));
 
     // Mask identifier for safe client display
     let maskedIdentifier = identifier;
@@ -109,11 +115,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
       maskedIdentifier = `+91 ******${identifier.slice(-4)}`;
     }
 
-    const responsePayload: RequestCustomerChallengeResponse = {
+    const responsePayload: RequestCustomerChallengeResponse & { deliveryProvider?: string } = {
       challengeId,
       channelUsed: channel,
       maskedIdentifier,
       expiresInSeconds: 600,
+      deliveryProvider: dispatchResult.provider,
     };
 
     return jsonResponse(responsePayload, 200);

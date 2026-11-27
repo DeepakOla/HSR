@@ -324,85 +324,98 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
   <main class="main-wrap">
     <div class="portal-header">
       <h1 class="portal-title">Sign In to HSR</h1>
-      <p class="portal-subtitle">Enter your 10-digit mobile number or work email — we automatically detect your workspace.</p>
+      <p class="portal-subtitle">Choose your account type below — Customers use Phone or Email OTP; Partners, Staff &amp; Admins use Email + 6-Digit PIN.</p>
     </div>
 
-    <!-- UNIFIED SIGN-IN CARD (Auto-routes Mobile OTP, Email OTP, Partner & HSR Staff) -->
+    <!-- CLEAN ACCOUNT TYPE DROPDOWN -->
+    <div style="max-width: 580px; margin: 0 auto 1.25rem; background: #fff; border: 1px solid var(--border-color); border-radius: 12px; padding: 0.9rem 1.15rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
+      <label for="login-role-select" style="font-size: 0.85rem; font-weight: 700; color: var(--navy);">Sign in as:</label>
+      <select id="login-role-select" class="form-input" style="flex: 1; min-width: 240px; padding: 0.55rem 0.85rem;">
+        <option value="customer" selected={initialRole === 'customer'}>Customer (Vehicle Owner — Phone or Email OTP)</option>
+        <option value="partner">Partner Station (Owner / Operator — 6-Digit PIN)</option>
+        <option value="staff" selected={initialRole === 'staff'}>HSR Staff (Reception / Testing — 6-Digit PIN)</option>
+        <option value="admin" selected={initialRole === 'admin'}>Admin / Owner Console (6-Digit PIN)</option>
+      </select>
+    </div>
+
+    <!-- CUSTOMER LOGIN CARD (Also auto-detects Work Emails) -->
     <div id="card-customer" class="auth-card" style={initialRole === 'customer' ? 'display: block;' : 'display: none;'}>
-      <h2 class="card-title">Mobile Number or Work Email</h2>
+      <h2 class="card-title">Customer Sign-In</h2>
       <p class="card-desc">
-        Vehicle owners sign in with a one-time code. Testing station partners and HSR team members sign in with their registered work email &amp; PIN.
+        Choose <strong>Phone Number</strong> or <strong>Email ID</strong> below to receive your 6-digit login code.
       </p>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 1rem;" role="group" aria-label="Choose OTP method">
+        <button type="button" id="opt-phone-btn" class="chip-btn" style="padding: 0.6rem; font-size: 0.84rem; border-color: var(--primary); background: #fff7ed; color: var(--primary-dark);">
+          📱 Phone Number (OTP)
+        </button>
+        <button type="button" id="opt-email-btn" class="chip-btn" style="padding: 0.6rem; font-size: 0.84rem;">
+          ✉️ Email ID (Email OTP)
+        </button>
+      </div>
 
       <form id="customer-auth-form">
         <div class="form-group" id="phone-group">
-          <label class="form-label" for="customer-identifier">Mobile Number or Email Address</label>
+          <label class="form-label" id="customer-identifier-label" for="customer-identifier">10-Digit Phone Number (or Email ID)</label>
           <input
             id="customer-identifier"
             type="text"
+            inputmode="tel"
             required
-            placeholder="9812345678 or name@company.com"
+            placeholder="e.g. 9812345678"
             class="form-input"
             autocomplete="username"
           />
-          <span style="font-size: 0.72rem; color: #64748b; margin-top: 0.25rem;">
-            Customers receive an OTP; station owners &amp; staff are prompted for their PIN.
+          <span id="customer-identifier-hint" style="font-size: 0.76rem; color: #64748b; margin-top: 0.25rem;">
+            We will send a 6-digit verification code to your phone or email.
           </span>
         </div>
 
         <div class="form-group" id="otp-group" style="display: none;">
-          <label class="form-label" for="customer-otp">Enter 6-Digit Verification Code</label>
+          <label class="form-label" for="customer-otp">Enter 6-Digit OTP Code</label>
           <input
             id="customer-otp"
             type="text"
+            inputmode="numeric"
             pattern="[0-9]{6}"
             maxlength="6"
-            placeholder="••••••"
+            placeholder="123456"
             class="form-input font-mono"
             autocomplete="one-time-code"
           />
-          <span style="font-size: 0.75rem; color: #64748b; margin-top: 0.2rem;">
-            Enter the 6-digit verification code sent to your mobile or email.
+          <span style="font-size: 0.76rem; color: #64748b; margin-top: 0.2rem;">
+            Enter the 6-digit number sent to your phone or email inbox.
           </span>
         </div>
 
         <div class="form-group" id="unified-pin-group" style="display: none;">
-          <label class="form-label" for="unified-pin">Staff / Partner Security PIN *</label>
+          <label class="form-label" for="unified-pin">Enter 6-Digit Security PIN *</label>
           <input
             id="unified-pin"
             type="password"
-            placeholder="••••••"
+            inputmode="numeric"
+            placeholder="Enter 6-digit PIN"
             class="form-input"
             autocomplete="current-password"
           />
-          <span style="font-size: 0.75rem; color: #64748b; margin-top: 0.2rem;">
-            Work account detected for <strong id="unified-pin-email"></strong>. Enter your PIN to continue.
+          <span style="font-size: 0.76rem; color: #64748b; margin-top: 0.2rem;">
+            Work account detected for <strong id="unified-pin-email"></strong>. Enter your 6-digit PIN (or password) to open your dashboard.
           </span>
         </div>
 
         <button type="submit" id="customer-submit-btn" class="btn-submit">
-          <span>Continue</span>
+          <span>Send 6-Digit Code</span>
         </button>
 
         <div id="customer-alert" class="alert-box alert-error" style="display: none;"></div>
       </form>
-
-      <div id="workspace-chooser" style="display: none; margin-top: 1.25rem; border-top: 1px solid #e2e8f0; padding-top: 1rem;">
-        <p style="font-size: 0.85rem; font-weight: 700; color: #0a1128; margin-bottom: 0.6rem;">Choose Workspace</p>
-        <div id="workspace-list" style="display: grid; gap: 0.5rem;"></div>
-      </div>
-
-      <div style="margin-top: 1.15rem; text-align: center; font-size: 0.8rem; color: #64748b;">
-        Direct link for station personnel:
-        <button type="button" class="link-switch" data-switch-role="staff">Staff / Partner Sign-In</button>
-      </div>
     </div>
 
-    <!-- DIRECT STAFF / PARTNER LOGIN CARD (preserved for ?role=staff deep links) -->
+    <!-- PARTNER / HSR STAFF LOGIN CARD -->
     <div id="card-staff" class="auth-card" style={initialRole === 'staff' ? 'display: block;' : 'display: none;'}>
-      <h2 class="card-title">Station &amp; Operations Desk Sign-In</h2>
+      <h2 class="card-title" id="staff-card-title">Partner &amp; HSR Staff Sign-In</h2>
       <p class="card-desc">
-        Authorized partner station owners, operators, and testing engineers sign in with registered work credentials.
+        Enter your registered work email and <strong>6-digit numeric PIN</strong> to open your station portal or testing desk.
       </p>
 
       <form id="staff-auth-form">
@@ -419,34 +432,31 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="staff-pin">Password / Security PIN *</label>
+          <label class="form-label" for="staff-pin">6-Digit Security PIN (or Password) *</label>
           <input
             id="staff-pin"
             type="password"
+            inputmode="numeric"
             required
-            placeholder="••••••"
+            placeholder="Enter 6-digit PIN"
             class="form-input"
             autocomplete="current-password"
           />
         </div>
 
         <button type="submit" id="staff-submit-btn" class="btn-submit staff-btn">
-          <span>Sign In to Workspace</span>
+          <span>Sign In to Dashboard</span>
         </button>
 
         <div id="staff-alert" class="alert-box alert-error" style="display: none;"></div>
       </form>
-
-      <div style="margin-top: 1.15rem; text-align: center; font-size: 0.8rem; color: #64748b;">
-        <button type="button" class="link-switch" data-switch-role="customer">← Back to Mobile / Email Sign-In</button>
-      </div>
     </div>
 
-    <!-- DIRECT OWNER LOGIN CARD (preserved for ?role=admin deep links) -->
+    <!-- ADMIN / OWNER LOGIN CARD -->
     <div id="card-admin" class="auth-card" style={initialRole === 'admin' ? 'display: block;' : 'display: none;'}>
-      <h2 class="card-title">Owner Executive Console</h2>
+      <h2 class="card-title">Admin / Owner Console Sign-In</h2>
       <p class="card-desc">
-        Platform and station license holders sign in via registered admin email or Cloudflare Access verification.
+        Enter your owner email address and <strong>6-digit numeric PIN</strong> to open the Admin Executive Console.
       </p>
 
       <form id="admin-auth-form">
@@ -463,27 +473,24 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="admin-pin">Owner Password / Security PIN *</label>
+          <label class="form-label" for="admin-pin">6-Digit Security PIN (or Password) *</label>
           <input
             id="admin-pin"
             type="password"
+            inputmode="numeric"
             required
-            placeholder="••••••"
+            placeholder="Enter 6-digit PIN"
             class="form-input"
             autocomplete="current-password"
           />
         </div>
 
         <button type="submit" id="admin-submit-btn" class="btn-submit admin-btn">
-          <span>Enter Owner Console</span>
+          <span>Enter Admin Console</span>
         </button>
 
         <div id="admin-alert" class="alert-box alert-error" style="display: none;"></div>
       </form>
-
-      <div style="margin-top: 1.15rem; text-align: center; font-size: 0.8rem; color: #64748b;">
-        <button type="button" class="link-switch" data-switch-role="customer">← Back to Mobile / Email Sign-In</button>
-      </div>
     </div>
 
     <p class="security-note">
@@ -494,26 +501,64 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
   <SiteFooter locale="en" businessName={businessName} settings={settings ?? undefined} isMarketplace={true} />
 
   <script>
+    const roleSelect = document.getElementById('login-role-select') as HTMLSelectElement | null;
     const customerCard = document.getElementById('card-customer')!;
     const staffCard = document.getElementById('card-staff')!;
     const adminCard = document.getElementById('card-admin')!;
+    const staffTitle = document.getElementById('staff-card-title');
 
     function switchRole(role: string) {
-      customerCard.style.display = role === 'customer' ? 'block' : 'none';
-      staffCard.style.display = role === 'staff' ? 'block' : 'none';
-      adminCard.style.display = role === 'admin' ? 'block' : 'none';
+      const cardRole = role === 'partner' ? 'staff' : role;
+      customerCard.style.display = cardRole === 'customer' ? 'block' : 'none';
+      staffCard.style.display = cardRole === 'staff' ? 'block' : 'none';
+      adminCard.style.display = cardRole === 'admin' ? 'block' : 'none';
+      if (staffTitle) {
+        staffTitle.textContent = role === 'partner' ? 'Partner Station Sign-In' : 'HSR Staff & Operations Desk Sign-In';
+      }
+      if (roleSelect && roleSelect.value !== role) {
+        roleSelect.value = role;
+      }
 
       const url = new URL(window.location.href);
-      url.searchParams.set('role', role);
+      url.searchParams.set('role', cardRole);
       window.history.replaceState({}, '', url.toString());
     }
 
-    document.querySelectorAll('[data-switch-role]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const role = btn.getAttribute('data-switch-role');
-        if (role) switchRole(role);
-      });
+    roleSelect?.addEventListener('change', () => {
+      switchRole(roleSelect.value);
     });
+
+    const optPhoneBtn = document.getElementById('opt-phone-btn');
+    const optEmailBtn = document.getElementById('opt-email-btn');
+    const idLabel = document.getElementById('customer-identifier-label');
+    const idHint = document.getElementById('customer-identifier-hint');
+    const identifierInput = document.getElementById('customer-identifier') as HTMLInputElement;
+
+    function setCustomerMethod(mode: 'phone' | 'email') {
+      if (optPhoneBtn && optEmailBtn) {
+        optPhoneBtn.style.borderColor = mode === 'phone' ? 'var(--primary)' : '#e2e8f0';
+        optPhoneBtn.style.background = mode === 'phone' ? '#fff7ed' : '#f1f5f9';
+        optPhoneBtn.style.color = mode === 'phone' ? 'var(--primary-dark)' : '#334155';
+        optEmailBtn.style.borderColor = mode === 'email' ? 'var(--primary)' : '#e2e8f0';
+        optEmailBtn.style.background = mode === 'email' ? '#fff7ed' : '#f1f5f9';
+        optEmailBtn.style.color = mode === 'email' ? 'var(--primary-dark)' : '#334155';
+      }
+      if (mode === 'phone') {
+        if (idLabel) idLabel.textContent = '10-Digit Phone Number';
+        identifierInput.placeholder = 'e.g. 9812345678';
+        identifierInput.setAttribute('inputmode', 'tel');
+        if (idHint) idHint.textContent = 'We will send a 6-digit SMS / WhatsApp verification code.';
+      } else {
+        if (idLabel) idLabel.textContent = 'Email Address';
+        identifierInput.placeholder = 'e.g. name@gmail.com';
+        identifierInput.setAttribute('inputmode', 'email');
+        if (idHint) idHint.textContent = 'We will send a 6-digit verification code to your email inbox.';
+      }
+      identifierInput.focus();
+    }
+
+    optPhoneBtn?.addEventListener('click', () => setCustomerMethod('phone'));
+    optEmailBtn?.addEventListener('click', () => setCustomerMethod('email'));
 
     // UNIFIED IDENTIFY + OTP / PIN LOGIN FLOW
     let challengeId: string | null = null;
@@ -526,22 +571,13 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
     const unifiedPinGroup = document.getElementById('unified-pin-group')!;
     const unifiedPinInput = document.getElementById('unified-pin') as HTMLInputElement;
     const unifiedPinEmailEl = document.getElementById('unified-pin-email')!;
-    const workspaceChooser = document.getElementById('workspace-chooser')!;
-    const workspaceList = document.getElementById('workspace-list')!;
-    const identifierInput = document.getElementById('customer-identifier') as HTMLInputElement;
     const otpInput = document.getElementById('customer-otp') as HTMLInputElement;
     const customerBtn = document.getElementById('customer-submit-btn') as HTMLButtonElement;
     const customerAlert = document.getElementById('customer-alert')!;
 
-    function showWorkspaceSelection(workspaces: Array<{ label: string; url: string }>, fallbackUrl: string) {
-      if (safeRedirect || !Array.isArray(workspaces) || workspaces.length <= 1) {
-        window.location.href = safeRedirect || workspaces?.[0]?.url || fallbackUrl;
-        return;
-      }
-      workspaceList.innerHTML = workspaces
-        .map((w) => `<a class="ws-link" href="${w.url}">${w.label} →</a>`)
-        .join('');
-      workspaceChooser.style.display = 'block';
+    function navigateAfterStaffLogin(data: any, fallbackUrl: string) {
+      const target = safeRedirect || data?.redirect || data?.workspaces?.[0]?.url || fallbackUrl;
+      window.location.assign(target);
     }
 
     customerForm.addEventListener('submit', async (e) => {
@@ -552,7 +588,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
         const pin = unifiedPinInput.value;
         if (!pin) {
           customerAlert.className = 'alert-box alert-error';
-          customerAlert.textContent = 'Please enter your PIN / password.';
+          customerAlert.textContent = 'Please enter your 6-digit security PIN.';
           customerAlert.style.display = 'block';
           return;
         }
@@ -568,9 +604,9 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
           const data: any = raw?.data ?? raw;
           if (!res.ok) throw new Error(raw?.error?.message || data?.error?.message || 'Sign-in failed.');
           customerAlert.className = 'alert-box alert-success';
-          customerAlert.textContent = 'Signed in! Opening your workspace...';
+          customerAlert.textContent = 'Signed in! Opening dashboard...';
           customerAlert.style.display = 'block';
-          showWorkspaceSelection(data?.workspaces || [], data?.redirect || '/partner/');
+          navigateAfterStaffLogin(data, '/admin/owner/');
         } catch (err: any) {
           customerAlert.className = 'alert-box alert-error';
           customerAlert.textContent = err.message || 'Authentication error.';

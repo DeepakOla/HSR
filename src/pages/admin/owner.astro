@@ -8,5 +8,70 @@ const auth = await requireRole(Astro.request, getRuntimeEnv(Astro.locals), ['OWN
 if (!auth.ok) return auth.response;
 ---
 <AdminLayout title="Owner settings" owner activeNav="owner" breadcrumb="Owner Console & Settings">
+  <section class="admin-card" style="margin-bottom: 1.25rem;">
+    <h2 class="admin-section-title">Change My Security PIN / Password</h2>
+    <p class="admin-subtitle" style="margin: 0.25rem 0 1rem;">
+      Signed in as <strong>{auth.staff.email}</strong>. Update your 6-digit numeric PIN (or password) here anytime.
+    </p>
+    <form id="owner-change-pin-form" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; align-items: end;">
+      <label class="admin-field">
+        Current PIN / Password *
+        <input id="ocp-current" type="password" required placeholder="Current PIN" class="admin-input" autocomplete="current-password" />
+      </label>
+      <label class="admin-field">
+        New 6-Digit PIN (or Password) *
+        <input id="ocp-new" type="password" inputmode="numeric" minlength="4" maxlength="64" required placeholder="Enter new 6-digit PIN" class="admin-input" autocomplete="new-password" />
+      </label>
+      <label class="admin-field">
+        Confirm New PIN *
+        <input id="ocp-confirm" type="password" inputmode="numeric" minlength="4" maxlength="64" required placeholder="Re-enter new PIN" class="admin-input" autocomplete="new-password" />
+      </label>
+      <button type="submit" id="ocp-btn" class="admin-button">Update My PIN</button>
+    </form>
+    <div id="ocp-status" hidden class="admin-alert" style="margin-top: 0.75rem;"></div>
+  </section>
+
   <OwnerSettings client:load />
+
+  <script is:inline>
+    (function () {
+      var form = document.getElementById('owner-change-pin-form');
+      var statusEl = document.getElementById('ocp-status');
+      var btn = document.getElementById('ocp-btn');
+      if (!form || !statusEl) return;
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var cur = document.getElementById('ocp-current').value;
+        var next = document.getElementById('ocp-new').value.trim();
+        var conf = document.getElementById('ocp-confirm').value.trim();
+        statusEl.hidden = false;
+        if (next !== conf) {
+          statusEl.className = 'admin-alert error';
+          statusEl.textContent = 'New PIN and confirmation do not match.';
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'Updating...';
+        try {
+          var res = await fetch('/api/admin/auth/change-pin/', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ currentPin: cur, newPin: next }),
+          });
+          var j = await res.json().catch(function () { return {}; });
+          if (!res.ok) {
+            statusEl.className = 'admin-alert error';
+            statusEl.textContent = (j.error && j.error.message) || 'Could not update PIN.';
+            return;
+          }
+          statusEl.className = 'admin-alert';
+          statusEl.textContent = (j.data && j.data.message) || 'Security PIN updated successfully.';
+          form.reset();
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Update My PIN';
+        }
+      });
+    })();
+  </script>
 </AdminLayout>
