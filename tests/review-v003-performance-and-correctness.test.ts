@@ -192,7 +192,7 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
     expect(layoutContent).toContain('<SiteFooter');
     expect(footerContent).toContain('/user/');
     expect(footerContent).toContain('copy.nav.customerPortal');
-    expect(i18nContent).toContain('Customer Workspace');
+    expect(i18nContent).toContain("customerPortal: 'Sign In'");
     expect(layoutContent).not.toContain("getAnchor('pricing')");
   });
 });

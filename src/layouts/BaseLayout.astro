@@ -91,6 +91,20 @@ const schema = buildLocalBusinessSchema({
     <meta property="twitter:image" content={new URL(effectiveSettings.brand_logo_url || '/images/hsr-gauge-logo.jpg', Astro.url.origin).toString()} />
 
     <script type="application/ld+json" set:html={JSON.stringify(schema)} />
+    <script is:inline>
+      (function () {
+        try {
+          var saved = localStorage.getItem('hsr_theme');
+          if (saved === 'dark') {
+            document.documentElement.classList.add('dark');
+            document.documentElement.setAttribute('data-theme', 'dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+            document.documentElement.setAttribute('data-theme', 'light');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <a href="#main-content" class="skip-link">

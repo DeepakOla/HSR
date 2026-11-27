@@ -89,12 +89,11 @@ const primaryBookHref = '/stations/';
 
     <nav aria-label={locale === 'en' ? 'Primary navigation' : 'मुख्य नेविगेशन'} class="primary-nav">
       <ul class="nav-list">
-        <li><a href="/stations/">{locale === 'en' ? 'Find Testing Centres' : 'टेस्टिंग केंद्र खोजें'}</a></li>
         <li><a href={`/${locale}/#check-due-date`}>{locale === 'en' ? 'Check Due Date' : 'तिथि जाँचें'}</a></li>
         <li><a href="/cng/cylinder-test/">{copy.nav.findCng}</a></li>
         <li><a href={`/${locale}/contact/`}>{locale === 'en' ? 'Fleet Enquiry' : 'फ्लीट पूछताछ'}</a></li>
         <li>
-          <a href="/user/" class="nav-login-btn" style="color: var(--color-steel-600); font-weight: 700;">
+          <a href="/login/" class="nav-login-btn" style="color: var(--color-steel-600); font-weight: 700;">
             {copy.nav.customerPortal}
           </a>
         </li>
@@ -105,6 +104,9 @@ const primaryBookHref = '/stations/';
       <a class="lang-pill" href={alternateHref} aria-label="Change language">
         {alternate === 'hi' ? 'हिंदी' : 'English'}
       </a>
+      <button type="button" id="public-theme-toggle" class="lang-pill" aria-label="Toggle Dark/Light Mode" title="Toggle Dark / Light Mode" style="cursor: pointer;">
+        🌙
+      </button>
       <a href={primaryBookHref} class="btn btn-primary nav-book-btn">
         {locale === 'en' ? 'Find Testing Centres' : 'केंद्र खोजें'}
       </a>
@@ -222,5 +224,21 @@ const primaryBookHref = '/stations/';
         closeDrawer();
       }
     });
+
+    const themeBtn = document.getElementById('public-theme-toggle');
+    if (themeBtn) {
+      const syncIcon = function () {
+        const isDark = document.documentElement.classList.contains('dark');
+        themeBtn.textContent = isDark ? '☀️' : '🌙';
+      };
+      syncIcon();
+      themeBtn.addEventListener('click', function () {
+        const nextDark = !document.documentElement.classList.contains('dark');
+        document.documentElement.classList.toggle('dark', nextDark);
+        document.documentElement.setAttribute('data-theme', nextDark ? 'dark' : 'light');
+        try { localStorage.setItem('hsr_theme', nextDark ? 'dark' : 'light'); } catch (e) {}
+        syncIcon();
+      });
+    }
   })();
 </script>

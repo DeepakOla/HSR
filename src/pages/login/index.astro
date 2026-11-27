@@ -361,6 +361,9 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
             id="customer-identifier"
             type="text"
             inputmode="tel"
+            autocapitalize="none"
+            autocorrect="off"
+            spellcheck="false"
             required
             placeholder="e.g. 9812345678"
             class="form-input"
@@ -424,6 +427,10 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
           <input
             id="staff-email"
             type="email"
+            inputmode="email"
+            autocapitalize="none"
+            autocorrect="off"
+            spellcheck="false"
             required
             placeholder="desk@yourstation.in"
             class="form-input"
@@ -465,6 +472,10 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
           <input
             id="admin-email"
             type="email"
+            inputmode="email"
+            autocapitalize="none"
+            autocorrect="off"
+            spellcheck="false"
             required
             placeholder="owner@yourcompany.com"
             class="form-input"
@@ -734,8 +745,8 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
     staffForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       staffAlert.style.display = 'none';
-      const email = staffEmailInput.value.trim();
-      const pin = staffPinInput?.value || '';
+      const email = staffEmailInput.value.trim().toLowerCase();
+      const pin = (staffPinInput?.value || '').trim();
       if (!email || !pin) return;
 
       staffBtn.disabled = true;
@@ -771,8 +782,8 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
     adminForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       adminAlert.style.display = 'none';
-      const email = adminEmailInput.value.trim();
-      const pin = adminPinInput?.value || '';
+      const email = adminEmailInput.value.trim().toLowerCase();
+      const pin = (adminPinInput?.value || '').trim();
       if (!email || !pin) return;
 
       adminBtn.disabled = true;

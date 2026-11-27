@@ -13,7 +13,7 @@ const copy = {
       blog: 'Blog',
       guides: 'Guides',
       findCng: 'Find Nearby CNG',
-      customerPortal: 'Customer Workspace',
+      customerPortal: 'Sign In',
     },
     actions: {
       book: 'Book Appointment',
@@ -36,7 +36,7 @@ const copy = {
       blog: 'ब्लॉग',
       guides: 'गाइड',
       findCng: 'निकटतम सीएनजी केंद्र',
-      customerPortal: 'ग्राहक वर्कस्पेस',
+      customerPortal: 'साइन इन',
     },
     actions: {
       book: 'अपॉइंटमेंट बुक करें',

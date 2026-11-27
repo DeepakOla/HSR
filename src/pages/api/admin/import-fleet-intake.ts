@@ -75,7 +75,14 @@ const jsonPayloadSchema = z.discriminatedUnion('mode', [
       .array(
         z.object({
           leadId: z.string().trim().min(1),
+          companyName: z.string().trim().optional().nullable(),
+          cluster: z.string().trim().optional().nullable(),
+          ownerHandler: z.string().trim().optional().nullable(),
+          verifiedPhone: z.string().trim().optional().nullable(),
+          totalTrucksBuses: z.number().int().min(0).max(10000).optional().nullable(),
           cngVehiclesCount: z.number().int().min(0).max(5000).optional().nullable(),
+          nextDueMonth: z.string().trim().optional().nullable(),
+          exactLocation: z.string().trim().optional().nullable(),
         })
       )
       .optional()
@@ -356,7 +363,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
     visitDate?: string | null;
     notes?: string | null;
   } | null = null;
-  const leadLeadUpdates: Array<{ leadId: string; cngVehiclesCount?: number | null }> = [];
+  const leadLeadUpdates: Array<{
+    leadId: string;
+    companyName?: string | null;
+    cluster?: string | null;
+    ownerHandler?: string | null;
+    verifiedPhone?: string | null;
+    totalTrucksBuses?: number | null;
+    cngVehiclesCount?: number | null;
+    nextDueMonth?: string | null;
+    exactLocation?: string | null;
+  }> = [];
 
   try {
     if (contentType.includes('multipart/form-data')) {
@@ -749,15 +766,48 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     let leadsLinked = 0;
     for (const lu of leadLeadUpdates) {
-      const res = await db
-        .prepare(
-          `UPDATE pilot_fleet_leads
-           SET cng_vehicles_count = COALESCE(?, cng_vehicles_count), updated_at = datetime('now')
-           WHERE lead_id = ?`
-        )
-        .bind(lu.cngVehiclesCount ?? null, lu.leadId)
-        .run();
-      if ((res.meta?.changes ?? 0) > 0) leadsLinked++;
+      if (lu.companyName || lu.verifiedPhone || lu.cluster) {
+        await db
+          .prepare(
+            `INSERT INTO pilot_fleet_leads (
+              lead_id, cluster, company_name, owner_handler, verified_phone,
+              total_trucks_buses, cng_vehicles_count, next_due_month, exact_location, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+            ON CONFLICT(lead_id) DO UPDATE SET
+              cluster = COALESCE(NULLIF(excluded.cluster, ''), pilot_fleet_leads.cluster),
+              company_name = COALESCE(NULLIF(excluded.company_name, ''), pilot_fleet_leads.company_name),
+              owner_handler = COALESCE(NULLIF(excluded.owner_handler, ''), pilot_fleet_leads.owner_handler),
+              verified_phone = COALESCE(NULLIF(excluded.verified_phone, ''), pilot_fleet_leads.verified_phone),
+              total_trucks_buses = COALESCE(excluded.total_trucks_buses, pilot_fleet_leads.total_trucks_buses),
+              cng_vehicles_count = COALESCE(excluded.cng_vehicles_count, pilot_fleet_leads.cng_vehicles_count),
+              next_due_month = COALESCE(NULLIF(excluded.next_due_month, ''), pilot_fleet_leads.next_due_month),
+              exact_location = COALESCE(NULLIF(excluded.exact_location, ''), pilot_fleet_leads.exact_location),
+              updated_at = datetime('now')`
+          )
+          .bind(
+            lu.leadId,
+            lu.cluster || 'Rewari-NCR',
+            lu.companyName || lu.leadId,
+            lu.ownerHandler ?? null,
+            lu.verifiedPhone ?? null,
+            lu.totalTrucksBuses ?? null,
+            lu.cngVehiclesCount ?? null,
+            lu.nextDueMonth ?? null,
+            lu.exactLocation ?? null
+          )
+          .run();
+        leadsLinked++;
+      } else {
+        const res = await db
+          .prepare(
+            `UPDATE pilot_fleet_leads
+             SET cng_vehicles_count = COALESCE(?, cng_vehicles_count), updated_at = datetime('now')
+             WHERE lead_id = ?`
+          )
+          .bind(lu.cngVehiclesCount ?? null, lu.leadId)
+          .run();
+        if ((res.meta?.changes ?? 0) > 0) leadsLinked++;
+      }
     }
 
     let vehiclesUpserted = 0;
