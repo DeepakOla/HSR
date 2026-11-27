@@ -1,4 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Bus,
+  Calendar,
+  Car,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Info,
+  MessageSquare,
+  Phone,
+  Smartphone,
+  Truck,
+} from 'lucide-react';
 import type { Locale } from '../../lib/constants';
 import { readApiJson } from '../../lib/client-api';
 import { validateVehicleRegistration } from '../../lib/vehicle-registration';
@@ -60,7 +74,7 @@ export const VEHICLE_TIERS: VehicleTier[] = [
     descHi: 'प्राइवेट कारें, सेडान व टैक्सियाँ (1–2 सिलेंडर)',
     allowedCylinders: [1, 2],
     defaultCylinders: 1,
-    icon: '🚗',
+    icon: 'CAR',
   },
   {
     id: 'COMMERCIAL_VAN_LCV',
@@ -70,7 +84,7 @@ export const VEHICLE_TIERS: VehicleTier[] = [
     descHi: 'डिलीवरी वैन, टेम्पो व छोटे कमर्शियल वाहन (1–4 सिलेंडर)',
     allowedCylinders: [1, 2, 3, 4],
     defaultCylinders: 2,
-    icon: '🚐',
+    icon: 'VAN',
   },
   {
     id: 'HEAVY_TRUCK_BUS',
@@ -80,9 +94,15 @@ export const VEHICLE_TIERS: VehicleTier[] = [
     descHi: 'भारी मालवाहक ट्रक, 6-सिलेंडर चेसिस व बसें (4–6 सिलेंडर)',
     allowedCylinders: [4, 5, 6],
     defaultCylinders: 4,
-    icon: '🚛',
+    icon: 'TRUCK',
   },
 ];
+
+function renderTierIcon(kind: string) {
+  if (kind === 'CAR') return <Car size={22} strokeWidth={1.85} aria-hidden="true" />;
+  if (kind === 'VAN') return <Truck size={22} strokeWidth={1.85} aria-hidden="true" />;
+  return <Bus size={22} strokeWidth={1.85} aria-hidden="true" />;
+}
 
 interface MultiVehicleRow {
   id: string;
@@ -532,7 +552,8 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
           className={`tab-btn ${bookingMode === 'single' ? 'active' : ''}`}
           onClick={() => { setBookingMode('single'); setFormError(''); }}
         >
-          🚗 {hindi ? 'एक वाहन' : 'One Vehicle'}
+          <Car size={18} strokeWidth={2} aria-hidden="true" />
+          <span>{hindi ? 'एक वाहन' : 'One Vehicle'}</span>
         </button>
         <button
           type="button"
@@ -541,7 +562,8 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
           className={`tab-btn ${bookingMode === 'fleet' ? 'active' : ''}`}
           onClick={() => { setBookingMode('fleet'); setFormError(''); }}
         >
-          🚛 {hindi ? 'एकाधिक वाहन / फ्लीट' : 'Multiple Vehicles / Fleets'}
+          <Truck size={18} strokeWidth={2} aria-hidden="true" />
+          <span>{hindi ? 'एकाधिक वाहन / फ्लीट' : 'Multiple Vehicles / Fleets'}</span>
         </button>
       </div>
 
@@ -568,7 +590,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                         className={`tier-card-btn ${isSelected ? 'selected' : ''}`}
                         onClick={() => handleTierSelect(tier.id)}
                       >
-                        <span className="tier-icon">{tier.icon}</span>
+                        <span className="tier-icon">{renderTierIcon(tier.icon)}</span>
                         <div className="tier-text">
                           <strong className="tier-label">{hindi ? tier.labelHi : tier.labelEn}</strong>
                           <span className="tier-desc">{hindi ? tier.descHi : tier.descEn}</span>
@@ -661,7 +683,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                       }}
                       title={hindi ? 'कैलेंडर से तारीख चुनें (30 दिन)' : 'Choose date from calendar (30 days)'}
                     >
-                      <span className="cal-btn-icon">📅</span>
+                      <Calendar size={15} strokeWidth={2} aria-hidden="true" />
                       <span className="cal-btn-text">
                         {hasUserSelectedDate && !quickDates.some((q) => q.dateStr === serviceDate) ? serviceDate : (hindi ? 'कैलेंडर...' : 'Calendar...')}
                       </span>
@@ -686,17 +708,17 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
 
                 {/* Slots Loading or Hour Grid (0 network queries before date interaction) */}
                 {!hasUserSelectedDate ? (
-                  <div className="select-date-prompt" style={{ padding: '1.25rem', background: '#f8fafc', borderRadius: '12px', border: '1.5px dashed #cbd5e1', textAlign: 'center', margin: '0.75rem 0' }}>
+                  <div className="select-date-prompt" style={{ padding: '1.25rem', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1', textAlign: 'center', margin: '0.75rem 0' }}>
                     <p style={{ margin: '0 0 0.65rem 0', color: '#334155', fontSize: '0.9rem', fontWeight: 600 }}>
-                      👉 {hindi ? 'उपलब्ध 20-मिनट टेस्टिंग स्लॉट देखने के लिए ऊपर तारीख चुनें' : 'Select an appointment date above to view available slots'}
+                      {hindi ? 'उपलब्ध 20-मिनट टेस्टिंग स्लॉट देखने के लिए ऊपर तारीख चुनें' : 'Select an appointment date above to view available slots'}
                     </p>
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      style={{ fontSize: '0.82rem', padding: '0.45rem 1.15rem' }}
+                      style={{ fontSize: '0.84rem', padding: '0.45rem 1.15rem', minHeight: '40px' }}
                       onClick={() => setHasUserSelectedDate(true)}
                     >
-                      ⚡ {hindi ? 'आज के उपलब्ध स्लॉट देखें' : "View Today's Available Slots"}
+                      {hindi ? 'आज के उपलब्ध स्लॉट देखें' : "View Today's Available Slots"}
                     </button>
                   </div>
                 ) : loadingAvailability ? (
@@ -709,7 +731,8 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   <div className="no-slots-alert">
                     <p>{hindi ? 'चयनित तारीख पर ऑनलाइन स्लॉट उपलब्ध नहीं हैं। कृपया अन्य तारीख चुनें या सीधे स्टेशन पर कॉल करें।' : 'No online slots remaining on this date. Please choose another date or contact the station directly.'}</p>
                     <a href={`tel:${stationPhone}`} className="btn btn-outline" style={{ display: 'inline-flex', marginTop: '0.5rem' }}>
-                      📞 {stationPhone}
+                      <Phone size={15} strokeWidth={2} aria-hidden="true" />
+                      <span>{stationPhone}</span>
                     </a>
                   </div>
                 ) : (
@@ -828,18 +851,20 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                       type="button"
                       className="toggle-link-btn"
                       onClick={() => setShowDriverDrawer(!showDriverDrawer)}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
                     >
-                      {showDriverDrawer ? '▲ ' : '▼ '}
-                      {hindi ? 'ड्राइवर / ड्रॉप-ऑफ व्यक्ति विवरण (यदि मालिक से भिन्न हो)' : 'Driver / Drop-off Person Details (If different from owner)'}
+                      {showDriverDrawer ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
+                      <span>{hindi ? 'ड्राइवर / ड्रॉप-ऑफ व्यक्ति विवरण (यदि मालिक से भिन्न हो)' : 'Driver / Drop-off Person Details (If different from owner)'}</span>
                     </button>
 
                     <button
                       type="button"
                       className="toggle-link-btn"
                       onClick={() => setShowCompanyDrawer(!showCompanyDrawer)}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
                     >
-                      {showCompanyDrawer ? '▲ ' : '▼ '}
-                      {hindi ? 'कंपनी / GST इनवॉइस विवरण जोड़ें (वैकल्पिक)' : 'Add Company / GST Tax Invoice details (Optional)'}
+                      {showCompanyDrawer ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
+                      <span>{hindi ? 'कंपनी / GST इनवॉइस विवरण जोड़ें (वैकल्पिक)' : 'Add Company / GST Tax Invoice details (Optional)'}</span>
                     </button>
                   </div>
 
@@ -900,7 +925,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
               {publicConfig?.hidePricingUntilVehicleDetails && regNumber.trim().length < 5 ? (
                 <div style={{ padding: '1rem', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1', textAlign: 'center', margin: '1rem 0' }}>
                   <span style={{ fontSize: '0.88rem', color: '#64748b', fontWeight: 600 }}>
-                    🚗 {hindi ? 'सटीक हाइड्रो टेस्टिंग दरें देखने के लिए कृपया ऊपर वाहन पंजीकरण संख्या दर्ज करें।' : 'Enter vehicle registration number above to unlock certified testing rates.'}
+                    {hindi ? 'सटीक हाइड्रो टेस्टिंग दरें देखने के लिए कृपया ऊपर वाहन पंजीकरण संख्या दर्ज करें।' : 'Enter vehicle registration number above to unlock certified testing rates.'}
                   </span>
                 </div>
               ) : selectedCategory && (
@@ -941,7 +966,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                     {appliedCoupon ? (
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '0.4rem 0.75rem', borderRadius: '6px', fontSize: '0.82rem' }}>
                         <span style={{ color: '#065f46', fontWeight: 600 }}>
-                          🎉 Coupon <strong>{appliedCoupon}</strong> Applied: -{inr(discountPaise)}
+                          Coupon <strong>{appliedCoupon}</strong> Applied: -{inr(discountPaise)}
                         </span>
                         <button
                           type="button"
@@ -1091,8 +1116,9 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
 
               {/* Form Error Banner */}
               {formError && (
-                <div className="form-error-banner" role="alert">
-                  ⚠️ {formError}
+                <div className="form-error-banner" role="alert" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <AlertTriangle size={16} strokeWidth={2} aria-hidden="true" />
+                  <span>{formError}</span>
                 </div>
               )}
 
@@ -1105,9 +1131,9 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   disabled={isSubmitting || !selectedSlotId || !termsAccepted || selectedCategory?.advancePaise === null || selectedCategory?.advancePaise === undefined}
                 >
                   {isSubmitting ? (
-                    <span>⏳ {hindi ? 'स्लॉट सुरक्षित हो रहा है...' : 'Reserving Appointment Slot...'}</span>
+                    <span>{hindi ? 'स्लॉट सुरक्षित हो रहा है...' : 'Reserving Appointment Slot...'}</span>
                   ) : (
-                    <span>⚡ {hindi ? 'स्लॉट बुक करें' : 'Book CNG Cylinder Test'}</span>
+                    <span>{hindi ? 'स्लॉट बुक करें' : 'Book CNG Cylinder Test'}</span>
                   )}
                 </button>
               </div>
@@ -1142,7 +1168,10 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
             /* STEP 2: HOLD CREATED — UPI PAYMENT & UTR SUBMISSION */
             <div className="hold-confirmation-card">
               <div className="hold-header">
-                <span className="metric-chip metric-amber">⏳ {hindi ? 'स्लॉट 15 मिनट के लिए सुरक्षित' : 'Slot Held for 15 Minutes'}</span>
+                <span className="metric-chip metric-amber" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <Clock size={14} strokeWidth={2} aria-hidden="true" />
+                  <span>{hindi ? 'स्लॉट 15 मिनट के लिए सुरक्षित' : 'Slot Held for 15 Minutes'}</span>
+                </span>
                 <h3 className="hold-title">
                   {activeFeeLabel}: {inr(holdResult.pricing?.advancePaise ?? 0)}
                 </h3>
@@ -1157,8 +1186,9 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                     ) : null;
                   })()}
                 </p>
-                <div style={{ marginTop: '0.4rem', fontSize: '0.82rem', color: '#0369a1', background: '#f0f9ff', border: '1px solid #bae6fd', padding: '0.35rem 0.65rem', borderRadius: '6px' }}>
-                  ℹ️ {hindi ? 'नोट: 12 घंटे पहले तक निःशुल्क रद्दीकरण/पुनर्निर्धारण व स्टेशन त्रुटि पर 100% रिफंड लागू।' : 'Policy: 12-hour free cancellation/rescheduling & 100% reciprocal station-fault refund per Refund Policy.'}
+                <div style={{ marginTop: '0.4rem', fontSize: '0.82rem', color: '#0369a1', background: '#f0f9ff', border: '1px solid #bae6fd', padding: '0.4rem 0.75rem', borderRadius: '6px', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <Info size={14} strokeWidth={2} aria-hidden="true" />
+                  <span>{hindi ? 'नोट: 12 घंटे पहले तक निःशुल्क रद्दीकरण/पुनर्निर्धारण व स्टेशन त्रुटि पर 100% रिफंड लागू।' : 'Policy: 12-hour free cancellation/rescheduling & 100% reciprocal station-fault refund per Refund Policy.'}</span>
                 </div>
               </div>
 
@@ -1192,7 +1222,8 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
 
                   {holdResult.upiUri && (
                     <a href={holdResult.upiUri} className="btn btn-outline upi-intent-btn">
-                      📲 {hindi ? 'UPI ऐप में खोलें' : 'Pay via UPI App'}
+                      <Smartphone size={16} strokeWidth={2} aria-hidden="true" />
+                      <span>{hindi ? 'UPI ऐप में खोलें' : 'Pay via UPI App'}</span>
                     </a>
                   )}
                 </div>
@@ -1224,7 +1255,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                       className="btn btn-primary submit-utr-btn"
                       disabled={isSubmitting || !utrNumber.trim()}
                     >
-                      {isSubmitting ? '⏳ ...' : (hindi ? 'भुगतान संदर्भ जमा करें' : 'Submit Payment Reference')}
+                      {isSubmitting ? '...' : (hindi ? 'भुगतान संदर्भ जमा करें' : 'Submit Payment Reference')}
                     </button>
                   </form>
                 </div>
@@ -1293,63 +1324,64 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   <strong>{hindi ? 'वाणिज्यिक फ्लीट एवं मल्टी-व्हीकल टेस्टिंग' : 'Commercial Fleet & Multi-Vehicle Bulk Testing'}</strong>
                   <p>{hindi ? 'टेम्पो, बस, ट्रक और टैक्सी बेड़े के लिए समर्पित स्लॉट एवं प्राथमिकता परीक्षण।' : 'Priority fleet reservation and scheduled turnaround for logistics, bus, and taxi fleets.'}</p>
                 </div>
-                <a
-                  href={`https://wa.me/${DEFAULT_CONTACT_WHATSAPP.replace(/\D/g, '')}?text=${encodeURIComponent(
-                    hindi ? 'नमस्ते, हमारे फ्लीट वाहनों की सीएनजी हाइड्रो टेस्टिंग करवानी है।' : 'Hello HSR, we want to schedule hydro testing for our commercial vehicle fleet.'
-                  )}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn btn-outline fleet-wa-btn"
-                >
-                  💬 {hindi ? 'फ्लीट मैनेजर से चैट करें' : 'WhatsApp Fleet Manager'}
-                </a>
-              </div>
+                  <a
+                    href={`https://wa.me/${DEFAULT_CONTACT_WHATSAPP.replace(/\D/g, '')}?text=${encodeURIComponent(
+                      hindi ? 'नमस्ते, हमारे फ्लीट वाहनों की सीएनजी हाइड्रो टेस्टिंग करवानी है।' : 'Hello HSR, we want to schedule hydro testing for our commercial vehicle fleet.'
+                    )}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-outline fleet-wa-btn"
+                  >
+                    <MessageSquare size={16} strokeWidth={2} aria-hidden="true" />
+                    <span>{hindi ? 'फ्लीट मैनेजर से चैट करें' : 'WhatsApp Fleet Manager'}</span>
+                  </a>
+                </div>
 
-              {/* Fleet Vehicle Repeater */}
-              <div className="fleet-repeater-box">
-                <label className="field-label">{hindi ? 'फ्लीट वाहन सूची (2 से 6 वाहन)' : 'Vehicle Roster (2 to 6 vehicles)'}</label>
-                {fleetVehicles.map((row, idx) => (
-                  <div key={row.id} className="fleet-vehicle-card" style={{ background: '#ffffff', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: '0.75rem' }}>
-                    <div className="fleet-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
-                      <strong className="row-num" style={{ fontSize: '0.9rem', color: 'var(--color-navy-900)' }}>#{idx + 1} {hindi ? 'वाहन' : 'Vehicle'}</strong>
-                      {fleetVehicles.length > 1 && (
-                        <button
-                          type="button"
-                          className="remove-row-btn"
-                          onClick={() => removeFleetRow(row.id)}
-                          aria-label="Remove vehicle"
-                          style={{ background: 'transparent', border: 'none', color: 'var(--color-danger)', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600 }}
-                        >
-                          ✕ {hindi ? 'हटाएँ' : 'Remove'}
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="form-grid-3">
-                      <div className="input-field">
-                        <label className="field-label" style={{ fontSize: '0.75rem', marginBottom: '0.2rem' }}>{hindi ? 'वाहन नंबर *' : 'Registration Number *'}</label>
-                        <input
-                          type="text"
-                          className="form-input fleet-reg-input text-uppercase font-mono-num"
-                          placeholder="HR36AB1234"
-                          value={row.registration}
-                          onChange={(e) => updateFleetRow(row.id, 'registration', e.target.value.toUpperCase())}
-                          required
-                        />
+                {/* Fleet Vehicle Repeater */}
+                <div className="fleet-repeater-box">
+                  <label className="field-label">{hindi ? 'फ्लीट वाहन सूची (2 से 6 वाहन)' : 'Vehicle Roster (2 to 6 vehicles)'}</label>
+                  {fleetVehicles.map((row, idx) => (
+                    <div key={row.id} className="fleet-vehicle-card" style={{ background: '#ffffff', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: '0.75rem' }}>
+                      <div className="fleet-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
+                        <strong className="row-num" style={{ fontSize: '0.9rem', color: 'var(--color-navy-900)' }}>#{idx + 1} {hindi ? 'वाहन' : 'Vehicle'}</strong>
+                        {fleetVehicles.length > 1 && (
+                          <button
+                            type="button"
+                            className="remove-row-btn"
+                            onClick={() => removeFleetRow(row.id)}
+                            aria-label="Remove vehicle"
+                            style={{ background: 'transparent', border: 'none', color: 'var(--color-danger)', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600 }}
+                          >
+                            {hindi ? 'हटाएँ' : 'Remove'}
+                          </button>
+                        )}
                       </div>
 
-                      <div className="input-field">
-                        <label className="field-label" style={{ fontSize: '0.75rem', marginBottom: '0.2rem' }}>{hindi ? 'श्रेणी' : 'Vehicle Category'}</label>
-                        <select
-                          className="form-input fleet-select"
-                          value={row.vehicleType}
-                          onChange={(e) => updateFleetRow(row.id, 'vehicleType', e.target.value)}
-                        >
-                          <option value="PASSENGER_CAR">🚗 {hindi ? 'कार / टैक्सी' : 'Passenger Car / Taxi'}</option>
-                          <option value="COMMERCIAL_VAN_LCV">🚐 {hindi ? 'वैन / टेम्पो / एलसीवी' : 'Van / Tempo / LCV'}</option>
-                          <option value="HEAVY_TRUCK_BUS">🚛 {hindi ? 'भारी ट्रक / बस' : 'Heavy Truck / Bus'}</option>
-                        </select>
-                      </div>
+                      <div className="form-grid-3">
+                        <div className="input-field">
+                          <label className="field-label" style={{ fontSize: '0.75rem', marginBottom: '0.2rem' }}>{hindi ? 'वाहन नंबर *' : 'Registration Number *'}</label>
+                          <input
+                            type="text"
+                            className="form-input fleet-reg-input text-uppercase font-mono-num"
+                            placeholder="HR36AB1234"
+                            value={row.registration}
+                            onChange={(e) => updateFleetRow(row.id, 'registration', e.target.value.toUpperCase())}
+                            required
+                          />
+                        </div>
+
+                        <div className="input-field">
+                          <label className="field-label" style={{ fontSize: '0.75rem', marginBottom: '0.2rem' }}>{hindi ? 'श्रेणी' : 'Vehicle Category'}</label>
+                          <select
+                            className="form-input fleet-select"
+                            value={row.vehicleType}
+                            onChange={(e) => updateFleetRow(row.id, 'vehicleType', e.target.value)}
+                          >
+                            <option value="PASSENGER_CAR">{hindi ? 'कार / टैक्सी' : 'Passenger Car / Taxi'}</option>
+                            <option value="COMMERCIAL_VAN_LCV">{hindi ? 'वैन / टेम्पो / एलसीवी' : 'Van / Tempo / LCV'}</option>
+                            <option value="HEAVY_TRUCK_BUS">{hindi ? 'भारी ट्रक / बस' : 'Heavy Truck / Bus'}</option>
+                          </select>
+                        </div>
 
                       <div className="input-field">
                         <label className="field-label" style={{ fontSize: '0.75rem', marginBottom: '0.2rem' }}>{hindi ? 'सिलेंडर संख्या' : 'Cylinders'}</label>
@@ -1416,7 +1448,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
 
               <div className="action-row" style={{ marginTop: '1.5rem' }}>
                 <button type="submit" className="btn btn-primary submit-book-btn" disabled={fleetSubmitting}>
-                  {fleetSubmitting ? '⏳ ...' : (hindi ? '📋 फ्लीट अपॉइंटमेंट शेड्यूल करें' : '📋 Schedule Fleet Inspection')}
+                  {fleetSubmitting ? '...' : (hindi ? 'फ्लीट अपॉइंटमेंट शेड्यूल करें' : 'Schedule Fleet Inspection')}
                 </button>
               </div>
             </form>
@@ -1439,12 +1471,14 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   target="_blank"
                   rel="noopener noreferrer"
                   className="btn btn-secondary"
-                  style={{ background: '#22c55e', color: '#ffffff', borderColor: '#16a34a' }}
+                  style={{ background: '#16a34a', color: '#ffffff', borderColor: '#15803d' }}
                 >
-                  💬 {hindi ? 'व्हाट्सएप फ्लीट कोऑर्डिनेटर' : 'WhatsApp Fleet Coordinator'}
+                  <MessageSquare size={16} strokeWidth={2} aria-hidden="true" />
+                  <span>{hindi ? 'व्हाट्सएप फ्लीट कोऑर्डिनेटर' : 'WhatsApp Fleet Coordinator'}</span>
                 </a>
                 <a href={`tel:${stationPhone}`} className="btn btn-primary">
-                  📞 {hindi ? 'स्टेशन से सीधे बात करें' : 'Call Station Operations'} ({stationPhone})
+                  <Phone size={16} strokeWidth={2} aria-hidden="true" />
+                  <span>{hindi ? 'स्टेशन से सीधे बात करें' : 'Call Station Operations'} ({stationPhone})</span>
                 </a>
               </div>
             </div>
@@ -1705,12 +1739,30 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
           margin-bottom: 0.75rem;
         }
 
+        .tier-icon {
+          width: 40px;
+          height: 40px;
+          border-radius: var(--radius-md);
+          background: var(--color-slate-100);
+          color: var(--color-navy-900);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+
+        .tier-card-btn.selected .tier-icon {
+          background: var(--color-action);
+          color: #ffffff;
+        }
+
         .hour-btn {
-          padding: 0.35rem 0.75rem;
+          min-height: 40px;
+          padding: 0.4rem 0.85rem;
           background: var(--color-slate-100);
           border: 1px solid var(--border-default);
           border-radius: var(--radius-sm);
-          font-size: 0.8rem;
+          font-size: 0.82rem;
           font-weight: 600;
           color: var(--color-slate-700);
           cursor: pointer;

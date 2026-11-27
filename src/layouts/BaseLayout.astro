@@ -93,6 +93,9 @@ const schema = buildLocalBusinessSchema({
     <script type="application/ld+json" set:html={JSON.stringify(schema)} />
   </head>
   <body>
+    <a href="#main-content" class="skip-link">
+      {locale === 'hi' ? 'मुख्य सामग्री पर जाएँ' : 'Skip to main content'}
+    </a>
     <SiteHeader
       locale={locale}
       businessName={businessName}

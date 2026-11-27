@@ -119,14 +119,14 @@ const grievanceEmail = settings?.grievance_officer_email || 'contact@hsrgreenene
         {settings?.google_maps_url && settings.google_maps_url !== 'SETUP_REQUIRED' && settings.google_maps_url.startsWith('https://') && !isMarketplace && (
           <p class="footer-contact-item">
             <a href={settings.google_maps_url} target="_blank" rel="noopener noreferrer">
-              📍 {locale === 'en' ? 'Get Directions (Google Maps)' : 'रास्ता देखें (Google Maps)'}
+              {locale === 'en' ? 'Get Directions (Google Maps)' : 'रास्ता देखें (Google Maps)'}
             </a>
           </p>
         )}
         {settings?.google_review_url && settings.google_review_url !== 'SETUP_REQUIRED' && settings.google_review_url.startsWith('https://') && !isMarketplace && (
           <p class="footer-contact-item">
             <a href={settings.google_review_url} target="_blank" rel="noopener noreferrer">
-              ⭐ {locale === 'en' ? 'Review Us on Google' : 'Google पर समीक्षा दें'}
+              {locale === 'en' ? 'Review Us on Google' : 'Google पर समीक्षा दें'}
             </a>
           </p>
         )}

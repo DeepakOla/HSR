@@ -202,191 +202,128 @@ const structuredData = {
   <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
 
   <style>
-    :root {
-      --font-heading: 'Plus Jakarta Sans', system-ui, sans-serif;
-      --font-body: 'Inter', system-ui, sans-serif;
-      --primary: #ea580c;
-      --primary-dark: #c2410c;
-      --navy: #0a1128;
-      --navy-dark: #050b18;
-      --steel: #0284c7;
-      --slate-bg: #f8fafc;
-      --border-color: #e2e8f0;
-    }
-    html { scroll-behavior: smooth; }
-    body { font-family: var(--font-body); background: var(--slate-bg); color: #0f172a; line-height: 1.6; }
-
-    /* Hero Section */
+    /* Unified Precision Hydro Test Hero & Directory Layout */
     .hero-section {
-      background: linear-gradient(135deg, #0a1128 0%, #1e293b 100%);
-      color: #ffffff;
-      padding: 4.5rem 1.25rem 4rem;
-      text-align: center;
-      position: relative;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--color-navy-900);
+      padding: 3rem 1.25rem 2.75rem;
     }
-    .hero-container { max-width: 920px; margin: 0 auto; }
-    .hero-badge {
+    .hero-container { max-width: 1080px; margin: 0 auto; }
+    .hero-kicker {
       display: inline-block;
-      background: rgba(234, 88, 12, 0.2);
-      border: 1px solid rgba(234, 88, 12, 0.45);
-      color: #fb923c;
-      font-size: 0.78rem;
-      font-weight: 800;
-      padding: 0.35rem 0.95rem;
-      border-radius: 9999px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 1.25rem;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--color-steel-600);
+      margin-bottom: 0.65rem;
     }
     .hero-title {
       font-family: var(--font-heading);
-      font-size: clamp(2rem, 4.8vw, 3.1rem);
+      font-size: clamp(1.95rem, 4vw, 2.75rem);
       font-weight: 800;
-      line-height: 1.2;
-      letter-spacing: -0.02em;
-      margin-bottom: 1.2rem;
+      line-height: 1.16;
+      letter-spacing: -0.025em;
+      color: var(--color-navy-900);
+      margin-bottom: 0.9rem;
     }
     .hero-title-alert {
       display: block;
-      color: #fb923c;
-      font-size: clamp(1.15rem, 2.6vw, 1.55rem);
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      margin-bottom: 0.5rem;
+      color: var(--color-action);
+      font-size: clamp(1rem, 2vw, 1.2rem);
+      font-weight: 700;
+      margin-bottom: 0.35rem;
     }
     .hero-title-main {
       display: block;
-      color: #ffffff;
+      color: var(--color-navy-900);
     }
     .hero-subtitle {
-      font-size: 1.1rem;
-      color: #cbd5e1;
-      max-width: 760px;
-      margin: 0 auto 2.2rem;
+      font-size: 1.05rem;
+      color: var(--color-slate-600);
+      max-width: 68ch;
+      margin: 0 0 1.65rem;
       line-height: 1.6;
     }
     .hero-cta-group {
       display: flex;
-      gap: 1rem;
-      justify-content: center;
+      gap: 0.75rem;
       align-items: center;
       flex-wrap: wrap;
-      margin-bottom: 1.75rem;
-    }
-    .btn-book-advance {
-      background: var(--primary);
-      color: #ffffff;
-      font-weight: 800;
-      font-size: 1rem;
-      padding: 0.9rem 1.9rem;
-      border-radius: 14px;
-      text-decoration: none;
-      box-shadow: 0 6px 20px rgba(234, 88, 12, 0.4);
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      transition: transform 0.15s ease, background 0.15s ease;
-    }
-    .btn-book-advance:hover {
-      background: var(--primary-dark);
-      transform: translateY(-2px);
-    }
-    .btn-find-plant {
-      background: #0284c7;
-      color: #ffffff;
-      font-weight: 700;
-      font-size: 0.95rem;
-      padding: 0.85rem 1.6rem;
-      border-radius: 12px;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
-      transition: transform 0.15s ease, background 0.15s ease;
-    }
-    .btn-find-plant:hover {
-      background: #0369a1;
-      transform: translateY(-2px);
+      margin-bottom: 1.25rem;
     }
     .hero-ranked-strip {
       display: inline-flex;
       align-items: center;
-      gap: 0.6rem;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      padding: 0.55rem 1.25rem;
-      border-radius: 9999px;
+      gap: 0.5rem;
+      background: var(--color-slate-50);
+      border: 1px solid var(--border-default);
+      padding: 0.5rem 0.95rem;
+      border-radius: var(--radius-md);
       font-size: 0.85rem;
-      color: #e2e8f0;
+      color: var(--color-slate-700);
       text-decoration: none;
-      transition: background 0.15s ease;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
     }
     .hero-ranked-strip:hover {
-      background: rgba(255, 255, 255, 0.14);
-      color: #ffffff;
+      background: var(--color-slate-100);
+      border-color: var(--color-navy-900);
+      color: var(--color-navy-900);
     }
 
     /* Sections Common */
     .page-section {
-      max-width: 1100px;
-      margin: 3.5rem auto;
+      max-width: 1120px;
+      margin: 3.25rem auto;
       padding: 0 1.25rem;
     }
     .section-eyebrow {
-      text-align: center;
       display: block;
-      font-size: 0.75rem;
-      font-weight: 800;
-      color: var(--primary);
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      margin-bottom: 0.35rem;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--color-action);
+      margin-bottom: 0.3rem;
     }
     .section-heading {
       font-family: var(--font-heading);
-      font-size: clamp(1.6rem, 3.2vw, 2.2rem);
+      font-size: clamp(1.6rem, 3vw, 2.15rem);
       font-weight: 800;
-      color: var(--navy);
-      text-align: center;
+      color: var(--color-navy-900);
       letter-spacing: -0.02em;
       margin-bottom: 0.5rem;
     }
     .section-lead {
-      text-align: center;
-      color: #64748b;
+      color: var(--color-slate-600);
       font-size: 0.98rem;
-      max-width: 720px;
-      margin: 0 auto 2.5rem;
+      max-width: 68ch;
+      margin: 0 0 1.75rem;
     }
 
     /* Nearby Stations Discovery */
     .nearby-box {
       background: #ffffff;
-      border: 1px solid var(--border-color);
-      border-radius: 20px;
-      padding: 1.75rem;
-      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.03);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 1.5rem;
+      box-shadow: var(--shadow-sm);
     }
     .search-bar-grid {
       display: grid;
       grid-template-columns: 2fr 1fr;
       gap: 1rem;
-      margin-bottom: 1.5rem;
+      margin-bottom: 1.25rem;
     }
     @media (max-width: 640px) {
       .search-bar-grid { grid-template-columns: 1fr; }
     }
     .station-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
       gap: 1.25rem;
     }
     .station-card {
-      background: #f8fafc;
-      border: 1.5px solid var(--border-color);
-      border-radius: 16px;
+      background: var(--color-slate-50);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-lg);
       padding: 1.35rem;
       display: flex;
       flex-direction: column;
@@ -394,113 +331,95 @@ const structuredData = {
       position: relative;
     }
     .station-card.flagship-card {
-      border: 2px solid var(--primary);
+      border: 1.5px solid var(--color-action);
       background: #fffaf5;
-      box-shadow: 0 8px 16px -4px rgba(234, 88, 12, 0.12);
     }
     .badge-flagship-pill {
       display: inline-block;
       background: #ffedd5;
       color: #9a3412;
-      font-size: 0.72rem;
-      font-weight: 800;
+      font-size: 0.74rem;
+      font-weight: 700;
       padding: 0.2rem 0.6rem;
-      border-radius: 9999px;
-      text-transform: uppercase;
+      border-radius: var(--radius-sm);
       margin-bottom: 0.4rem;
     }
 
     /* 8-Step System Guide */
     .guide-steps-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 1.25rem;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 1rem;
     }
     .guide-step-card {
       background: #ffffff;
-      border: 1px solid var(--border-color);
-      border-radius: 16px;
-      padding: 1.4rem;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 1.25rem;
+      box-shadow: var(--shadow-sm);
     }
     .step-icon-num {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 0.75rem;
+      margin-bottom: 0.65rem;
     }
     .step-num-badge {
-      font-size: 0.75rem;
-      font-weight: 800;
-      color: var(--primary);
-      background: #fff7ed;
-      padding: 0.2rem 0.6rem;
-      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--color-steel-600);
+      background: var(--color-steel-50);
+      padding: 0.2rem 0.55rem;
+      border-radius: var(--radius-sm);
     }
 
     /* Articles Section */
     .articles-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 1.5rem;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 1.25rem;
     }
     .article-preview-card {
       background: #ffffff;
-      border: 1px solid var(--border-color);
-      border-radius: 16px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
       padding: 1.5rem;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
     }
     .article-preview-card h3 {
-      font-size: 1.15rem;
+      font-size: 1.12rem;
       font-weight: 800;
-      color: var(--navy);
-      margin: 0.4rem 0 0.6rem;
+      color: var(--color-navy-900);
+      margin: 0.35rem 0 0.55rem;
       line-height: 1.35;
     }
     .article-preview-card p {
-      font-size: 0.88rem;
-      color: #475569;
-      line-height: 1.5;
+      font-size: 0.9rem;
+      color: var(--color-slate-600);
+      line-height: 1.55;
     }
     .article-link {
       margin-top: 1rem;
-      font-size: 0.85rem;
+      font-size: 0.88rem;
       font-weight: 700;
-      color: var(--primary);
+      color: var(--color-action);
       text-decoration: none;
       display: inline-flex;
       align-items: center;
       gap: 0.25rem;
     }
-
-    /* Footer */
-    .site-footer {
+    .article-link:hover {
+      text-decoration: underline;
+    }
+    .pricing-table-scroll {
       background: #ffffff;
-      border-top: 1px solid var(--border-color);
-      padding: 3rem 1.25rem;
-      text-align: center;
-    }
-    .footer-social-bar {
-      display: flex;
-      gap: 0.85rem;
-      justify-content: center;
-      margin: 1.25rem 0;
-      flex-wrap: wrap;
-    }
-    .social-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 38px;
-      height: 38px;
-      border-radius: 50%;
-      color: #fff;
-      font-weight: 700;
-      text-decoration: none;
-      font-size: 0.9rem;
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-lg);
+      overflow-x: auto;
+      box-shadow: var(--shadow-sm);
     }
   </style>
 </head>
@@ -510,25 +429,25 @@ const structuredData = {
   <!-- 2. HERO SECTION -->
   <section class="hero-section">
     <div class="hero-container">
-      <span class="hero-badge">Rule 35 Statutory Hydrostatic Testing • {cityName}, Haryana</span>
-      
+      <span class="hero-kicker">Rule 35 Statutory Hydrostatic Testing · {cityName}, Haryana</span>
+
       <h1 class="hero-title">
         <span class="hero-title-alert">Avoid CNG Pump Refusals</span>
         <span class="hero-title-main">Certified CNG Cylinder Hydrostatic Testing</span>
       </h1>
 
       <p class="hero-subtitle">
-        Every CNG vehicle in India requires mandatory hydrostatic retesting every 3 years. Without an active compliance plate, CNG pumps will reject refueling. Get tested at our high-pressure water jacket test station and drive away with your official PESO Form C certificate & stamped brass compliance plate in under 2 hours.
+        Every CNG vehicle in India requires mandatory hydrostatic retesting every 3 years. Without an active compliance plate, CNG pumps will reject refueling. Get tested at our high-pressure water jacket test station and drive away with your official PESO Form C certificate &amp; stamped brass compliance plate in under 2 hours.
       </p>
 
-      <!-- THREE PROMINENT ACTIONS -->
+      <!-- PROMINENT ACTIONS -->
       <div class="hero-cta-group">
-        <a href="#booking-section" class="btn-book-advance">
-          <span>⚡</span> Book CNG Cylinder Test ({carFeeLabel}: {advanceFormatted}) →
+        <a href="#booking-section" class="btn btn-primary">
+          Book CNG Cylinder Test ({carFeeLabel}: {advanceFormatted})
         </a>
 
-        <a href="#nearby-stations" class="btn-find-plant">
-          <span>📍</span> Find Nearest PESO Plant ↓
+        <a href="#nearby-stations" class="btn btn-secondary">
+          Find Nearest PESO Plant
         </a>
 
         <div id="retest-checker">
@@ -536,12 +455,10 @@ const structuredData = {
         </div>
       </div>
 
-      <!-- ONE LINE CLICKABLE RANKED BADGE -->
       <div>
         <a href="#nearby-stations" class="hero-ranked-strip">
-          <span>🏆</span>
-          <strong>Ranked: #1 Flagship Express Testing Station (Zero Middleman) + Shortest Distance</strong>
-          <span>• Claim ₹200 Voucher ↗</span>
+          <strong>HSR Flagship Express Testing Station</strong>
+          <span>Zero Middleman · Claim ₹200 Retest Voucher</span>
         </a>
       </div>
     </div>
@@ -573,8 +490,8 @@ const structuredData = {
             <label style="font-size: 0.75rem; font-weight: 700; color: #475569; text-transform: uppercase; display: block; margin-bottom: 0.35rem;">
               GPS Auto-Detection:
             </label>
-            <button id="station-gps-btn" type="button" style="width: 100%; padding: 0.75rem; border-radius: 12px; border: 1.5px solid #0284c7; background: #e0f2fe; color: #0369a1; font-weight: 700; font-size: 0.9rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 0.4rem;">
-              <span>📍</span> Use My Live GPS
+            <button id="station-gps-btn" type="button" class="btn btn-outline" style="width: 100%; min-height: 46px;">
+              Use Live GPS
             </button>
           </div>
         </div>
@@ -618,8 +535,8 @@ const structuredData = {
                   <h3 style="font-size: 1.15rem; font-weight: 800; color: #0a1128; margin: 0 0 0.35rem;">
                     {st.station_name}
                   </h3>
-                  <p style="font-size: 0.8rem; color: #64748b; margin-bottom: 0.75rem;">
-                    📍 {st.address_line}
+                  <p style="font-size: 0.82rem; color: var(--color-slate-600); margin-bottom: 0.75rem;">
+                    {st.address_line}
                   </p>
 
                   <div style="background: rgba(0,0,0,0.02); padding: 0.75rem; border-radius: 10px; margin-bottom: 1rem; font-size: 0.82rem;">
@@ -640,12 +557,12 @@ const structuredData = {
 
                 <div>
                   {isFlagship ? (
-                    <a href={`/book/${st.id}/`} style="display: block; text-align: center; background: #ea580c; color: #fff; padding: 0.75rem; border-radius: 10px; font-weight: 800; font-size: 0.9rem; text-decoration: none; box-shadow: 0 4px 10px rgba(234, 88, 12, 0.25);">
-                      Book Priority Slot ({carFeeLabel}: {advanceFormatted}) →
+                    <a href={`/book/${st.id}/`} class="btn btn-primary" style="width: 100%; font-size: 0.9rem;">
+                      Book Priority Slot ({carFeeLabel}: {advanceFormatted})
                     </a>
                   ) : (
-                    <a href={`/stations/${st.id}/`} style="display: block; text-align: center; background: #0a1128; color: #fff; padding: 0.75rem; border-radius: 10px; font-weight: 700; font-size: 0.85rem; text-decoration: none;">
-                      View Station Profile & Tariff →
+                    <a href={`/stations/${st.id}/`} class="btn btn-secondary" style="width: 100%; font-size: 0.88rem;">
+                      View Station Profile &amp; Tariff
                     </a>
                   )}
                 </div>
@@ -659,96 +576,88 @@ const structuredData = {
     <!-- 4. EMBEDDED INLINE BOOKING WIZARD -->
     <section class="page-section" id="booking-section">
       <div id="booking-form" style="position: relative; top: -80px; height: 0; width: 0; overflow: hidden; pointer-events: none;"></div>
-      <span class="section-eyebrow">Zero Friction Slot Reservation</span>
+      <span class="section-eyebrow">Direct Slot Reservation</span>
       <h2 class="section-heading">Book CNG Cylinder Test ({carFeeLabel}: {advanceFormatted})</h2>
       <p class="section-lead">
         Select your vehicle type, choose a 20-minute arrival window, and lock your slot. Pay {carFeeLabel} via instant UPI QR with zero payment gateway surcharge.
       </p>
 
-      <div style="background: #fff; border: 1px solid var(--border-color); border-radius: 24px; padding: 1.5rem; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.05);">
+      <div style="background: #fff; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 1.5rem; box-shadow: var(--shadow-sm);">
         <InlineBooking client:visible locale="en" stationPhone={contactPhone} stationCity={cityName} initialFlatAdvancePaise={minAdvancePaise} />
       </div>
     </section>
 
     <!-- 5. STARTING 8 POINTS: VISUAL SYSTEM ARCHITECTURE -->
     <section class="page-section" id="guide-steps">
-      <span class="section-eyebrow">Transparent 8-Point Operational Architecture</span>
+      <span class="section-eyebrow">8-Step Testing Workflow</span>
       <h2 class="section-heading">How Testing Works from Arrival to Certificate</h2>
       <p class="section-lead">
-        Complete end-to-end procedural clarity: 4 customer booking steps followed by the certified 4-step testing laboratory workflow.
+        4 customer booking steps followed by the certified 4-step testing laboratory workflow.
       </p>
 
       <div class="guide-steps-grid">
         <div class="guide-step-card">
           <div class="step-icon-num">
-            <span style="font-size: 1.75rem;">🚗</span>
             <span class="step-num-badge">Step 01</span>
           </div>
-          <h3 style="font-size: 1.05rem; font-weight: 800; color: #0a1128; margin-bottom: 0.4rem;">Vehicle & Category</h3>
-          <p style="font-size: 0.82rem; color: #475569; line-height: 1.45;">Choose Car, Eeco, or Heavy Truck. Select convenient 20-minute appointment date and time.</p>
+          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Vehicle &amp; Category</h3>
+          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Choose Car, Eeco, or Heavy Truck. Select convenient 20-minute appointment date and time.</p>
         </div>
 
         <div class="guide-step-card">
           <div class="step-icon-num">
-            <span style="font-size: 1.75rem;">📋</span>
             <span class="step-num-badge">Step 02</span>
           </div>
-          <h3 style="font-size: 1.05rem; font-weight: 800; color: #0a1128; margin-bottom: 0.4rem;">RC Legal Name</h3>
-          <p style="font-size: 0.82rem; color: #475569; line-height: 1.45;">Mandatory RC Owner Name + Phone Number for PESO Form C certificate generation.</p>
+          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">RC Legal Name</h3>
+          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Mandatory RC Owner Name + Phone Number for PESO Form C certificate generation.</p>
         </div>
 
         <div class="guide-step-card">
           <div class="step-icon-num">
-            <span style="font-size: 1.75rem;">📲</span>
             <span class="step-num-badge">Step 03</span>
           </div>
-          <h3 style="font-size: 1.05rem; font-weight: 800; color: #0a1128; margin-bottom: 0.4rem;">Direct UPI QR ({carFeeLabel})</h3>
-          <p style="font-size: 0.82rem; color: #475569; line-height: 1.45;">Instant dynamic UPI QR code generated ({advanceFormatted} {carFeeLabel}). Pay via GPay, PhonePe, or Paytm.</p>
+          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Direct UPI QR ({carFeeLabel})</h3>
+          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Instant dynamic UPI QR code generated ({advanceFormatted} {carFeeLabel}). Pay via GPay, PhonePe, or Paytm.</p>
         </div>
 
         <div class="guide-step-card">
           <div class="step-icon-num">
-            <span style="font-size: 1.75rem;">✅</span>
             <span class="step-num-badge">Step 04</span>
           </div>
-          <h3 style="font-size: 1.05rem; font-weight: 800; color: #0a1128; margin-bottom: 0.4rem;">Pass & WhatsApp Link</h3>
-          <p style="font-size: 0.82rem; color: #475569; line-height: 1.45;">Slot locked. Immediate WhatsApp dispatch with directions and gate entry pass.</p>
+          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Pass &amp; WhatsApp Link</h3>
+          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Slot locked. Immediate WhatsApp dispatch with directions and gate entry pass.</p>
         </div>
 
         <div class="guide-step-card">
           <div class="step-icon-num">
-            <span style="font-size: 1.75rem;">🏢</span>
             <span class="step-num-badge">Step 05</span>
           </div>
-          <h3 style="font-size: 1.05rem; font-weight: 800; color: #0a1128; margin-bottom: 0.4rem;">Reception Check-In</h3>
-          <p style="font-size: 0.82rem; color: #475569; line-height: 1.45;">Vehicle scanned, physical cylinder visual check, and assignment to testing rig.</p>
+          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Reception Check-In</h3>
+          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Vehicle scanned, physical cylinder visual check, and assignment to testing rig.</p>
         </div>
 
         <div class="guide-step-card">
           <div class="step-icon-num">
-            <span style="font-size: 1.75rem;">🔬</span>
             <span class="step-num-badge">Step 06</span>
           </div>
-          <h3 style="font-size: 1.05rem; font-weight: 800; color: #0a1128; margin-bottom: 0.4rem;">300 Bar Hydro Rig</h3>
-          <p style="font-size: 0.82rem; color: #475569; line-height: 1.45;">Degassing -> Ultrasonic scan -> 300 Bar water jacket stretch test -> 80°C hot air drying.</p>
+          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">300 Bar Hydro Rig</h3>
+          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Degassing, ultrasonic scan, 300 Bar water jacket stretch test, and 80°C hot air drying.</p>
         </div>
 
         <div class="guide-step-card">
           <div class="step-icon-num">
-            <span style="font-size: 1.75rem;">🏷️</span>
             <span class="step-num-badge">Step 07</span>
           </div>
-          <h3 style="font-size: 1.05rem; font-weight: 800; color: #0a1128; margin-bottom: 0.4rem;">Punching Brass Plate</h3>
-          <p style="font-size: 0.82rem; color: #475569; line-height: 1.45;">Heavy-duty brass compliance plate stamped with statutory 3-year validity dates.</p>
+          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Punching Brass Plate</h3>
+          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Heavy-duty brass compliance plate stamped with statutory 3-year validity dates.</p>
         </div>
 
         <div class="guide-step-card">
           <div class="step-icon-num">
-            <span style="font-size: 1.75rem;">📜</span>
             <span class="step-num-badge">Step 08</span>
           </div>
-          <h3 style="font-size: 1.05rem; font-weight: 800; color: #0a1128; margin-bottom: 0.4rem;">PESO Form C Certificate</h3>
-          <p style="font-size: 0.82rem; color: #475569; line-height: 1.45;">Digital compliance certificate uploaded and sent to customer account and WhatsApp.</p>
+          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">PESO Form C Certificate</h3>
+          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Digital compliance certificate uploaded and sent to customer account and WhatsApp.</p>
         </div>
       </div>
     </section>
@@ -761,8 +670,8 @@ const structuredData = {
         All-inclusive pricing covering nitrogen purging, ultrasonic inspection, 300 Bar hydrostatic test, brass plate, and digital PESO certificate.
       </p>
 
-      <div style="background: #fff; border: 1px solid var(--border-color); border-radius: 20px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.03);">
-        <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.9rem;">
+      <div class="pricing-table-scroll">
+        <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.9rem; min-width: 640px;">
           <thead>
             <tr style="background: #f1f5f9; border-bottom: 1px solid #e2e8f0;">
               <th style="padding: 1rem 1.25rem; font-weight: 800; color: #475569; text-transform: uppercase; font-size: 0.75rem;">Vehicle Category</th>
@@ -970,14 +879,14 @@ const structuredData = {
             alert('Geolocation is not supported by your browser.');
             return;
           }
-          gpsBtn.innerHTML = '<span>⏳</span> Locating...';
+          gpsBtn.textContent = 'Locating...';
           navigator.geolocation.getCurrentPosition(
             function(pos) {
-              gpsBtn.innerHTML = '<span>📍</span> GPS Active';
+              gpsBtn.textContent = 'GPS Active';
               updateStationDistances(pos.coords.latitude, pos.coords.longitude, 'your Live GPS Location');
             },
             function() {
-              gpsBtn.innerHTML = '<span>📍</span> Use My Live GPS';
+              gpsBtn.textContent = 'Use Live GPS';
               alert('Location access denied. Displaying stations for selected highway corridor.');
             },
             { enableHighAccuracy: true, timeout: 8000 }

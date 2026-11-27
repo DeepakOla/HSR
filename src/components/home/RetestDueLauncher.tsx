@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Calendar } from 'lucide-react';
 import RetestDueModal from './RetestDueModal';
 import type { Locale } from '../../lib/constants';
 
@@ -39,25 +40,11 @@ export default function RetestDueLauncher({
         type="button"
         id="check-due-date-btn"
         onClick={() => setIsOpen(true)}
-        className={className}
-        style={
-          style || {
-            background: 'rgba(255, 255, 255, 0.12)',
-            border: '1.5px solid rgba(255, 255, 255, 0.25)',
-            color: '#ffffff',
-            fontWeight: 700,
-            fontSize: '0.95rem',
-            padding: '0.85rem 1.75rem',
-            borderRadius: '12px',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-          }
-        }
+        className={className || 'btn btn-outline'}
+        style={style}
       >
-        <span>📅</span> {defaultText}
+        <Calendar size={17} strokeWidth={2} aria-hidden="true" />
+        <span>{defaultText}</span>
       </button>
 
       <RetestDueModal

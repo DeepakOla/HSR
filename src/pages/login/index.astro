@@ -225,7 +225,9 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
       outline: none;
       transition: border-color 0.15s ease;
     }
-    .form-input:focus {
+    .form-input:focus-visible {
+      outline: 3px solid var(--color-steel-600, #2563eb);
+      outline-offset: 1px;
       border-color: var(--primary);
     }
     .btn-submit {
@@ -300,27 +302,25 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
 
   <main class="main-wrap">
     <div class="portal-header">
-      <span class="portal-eyebrow">Enterprise Identity & Access</span>
-      <h1 class="portal-title">Unified Management & Customer Gateway</h1>
-      <p class="portal-subtitle">Select your account profile below to access your assigned workspace.</p>
+      <h1 class="portal-title">Account Sign-In</h1>
+      <p class="portal-subtitle">Select your role to access your workspace, testing desk, or station console.</p>
     </div>
 
     <!-- 3-Role Selector Tabs -->
     <div class="role-tabs-wrap">
       <button type="button" class={`role-tab-btn ${initialRole === 'customer' ? 'active' : ''}`} data-role="customer">
-        <span>🚗</span> Customer Workspace
+        Customer Workspace
       </button>
       <button type="button" class={`role-tab-btn ${initialRole === 'staff' ? 'active staff-active' : ''}`} data-role="staff">
-        <span>📋</span> Staff Testing Desk
+        Staff Testing Desk
       </button>
       <button type="button" class={`role-tab-btn ${initialRole === 'admin' ? 'active admin-active' : ''}`} data-role="admin">
-        <span>⚡</span> Station Owner Console
+        Station Owner Console
       </button>
     </div>
 
     <!-- CUSTOMER LOGIN CARD -->
     <div id="card-customer" class="auth-card" style={initialRole === 'customer' ? 'display: block;' : 'display: none;'}>
-      <span class="card-badge badge-green">Self-Service Customer Portal</span>
       <h2 class="card-title">Vehicle Owner Sign-In</h2>
       <p class="card-desc">
         Enter your registered 10-digit mobile number or email address for passwordless sign-in to view test records, 3-year statutory retest due dates, and download PESO Form C certificates.
@@ -359,7 +359,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
         </div>
 
         <button type="submit" id="customer-submit-btn" class="btn-submit">
-          <span>📲 Send One-Time Verification OTP →</span>
+          <span>Send One-Time Verification OTP</span>
         </button>
 
         <div id="customer-alert" class="alert-box alert-error" style="display: none;"></div>
@@ -368,7 +368,6 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
 
     <!-- STAFF LOGIN CARD -->
     <div id="card-staff" class="auth-card" style={initialRole === 'staff' ? 'display: block;' : 'display: none;'}>
-      <span class="card-badge badge-blue">Plant Operations & Reception</span>
       <h2 class="card-title">Staff Operations Desk Sign-In</h2>
       <p class="card-desc">
         Authorized testing station engineers and reception officers sign in with registered staff credentials to manage bookings, test runs, and statutory logs.
@@ -376,8 +375,8 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
 
       <div class="quick-chips">
         <span style="font-size: 0.75rem; font-weight: 700; color: #64748b; align-self: center;">Quick Select:</span>
-        <button type="button" class="chip-btn staff-preset" data-email="reception@hsr.test">📋 reception@hsr.test</button>
-        <button type="button" class="chip-btn staff-preset" data-email="testing@hsr.test">🔧 testing@hsr.test</button>
+        <button type="button" class="chip-btn staff-preset" data-email="reception@hsr.test">reception@hsr.test</button>
+        <button type="button" class="chip-btn staff-preset" data-email="testing@hsr.test">testing@hsr.test</button>
       </div>
 
       <form id="staff-auth-form">
@@ -406,7 +405,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
         </div>
 
         <button type="submit" id="staff-submit-btn" class="btn-submit staff-btn">
-          <span>🔐 Sign In to Operations Desk →</span>
+          <span>Sign In to Operations Desk</span>
         </button>
 
         <div id="staff-alert" class="alert-box alert-error" style="display: none;"></div>
@@ -415,7 +414,6 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
 
     <!-- ADMIN LOGIN CARD -->
     <div id="card-admin" class="auth-card" style={initialRole === 'admin' ? 'display: block;' : 'display: none;'}>
-      <span class="card-badge badge-navy">Licensed Station Executive</span>
       <h2 class="card-title">Owner Executive Console</h2>
       <p class="card-desc">
         Station license holders access commercial rates, schedule windows, ledger exports, and statutory PESO settings via zero-trust verification.
@@ -423,8 +421,8 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
 
       <div class="quick-chips">
         <span style="font-size: 0.75rem; font-weight: 700; color: #64748b; align-self: center;">Quick Select:</span>
-        <button type="button" class="chip-btn admin-preset" data-email="kumardeepakola@gmail.com">👑 kumardeepakola@gmail.com</button>
-        <button type="button" class="chip-btn admin-preset" data-email="owner@hsr.test">⚙️ owner@hsr.test</button>
+        <button type="button" class="chip-btn admin-preset" data-email="kumardeepakola@gmail.com">kumardeepakola@gmail.com</button>
+        <button type="button" class="chip-btn admin-preset" data-email="owner@hsr.test">owner@hsr.test</button>
       </div>
 
       <form id="admin-auth-form">
@@ -453,7 +451,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
         </div>
 
         <button type="submit" id="admin-submit-btn" class="btn-submit admin-btn">
-          <span>⚡ Enter Owner Console →</span>
+          <span>Enter Owner Console</span>
         </button>
 
         <div id="admin-alert" class="alert-box alert-error" style="display: none;"></div>
@@ -461,7 +459,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
     </div>
 
     <p class="security-note">
-      🛡️ <strong>Zero-Trust Server Guard:</strong> Client card selection does not confer elevated privileges. Every administrative request requires server-side HMAC session token or Cloudflare Access identity validation.
+      <strong>Server-Verified Access:</strong> Client tab selection does not confer privileges. Administrative requests require a server-side session token or Cloudflare Access identity check.
     </p>
   </main>
 
@@ -541,7 +539,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
         }
 
         customerBtn.disabled = true;
-        customerBtn.innerHTML = '<span>⏳ Sending OTP...</span>';
+        customerBtn.textContent = 'Sending OTP...';
 
         try {
           const res = await fetch('/api/auth/customer/request-challenge/', {
@@ -556,7 +554,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
           challengeId = data.challengeId || raw.challengeId;
           phoneGroup.style.display = 'none';
           otpGroup.style.display = 'flex';
-          customerBtn.innerHTML = '<span>✅ Verify OTP & Enter Workspace →</span>';
+          customerBtn.textContent = 'Verify OTP & Enter Workspace';
           customerAlert.className = 'alert-box alert-success';
           customerAlert.textContent = `Verification OTP sent to ${data.maskedIdentifier || identifier}! Check your messages and enter the 6-digit code.`;
           customerAlert.style.display = 'block';
@@ -579,7 +577,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
         }
 
         customerBtn.disabled = true;
-        customerBtn.innerHTML = '<span>⏳ Verifying OTP...</span>';
+        customerBtn.textContent = 'Verifying OTP...';
 
         try {
           const res = await fetch('/api/auth/customer/verify-challenge/', {
@@ -627,7 +625,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
       if (!email || !pin) return;
 
       staffBtn.disabled = true;
-      staffBtn.innerHTML = '<span>⏳ Signing In...</span>';
+      staffBtn.textContent = 'Signing In...';
 
       try {
         const res = await fetch('/api/admin/auth/session/', {
@@ -645,7 +643,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
         staffAlert.style.display = 'block';
       } finally {
         staffBtn.disabled = false;
-        staffBtn.innerHTML = '<span>🔐 Sign In to Operations Desk →</span>';
+        staffBtn.textContent = 'Sign In to Operations Desk';
       }
     });
 
@@ -671,7 +669,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
       if (!email || !pin) return;
 
       adminBtn.disabled = true;
-      adminBtn.innerHTML = '<span>⏳ Authenticating Owner...</span>';
+      adminBtn.textContent = 'Authenticating Owner...';
 
       try {
         const res = await fetch('/api/admin/auth/session/', {
@@ -689,7 +687,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
         adminAlert.style.display = 'block';
       } finally {
         adminBtn.disabled = false;
-        adminBtn.innerHTML = '<span>⚡ Enter Owner Console →</span>';
+        adminBtn.textContent = 'Enter Owner Console';
       }
     });
   </script>
