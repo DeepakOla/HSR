@@ -384,7 +384,7 @@ const structuredData = {
       <!-- PROMINENT ACTIONS -->
       <div class="hero-cta-group">
         <a href="/stations/" class="btn btn-primary">
-          Browse Verified Testing Stations →
+          Browse Verified Testing Stations
         </a>
 
         <a href="#nearby-stations" class="btn btn-secondary">
@@ -532,7 +532,7 @@ const structuredData = {
                     )}
                     {st.can_book_online ? (
                       <a href={`/book/${st.id}/`} class="btn btn-primary" style="width: 100%; font-size: 0.88rem;">
-                        Book Online Slot →
+                        Book Online Slot
                       </a>
                     ) : (
                       <a href={`/stations/${st.id}/`} class="btn btn-secondary" style="width: 100%; font-size: 0.88rem;">
@@ -587,32 +587,32 @@ const structuredData = {
           <div class="step-icon-num">
             <span class="step-num-badge">Step 01</span>
           </div>
-          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Vehicle &amp; Category</h3>
-          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Choose Car, Eeco, or Heavy Truck. Select convenient 20-minute appointment date and time.</p>
+          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Compare Verified Centres</h3>
+          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Filter PESO Form GCT stations by area, vehicle suitability (Car, Eeco, or Heavy Truck), and confirmed tariff.</p>
         </div>
 
         <div class="guide-step-card">
           <div class="step-icon-num">
             <span class="step-num-badge">Step 02</span>
           </div>
-          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">RC Legal Name</h3>
-          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Mandatory RC Owner Name + Phone Number for PESO Form C certificate generation.</p>
+          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Book Online or Call Station</h3>
+          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Reserve an appointment where online slots are enabled, or call / WhatsApp the station directly to confirm timings.</p>
         </div>
 
         <div class="guide-step-card">
           <div class="step-icon-num">
             <span class="step-num-badge">Step 03</span>
           </div>
-          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Direct UPI QR ({carFeeLabel})</h3>
-          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Instant dynamic UPI QR code generated ({advanceFormatted} {carFeeLabel}). Pay via GPay, PhonePe, or Paytm.</p>
+          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Carry RC &amp; Old Plate</h3>
+          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Bring your vehicle Registration Certificate (RC) and previous hydro certificate if available for PESO Form C entry.</p>
         </div>
 
         <div class="guide-step-card">
           <div class="step-icon-num">
             <span class="step-num-badge">Step 04</span>
           </div>
-          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Pass &amp; WhatsApp Link</h3>
-          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Slot locked. Immediate WhatsApp dispatch with directions and gate entry pass.</p>
+          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Pay at Station Gate</h3>
+          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Settle the testing station tariff directly at the facility counter as disclosed on the station profile.</p>
         </div>
 
         <div class="guide-step-card">
@@ -656,7 +656,7 @@ const structuredData = {
       <p class="section-lead">
         Each PESO Form GCT testing centre sets its own testing rate based on vehicle type and number of cylinders. Browse verified listings in the directory to see confirmed tariffs or call the station directly.
       </p>
-      <a href="/stations/" class="btn btn-secondary">Compare Verified Stations →</a>
+      <a href="/stations/" class="btn btn-secondary">Compare Verified Stations</a>
     </section>
 
     <!-- 7. EDUCATIONAL ARTICLES PREVIEWS -->
@@ -673,12 +673,12 @@ const structuredData = {
           return (
             <article class="article-preview-card">
               <div>
-                <span style="font-size: 0.72rem; font-weight: 800; color: #ea580c; text-transform: uppercase;">Technical Guide</span>
+                <span style="font-size: 0.78rem; font-weight: 700; color: #ea580c;">Technical Guide</span>
                 <h3>{post.data.title}</h3>
                 <p>{post.data.description}</p>
               </div>
               <a href={`/en/blog/${cleanSlug}/`} class="article-link">
-                Read Full Guide →
+                Read Full Guide
               </a>
             </article>
           );

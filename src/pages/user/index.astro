@@ -337,7 +337,7 @@ if (env?.DB && session) {
             </p>
           </div>
           <a href="/user/book/" style="background: #15803d; color: #fff; text-decoration: none; font-weight: 700; font-size: 0.9rem; padding: 0.65rem 1.35rem; border-radius: 10px; display: inline-flex; align-items: center; gap: 0.35rem; box-shadow: 0 2px 6px rgba(21, 128, 61, 0.25);">
-            Book Testing Slot →
+            Book Testing Slot
           </a>
         </div>
       ))}
@@ -352,7 +352,9 @@ if (env?.DB && session) {
         <div class="kpi-value">{overviewData.metrics.registeredVehiclesCount}</div>
         <div class="kpi-subtext">Vehicles in your account</div>
       </div>
-      <div class="kpi-badge badge-green">🚗</div>
+      <div class="kpi-badge badge-green">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>
+      </div>
     </div>
 
     <div class="kpi-card">
@@ -361,7 +363,9 @@ if (env?.DB && session) {
         <div class="kpi-value">{overviewData.metrics.testsDueSoonCount}</div>
         <div class="kpi-subtext">Due within the next 90 days</div>
       </div>
-      <div class="kpi-badge badge-amber">⏱</div>
+      <div class="kpi-badge badge-amber">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      </div>
     </div>
 
     <div class="kpi-card">
@@ -370,7 +374,9 @@ if (env?.DB && session) {
         <div class="kpi-value">{overviewData.metrics.completedTestsCount}</div>
         <div class="kpi-subtext">Certificates in your history</div>
       </div>
-      <div class="kpi-badge badge-blue">✓</div>
+      <div class="kpi-badge badge-blue">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+      </div>
     </div>
   </div>
 
@@ -380,7 +386,7 @@ if (env?.DB && session) {
       <h2 class="section-title">Upcoming testing</h2>
       <p class="section-desc">Keep your vehicle documentation up to date.</p>
     </div>
-    <a href="/user/vehicles" class="section-link">All vehicles →</a>
+    <a href="/user/vehicles" class="section-link">All vehicles</a>
   </div>
 
   {overviewData.upcomingAppointments.length > 0 ? (
@@ -399,7 +405,7 @@ if (env?.DB && session) {
               {appt.testingStatus !== 'NOT_ARRIVED' ? appt.testingStatus : appt.bookingStatus}
             </span>
             <a href={`/booking-status/${appt.bookingToken}`} style="padding: 0.4rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.8rem; font-weight: 600; color: #334155; text-decoration: none;">
-              Track Live ↗
+              Track Live
             </a>
           </div>
         </div>
@@ -407,7 +413,9 @@ if (env?.DB && session) {
     </div>
   ) : (
     <div class="empty-card">
-      <div class="empty-icon">🚗</div>
+      <div class="empty-icon">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>
+      </div>
       <div class="empty-title">No vehicles added yet</div>
       <div class="empty-desc">Add a vehicle to book its cylinder testing appointment.</div>
       <a href="/user/vehicles" class="btn-add-vehicle">+ Add a vehicle</a>
@@ -420,7 +428,7 @@ if (env?.DB && session) {
       <h2 class="section-title">Recent activity</h2>
       <p class="section-desc">Your latest testing and payment updates.</p>
     </div>
-    <a href="/user/history" class="section-link">View history →</a>
+    <a href="/user/history" class="section-link">View history</a>
   </div>
 
   <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.5rem;">
