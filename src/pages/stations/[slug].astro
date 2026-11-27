@@ -36,7 +36,17 @@ const [quotas, reviews] = await Promise.all([
 ]);
 
 const pesoValid = Boolean(station.peso_license_no && station.peso_valid_until && String(station.peso_valid_until) >= todayIst);
-const canBook = station.onboarding_status === 'PARTNER_ACTIVE' && pesoValid;
+const canBook =
+  station.onboarding_status === 'PARTNER_ACTIVE' &&
+  pesoValid &&
+  station.booking_consent !== 'LISTED_ONLY';
+const showPrice = station.pricing_display_mode !== 'CALL_FOR_PRICE' && Number(station.car_station_tariff_inr) > 0;
+const whatsappDigits = station.whatsapp_phone_e164 ? String(station.whatsapp_phone_e164).replace(/\D/g, '') : '';
+const mapsHref =
+  station.google_maps_url ||
+  (station.latitude != null && station.longitude != null
+    ? `https://www.google.com/maps/dir/?api=1&destination=${station.latitude},${station.longitude}`
+    : null);
 const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 ---
 
@@ -66,18 +76,33 @@ const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
           <div><span>PESO License No.</span><strong class="mono">{station.peso_license_no || 'Pending'}</strong></div>
           <div><span>Valid Until</span><strong>{station.peso_valid_until || 'Pending'}</strong></div>
           <div><span>GSTIN / Udyam</span><strong class="mono">{station.gstin || station.msme_udyam_no || 'Disclosed on Invoice'}</strong></div>
-          <div><span>Daily PESO Cap</span><strong>{station.daily_peso_cap_cylinders} cylinders/day</strong></div>
-          <div><span>Car Gate Tariff</span><strong>&#8377;{station.car_station_tariff_inr}</strong></div>
-          <div><span>Truck / Bus Support</span><strong>{station.supports_heavy_trucks_buses ? `Yes (up to ${station.max_cylinder_length_mm || 1950} mm)` : 'Cars Only'}</strong></div>
+          <div><span>Daily PESO Cap</span><strong>{station.daily_peso_cap_confirmed ? `${station.daily_peso_cap_cylinders} cylinders/day` : 'Confirm with station'}</strong></div>
+          <div><span>Car Gate Tariff</span><strong>{showPrice ? `₹${station.car_station_tariff_inr}` : 'Call for Price'}</strong></div>
+          <div><span>Truck / Bus Support</span><strong>{station.supports_heavy_trucks_buses ? `Yes (${station.max_cylinder_length_mm ? `up to ${station.max_cylinder_length_mm} mm` : 'Confirm cylinder length'})` : 'Cars / LCV Only'}</strong></div>
         </div>
+        {station.operating_hours_notes && (
+          <p class="sub" style="margin-top: -0.4rem;">🕒 <strong>Hours:</strong> {station.operating_hours_notes}</p>
+        )}
 
         <div class="cta-bar">
           {canBook ? (
-            <a href={`/book/${station.id}/`} class="btn-primary">Book Verified Mon–Fri Slot →</a>
+            <a href={`/book/${station.id}/`} class="btn-primary">Book Verified Slot →</a>
           ) : (
-            <span class="blocked-note">Online slot booking disabled until valid active PESO Form GCT credentials are verified.</span>
+            <span class="blocked-note">
+              {pesoValid && station.booking_consent === 'LISTED_ONLY'
+                ? 'Verified directory listing — contact this station directly by phone or WhatsApp.'
+                : 'Online slot booking unavailable until active PESO credentials and partner booking consent are confirmed.'}
+            </span>
           )}
-          {station.contact_phone_e164 && <a href={`tel:${station.contact_phone_e164}`} class="btn-outline">Call {station.contact_phone_e164}</a>}
+          {station.contact_phone_e164 && <a href={`tel:${station.contact_phone_e164}`} class="btn-outline">📞 Call {station.contact_phone_e164}</a>}
+          {whatsappDigits && (
+            <a href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(`Hi, I found ${station.name} on HSR and want to enquire about CNG cylinder hydrotesting.`)}`} target="_blank" rel="noreferrer" class="btn-outline">
+              💬 WhatsApp
+            </a>
+          )}
+          {mapsHref && (
+            <a href={mapsHref} target="_blank" rel="noreferrer" class="btn-outline">🗺️ Directions</a>
+          )}
         </div>
       </header>
 

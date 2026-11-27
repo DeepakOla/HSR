@@ -3,56 +3,40 @@
 // Unified Customer-Facing CNG Cylinder Hydro Testing Landing Page
 import { getCollection } from 'astro:content';
 import { getDb, getBusinessSettings, queryAll } from '../../lib/db';
-import { fetchVehicleCategories } from '../../lib/booking-engine';
-import { inr } from '../../lib/booking-wizard-helpers';
+import { todayInIndia } from '../../lib/expiry';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
 import ComplianceModal from '../../components/ComplianceModal.astro';
 import FeedbackModal from '../../components/FeedbackModal.astro';
-import InlineBooking from '../../components/booking/InlineBooking';
 import RetestDueLauncher from '../../components/home/RetestDueLauncher';
 import FloatingWhatsApp from '../../components/FloatingWhatsApp.astro';
 import '../../styles/design-tokens.css';
 
 const db = getDb(Astro);
-const [settings, categories, dbStations, platformRow] = await Promise.all([
+const todayIst = todayInIndia();
+const [settings, dbStations] = await Promise.all([
   getBusinessSettings(db),
-  fetchVehicleCategories(db, 'en').catch(() => []),
   queryAll<any>(
     db,
-    `SELECT id, name, peso_license_no, address_line, city_or_hub, district, pincode,
-            car_station_tariff_inr, supports_cars, supports_heavy_trucks_buses,
-            latitude, longitude, onboarding_status, is_owned_by_hsr
+    `SELECT id, name, peso_license_no, peso_valid_until, address_line, city_or_hub, district, pincode,
+            car_station_tariff_inr, pricing_display_mode, supports_cars, supports_heavy_trucks_buses,
+            max_cylinder_length_mm, latitude, longitude, onboarding_status, booking_consent,
+            contact_phone_e164, whatsapp_phone_e164, google_maps_url, operating_hours_notes, is_owned_by_hsr
      FROM stations
      WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
-     ORDER BY is_owned_by_hsr DESC, avg_rating DESC`
+     ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END ASC, avg_rating DESC, name ASC`
   ).catch(() => []),
-  db.prepare('SELECT car_fee_label_en FROM platform_settings WHERE id = 1').first<{ car_fee_label_en?: string }>().catch(() => null),
 ]);
-const carFeeLabel = platformRow?.car_fee_label_en || 'Express Slot Pass';
-
-const configuredAdvances = categories
-  .filter((c) => c.cylinderCount <= 6 && c.advancePaise !== null && c.advancePaise !== undefined)
-  .map((c) => c.advancePaise as number);
-const minAdvancePaise = configuredAdvances.length > 0 ? Math.min(...configuredAdvances) : null;
 
 const businessName = settings.business_name_en || 'HSR Green Energy';
-const cityName = settings.city || 'Rewari';
-const contactPhone = settings.contact_phone || '+919910055355';
-const whatsappNumber = settings.whatsapp_number || '+919910055355';
+const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.city : 'Rewari';
+const contactPhone = settings.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED' ? settings.contact_phone : '';
+const whatsappNumber = settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED' ? settings.whatsapp_number : '';
+const whatsappDigits = whatsappNumber.replace(/\D/g, '');
 const brandLogo = settings.brand_logo_url || '/images/hsr-gauge-logo.jpg';
-const stationAddress = settings.address_line && settings.address_line !== 'SETUP_REQUIRED'
-  ? settings.address_line
-  : `${cityName} Industrial Corridor (NH-48), Haryana 123401`;
-const advanceFormatted =
-  minAdvancePaise === null
-    ? 'Phone/WhatsApp Desk'
-    : minAdvancePaise === 0
-      ? '₹0 Online (Pay at Station)'
-      : inr(minAdvancePaise);
 
-const pageTitle = "CNG Cylinder Hydro Testing & 3-Year Retest Station | Rewari, Haryana | HSR";
-const pageDescription = "Avoid CNG pump refusals. Certified PESO Form GCT CNG cylinder hydrostatic stretch testing in Rewari, Haryana. Instant digital Form C certificate and brass compliance plate in 2 hours.";
+const pageTitle = "Find Verified CNG Cylinder Hydro Testing Centres | Haryana & NCR | HSR";
+const pageDescription = "Compare PESO Form GCT authorized CNG cylinder hydrostatic testing centres across Haryana and NCR. Check 3-year retest due dates and avoid CNG pump refusals.";
 const canonicalUrl = "https://hsrgreenenergy.in/cng/cylinder-test/";
 
 // Preload blog articles
@@ -60,89 +44,46 @@ const allPosts = await getCollection('blog', ({ data }) => !data.draft && data.l
 allPosts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
 const articles = allPosts.slice(0, 3);
 
-const nearbyStationsSeed =
-  dbStations.length > 0
-    ? dbStations.map((st: any) => ({
-        id: st.id,
-        station_name: st.name,
-        is_hsr_flagship: Number(st.is_owned_by_hsr ?? 0),
-        peso_approval_no: st.peso_license_no || 'SETUP_REQUIRED',
-        peso_doc_no: 'FORM-GCT',
-        address_line: st.address_line,
-        landmark: `${st.city_or_hub}, ${st.district}`,
-        pincode: st.pincode || '123401',
-        car_price_inr: Number(st.car_station_tariff_inr ?? 1800),
-        price_transparency_note: 'Station gate tariff shown transparently before booking',
-        median_turnaround_mins: 120,
-        accepts_maruti_eeco: Number(st.supports_cars ?? 1),
-        supports_heavy_trucks: Number(st.supports_heavy_trucks_buses ?? 0),
-        lat: Number(st.latitude ?? 28.195),
-        lng: Number(st.longitude ?? 76.625),
-        distance_km: 1.5,
-        booking_mode_summary: st.onboarding_status === 'PARTNER_ACTIVE' ? 'Instant Mon-Fri slot reservation' : 'Directory listing',
-        refund_policy_summary: '12-hour free cancellation; 100% refund on station fault',
-        license_verification_badge: st.onboarding_status || 'PENDING',
-      }))
-    : [
-        {
-          id: 'hsr-primary',
-          station_name: `${businessName} CNG Hydrotesting Hub`,
-          is_hsr_flagship: 1,
-          peso_approval_no: 'SETUP_REQUIRED',
-          peso_doc_no: 'FORM-GCT',
-          address_line: stationAddress,
-          landmark: 'Near NH-48 Express Corridor',
-          pincode: '123401',
-          car_price_inr: 2950,
-          price_transparency_note: 'Transparent Rule 35 hydrostatic testing schedule',
-          median_turnaround_mins: 120,
-          accepts_maruti_eeco: 1,
-          supports_heavy_trucks: 1,
-          lat: 28.1950,
-          lng: 76.6250,
-          distance_km: 1.2,
-          booking_mode_summary: `Online priority reservation (${advanceFormatted}) or station desk`,
-          refund_policy_summary: '12-hour free cancellation window',
-          license_verification_badge: 'PRE_LAUNCH_PENDING',
-        },
-      ];
+const nearbyStationsSeed = dbStations.map((st: any) => {
+  const pesoValid = Boolean(st.peso_license_no && st.peso_valid_until && String(st.peso_valid_until) >= todayIst);
+  const canBookOnline = st.onboarding_status === 'PARTNER_ACTIVE' && pesoValid && st.booking_consent !== 'LISTED_ONLY';
+  const showPrice = st.pricing_display_mode !== 'CALL_FOR_PRICE' && Number(st.car_station_tariff_inr) > 0;
+  return {
+    id: st.id,
+    station_name: st.name,
+    peso_approval_no: st.peso_license_no || 'Pending Verification',
+    peso_valid_until: st.peso_valid_until || null,
+    address_line: st.address_line,
+    landmark: `${st.city_or_hub}, ${st.district}`,
+    pincode: st.pincode || '',
+    car_price_inr: showPrice ? Number(st.car_station_tariff_inr) : null,
+    accepts_maruti_eeco: Number(st.supports_cars ?? 1),
+    supports_heavy_trucks: Number(st.supports_heavy_trucks_buses ?? 0),
+    max_cylinder_length_mm: st.max_cylinder_length_mm ?? null,
+    lat: st.latitude != null ? Number(st.latitude) : null,
+    lng: st.longitude != null ? Number(st.longitude) : null,
+    can_book_online: canBookOnline,
+    contact_phone_e164: st.contact_phone_e164 || contactPhone || null,
+    whatsapp_phone_e164: st.whatsapp_phone_e164 || whatsappNumber || null,
+    google_maps_url: st.google_maps_url || null,
+    operating_hours_notes: st.operating_hours_notes || null,
+  };
+});
 
 const structuredData = {
   "@context": "https://schema.org",
   "@graph": [
     {
-      "@type": "LocalBusiness",
-      "@id": "https://hsrgreenenergy.in/#station",
-      "name": `${businessName} CNG Cylinder Hydro Testing`,
-      "telephone": contactPhone,
-      "priceRange": "₹1,400 - ₹3,500",
-      "address": {
-        "@type": "PostalAddress",
-        "streetAddress": stationAddress,
-        "addressLocality": cityName,
-        "addressRegion": "Haryana",
-        "postalCode": "123401",
-        "addressCountry": "IN"
-      },
-      "geo": {
-        "@type": "GeoCoordinates",
-        "latitude": 28.1950,
-        "longitude": 76.6250
-      },
-      "openingHoursSpecification": [
-        {
-          "@type": "OpeningHoursSpecification",
-          "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-          "opens": "09:00",
-          "closes": "18:00"
-        }
-      ]
+      "@type": "Organization",
+      "@id": "https://hsrgreenenergy.in/#org",
+      "name": businessName,
+      "url": "https://hsrgreenenergy.in/"
     },
     {
       "@type": "Service",
-      "name": "Automotive CNG Cylinder Hydrostatic Testing",
-      "provider": { "@id": "https://hsrgreenenergy.in/#station" },
-      "serviceType": "CNG Cylinder Hydrostatic Stretch Testing",
+      "name": "CNG Cylinder Hydrostatic Testing Directory & Booking Network",
+      "provider": { "@id": "https://hsrgreenenergy.in/#org" },
+      "serviceType": "CNG Cylinder Hydrostatic Stretch Testing Directory",
       "areaServed": ["Rewari", "Gurugram", "Manesar", "Dharuhera", "Bhiwadi", "Pataudi", "Haryana"]
     },
     {
@@ -169,7 +110,7 @@ const structuredData = {
           "name": "What documents do I need to bring for the test?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Bring your original vehicle Registration Certificate (RC) and old compliance plate or hydro certificate if previously tested. The test takes 90–120 minutes."
+            "text": "Bring your original vehicle Registration Certificate (RC) and old compliance plate or hydro certificate if previously tested."
           }
         }
       ]
@@ -429,36 +370,36 @@ const structuredData = {
   <!-- 2. HERO SECTION -->
   <section class="hero-section">
     <div class="hero-container">
-      <span class="hero-kicker">Rule 35 Statutory Hydrostatic Testing · {cityName}, Haryana</span>
+      <span class="hero-kicker">Rule 35 Statutory Hydrostatic Testing · {cityName} &amp; Haryana NCR</span>
 
       <h1 class="hero-title">
         <span class="hero-title-alert">Avoid CNG Pump Refusals</span>
-        <span class="hero-title-main">Certified CNG Cylinder Hydrostatic Testing</span>
+        <span class="hero-title-main">Find a Verified CNG Cylinder Testing Centre</span>
       </h1>
 
       <p class="hero-subtitle">
-        Every CNG vehicle in India requires mandatory hydrostatic retesting every 3 years. Without an active compliance plate, CNG pumps will reject refueling. Get tested at our high-pressure water jacket test station and drive away with your official PESO Form C certificate &amp; stamped brass compliance plate in under 2 hours.
+        Every CNG vehicle in India requires mandatory hydrostatic retesting every 3 years. Without an active compliance plate, CNG pumps will reject refueling. Compare PESO Form GCT authorized testing stations by vehicle suitability, confirmed tariff, and location.
       </p>
 
       <!-- PROMINENT ACTIONS -->
       <div class="hero-cta-group">
-        <a href="#booking-section" class="btn btn-primary">
-          Book CNG Cylinder Test ({carFeeLabel}: {advanceFormatted})
+        <a href="/stations/" class="btn btn-primary">
+          Browse Verified Testing Stations →
         </a>
 
         <a href="#nearby-stations" class="btn btn-secondary">
-          Find Nearest PESO Plant
+          Search Nearby Stations
         </a>
 
         <div id="retest-checker">
-          <RetestDueLauncher client:idle locale="en" initialFlatAdvancePaise={minAdvancePaise} />
+          <RetestDueLauncher client:idle locale="en" initialFlatAdvancePaise={null} />
         </div>
       </div>
 
       <div>
-        <a href="#nearby-stations" class="hero-ranked-strip">
-          <strong>HSR Flagship Express Testing Station</strong>
-          <span>Zero Middleman · Claim ₹200 Retest Voucher</span>
+        <a href="#demand-section" class="hero-ranked-strip">
+          <strong>Need a testing centre near you or managing a fleet?</strong>
+          <span>Tell us your town or WhatsApp our fleet desk</span>
         </a>
       </div>
     </div>
@@ -467,10 +408,10 @@ const structuredData = {
   <main>
     <!-- 3. NEARBY TESTING STATIONS DISCOVERY -->
     <section class="page-section" id="nearby-stations">
-      <span class="section-eyebrow">Corridor Location & Real Capacity</span>
-      <h2 class="section-heading">Avoid CNG Pump Refusals. Find Nearest PESO Plant</h2>
+      <span class="section-eyebrow">Verified PESO Form GCT Directory</span>
+      <h2 class="section-heading">Find a Verified Testing Centre Near You</h2>
       <p class="section-lead">
-        Compare authorized testing facilities across Rewari, Manesar, Dharuhera and Gurugram corridors. Real transparent rates with zero retail garage markups.
+        Compare verified PESO Form GCT testing facilities across Rewari, Manesar, Dharuhera, and Gurugram corridors. Distances shown are approximate estimates.
       </p>
 
       <div class="nearby-box">
@@ -480,7 +421,7 @@ const structuredData = {
               Select Highway Corridor / City Hub:
             </label>
             <select id="station-hub-select" style="width: 100%; padding: 0.75rem 1rem; border-radius: 12px; border: 1.5px solid #cbd5e1; font-weight: 600; font-size: 0.95rem; background: #fff;">
-              <option value="rewari">Rewari City & Industrial Corridor (HSR Flagship)</option>
+              <option value="rewari">Rewari City &amp; Industrial Corridor</option>
               <option value="manesar">IMT Manesar / Bilaspur Chowk (NH-48)</option>
               <option value="dharuhera">Dharuhera / Bhiwadi Bypass (NH-48)</option>
               <option value="gurugram">Gurugram City (Rajiv Chowk / Sohna Rd)</option>
@@ -488,7 +429,7 @@ const structuredData = {
           </div>
           <div>
             <label style="font-size: 0.75rem; font-weight: 700; color: #475569; text-transform: uppercase; display: block; margin-bottom: 0.35rem;">
-              GPS Auto-Detection:
+              Optional GPS Location:
             </label>
             <button id="station-gps-btn" type="button" class="btn btn-outline" style="width: 100%; min-height: 46px;">
               Use Live GPS
@@ -496,94 +437,140 @@ const structuredData = {
           </div>
         </div>
 
-        <div style="margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center;">
+        <div style="margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
           <strong id="stations-count-label" style="font-size: 0.95rem; color: #0a1128;">
-            Showing {nearbyStationsSeed.length} Authorized Corridor Station Listing{nearbyStationsSeed.length === 1 ? '' : 's'}
+            Showing {nearbyStationsSeed.length} Verified Testing Station{nearbyStationsSeed.length === 1 ? '' : 's'}
           </strong>
           <span style="font-size: 0.78rem; color: #64748b;">
-            Zero Middleman Guarantee
+            Approximate distance only · Verify hours before travel
           </span>
         </div>
 
-        <!-- Station Comparison Cards -->
-        <div class="station-grid" id="stations-card-container">
-          {nearbyStationsSeed.map((st) => {
-            const isFlagship = st.is_hsr_flagship === 1;
-            return (
-              <div
-                class={`station-card ${isFlagship ? 'flagship-card' : ''}`}
-                data-id={st.id}
-                data-lat={st.lat}
-                data-lng={st.lng}
-                data-distance={st.distance_km}
-                data-flagship={st.is_hsr_flagship}
-              >
-                <div>
-                  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.5rem;">
-                    {isFlagship ? (
-                      <span class="badge-flagship-pill">#1 Recommended • ₹200 Voucher</span>
-                    ) : (
-                      <span style="background: #e2e8f0; color: #475569; font-size: 0.7rem; font-weight: 700; padding: 0.2rem 0.5rem; border-radius: 9999px;">
-                        Independent Center
+        {nearbyStationsSeed.length === 0 ? (
+          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.75rem; text-align: center;">
+            <h3 style="margin: 0 0 0.5rem; color: #0a1128;">No verified testing centres listed in this area yet</h3>
+            <p style="margin: 0 0 1rem; color: #475569; font-size: 0.92rem;">
+              We only publish stations after verifying their PESO Form GCT licence and contact details. Tell us where you need a centre below, or contact our fleet desk directly.
+            </p>
+            <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
+              <a href="#demand-section" class="btn btn-primary">Request Testing Centre in Your Area</a>
+              {contactPhone && <a href={`tel:${contactPhone}`} class="btn btn-outline">Call HSR Desk</a>}
+              {whatsappDigits && (
+                <a href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent('Hi HSR, I need help finding a CNG cylinder hydrotesting centre.')}`} target="_blank" rel="noreferrer" class="btn btn-outline">
+                  WhatsApp Desk
+                </a>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div class="station-grid" id="stations-card-container">
+            {nearbyStationsSeed.map((st) => {
+              const wa = String(st.whatsapp_phone_e164 || '').replace(/\D/g, '');
+              const mapsHref =
+                st.google_maps_url ||
+                (st.lat != null && st.lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${st.lat},${st.lng}` : null);
+              return (
+                <div
+                  class="station-card"
+                  data-id={st.id}
+                  data-lat={st.lat ?? ''}
+                  data-lng={st.lng ?? ''}
+                  data-distance=""
+                >
+                  <div>
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.5rem;">
+                      <span style="background: #e2e8f0; color: #334155; font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 9999px;">
+                        {st.can_book_online ? 'Online Slot Booking' : 'Verified · Call / WhatsApp'}
                       </span>
+                      <span class="station-distance-badge" style="font-family: monospace; font-size: 0.75rem; font-weight: 700; color: #64748b;">
+                        {st.landmark}
+                      </span>
+                    </div>
+
+                    <h3 style="font-size: 1.15rem; font-weight: 800; color: #0a1128; margin: 0 0 0.35rem;">
+                      <a href={`/stations/${st.id}/`} style="color: inherit; text-decoration: none;">{st.station_name}</a>
+                    </h3>
+                    <p style="font-size: 0.82rem; color: var(--color-slate-600); margin-bottom: 0.75rem;">
+                      {st.address_line}
+                    </p>
+
+                    <div style="background: rgba(0,0,0,0.02); padding: 0.75rem; border-radius: 10px; margin-bottom: 1rem; font-size: 0.82rem;">
+                      <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
+                        <span>Car Tariff:</span>
+                        <strong style="color: #0a1128;">{st.car_price_inr != null ? `₹${st.car_price_inr}` : 'Call for Price'}</strong>
+                      </div>
+                      <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
+                        <span>PESO Licence:</span>
+                        <strong>{st.peso_approval_no}</strong>
+                      </div>
+                      <div style="display: flex; justify-content: space-between;">
+                        <span>Vehicles:</span>
+                        <strong>
+                          {st.accepts_maruti_eeco ? 'Cars' : ''}
+                          {st.accepts_maruti_eeco && st.supports_heavy_trucks ? ' & ' : ''}
+                          {st.supports_heavy_trucks ? 'Trucks/Buses' : ''}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                    {st.contact_phone_e164 && (
+                      <a href={`tel:${st.contact_phone_e164}`} class="btn btn-outline" style="font-size: 0.82rem; flex: 1;">
+                        Call
+                      </a>
                     )}
-                    <span class="station-distance-badge" style="font-family: monospace; font-size: 0.75rem; font-weight: 700; color: #64748b;">
-                      {st.distance_km} km away
-                    </span>
-                  </div>
-
-                  <h3 style="font-size: 1.15rem; font-weight: 800; color: #0a1128; margin: 0 0 0.35rem;">
-                    {st.station_name}
-                  </h3>
-                  <p style="font-size: 0.82rem; color: var(--color-slate-600); margin-bottom: 0.75rem;">
-                    {st.address_line}
-                  </p>
-
-                  <div style="background: rgba(0,0,0,0.02); padding: 0.75rem; border-radius: 10px; margin-bottom: 1rem; font-size: 0.82rem;">
-                    <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
-                      <span>Passenger Car Price:</span>
-                      <strong style="color: #0a1128; font-size: 0.95rem;">₹{st.car_price_inr}</strong>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
-                      <span>Turnaround Time:</span>
-                      <strong>~{st.median_turnaround_mins} Mins</strong>
-                    </div>
-                    <div style="display: flex; justify-content: space-between;">
-                      <span>Maruti Eeco Allowed:</span>
-                      <strong>{st.accepts_maruti_eeco ? '✓ Yes' : '✗ No (Blocked)'}</strong>
-                    </div>
+                    {wa && (
+                      <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" class="btn btn-outline" style="font-size: 0.82rem; flex: 1;">
+                        WhatsApp
+                      </a>
+                    )}
+                    {mapsHref && (
+                      <a href={mapsHref} target="_blank" rel="noreferrer" class="btn btn-outline" style="font-size: 0.82rem;">
+                        Directions
+                      </a>
+                    )}
+                    {st.can_book_online ? (
+                      <a href={`/book/${st.id}/`} class="btn btn-primary" style="width: 100%; font-size: 0.88rem;">
+                        Book Online Slot →
+                      </a>
+                    ) : (
+                      <a href={`/stations/${st.id}/`} class="btn btn-secondary" style="width: 100%; font-size: 0.88rem;">
+                        View Station Details
+                      </a>
+                    )}
                   </div>
                 </div>
-
-                <div>
-                  {isFlagship ? (
-                    <a href={`/book/${st.id}/`} class="btn btn-primary" style="width: 100%; font-size: 0.9rem;">
-                      Book Priority Slot ({carFeeLabel}: {advanceFormatted})
-                    </a>
-                  ) : (
-                    <a href={`/stations/${st.id}/`} class="btn btn-secondary" style="width: 100%; font-size: 0.88rem;">
-                      View Station Profile &amp; Tariff
-                    </a>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </section>
 
-    <!-- 4. EMBEDDED INLINE BOOKING WIZARD -->
-    <section class="page-section" id="booking-section">
-      <div id="booking-form" style="position: relative; top: -80px; height: 0; width: 0; overflow: hidden; pointer-events: none;"></div>
-      <span class="section-eyebrow">Direct Slot Reservation</span>
-      <h2 class="section-heading">Book CNG Cylinder Test ({carFeeLabel}: {advanceFormatted})</h2>
+    <!-- 4. DEMAND CAPTURE & FLEET COORDINATION -->
+    <section class="page-section" id="demand-section">
+      <span class="section-eyebrow">Area Demand &amp; Fleet Coordination</span>
+      <h2 class="section-heading">Need a Testing Centre in Your Area?</h2>
       <p class="section-lead">
-        Select your vehicle type, choose a 20-minute arrival window, and lock your slot. Pay {carFeeLabel} via instant UPI QR with zero payment gateway surcharge.
+        Tell us your town and vehicle type. We notify drivers on WhatsApp as soon as a verified PESO station opens in your corridor, and help transport fleets coordinate group testing.
       </p>
 
-      <div style="background: #fff; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 1.5rem; box-shadow: var(--shadow-sm);">
-        <InlineBooking client:visible locale="en" stationPhone={contactPhone} stationCity={cityName} initialFlatAdvancePaise={minAdvancePaise} />
+      <div style="background: #fff; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 1.5rem; box-shadow: var(--shadow-sm); max-width: 680px;">
+        <form id="cng-demand-form" style="display: grid; gap: 0.75rem;">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem;">
+            <input type="text" id="cng-demand-area" required placeholder="Town / Area (e.g. Farrukhnagar, Bawal, Rewari)" style="padding: 0.65rem 0.8rem; border: 1px solid #cbd5e1; border-radius: 8px;" />
+            <select id="cng-demand-vehicle" style="padding: 0.65rem 0.8rem; border: 1px solid #cbd5e1; border-radius: 8px;">
+              <option value="CAR">Car / Taxi / Van</option>
+              <option value="TRUCK_BUS">Heavy Truck / Bus</option>
+            </select>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem;">
+            <input type="tel" id="cng-demand-wa" required placeholder="10-digit WhatsApp number" style="padding: 0.65rem 0.8rem; border: 1px solid #cbd5e1; border-radius: 8px;" />
+            <button type="submit" class="btn btn-primary">Notify Me on WhatsApp</button>
+          </div>
+          <div id="cng-demand-msg" hidden style="padding: 0.6rem 0.8rem; border-radius: 8px; font-size: 0.88rem;"></div>
+        </form>
       </div>
     </section>
 
@@ -662,57 +649,14 @@ const structuredData = {
       </div>
     </section>
 
-    <!-- 6. TRANSPARENT PRICING SECTION -->
+    <!-- 6. INDEPENDENT STATION PRICING NOTE -->
     <section class="page-section" id="pricing-section">
-      <span class="section-eyebrow">Statutory Fee Schedule</span>
-      <h2 class="section-heading">Transparent Testing Rates — No Middleman Surcharge</h2>
+      <span class="section-eyebrow">Station Tariffs</span>
+      <h2 class="section-heading">How Hydrotesting Tariffs Work</h2>
       <p class="section-lead">
-        All-inclusive pricing covering nitrogen purging, ultrasonic inspection, 300 Bar hydrostatic test, brass plate, and digital PESO certificate.
+        Each PESO Form GCT testing centre sets its own testing rate based on vehicle type and number of cylinders. Browse verified listings in the directory to see confirmed tariffs or call the station directly.
       </p>
-
-      <div class="pricing-table-scroll">
-        <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.9rem; min-width: 640px;">
-          <thead>
-            <tr style="background: #f1f5f9; border-bottom: 1px solid #e2e8f0;">
-              <th style="padding: 1rem 1.25rem; font-weight: 800; color: #475569; text-transform: uppercase; font-size: 0.75rem;">Vehicle Category</th>
-              <th style="padding: 1rem 1.25rem; font-weight: 800; color: #475569; text-transform: uppercase; font-size: 0.75rem;">Cylinders Fitted</th>
-              <th style="padding: 1rem 1.25rem; font-weight: 800; color: #475569; text-transform: uppercase; font-size: 0.75rem;">Turnaround Time</th>
-              <th style="padding: 1rem 1.25rem; font-weight: 800; color: #475569; text-transform: uppercase; font-size: 0.75rem;">All-Inclusive Fee</th>
-              <th style="padding: 1rem 1.25rem; font-weight: 800; color: #475569; text-transform: uppercase; font-size: 0.75rem;">Online Fee ({carFeeLabel})</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr style="border-bottom: 1px solid #f1f5f9;">
-              <td style="padding: 1.1rem 1.25rem;"><strong>Passenger Car / Taxi</strong> (Maruti, Hyundai, Tata)</td>
-              <td style="padding: 1.1rem 1.25rem;">1 Cylinder (60L / 65L)</td>
-              <td style="padding: 1.1rem 1.25rem;">~90 Mins</td>
-              <td style="padding: 1.1rem 1.25rem;"><strong style="color: #0a1128; font-size: 1.05rem;">₹2,950</strong> (₹2,500 + 18% GST)</td>
-              <td style="padding: 1.1rem 1.25rem;">{advanceFormatted} ({carFeeLabel})</td>
-            </tr>
-            <tr style="border-bottom: 1px solid #f1f5f9;">
-              <td style="padding: 1.1rem 1.25rem;"><strong>Dual-Cylinder Car / Maruti Eeco</strong></td>
-              <td style="padding: 1.1rem 1.25rem;">2 Cylinders</td>
-              <td style="padding: 1.1rem 1.25rem;">~120 Mins</td>
-              <td style="padding: 1.1rem 1.25rem;"><strong style="color: #0a1128; font-size: 1.05rem;">₹5,900</strong> (₹5,000 + 18% GST)</td>
-              <td style="padding: 1.1rem 1.25rem;">{advanceFormatted} ({carFeeLabel})</td>
-            </tr>
-            <tr style="border-bottom: 1px solid #f1f5f9;">
-              <td style="padding: 1.1rem 1.25rem;"><strong>Commercial LCV / Maxi Truck</strong></td>
-              <td style="padding: 1.1rem 1.25rem;">3 - 4 Cylinders</td>
-              <td style="padding: 1.1rem 1.25rem;">~150 Mins</td>
-              <td style="padding: 1.1rem 1.25rem;"><strong style="color: #0a1128; font-size: 1.05rem;">₹8,850 - ₹11,800</strong></td>
-              <td style="padding: 1.1rem 1.25rem;">{advanceFormatted} ({carFeeLabel})</td>
-            </tr>
-            <tr>
-              <td style="padding: 1.1rem 1.25rem;"><strong>Heavy Bus / Commercial Cascade</strong></td>
-              <td style="padding: 1.1rem 1.25rem;">5 - 8 Cylinders</td>
-              <td style="padding: 1.1rem 1.25rem;">~180 - 240 Mins</td>
-              <td style="padding: 1.1rem 1.25rem;"><strong>Custom Fleet Quote</strong></td>
-              <td style="padding: 1.1rem 1.25rem;">{advanceFormatted} ({carFeeLabel})</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <a href="/stations/" class="btn btn-secondary">Compare Verified Stations →</a>
     </section>
 
     <!-- 7. EDUCATIONAL ARTICLES PREVIEWS -->
@@ -780,19 +724,19 @@ const structuredData = {
 
         <div style="background: #fff; border: 1px solid var(--border-color); border-radius: 14px; padding: 1.35rem;">
           <h3 style="font-size: 1.05rem; font-weight: 800; color: #0a1128; margin-bottom: 0.4rem;">
-            What is the {carFeeLabel} and cancellation policy?
+            How do online bookings and phone enquiries work?
           </h3>
           <p style="font-size: 0.88rem; color: #475569; line-height: 1.5;">
-            Online reservations use a {advanceFormatted} {carFeeLabel} to lock your designated express appointment slot and technician allocation. Confirmed bookings include a 12-hour free cancellation &amp; rescheduling window, plus a 100% reciprocal refund within 5–7 business days on station-side cancellation per our <a href="/en/refund/" style="color: #ea580c; font-weight: 600;">Refund Policy</a>. The station tariff is payable on-site after testing and brass compliance plate stamping.
+            Partner stations that enable online slot booking allow you to reserve an arrival window directly (with a 12-hour free cancellation window and 100% refund on station-side cancellation per our <a href="/en/refund/" style="color: #ea580c; font-weight: 600;">Refund Policy</a>). Other verified directory stations can be called or messaged on WhatsApp directly.
           </p>
         </div>
 
         <div style="background: #fff; border: 1px solid var(--border-color); border-radius: 14px; padding: 1.35rem;">
           <h3 style="font-size: 1.05rem; font-weight: 800; color: #0a1128; margin-bottom: 0.4rem;">
-            Can I wait while my vehicle is tested at {businessName} ({cityName})?
+            Should I confirm cylinder length and timings before driving to a station?
           </h3>
           <p style="font-size: 0.88rem; color: #475569; line-height: 1.5;">
-            Yes! Our {cityName} testing facility features an air-conditioned customer lounge with live CCTV testing station monitoring and high-speed Wi-Fi while your vehicle is inspected. Standard turnaround is 90 to 120 minutes.
+            Yes, especially for commercial trucks and buses with jumbo cylinders (&ge;1,800 mm). Always check the station profile or call ahead to confirm working hours and equipment suitability.
           </p>
         </div>
       </div>
@@ -810,25 +754,24 @@ const structuredData = {
     showFloating={settings.show_floating_whatsapp ?? 1}
   />
 
-  <!-- Interactive Scripts (Corridor Hubs & GPS) -->
+  <!-- Interactive Scripts (Corridor Hubs, GPS & Demand Form) -->
   <script is:inline>
     (function() {
-      // Highway corridor coordinates
       const corridorHubs = {
-        rewari: { lat: 28.1950, lng: 76.6250, name: 'Rewari Corridor (HSR Flagship)' },
-        manesar: { lat: 28.3588, lng: 76.9425, name: 'IMT Manesar (NH-48)' },
+        rewari: { lat: 28.1920, lng: 76.6186, name: 'Rewari Corridor' },
+        manesar: { lat: 28.3537, lng: 76.9388, name: 'IMT Manesar (NH-48)' },
         dharuhera: { lat: 28.2054, lng: 76.7946, name: 'Dharuhera / Bhiwadi Bypass' },
         gurugram: { lat: 28.4595, lng: 77.0266, name: 'Gurugram City Center' }
       };
 
-      function calcDistanceKm(lat1, lon1, lat2, lon2) {
+      function calcApproxDistanceKm(lat1, lon1, lat2, lon2) {
         const R = 6371;
         const dLat = (lat2 - lat1) * Math.PI / 180;
         const dLon = (lon2 - lon1) * Math.PI / 180;
         const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
                   Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
                   Math.sin(dLon/2) * Math.sin(dLon/2);
-        return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)) * 10) / 10;
+        return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)) * 1.28 * 10) / 10;
       }
 
       function updateStationDistances(refLat, refLng, sourceLabel) {
@@ -838,20 +781,19 @@ const structuredData = {
 
         const cards = Array.from(container.querySelectorAll('.station-card'));
         cards.forEach(function(card) {
-          const lat = parseFloat(card.getAttribute('data-lat') || '0');
-          const lng = parseFloat(card.getAttribute('data-lng') || '0');
-          if (lat && lng) {
-            const dist = calcDistanceKm(refLat, refLng, lat, lng);
+          const lat = parseFloat(card.getAttribute('data-lat') || '');
+          const lng = parseFloat(card.getAttribute('data-lng') || '');
+          if (Number.isFinite(lat) && Number.isFinite(lng)) {
+            const dist = calcApproxDistanceKm(refLat, refLng, lat, lng);
             card.setAttribute('data-distance', dist.toString());
             const badge = card.querySelector('.station-distance-badge');
-            if (badge) badge.textContent = dist + ' km away';
+            if (badge) badge.textContent = '~' + dist + ' km approx.';
           }
         });
 
-        // Re-sort cards strictly by shortest road distance
         cards.sort(function(a, b) {
-          const distA = parseFloat(a.getAttribute('data-distance') || '999');
-          const distB = parseFloat(b.getAttribute('data-distance') || '999');
+          const distA = parseFloat(a.getAttribute('data-distance') || '9999');
+          const distB = parseFloat(b.getAttribute('data-distance') || '9999');
           return distA - distB;
         });
 
@@ -860,7 +802,7 @@ const structuredData = {
         });
 
         if (countLabel) {
-          countLabel.textContent = 'Showing ' + cards.length + ' PESO Stations • Nearest to ' + sourceLabel;
+          countLabel.textContent = 'Showing ' + cards.length + ' Verified Station(s) · Sorted near ' + sourceLabel;
         }
       }
 
@@ -891,6 +833,37 @@ const structuredData = {
             },
             { enableHighAccuracy: true, timeout: 8000 }
           );
+        });
+      }
+
+      const dForm = document.getElementById('cng-demand-form');
+      const dMsg = document.getElementById('cng-demand-msg');
+      if (dForm && dMsg) {
+        dForm.addEventListener('submit', async function(e) {
+          e.preventDefault();
+          dMsg.hidden = false;
+          dMsg.style.background = '#f1f5f9';
+          dMsg.style.color = '#0f172a';
+          dMsg.textContent = 'Submitting...';
+          const areaTown = (document.getElementById('cng-demand-area')?.value || '').trim();
+          const vehicleType = document.getElementById('cng-demand-vehicle')?.value || 'CAR';
+          const whatsappMobile = (document.getElementById('cng-demand-wa')?.value || '').trim();
+          const res = await fetch('/api/public/station-demand/', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ areaTown, vehicleType, whatsappMobile, locale: 'en' }),
+          });
+          const j = await res.json();
+          if (res.ok) {
+            dMsg.style.background = '#dcfce7';
+            dMsg.style.color = '#166534';
+            dMsg.textContent = j?.data?.message || 'Recorded.';
+            dForm.reset();
+          } else {
+            dMsg.style.background = '#fee2e2';
+            dMsg.style.color = '#991b1b';
+            dMsg.textContent = j?.error?.message || 'Failed to submit.';
+          }
         });
       }
     })();

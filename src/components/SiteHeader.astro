@@ -89,23 +89,10 @@ const primaryBookHref = '/stations/';
 
     <nav aria-label={locale === 'en' ? 'Primary navigation' : 'मुख्य नेविगेशन'} class="primary-nav">
       <ul class="nav-list">
-        {isMarketplace ? (
-          <>
-            <li><a href="/stations/">{locale === 'en' ? 'Stations Directory' : 'स्टेशन निर्देशिका'}</a></li>
-            <li><a href="/cng/cylinder-test/">{locale === 'en' ? 'Find Nearby CNG' : 'निकटतम सीएनजी'}</a></li>
-            <li><a href="/cng/">{locale === 'en' ? 'CNG Guides' : 'सीएनजी गाइड'}</a></li>
-            <li><a href="/hsr-plant/">{locale === 'en' ? 'HSR Plant' : 'एचएसआर प्लांट'}</a></li>
-          </>
-        ) : (
-          <>
-            <li><a href={`/${locale}/services/`}>{copy.nav.services}</a></li>
-            <li><a href={`/${locale}/book/`}>{copy.nav.book}</a></li>
-            <li><a href="/stations/">{locale === 'en' ? 'Stations' : 'स्टेशन'}</a></li>
-            <li><a href="/cng/cylinder-test/">{copy.nav.findCng}</a></li>
-            <li><a href={`/${locale}/blog/`}>{copy.nav.blog}</a></li>
-            <li><a href={`/${locale}/contact/`}>{copy.nav.contact}</a></li>
-          </>
-        )}
+        <li><a href="/stations/">{locale === 'en' ? 'Find Testing Centres' : 'टेस्टिंग केंद्र खोजें'}</a></li>
+        <li><a href={`/${locale}/#check-due-date`}>{locale === 'en' ? 'Check Due Date' : 'तिथि जाँचें'}</a></li>
+        <li><a href="/cng/cylinder-test/">{copy.nav.findCng}</a></li>
+        <li><a href={`/${locale}/contact/`}>{locale === 'en' ? 'Fleet Enquiry' : 'फ्लीट पूछताछ'}</a></li>
         <li>
           <a href="/user/" class="nav-login-btn" style="color: var(--color-steel-600); font-weight: 700;">
             {copy.nav.customerPortal}
@@ -119,7 +106,7 @@ const primaryBookHref = '/stations/';
         {alternate === 'hi' ? 'हिंदी' : 'English'}
       </a>
       <a href={primaryBookHref} class="btn btn-primary nav-book-btn">
-        {isMarketplace ? (locale === 'en' ? 'Browse Stations' : 'स्टेशन देखें') : copy.actions.book}
+        {locale === 'en' ? 'Find Testing Centres' : 'केंद्र खोजें'}
       </a>
     </div>
 
@@ -154,7 +141,10 @@ const primaryBookHref = '/stations/';
 
     <nav aria-label={locale === 'en' ? 'Mobile navigation' : 'मोबाइल नेविगेशन'} class="mobile-nav-links">
       <a href={primaryBookHref} class="mobile-nav-item mobile-book-cta">
-        {locale === 'en' ? 'Book Appointment' : 'स्लॉट बुक करें'}
+        {locale === 'en' ? 'Find Testing Centres' : 'टेस्टिंग केंद्र खोजें'}
+      </a>
+      <a href={`/${locale}/#check-due-date`} class="mobile-nav-item">
+        {locale === 'en' ? 'Check Retest Due Date' : 'रीटेस्ट तिथि जाँचें'}
       </a>
       <a href="/cng/cylinder-test/" class="mobile-nav-item">
         {locale === 'en' ? 'Find Nearby CNG' : 'निकटतम सीएनजी केंद्र'}
@@ -162,20 +152,14 @@ const primaryBookHref = '/stations/';
       <a href="/stations/" class="mobile-nav-item">
         {locale === 'en' ? 'Verified PESO Stations' : 'प्रमाणित PESO स्टेशन'}
       </a>
-      <a href="/hsr-plant/" class="mobile-nav-item">
-        {locale === 'en' ? 'HSR Own Plant' : 'एचएसआर प्लांट'}
-      </a>
-      <a href={`/${locale}/services/`} class="mobile-nav-item">
-        {locale === 'en' ? 'Our Services' : 'हमारी सेवाएँ'}
+      <a href={`/${locale}/#process`} class="mobile-nav-item">
+        {locale === 'en' ? 'How Testing Works' : 'टेस्टिंग कैसे होती है'}
       </a>
       <a href="/cng/" class="mobile-nav-item">
         {locale === 'en' ? 'CNG Testing Guides' : 'सीएनजी टेस्टिंग गाइड'}
       </a>
-      <a href={`/${locale}/blog/`} class="mobile-nav-item">
-        {locale === 'en' ? 'Blog & Advice' : 'ब्लॉग व सलाह'}
-      </a>
       <a href={`/${locale}/contact/`} class="mobile-nav-item">
-        {locale === 'en' ? 'Contact & Facility' : 'संपर्क व केंद्र'}
+        {locale === 'en' ? 'Fleet Enquiry & Contact' : 'फ्लीट पूछताछ व संपर्क'}
       </a>
       <a
         href="/user/"
