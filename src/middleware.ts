@@ -102,17 +102,22 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
     !configuredProdHost.startsWith('copilot-build-') &&
     normalizedHost === configuredProdHost;
 
-  // Preview environment isolation: block search engine indexing on non-production previews & local dev
+  // Preview environment isolation: block search engine indexing on *.workers.dev, previews & local dev
+  const isWorkersDev = normalizedHost.endsWith('.workers.dev');
   const isPreview =
-    !isExplicitProdHost &&
-    (normalizedHost.includes('workers.dev') ||
-      normalizedHost.includes('preview') ||
-      normalizedHost.includes('localhost') ||
-      normalizedHost === '127.0.0.1' ||
-      (env?.APP_BASE_URL && env.APP_BASE_URL.includes('example')));
+    isWorkersDev ||
+    (!isExplicitProdHost &&
+      (normalizedHost.includes('preview') ||
+        normalizedHost.includes('localhost') ||
+        normalizedHost === '127.0.0.1' ||
+        (env?.APP_BASE_URL && env.APP_BASE_URL.includes('example'))));
 
   if (isPreview) {
-    headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
+
+  if (pathname.startsWith('/_astro/')) {
+    headers.set('Cache-Control', 'public, max-age=31536000, immutable');
   }
 
   return new Response(response.body, {

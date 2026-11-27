@@ -46,7 +46,7 @@ const platform = await querySingle<{
 ).catch(() => null);
 
 const officerName = settings.grievance_officer_name || platform?.grievance_officer_name || 'Deepak Ola';
-const officerEmail = settings.grievance_officer_email || platform?.grievance_officer_email || 'contact@hsrgreenenergy.com';
+const officerEmail = settings.grievance_officer_email || platform?.grievance_officer_email || 'contact@hsrcng.app';
 const officerPhone = settings.grievance_officer_phone || platform?.grievance_officer_phone || settings.contact_phone || '+919910055355';
 const nchStatus = platform?.nch_partner_status || 'Convergence registration pending launch';
 const hindi = locale === 'hi';

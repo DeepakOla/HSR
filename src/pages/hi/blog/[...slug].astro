@@ -49,11 +49,11 @@ const formattedDate = post.data.pubDate.toLocaleDateString('hi-IN', {
         "publisher": {
           "@type": "Organization",
           "name": "HSR Green Energy",
-          "url": "https://hsrgreenenergy.com"
+          "url": "https://hsrcng.app"
         },
         "mainEntityOfPage": {
           "@type": "WebPage",
-          "@id": `https://hsrgreenenergy.com/hi/blog/${slug}/`
+          "@id": `https://hsrcng.app/hi/blog/${slug}/`
         }
       })} />
 
@@ -91,7 +91,7 @@ const formattedDate = post.data.pubDate.toLocaleDateString('hi-IN', {
         <div style="display: flex; gap: 0.5rem; align-items: center;">
           <span style="font-weight: 600; font-size: 0.85rem; color: var(--color-slate-600);">शेयर करें:</span>
           <a
-            href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`${post.data.title} - https://hsrgreenenergy.com/hi/blog/${slug}/`)}`}
+            href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`${post.data.title} - https://hsrcng.app/hi/blog/${slug}/`)}`}
             target="_blank"
             rel="noopener noreferrer"
             class="btn btn-outline"
@@ -100,7 +100,7 @@ const formattedDate = post.data.pubDate.toLocaleDateString('hi-IN', {
             WhatsApp
           </a>
           <a
-            href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(post.data.title)}&url=${encodeURIComponent(`https://hsrgreenenergy.com/hi/blog/${slug}/`)}`}
+            href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(post.data.title)}&url=${encodeURIComponent(`https://hsrcng.app/hi/blog/${slug}/`)}`}
             target="_blank"
             rel="noopener noreferrer"
             class="btn btn-outline"

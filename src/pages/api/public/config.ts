@@ -93,7 +93,7 @@ export const GET: APIRoute = async ({ locals }) => {
     geoLatitude: settings.geo_latitude ?? null,
     geoLongitude: settings.geo_longitude ?? null,
     grievanceOfficerName: settings.grievance_officer_name ?? 'Deepak Ola',
-    grievanceOfficerEmail: settings.grievance_officer_email ?? 'contact@hsrgreenenergy.com',
+    grievanceOfficerEmail: settings.grievance_officer_email ?? 'contact@hsrcng.app',
     grievanceOfficerPhone: settings.grievance_officer_phone ?? (settings.contact_phone || '+919910055355'),
     hidePricingUntilVehicleDetails: (settings as any).hide_pricing_until_vehicle_details === 1,
     enablePublicReminders: settings.enable_public_reminders !== 0,
