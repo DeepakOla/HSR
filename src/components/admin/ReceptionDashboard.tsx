@@ -48,7 +48,26 @@ type StationSlot = {
   isAvailable: boolean; remainingVehicles: number; remainingCylinders: number;
 };
 
-const vehicleTypes = ['Car', 'Taxi', 'Tempo', 'Van', 'LCV', 'Truck', 'Bus', 'Other'];
+const vehicleTypes = [
+  'Passenger Car / Taxi / Van',
+  'Auto / 3-Wheeler',
+  'Mini-Truck / Tempo / LCV',
+  'Heavy Truck / Bus',
+  'Other',
+];
+
+function isHeavyVehicleType(v: string): boolean {
+  const u = v.toUpperCase();
+  return u.includes('TRUCK') || u.includes('BUS');
+}
+
+function toLegacyHoldVehicleType(v: string): string {
+  const u = v.toUpperCase();
+  if (u.includes('TRUCK') || u.includes('BUS')) return 'Truck';
+  if (u.includes('TEMPO') || u.includes('LCV')) return 'Tempo';
+  if (u.includes('AUTO')) return 'Taxi';
+  return 'Car';
+}
 
 const copy = {
   en: {
@@ -138,14 +157,20 @@ export default function ReceptionDashboard() {
   const [qaCyls, setQaCyls] = useState(4);
   const [qaDue, setQaDue] = useState('');
 
-  // Manual Booking Fields
+  // Manual Booking Fields (aligned with Public Step-3)
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [registration, setRegistration] = useState('');
   const [regError, setRegError] = useState('');
-  const [vehicleType, setVehicleType] = useState('Car');
+  const [vehicleType, setVehicleType] = useState('Passenger Car / Taxi / Van');
   const [vehicleModel, setVehicleModel] = useState('');
   const [cylinderCount, setCylinderCount] = useState(1);
+  const [cylinderLengthMm, setCylinderLengthMm] = useState('');
+  const [driverName, setDriverName] = useState('');
+  const [driverMobile, setDriverMobile] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [gstin, setGstin] = useState('');
+  const [showOptionalPartyFields, setShowOptionalPartyFields] = useState(false);
   const [slotId, setSlotId] = useState('');
   const [source, setSource] = useState<'PHONE' | 'WHATSAPP' | 'WALKIN' | 'FLEET_DESK'>('PHONE');
   const [paymentCollected, setPaymentCollected] = useState(false);
@@ -259,7 +284,7 @@ export default function ReceptionDashboard() {
 
   useEffect(() => {
     if (isMultiStationMode) {
-      const cls: 'CAR' | 'TRUCK_BUS' = (vehicleType === 'Truck' || vehicleType === 'Bus' || cylinderCount >= 4) ? 'TRUCK_BUS' : 'CAR';
+      const cls: 'CAR' | 'TRUCK_BUS' = (isHeavyVehicleType(vehicleType) || cylinderCount >= 4) ? 'TRUCK_BUS' : 'CAR';
       void loadStationQuotas(selectedStationId, date, cls);
     }
   }, [isMultiStationMode, selectedStationId, date, vehicleType, cylinderCount, loadStationQuotas]);
@@ -267,7 +292,7 @@ export default function ReceptionDashboard() {
   const handleVehicleChange = (value: string) => {
     setVehicleType(value);
     setVehicleModel('');
-    setCylinderCount(value === 'Truck' || value === 'Bus' ? 4 : 1);
+    setCylinderCount(isHeavyVehicleType(value) ? 4 : 1);
     setSlotId('');
   };
 
@@ -344,7 +369,7 @@ export default function ReceptionDashboard() {
     setRegistration(item.registration);
     setName(item.ownerName || '');
     setMobile((item.mobile || '').replace(/\D/g, '').slice(-10));
-    setVehicleType(item.vehicleClass === 'TRUCK_BUS' ? 'Truck' : 'Car');
+    setVehicleType(item.vehicleClass === 'TRUCK_BUS' ? 'Heavy Truck / Bus' : 'Passenger Car / Taxi / Van');
     setCylinderCount(item.cylinderCount || 1);
     setSource('FLEET_DESK');
   };
@@ -376,11 +401,17 @@ export default function ReceptionDashboard() {
             stationId: selectedStationId,
             slotDate: date,
             slotCode: selectedStationSlotCode,
-            vehicleClass: vehicleType === 'Truck' || vehicleType === 'Bus' || cylinderCount >= 4 ? 'TRUCK_BUS' : 'CAR',
+            vehicleClass: isHeavyVehicleType(vehicleType) || cylinderCount >= 4 ? 'TRUCK_BUS' : 'CAR',
             bookedCylinderCount: cylinderCount,
+            cylinderLengthMm: cylinderLengthMm.trim() ? Number(cylinderLengthMm.trim()) : null,
             vehicleRegistration: regCheck.normalized,
             customerName: name.trim() || null,
+            ownerLegalName: name.trim() || null,
             customerMobile: mobile.trim() || null,
+            driverName: driverName.trim() || null,
+            driverMobile: driverMobile.trim() || null,
+            companyName: companyName.trim() || null,
+            gstin: gstin.trim().toUpperCase() || null,
             bookingSource: 'FLEET_DESK',
             acceptedDisclosures: true,
           }),
@@ -389,6 +420,7 @@ export default function ReceptionDashboard() {
         if (!response.ok) throw new Error(payload.error?.message ?? t.loadFail);
         setMessage(`${t.saved} ${payload.data.bookingId} (${activeStation?.name || selectedStationId})`);
         setName(''); setMobile(''); setRegistration(''); setRegError(''); setVehicleModel('');
+        setCylinderLengthMm(''); setDriverName(''); setDriverMobile(''); setCompanyName(''); setGstin('');
         await load();
         return;
       }
@@ -399,7 +431,14 @@ export default function ReceptionDashboard() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           locale, slotSnapshotId: Number(slotId), categoryId: category.id,
-          vehicleType: vehicleDescription, customerName: name, mobile,
+          vehicleType: toLegacyHoldVehicleType(vehicleType),
+          customerName: name, mobile,
+          ownerLegalName: name.trim() || null,
+          driverName: driverName.trim() || null,
+          driverMobile: driverMobile.trim() || null,
+          companyName: companyName.trim() || null,
+          gstin: gstin.trim().toUpperCase() || null,
+          cylinderLengthMm: cylinderLengthMm.trim() ? Number(cylinderLengthMm.trim()) : null,
           vehicleRegistration: regCheck.normalized, source: source === 'FLEET_DESK' ? 'PHONE' : source,
           paymentCollected, idempotencyKey
         })
@@ -408,7 +447,8 @@ export default function ReceptionDashboard() {
       if (!response.ok) throw new Error(payload.error?.message ?? t.loadFail);
       setMessage(`${t.saved} ${payload.data.bookingCode}`);
       setName(''); setMobile(''); setRegistration(''); setRegError(''); setVehicleModel('');
-      setVehicleType('Car'); setCylinderCount(1); setPaymentCollected(false);
+      setCylinderLengthMm(''); setDriverName(''); setDriverMobile(''); setCompanyName(''); setGstin('');
+      setVehicleType('Passenger Car / Taxi / Van'); setCylinderCount(1); setPaymentCollected(false);
       setIdempotencyKey(crypto.randomUUID());
       await load();
     } catch (caught) {
@@ -574,8 +614,8 @@ export default function ReceptionDashboard() {
               <h2 className="admin-section-title">{t.add} ({activeStation?.name || 'HSR Plant'})</h2>
               <form className="admin-form" onSubmit={submitManualBooking}>
                 <div className="admin-form-grid">
-                  <label className="admin-field">{t.name}<input className="admin-input" required minLength={2} value={name} onChange={(e) => setName(e.target.value)} /></label>
-                  <label className="admin-field">{t.mobile}<input className="admin-input" required inputMode="numeric" maxLength={10} value={mobile} onChange={(e) => setMobile(e.target.value.replace(/\D/g, ''))} /></label>
+                  <label className="admin-field">Registered Owner Legal Name (PESO Form C) *<input className="admin-input" required minLength={2} placeholder="As on RC / Aadhaar" value={name} onChange={(e) => setName(e.target.value)} /></label>
+                  <label className="admin-field">{t.mobile}<input className="admin-input" required inputMode="numeric" maxLength={10} placeholder="9876543210" value={mobile} onChange={(e) => setMobile(e.target.value.replace(/\D/g, ''))} /></label>
                 </div>
                 <label className="admin-field">{t.vehicle}
                   <select className="admin-select" required value={vehicleType} onChange={(e) => handleVehicleChange(e.target.value)}>
@@ -585,6 +625,11 @@ export default function ReceptionDashboard() {
                 {!isMultiStationMode && (
                   <label className="admin-field">{t.model}
                     <input className="admin-input" required={vehicleType === 'Other'} value={vehicleModel} onChange={(e) => setVehicleModel(e.target.value)} placeholder="e.g. Tata 407, Maruti WagonR" />
+                  </label>
+                )}
+                {isHeavyVehicleType(vehicleType) && (
+                  <label className="admin-field">Max Cylinder Length (mm, optional — Jumbo Truck/Bus)
+                    <input className="admin-input" type="number" min={400} max={3000} placeholder="e.g. 1850" value={cylinderLengthMm} onChange={(e) => setCylinderLengthMm(e.target.value)} />
                   </label>
                 )}
                 <label className="admin-field">{t.registration}
@@ -604,6 +649,23 @@ export default function ReceptionDashboard() {
                     )}
                   </select>
                 </label>
+                <div style={{ border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0.65rem 0.8rem', background: '#f8fafc' }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowOptionalPartyFields((p) => !p)}
+                    style={{ background: 'none', border: 'none', padding: 0, color: '#0284c7', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer', width: '100%', textAlign: 'left' }}
+                  >
+                    {showOptionalPartyFields ? '▾ Hide Driver & Company / GSTIN details' : '▸ Add Driver Drop-off & Company / GSTIN Tax Invoice (Optional)'}
+                  </button>
+                  {showOptionalPartyFields && (
+                    <div className="admin-form-grid" style={{ marginTop: '0.65rem' }}>
+                      <label className="admin-field">Driver Name<input className="admin-input" placeholder="e.g. Ramesh Singh" value={driverName} onChange={(e) => setDriverName(e.target.value)} /></label>
+                      <label className="admin-field">Driver Mobile<input className="admin-input" inputMode="numeric" maxLength={10} placeholder="9876543210" value={driverMobile} onChange={(e) => setDriverMobile(e.target.value.replace(/\D/g, ''))} /></label>
+                      <label className="admin-field">Company / Business Name<input className="admin-input" placeholder="e.g. Haryana Logistics Ltd" value={companyName} onChange={(e) => setCompanyName(e.target.value)} /></label>
+                      <label className="admin-field">GSTIN Number<input className="admin-input" maxLength={15} placeholder="06AAAAA0000A1Z5" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} /></label>
+                    </div>
+                  )}
+                </div>
 
                 {isMultiStationMode ? (
                   <label className="admin-field">Station Weekday Quota Window

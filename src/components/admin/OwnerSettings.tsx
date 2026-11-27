@@ -265,12 +265,13 @@ export default function OwnerSettings(){
     if(!profile)return;
     setBusy(true);setError('');setMessage('');
     try{
+      const { id: _id, created_at: _c, updated_at: _u, ...editableProfile } = profile as any;
       const r = await fetch('/api/admin/settings/', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          ...profile,
-          hold_minutes: Number(profile.hold_minutes),
+          ...editableProfile,
+          hold_minutes: Number(profile.hold_minutes || 15),
           google_place_id: profile.google_place_id?.trim() || null,
           google_maps_url: profile.google_maps_url?.trim() || null,
           google_review_url: profile.google_review_url?.trim() || null,

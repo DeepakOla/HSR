@@ -1,5 +1,6 @@
 ---
 import { getCustomerSessionFromCookie } from '../lib/customer-auth';
+import { getStaffContext } from '../lib/auth';
 import { getRuntimeEnv } from '../lib/runtime-env';
 import '../styles/design-tokens.css';
 
@@ -12,13 +13,17 @@ interface Props {
 const { title = 'Customer Workspace | HSR Technical Services', activeNav = 'overview', breadcrumb = 'Overview' } = Astro.props;
 const env = getRuntimeEnv(Astro.locals);
 const session = await getCustomerSessionFromCookie(Astro.request, env);
-const customerName = session?.fullName || 'Deepak Kumar';
-const userInitials = customerName
-  .split(' ')
-  .map((p) => p[0])
-  .join('')
-  .slice(0, 2)
-  .toUpperCase();
+const ownerStaff = !session ? await getStaffContext(Astro.request, env) : null;
+const isOwnerPreview = !session && ownerStaff?.role === 'OWNER';
+const customerName = session?.fullName || (isOwnerPreview ? `${ownerStaff.email} (Owner Preview)` : 'Customer');
+const userInitials = isOwnerPreview
+  ? 'OW'
+  : customerName
+      .split(' ')
+      .map((p) => p[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase();
 ---
 
 <!doctype html>
@@ -355,19 +360,31 @@ const userInitials = customerName
           Workspace / <span class="current">{breadcrumb}</span>
         </div>
         <div class="top-nav-right">
+          {isOwnerPreview && (
+            <div style="display: flex; gap: 0.4rem; align-items: center;">
+              <a href="/admin/owner/" style="background: #0a1128; color: #fff; padding: 0.4rem 0.7rem; border-radius: 7px; font-size: 0.76rem; font-weight: 700; text-decoration: none; white-space: nowrap;">← Admin</a>
+              <a href="/partner/" style="border: 1px solid #cbd5e1; color: #0a1128; padding: 0.38rem 0.65rem; border-radius: 7px; font-size: 0.76rem; font-weight: 700; text-decoration: none; white-space: nowrap;">Partner</a>
+            </div>
+          )}
           <div class="user-pill">
             <div class="user-avatar">{userInitials}</div>
             <div class="user-meta">
               <div class="user-name">{customerName}</div>
-              <div class="user-role">Customer</div>
+              <div class="user-role">{isOwnerPreview ? 'Owner View' : 'Customer'}</div>
             </div>
-            <a href="/api/auth/logout" style="margin-left: 0.5rem; color: #94a3b8; text-decoration: none; font-size: 0.75rem;" title="Sign out">✕</a>
+            <a href="/api/auth/logout/" style="margin-left: 0.5rem; color: #94a3b8; text-decoration: none; font-size: 0.75rem;" title="Sign out">✕</a>
           </div>
-          <a href="/user/book" class="btn-primary-action">
+          <a href="/stations/" class="btn-primary-action">
             <span>+</span> Book a test
           </a>
         </div>
       </header>
+      {isOwnerPreview && (
+        <div style="background: #eff6ff; border-bottom: 1px solid #bfdbfe; color: #1e3a8a; padding: 0.55rem 1.5rem; font-size: 0.82rem; font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+          <span>Viewing Customer Workspace in <strong>Owner Preview Mode</strong> ({ownerStaff?.email}). No real customer PII is shown.</span>
+          <a href="/admin/owner/" style="color: #0284c7; font-weight: 700; text-decoration: none;">Return to Admin Console →</a>
+        </div>
+      )}
 
       <main class="page-content">
         <slot />

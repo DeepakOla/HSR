@@ -996,11 +996,47 @@ a:hover {
 }
 
 .checker-disclaimer {
-  margin-top: 1.5rem;
-  text-align: center;
-  font-size: 0.75rem;
+  margin-top: 1.25rem;
+  font-size: 0.78rem;
   color: var(--color-slate-600);
-  line-height: 1.4;
+  line-height: 1.5;
+  text-align: left;
+  width: 100%;
+  max-width: 100%;
+  text-wrap: pretty;
+}
+
+.checker-disclaimer p {
+  margin: 0;
+  max-width: none;
+}
+
+/* Public Dark Mode Overrides (when toggled via SiteHeader button) */
+html.dark body {
+  background: #0b1120;
+  color: #f1f5f9;
+}
+html.dark .app-header,
+html.dark .card,
+html.dark .facility-info-card,
+html.dark .faq-item,
+html.dark .checker-box {
+  background: #131b2e !important;
+  border-color: #1e293b !important;
+  color: #f1f5f9 !important;
+}
+html.dark .brand-logo-text,
+html.dark .primary-nav a,
+html.dark h1,
+html.dark h2,
+html.dark h3,
+html.dark .faq-question {
+  color: #f8fafc !important;
+}
+html.dark .lang-pill {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
 }
 
 /* ==========================================================================

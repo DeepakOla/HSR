@@ -34,14 +34,26 @@ const metrics = await querySingle<{
 const leads = await queryAll<any>(
   db,
   `SELECT lead_id, cluster, company_name, verified_phone, owner_handler, total_trucks_buses, cng_vehicles_count, next_due_month, exact_location, party_id
-   FROM pilot_fleet_leads ORDER BY id ASC LIMIT 200`
+   FROM pilot_fleet_leads ORDER BY id ASC LIMIT 250`
+).catch(() => []);
+
+const assistanceLeads = await queryAll<any>(
+  db,
+  `SELECT id, vehicle_registration, customer_name, mobile, email, location_city, preferred_month, status, created_at
+   FROM due_date_assistance_requests ORDER BY id DESC LIMIT 100`
+).catch(() => []);
+
+const waitlistLeads = await queryAll<any>(
+  db,
+  `SELECT id, full_name, mobile, area_town, vehicle_type, cylinder_count, status, created_at
+   FROM prelaunch_waitlist_leads ORDER BY id DESC LIMIT 100`
 ).catch(() => []);
 
 const recentVisits = await queryAll<any>(
   db,
   `SELECT fv.*, p.full_name AS partyName
    FROM field_fleet_visits fv LEFT JOIN parties p ON p.id = fv.party_id
-   ORDER BY fv.id DESC LIMIT 15`
+   ORDER BY fv.id DESC LIMIT 50`
 ).catch(() => []);
 ---
 
@@ -228,7 +240,8 @@ const recentVisits = await queryAll<any>(
 
     <section class="panel" style="margin-top: 1.5rem;">
       <div class="tab-bar">
-        <button type="button" class="tab-btn active" data-tab="leads">136 Pilot Fleet Leads</button>
+        <button type="button" class="tab-btn active" data-tab="leads">Pilot Fleet Leads ({leads.length})</button>
+        <button type="button" class="tab-btn" data-tab="enquiries">Area Enquiries &amp; Assistance ({assistanceLeads.length + waitlistLeads.length})</button>
         <button type="button" class="tab-btn" data-tab="visits">Recent Field Visits ({recentVisits.length})</button>
         <button type="button" class="tab-btn" data-tab="properties">Land Targets ({metrics?.propertiesCount ?? 0})</button>
         <button type="button" class="tab-btn" data-tab="rules">CA Siting Rules ({metrics?.rulesCount ?? 0})</button>
@@ -237,43 +250,133 @@ const recentVisits = await queryAll<any>(
       </div>
 
       <div id="tab-leads" class="table-wrap">
-        <table class="crm-table">
-          <thead>
-            <tr>
-              <th>Lead ID</th>
-              <th>Cluster</th>
-              <th>Company / Fleet</th>
-              <th>Phone</th>
-              <th>Total / CNG</th>
-              <th>Next Due</th>
-              <th>Link Action</th>
-            </tr>
-          </thead>
-          <tbody id="leads-tbody">
-            {leads.map((l) => (
-              <tr data-search={`${l.lead_id} ${l.cluster} ${l.company_name} ${l.verified_phone || ''}`.toLowerCase()}>
-                <td class="mono">{l.lead_id}</td>
-                <td>{l.cluster}</td>
-                <td><strong>{l.company_name}</strong><div class="sub">{l.exact_location || ''}</div></td>
-                <td class="mono">{l.verified_phone || '-'}</td>
-                <td>{l.total_trucks_buses ?? '-'} / <strong>{l.cng_vehicles_count ?? '-'}</strong></td>
-                <td>{l.next_due_month || '-'}</td>
-                <td>
-                  <button
-                    type="button"
-                    class="prefill-btn"
-                    data-lead={l.lead_id}
-                    data-company={l.company_name}
-                    data-phone={l.verified_phone || ''}
-                    data-total={l.total_trucks_buses || ''}
-                  >
-                    + Log Visit
-                  </button>
-                </td>
+        {leads.length === 0 ? (
+          <div style="padding: 1.5rem; border: 1px dashed #cbd5e1; border-radius: 10px; text-align: center; color: #475569; font-size: 0.9rem;">
+            <strong>0 Excel / CSV Fleet Leads in this database right now.</strong>
+            <div style="margin-top: 0.35rem;">
+              Upload your <code>HSR_CNG_Hydrotest_Master_Nov2026.xlsx</code> or CSV sheet in <strong>Option A</strong> above — imported rows will immediately appear here with 1-tap Call &amp; WhatsApp buttons.
+              {(assistanceLeads.length + waitlistLeads.length > 0) && (
+                <span> Meanwhile, check <strong>Area Enquiries &amp; Assistance ({assistanceLeads.length + waitlistLeads.length})</strong> next tab.</span>
+              )}
+            </div>
+          </div>
+        ) : (
+          <table class="crm-table mobile-card-table">
+            <thead>
+              <tr>
+                <th>Lead ID</th>
+                <th>Cluster</th>
+                <th>Company / Fleet</th>
+                <th>Phone</th>
+                <th>Total / CNG</th>
+                <th>Next Due</th>
+                <th>Call / Action</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody id="leads-tbody">
+              {leads.map((l) => {
+                const digits = String(l.verified_phone || '').replace(/\D/g, '');
+                const waDigits = digits.length === 10 ? `91${digits}` : digits;
+                return (
+                  <tr data-search={`${l.lead_id} ${l.cluster} ${l.company_name} ${l.verified_phone || ''} ${l.owner_handler || ''}`.toLowerCase()}>
+                    <td data-label="Lead ID" class="mono">{l.lead_id}</td>
+                    <td data-label="Cluster">{l.cluster}</td>
+                    <td data-label="Fleet">
+                      <strong>{l.company_name}</strong>
+                      <div class="sub">{l.owner_handler ? `${l.owner_handler} · ` : ''}{l.exact_location || ''}</div>
+                    </td>
+                    <td data-label="Phone" class="mono">{l.verified_phone || '-'}</td>
+                    <td data-label="Trucks / CNG">{l.total_trucks_buses ?? '-'} / <strong>{l.cng_vehicles_count ?? '-'}</strong></td>
+                    <td data-label="Next Due">{l.next_due_month || '-'}</td>
+                    <td data-label="Actions">
+                      <div style="display: flex; flex-wrap: wrap; gap: 0.35rem;">
+                        {digits.length >= 10 && (
+                          <>
+                            <a href={`tel:${l.verified_phone}`} class="prefill-btn" style="background: #dcfce7; color: #166534; text-decoration: none;">📞 Call</a>
+                            <a href={`https://wa.me/${waDigits}?text=${encodeURIComponent(`Namaste ${l.owner_handler || l.company_name}, HSR CNG Hydrotesting Desk regarding upcoming PESO cylinder testing.`)}`} target="_blank" rel="noreferrer" class="prefill-btn" style="background: #dbeafe; color: #1d4ed8; text-decoration: none;">💬 WA</a>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          class="prefill-btn"
+                          data-lead={l.lead_id}
+                          data-company={l.company_name}
+                          data-phone={l.verified_phone || ''}
+                          data-total={l.total_trucks_buses || ''}
+                        >
+                          + Visit
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <div id="tab-enquiries" class="table-wrap" hidden>
+        {assistanceLeads.length + waitlistLeads.length === 0 ? (
+          <p class="hint">No public area demand requests or due-date assistance requests recorded yet.</p>
+        ) : (
+          <table class="crm-table mobile-card-table">
+            <thead>
+              <tr>
+                <th>Source</th>
+                <th>Area / Reg No</th>
+                <th>Contact</th>
+                <th>Mobile</th>
+                <th>Vehicle / Month</th>
+                <th>Call / WhatsApp</th>
+              </tr>
+            </thead>
+            <tbody>
+              {waitlistLeads.map((w) => {
+                const digits = String(w.mobile || '').replace(/\D/g, '');
+                const waDigits = digits.length === 10 ? `91${digits}` : digits;
+                return (
+                  <tr>
+                    <td data-label="Source"><span class="prefill-btn" style="background:#fef3c7;color:#92400e;">Area Demand</span></td>
+                    <td data-label="Area"><strong>{w.area_town || 'Unspecified'}</strong></td>
+                    <td data-label="Name">{w.full_name || 'Customer'}</td>
+                    <td data-label="Mobile" class="mono">{w.mobile || '-'}</td>
+                    <td data-label="Vehicle">{w.vehicle_type || '-'}</td>
+                    <td data-label="Call">
+                      {digits.length >= 10 && (
+                        <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                          <a href={`tel:${w.mobile}`} class="prefill-btn" style="background:#dcfce7;color:#166534;text-decoration:none;">📞 Call</a>
+                          <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer" class="prefill-btn" style="background:#dbeafe;color:#1d4ed8;text-decoration:none;">💬 WhatsApp</a>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+              {assistanceLeads.map((a) => {
+                const digits = String(a.mobile || '').replace(/\D/g, '');
+                const waDigits = digits.length === 10 ? `91${digits}` : digits;
+                return (
+                  <tr>
+                    <td data-label="Source"><span class="prefill-btn">Due Assistance</span></td>
+                    <td data-label="Reg No" class="mono"><strong>{a.vehicle_registration}</strong><div class="sub">{a.location_city || ''}</div></td>
+                    <td data-label="Contact">{a.customer_name || 'Vehicle Owner'}<div class="sub">{a.email || ''}</div></td>
+                    <td data-label="Mobile" class="mono">{a.mobile || '-'}</td>
+                    <td data-label="Preferred">{a.preferred_month || '-'}</td>
+                    <td data-label="Call">
+                      {digits.length >= 10 && (
+                        <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                          <a href={`tel:${a.mobile}`} class="prefill-btn" style="background:#dcfce7;color:#166534;text-decoration:none;">📞 Call</a>
+                          <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer" class="prefill-btn" style="background:#dbeafe;color:#1d4ed8;text-decoration:none;">💬 WhatsApp</a>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
       </div>
 
       <div id="tab-dynamic" class="table-wrap" hidden></div>
@@ -321,12 +424,39 @@ const recentVisits = await queryAll<any>(
       cylinderRows: Record<string, unknown>[]
     ) {
       const leadUpdates = leadRows
-        .map((r) => {
-          const leadId = String(pickField(r, ['Lead_ID', 'lead_id', 'leadId']) || '').trim();
-          const cngCount = toIntOrNull(pickField(r, ['CNG_Vehicles_Count', 'cng_vehicles_count']));
-          return leadId ? { leadId, cngVehiclesCount: cngCount } : null;
+        .map((r, idx) => {
+          const companyName = pickField(r, ['Company_Name', 'company_name', 'Union_Name', 'Fleet_Name', 'Name'])
+            ? String(pickField(r, ['Company_Name', 'company_name', 'Union_Name', 'Fleet_Name', 'Name'])).trim()
+            : '';
+          const verifiedPhone = pickField(r, ['Verified_Phone', 'Phone', 'Mobile', 'phone', 'Contact_Number'])
+            ? String(pickField(r, ['Verified_Phone', 'Phone', 'Mobile', 'phone', 'Contact_Number'])).trim()
+            : '';
+          const rawLeadId = pickField(r, ['Lead_ID', 'lead_id', 'leadId']);
+          const leadId = rawLeadId
+            ? String(rawLeadId).trim()
+            : (companyName || verifiedPhone ? `IMP-${Date.now().toString(36).toUpperCase()}-${idx + 1}` : '');
+          if (!leadId) return null;
+          return {
+            leadId,
+            companyName: companyName || null,
+            cluster: pickField(r, ['Cluster', 'Area', 'Town', 'District', 'cluster'])
+              ? String(pickField(r, ['Cluster', 'Area', 'Town', 'District', 'cluster'])).trim()
+              : null,
+            ownerHandler: pickField(r, ['Owner_Handler', 'Owner_Name', 'Contact_Person', 'owner_handler'])
+              ? String(pickField(r, ['Owner_Handler', 'Owner_Name', 'Contact_Person', 'owner_handler'])).trim()
+              : null,
+            verifiedPhone: verifiedPhone || null,
+            totalTrucksBuses: toIntOrNull(pickField(r, ['Total_Trucks_Buses', 'Total_Vehicles', 'total_trucks_buses'])),
+            cngVehiclesCount: toIntOrNull(pickField(r, ['CNG_Vehicles_Count', 'cng_vehicles_count'])),
+            nextDueMonth: pickField(r, ['Next_Due_Month', 'next_due_month'])
+              ? String(pickField(r, ['Next_Due_Month', 'next_due_month'])).trim()
+              : null,
+            exactLocation: pickField(r, ['Exact_Location', 'Address', 'exact_location'])
+              ? String(pickField(r, ['Exact_Location', 'Address', 'exact_location'])).trim()
+              : null,
+          };
         })
-        .filter((x): x is { leadId: string; cngVehiclesCount: number | null } => x !== null);
+        .filter((x): x is NonNullable<typeof x> => x !== null);
 
       const vehiclesMap = new Map<string, any>();
       for (const r of vehicleRows) {
@@ -450,7 +580,8 @@ const recentVisits = await queryAll<any>(
         if (!res.ok) throw new Error(json?.error?.message || 'Import failed');
         const d = json.data || json;
         uploadStatus.className = 'status-msg ok';
-        uploadStatus.textContent = `Imported: ${d.vehiclesUpserted} vehicles, ${d.cylindersUpserted} cylinders (${d.jumboCylindersFlagged} jumbo), ${d.remindersEnqueued} reminders queued.`;
+        uploadStatus.textContent = `Imported: ${d.leadsUpdated ?? 0} leads, ${d.vehiclesUpserted} vehicles, ${d.cylindersUpserted} cylinders (${d.jumboCylindersFlagged} jumbo), ${d.remindersEnqueued} reminders queued. Reloading...`;
+        setTimeout(() => window.location.reload(), 900);
       } catch (err: any) {
         uploadStatus.className = 'status-msg err';
         uploadStatus.textContent = err?.message || 'Import error';
@@ -612,13 +743,22 @@ const recentVisits = await queryAll<any>(
         btn.classList.add('active');
         const tab = (btn as HTMLElement).dataset.tab || 'leads';
         const leadsWrap = document.getElementById('tab-leads') as HTMLElement;
+        const enqWrap = document.getElementById('tab-enquiries') as HTMLElement;
         const dynWrap = document.getElementById('tab-dynamic') as HTMLElement;
         if (tab === 'leads') {
           leadsWrap.hidden = false;
+          enqWrap.hidden = true;
+          dynWrap.hidden = true;
+          return;
+        }
+        if (tab === 'enquiries') {
+          leadsWrap.hidden = true;
+          enqWrap.hidden = false;
           dynWrap.hidden = true;
           return;
         }
         leadsWrap.hidden = true;
+        enqWrap.hidden = true;
         dynWrap.hidden = false;
         dynWrap.innerHTML = '<p class="hint">Loading dataset...</p>';
         const res = await fetch(`/api/admin/import-fleet-intake/?tab=${encodeURIComponent(tab)}`);

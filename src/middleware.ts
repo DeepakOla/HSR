@@ -42,12 +42,15 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
   // Authentication guards for workspace routes
   const env = getRuntimeEnv(context.locals);
 
-  // 1. Customer Workspace Guard (/user/*)
+  // 1. Customer Workspace Guard (/user/*) — allow customers OR an authenticated OWNER previewing Customer View
   if (pathname.startsWith('/user') && env) {
     const customerSession = await getCustomerSessionFromCookie(context.request, env);
     if (!customerSession) {
-      const redirectUrl = `/login/?role=customer&redirect=${encodeURIComponent(pathname + context.url.search)}`;
-      return context.redirect(redirectUrl, 302);
+      const ownerPreview = await getStaffContext(context.request, env);
+      if (!ownerPreview || ownerPreview.role !== 'OWNER') {
+        const redirectUrl = `/login/?role=customer&redirect=${encodeURIComponent(pathname + context.url.search)}`;
+        return context.redirect(redirectUrl, 302);
+      }
     }
   }
 

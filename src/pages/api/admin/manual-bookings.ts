@@ -19,6 +19,12 @@ const schema = z.object({
   source: z.enum(['PHONE', 'WHATSAPP', 'WALKIN']),
   paymentCollected: z.boolean().default(false),
   idempotencyKey: z.string().trim().min(8).max(120),
+  ownerLegalName: z.string().trim().max(120).optional().nullable(),
+  driverName: z.string().trim().max(120).optional().nullable(),
+  driverMobile: z.string().trim().max(20).optional().nullable(),
+  companyName: z.string().trim().max(160).optional().nullable(),
+  gstin: z.string().trim().max(20).optional().nullable(),
+  cylinderLengthMm: z.coerce.number().int().positive().max(10000).optional().nullable(),
 });
 
 export const POST: APIRoute = async ({ request, locals }) => {
