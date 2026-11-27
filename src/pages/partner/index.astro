@@ -103,6 +103,40 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
         </table>
       </div>
     </section>
+
+    <section class="admin-card" id="partner-team-card" hidden style="margin-top: 1.5rem;">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem;">
+        <div>
+          <h2 class="admin-section-title">My Station Team (Operators)</h2>
+          <p class="admin-subtitle" style="margin-top: 0.15rem;">
+            Add operators for check-in &amp; booking status updates at this station. Your staff sign in cleanly at <code>/login/</code> using their email and PIN.
+          </p>
+        </div>
+      </div>
+
+      <form id="partner-staff-form" class="partner-team-form" style="margin-top: 1rem;">
+        <input type="email" id="ps-email" required placeholder="Operator email (e.g. desk@yourstation.in)" class="admin-input" />
+        <input type="password" id="ps-pin" placeholder="PIN / Password (4+ chars, required for new)" minlength="4" class="admin-input" />
+        <button type="submit" class="admin-button">+ Add / Update Operator</button>
+      </form>
+
+      <div class="admin-table-wrap" style="margin-top: 1rem;">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Staff Email</th>
+              <th>Station Role</th>
+              <th>Credentials</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="partner-team-body">
+            <tr><td colspan="5" class="admin-empty">Loading team...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </div>
 
   <script is:inline define:vars={{ initialStationId }}>
@@ -221,7 +255,85 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
             await loadSchedule(currentStationId);
           });
         });
+
+        const teamCard = document.getElementById('partner-team-card');
+        const teamBody = document.getElementById('partner-team-body');
+        if (teamCard) teamCard.hidden = !d.canManageTeam;
+        if (d.canManageTeam && teamBody) {
+          const members = d.teamMembers || [];
+          teamBody.innerHTML = members.length
+            ? members.map((m) => {
+                const active = Number(m.access_active) === 1;
+                return `
+                  <tr>
+                    <td><strong>${esc(m.email)}</strong></td>
+                    <td><code>${esc(m.station_role)}</code></td>
+                    <td>${Number(m.has_pin) === 1 ? 'PIN Configured' : 'Needs PIN'}</td>
+                    <td><span class="admin-status">${active ? 'ACTIVE' : 'DISABLED'}</span></td>
+                    <td>
+                      <button type="button" class="admin-button ${active ? 'secondary' : ''}" data-toggle-staff="${esc(m.email)}" data-next-active="${active ? '0' : '1'}">
+                        ${active ? 'Deactivate' : 'Activate'}
+                      </button>
+                    </td>
+                  </tr>
+                `;
+              }).join('')
+            : '<tr><td colspan="5" class="admin-empty">No operators assigned yet. Add one above.</td></tr>';
+
+          teamBody.querySelectorAll('[data-toggle-staff]').forEach((btn) => {
+            btn.addEventListener('click', async function () {
+              const email = btn.getAttribute('data-toggle-staff');
+              const isActive = btn.getAttribute('data-next-active') === '1';
+              const r = await fetch('/api/partner/schedule/', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({
+                  action: 'TOGGLE_STAFF',
+                  stationId: currentStationId,
+                  email,
+                  isActive,
+                }),
+              });
+              const rj = await r.json().catch(() => ({}));
+              if (!r.ok) {
+                showAlert(rj?.error?.message || 'Could not update staff access', true);
+                return;
+              }
+              showAlert(`${email} ${isActive ? 'activated' : 'deactivated'} for this station.`, false);
+              await loadSchedule(currentStationId);
+            });
+          });
+        }
       }
+
+      document.getElementById('partner-staff-form')?.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const emailEl = document.getElementById('ps-email');
+        const pinEl = document.getElementById('ps-pin');
+        const email = emailEl ? emailEl.value.trim() : '';
+        const pin = pinEl ? pinEl.value.trim() : '';
+        const payload = {
+          action: 'UPSERT_STAFF',
+          stationId: currentStationId,
+          email,
+          stationRole: 'STATION_OPERATOR',
+        };
+        if (pin) payload.pin = pin;
+        const res = await fetch('/api/partner/schedule/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showAlert(j?.error?.message || 'Could not save operator', true);
+          return;
+        }
+        if (emailEl) emailEl.value = '';
+        if (pinEl) pinEl.value = '';
+        showAlert(`Saved operator access for ${email}.`, false);
+        await loadSchedule(currentStationId);
+      });
 
       stationSel?.addEventListener('change', function () {
         loadSchedule(stationSel.value);
@@ -257,5 +369,6 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
   <style>
     .partner-wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.25rem; }
     .partner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1.25rem; }
+    .partner-team-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; align-items: center; }
   </style>
 </AdminLayout>

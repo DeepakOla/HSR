@@ -20,9 +20,13 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
     expect(homeContent).toContain('Refused CNG at the Pump?');
     expect(homeContent).toContain('Gas Cylinders Rules 2016');
 
-    // Marketplace station search instead of hardcoded own-station tariffs
+    // Marketplace station search instead of hardcoded own-station tariffs or permanent demand form
     expect(homeContent).toContain('Search Verified CNG Testing Centres');
-    expect(homeContent).toContain('id="home-demand-form"');
+    expect(homeContent).not.toContain('id="home-demand-form"');
+
+    const stationsPage = await fs.readFile('src/pages/stations/index.astro', 'utf-8');
+    expect(stationsPage).toContain('id="dir-demand-form"');
+    expect(stationsPage).toContain('id="filter-demand-form"');
 
     // Local WebP hero image (0 cross-origin roundtrips)
     expect(homeContent).toContain('src="/images/hydro-test-rig.webp"');
@@ -145,7 +149,10 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
     expect(homeContent).not.toContain('₹5,900');
     expect(homeContent).not.toContain('₹11,800');
     expect(homeContent).not.toContain('₹17,700');
-    expect(homeContent).toContain('/api/public/station-demand/');
+    expect(homeContent).not.toContain('/api/public/station-demand/');
+
+    const stationsContent = await fs.readFile('src/pages/stations/index.astro', 'utf-8');
+    expect(stationsContent).toContain('/api/public/station-demand/');
 
     // 2. Checker input clarity without emoji obstruction
     const checkerContent = await fs.readFile('src/components/home/DueDateChecker.tsx', 'utf-8');

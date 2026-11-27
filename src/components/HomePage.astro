@@ -333,42 +333,6 @@ const subHeading = locale === 'en'
             )}
           </div>
         </div>
-
-        <div class="facility-info-card" id="demand-capture">
-          <h3 class="facility-card-title">{locale === 'en' ? 'Need a Testing Centre in Your Area?' : 'क्या आपके क्षेत्र में टेस्टिंग केंद्र की आवश्यकता है?'}</h3>
-          <p style="font-size: 0.88rem; color: var(--color-slate-600); line-height: 1.5; margin-bottom: 0.9rem;">
-            {locale === 'en'
-              ? 'Tell us your town and vehicle type. We will notify you on WhatsApp as soon as a verified station is onboarded nearby.'
-              : 'अपना शहर और वाहन प्रकार बताएं। नज़दीकी प्रमाणित केंद्र जुड़ते ही हम आपको व्हाट्सएप पर सूचित करेंगे।'}
-          </p>
-          <form id="home-demand-form" style="display: flex; flex-direction: column; gap: 0.6rem;">
-            <input
-              type="text"
-              id="home-demand-area"
-              required
-              placeholder={locale === 'en' ? 'Town / Area (e.g. Farrukhnagar, Bawal, Pataudi)' : 'शहर / क्षेत्र (जैसे फरुखनगर, बावल)'}
-              style="padding: 0.55rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem;"
-            />
-            <select
-              id="home-demand-vehicle"
-              style="padding: 0.55rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem;"
-            >
-              <option value="CAR">{locale === 'en' ? 'Car / Taxi / Van' : 'कार / टैक्सी / वैन'}</option>
-              <option value="TRUCK_BUS">{locale === 'en' ? 'Heavy Truck / Bus' : 'भारी ट्रक / बस'}</option>
-            </select>
-            <input
-              type="tel"
-              id="home-demand-wa"
-              required
-              placeholder={locale === 'en' ? '10-digit WhatsApp number' : '10-अंकों का व्हाट्सएप नंबर'}
-              style="padding: 0.55rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem;"
-            />
-            <button type="submit" class="btn btn-primary" style="width: 100%;">
-              {locale === 'en' ? 'Notify Me on WhatsApp' : 'व्हाट्सएप पर सूचित करें'}
-            </button>
-            <div id="home-demand-msg" hidden style="font-size: 0.84rem; padding: 0.5rem 0.7rem; border-radius: 7px;"></div>
-          </form>
-        </div>
       </div>
 
       <!-- FAQs Column -->
@@ -428,44 +392,6 @@ const subHeading = locale === 'en'
     </div>
   </div>
 </section>
-
-<script is:inline define:vars={{ locale }}>
-  (function () {
-    const hForm = document.getElementById('home-demand-form');
-    const hMsg = document.getElementById('home-demand-msg');
-    if (hForm && hMsg) {
-      hForm.addEventListener('submit', async function (e) {
-        e.preventDefault();
-        hMsg.hidden = false;
-        hMsg.style.background = '#f1f5f9';
-        hMsg.style.color = '#0f172a';
-        hMsg.textContent = locale === 'hi' ? 'सबमिट हो रहा है...' : 'Submitting...';
-        const areaInput = document.getElementById('home-demand-area');
-        const vehSelect = document.getElementById('home-demand-vehicle');
-        const waInput = document.getElementById('home-demand-wa');
-        const areaTown = areaInput ? areaInput.value.trim() : '';
-        const vehicleType = vehSelect ? vehSelect.value : 'CAR';
-        const whatsappMobile = waInput ? waInput.value.trim() : '';
-        const res = await fetch('/api/public/station-demand/', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ areaTown, vehicleType, whatsappMobile, locale }),
-        });
-        const j = await res.json();
-        if (res.ok) {
-          hMsg.style.background = '#dcfce7';
-          hMsg.style.color = '#166534';
-          hMsg.textContent = (j && j.data && j.data.message) || 'Recorded.';
-          hForm.reset();
-        } else {
-          hMsg.style.background = '#fee2e2';
-          hMsg.style.color = '#991b1b';
-          hMsg.textContent = (j && j.error && j.error.message) || 'Failed to submit.';
-        }
-      });
-    }
-  })();
-</script>
 
 <style>
   /* Common Section Title Utilities */

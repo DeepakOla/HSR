@@ -74,65 +74,104 @@ const truckFeeLabel = platform?.truck_fee_label_en?.trim() || 'Same-Day Truck Ba
           data-truck-fee-label={truckFeeLabel}
           data-noshow={platform?.truck_noshow_station_share_inr ?? 250}
         >
-          <div class="grid-2">
-            <label class="field">
-              <span>Preferred Date (Mon–Fri Only) *</span>
-              <input type="date" id="ms-date" min={todayIst} value={todayIst} required class="input" />
-            </label>
-            <label class="field">
-              <span>Vehicle Class *</span>
-              <select id="ms-class" class="input">
-                {station.supports_cars === 1 && <option value="CAR">Passenger Car / Taxi</option>}
-                {station.supports_heavy_trucks_buses === 1 && <option value="TRUCK_BUS">Heavy Truck / Bus</option>}
-              </select>
-            </label>
+          <div class="stepper-progress" aria-label="Booking progress">
+            <button type="button" class="step-pill active" data-step-pill="1">1. Vehicle &amp; Cylinders</button>
+            <button type="button" class="step-pill" data-step-pill="2">2. Date &amp; Time</button>
+            <button type="button" class="step-pill" data-step-pill="3">3. Vehicle No &amp; Confirm</button>
           </div>
 
-          <div class="grid-3">
-            <label class="field">
-              <span>Available Slot Window *</span>
-              <select id="ms-slot" required class="input">
-                <option value="">Loading weekday quotas...</option>
-              </select>
-            </label>
-            <label class="field">
-              <span>Cylinders (1–6 Self-Service) *</span>
-              <input type="number" id="ms-cyls" min="1" max="6" value="1" required class="input" />
-            </label>
-            <label class="field">
-              <span>Max Cylinder Length (mm, optional)</span>
+          <section class="book-step is-active" data-step="1">
+            <div class="step-head">
+              <div>
+                <span class="step-num">Step 1 of 3</span>
+                <h2>Vehicle Class &amp; Cylinder Count</h2>
+              </div>
+              <span class="step-summary" id="step-1-summary"></span>
+            </div>
+            <div class="grid-2">
+              <label class="field">
+                <span>Vehicle Class *</span>
+                <select id="ms-class" class="input">
+                  {station.supports_cars === 1 && <option value="CAR">Passenger Car / Taxi</option>}
+                  {station.supports_heavy_trucks_buses === 1 && <option value="TRUCK_BUS">Heavy Truck / Bus</option>}
+                </select>
+              </label>
+              <label class="field">
+                <span>Cylinders (1–6 Self-Service) *</span>
+                <input type="number" id="ms-cyls" min="1" max="6" value="1" required class="input" />
+              </label>
+            </div>
+            <label class="field" id="ms-len-wrap" style="display: none; margin-top: 0.65rem;">
+              <span>Max Cylinder Length (mm, optional — Heavy Truck / Bus)</span>
               <input type="number" id="ms-len" min="400" max="3000" placeholder="e.g. 1850" class="input" />
             </label>
-          </div>
+            <div class="step-footer">
+              <button type="button" class="btn-step-next" data-next-step="2">Continue to Date &amp; Time →</button>
+            </div>
+          </section>
 
-          <div class="grid-3">
-            <label class="field">
-              <span>Vehicle Reg No. *</span>
-              <input type="text" id="ms-reg" required placeholder="HR47X1234" class="input uppercase mono" />
+          <section class="book-step is-upcoming" data-step="2">
+            <div class="step-head">
+              <div>
+                <span class="step-num">Step 2 of 3</span>
+                <h2>Testing Date &amp; Slot Window</h2>
+              </div>
+              <span class="step-summary" id="step-2-summary"></span>
+            </div>
+            <div class="grid-2">
+              <label class="field">
+                <span>Preferred Date (Mon–Fri Only) *</span>
+                <input type="date" id="ms-date" min={todayIst} value={todayIst} required class="input" />
+              </label>
+              <label class="field">
+                <span>Available Slot Window *</span>
+                <select id="ms-slot" required class="input">
+                  <option value="">Loading weekday quotas...</option>
+                </select>
+              </label>
+            </div>
+            <div class="step-footer">
+              <button type="button" class="btn-step-next" data-next-step="3">Continue to Details &amp; Confirm →</button>
+            </div>
+          </section>
+
+          <section class="book-step is-upcoming" data-step="3">
+            <div class="step-head">
+              <div>
+                <span class="step-num">Step 3 of 3</span>
+                <h2>Vehicle Registration, Contact &amp; Fee Split</h2>
+              </div>
+            </div>
+            <div class="grid-3">
+              <label class="field">
+                <span>Vehicle Reg No. *</span>
+                <input type="text" id="ms-reg" required placeholder="HR47X1234" class="input uppercase mono" />
+              </label>
+              <label class="field">
+                <span>Vehicle Owner Name</span>
+                <input type="text" id="ms-name" placeholder="As per RC" class="input" />
+              </label>
+              <label class="field">
+                <span>10-Digit Mobile (WhatsApp Gate Pass)</span>
+                <input type="tel" id="ms-mobile" placeholder="9811XXXXXX" class="input" />
+              </label>
+            </div>
+
+            <div class="fare-split" style="margin-top: 0.75rem;">
+              <div><span>Paid at Station Gate:</span> <strong id="fee-station">&#8377;{station.car_station_tariff_inr}</strong></div>
+              <div><span id="fee-hsr-label">Separate {carFeeLabel}:</span> <strong id="fee-hsr">&#8377;{station.default_car_platform_fee_inr}</strong></div>
+            </div>
+
+            <label class="consent-box" style="margin-top: 0.75rem;">
+              <input type="checkbox" id="ms-consent" required />
+              <span>
+                I confirm my vehicle tank will arrive nearly empty (&lt;10% CNG pressure) with original RC, accept the <a href="/en/terms/">Terms</a>, <a href="/en/refund/">12-hour free cancellation &amp; reciprocal 100% station-fault refund policy</a> (and &#8377;{platform?.truck_noshow_station_share_inr ?? 250} late heavy-truck no-show station split if applicable), and note the <a href="/en/legal/grievance/">Grievance Officer</a> contact.
+              </span>
             </label>
-            <label class="field">
-              <span>Vehicle Owner Name</span>
-              <input type="text" id="ms-name" placeholder="As per RC" class="input" />
-            </label>
-            <label class="field">
-              <span>10-Digit Mobile (WhatsApp Gate Pass)</span>
-              <input type="tel" id="ms-mobile" placeholder="9811XXXXXX" class="input" />
-            </label>
-          </div>
 
-          <div class="fare-split">
-            <div><span>Paid at Station Gate:</span> <strong id="fee-station">&#8377;{station.car_station_tariff_inr}</strong></div>
-            <div><span id="fee-hsr-label">Separate {carFeeLabel}:</span> <strong id="fee-hsr">&#8377;{station.default_car_platform_fee_inr}</strong></div>
-          </div>
+            <button type="submit" class="btn-primary" style="margin-top: 0.75rem; width: 100%;">Confirm Multi-Station Slot Reservation</button>
+          </section>
 
-          <label class="consent-box">
-            <input type="checkbox" id="ms-consent" required />
-            <span>
-              I confirm my vehicle tank will arrive nearly empty (&lt;10% CNG pressure) with original RC, accept the <a href="/en/terms/">Terms</a>, <a href="/en/refund/">12-hour free cancellation &amp; reciprocal 100% station-fault refund policy</a> (and &#8377;{platform?.truck_noshow_station_share_inr ?? 250} late heavy-truck no-show station split if applicable), and note the <a href="/en/legal/grievance/">Grievance Officer</a> contact.
-            </span>
-          </label>
-
-          <button type="submit" class="btn-primary">Confirm Multi-Station Slot Reservation</button>
           <div id="ms-status" class="status-msg" hidden></div>
         </form>
       )}
@@ -196,20 +235,75 @@ const truckFeeLabel = platform?.truck_fee_label_en?.trim() || 'Same-Day Truck Ba
     };
 
     if (form) {
+      const lenWrap = document.getElementById('ms-len-wrap') as HTMLElement | null;
+      const syncLenVisibility = () => {
+        if (!lenWrap || !classSel) return;
+        lenWrap.style.display = classSel.value === 'TRUCK_BUS' ? 'flex' : 'none';
+      };
+
+      const activateStep = (stepNum: number) => {
+        form.querySelectorAll('.book-step').forEach((el) => {
+          const s = Number(el.getAttribute('data-step') || '1');
+          el.classList.toggle('is-active', s === stepNum);
+          el.classList.toggle('is-done', s < stepNum);
+          el.classList.toggle('is-upcoming', s > stepNum);
+        });
+        form.querySelectorAll('.step-pill').forEach((pill) => {
+          const s = Number(pill.getAttribute('data-step-pill') || '1');
+          pill.classList.toggle('active', s === stepNum);
+          pill.classList.toggle('done', s < stepNum);
+        });
+        const s1Sum = document.getElementById('step-1-summary');
+        if (s1Sum && classSel && cylInput) {
+          s1Sum.textContent = `${classSel.value === 'TRUCK_BUS' ? 'Truck/Bus' : 'Car/Taxi'} · ${cylInput.value || 1} cyl`;
+        }
+        const s2Sum = document.getElementById('step-2-summary');
+        if (s2Sum && dateInput && slotSel) {
+          const slotLabel = slotSel.options[slotSel.selectedIndex]?.textContent?.split('(')[0]?.trim() || '';
+          s2Sum.textContent = dateInput.value ? `${dateInput.value}${slotLabel ? ' · ' + slotLabel : ''}` : '';
+        }
+      };
+
+      form.querySelectorAll('[data-next-step], [data-step-pill]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = Number(btn.getAttribute('data-next-step') || btn.getAttribute('data-step-pill') || '1');
+          activateStep(next);
+          if (next === 2) dateInput?.focus();
+          if (next === 3) (document.getElementById('ms-reg') as HTMLInputElement | null)?.focus();
+        });
+      });
+
+      form.querySelectorAll('.book-step').forEach((sec) => {
+        sec.addEventListener('focusin', () => {
+          const s = Number(sec.getAttribute('data-step') || '1');
+          activateStep(s);
+        });
+      });
+
       if (classSel?.value === 'TRUCK_BUS' && cylInput) {
         cylInput.value = '4';
       }
+      syncLenVisibility();
       updateSplitPreview();
-      loadSlots();
-      dateInput?.addEventListener('change', loadSlots);
+      activateStep(1);
+      loadSlots().then(() => activateStep(1));
+      dateInput?.addEventListener('change', () => {
+        loadSlots().then(() => activateStep(2));
+      });
+      slotSel?.addEventListener('change', () => activateStep(slotSel.value ? 3 : 2));
       classSel?.addEventListener('change', () => {
         if (cylInput) {
           cylInput.value = classSel.value === 'TRUCK_BUS' ? '4' : '1';
         }
+        syncLenVisibility();
         updateSplitPreview();
         loadSlots();
+        activateStep(1);
       });
-      cylInput?.addEventListener('input', updateSplitPreview);
+      cylInput?.addEventListener('input', () => {
+        updateSplitPreview();
+        activateStep(1);
+      });
 
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -270,6 +364,21 @@ const truckFeeLabel = platform?.truck_fee_label_en?.trim() || 'Same-Day Truck Ba
     .mono { font-family: monospace; }
     .uppercase { text-transform: uppercase; }
     .checkout-card { display: grid; gap: 0.9rem; }
+    .stepper-progress { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.25rem; }
+    .step-pill { background: #f1f5f9; border: 1px solid #cbd5e1; color: #475569; padding: 0.35rem 0.7rem; border-radius: 999px; font-size: 0.76rem; font-weight: 700; cursor: pointer; }
+    .step-pill.active { background: #0a1128; border-color: #0a1128; color: #fff; }
+    .step-pill.done { background: #dcfce7; border-color: #86efac; color: #166534; }
+    .book-step { border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 1rem 1.1rem; transition: border-color 0.18s ease, opacity 0.18s ease, box-shadow 0.18s ease; }
+    .book-step.is-active { border-color: #ea580c; box-shadow: 0 4px 12px rgba(234, 88, 12, 0.08); opacity: 1; background: #fff; }
+    .book-step.is-done { border-color: #bbf7d0; background: #f8fafc; opacity: 0.92; }
+    .book-step.is-upcoming { opacity: 0.68; background: #f8fafc; }
+    .step-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.65rem; }
+    .step-num { font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #ea580c; }
+    .step-head h2 { margin: 0.1rem 0 0; font-size: 1rem; color: #0a1128; }
+    .step-summary { font-size: 0.76rem; font-weight: 700; color: #166534; background: #dcfce7; padding: 0.15rem 0.5rem; border-radius: 999px; }
+    .step-summary:empty { display: none; }
+    .step-footer { display: flex; justify-content: flex-end; margin-top: 0.75rem; }
+    .btn-step-next { background: #0a1128; color: #fff; border: none; border-radius: 8px; padding: 0.5rem 0.9rem; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
     .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
     .field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; font-weight: 600; color: #334155; }

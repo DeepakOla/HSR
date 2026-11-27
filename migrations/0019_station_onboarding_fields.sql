@@ -1,7 +1,6 @@
 -- Migration: 0019_station_onboarding_fields.sql
 -- Strictly additive migration for truthful field-visit station onboarding
--- and aggregate union/fleet demand surveys.
--- Note: Do NOT include BEGIN TRANSACTION or COMMIT (D1 wraps migrations automatically).
+-- and aggregate union/fleet demand surveys. (D1 manages transactions automatically.)
 
 PRAGMA foreign_keys = ON;
 

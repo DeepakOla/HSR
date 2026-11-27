@@ -141,37 +141,111 @@ export interface OtpDispatchOptions {
 
 export interface OtpDispatchResult {
   dispatched: boolean;
-  provider: 'META_CLOUD_API' | 'SMS_GATEWAY' | 'WA_ME_FALLBACK' | 'NONE';
+  provider: 'CLOUDFLARE_EMAIL' | 'RESEND' | 'META_CLOUD_API' | 'SMS_GATEWAY' | 'WA_ME_FALLBACK' | 'NONE';
   fallbackLink?: string;
+}
+
+export async function sendTransactionalEmail(
+  env: Partial<Env> | undefined,
+  options: { to: string; subject: string; text: string; html?: string }
+): Promise<{ dispatched: boolean; provider: 'CLOUDFLARE_EMAIL' | 'RESEND' | 'SMS_GATEWAY' | 'NONE' }> {
+  const fromEmail = (env?.EMAIL_FROM || 'noreply@hsrcng.app').trim();
+  const fromName = 'HSR CNG Hydrotesting';
+
+  // 1. Primary: Cloudflare Email Service (`send_email` Worker binding)
+  if (env?.EMAIL && typeof env.EMAIL.send === 'function') {
+    try {
+      await env.EMAIL.send({
+        from: { email: fromEmail, name: fromName },
+        to: options.to,
+        subject: options.subject,
+        text: options.text,
+        ...(options.html ? { html: options.html } : {}),
+      });
+      return { dispatched: true, provider: 'CLOUDFLARE_EMAIL' };
+    } catch {
+      // Domain/zone may still be pending activation — fall through cleanly
+    }
+  }
+
+  // 2. Dormant optional fallback: Resend API (active ONLY when RESEND_API_KEY secret is explicitly set)
+  if (env?.RESEND_API_KEY && env.RESEND_API_KEY.trim().length > 0) {
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${env.RESEND_API_KEY.trim()}`,
+        },
+        body: JSON.stringify({
+          from: `${fromName} <${fromEmail}>`,
+          to: [options.to],
+          subject: options.subject,
+          text: options.text,
+          ...(options.html ? { html: options.html } : {}),
+        }),
+      });
+      if (res.ok) return { dispatched: true, provider: 'RESEND' };
+    } catch {
+      // Fall through cleanly
+    }
+  }
+
+  // 3. Optional generic webhook/SMS gateway bridge if configured
+  if (env?.SMS_GATEWAY_URL) {
+    try {
+      const res = await fetch(env.SMS_GATEWAY_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(env.SMS_API_KEY ? { Authorization: `Bearer ${env.SMS_API_KEY}` } : {}),
+        },
+        body: JSON.stringify({
+          channel: 'EMAIL',
+          to: options.to,
+          subject: options.subject,
+          message: options.text,
+        }),
+      });
+      if (res.ok) return { dispatched: true, provider: 'SMS_GATEWAY' };
+    } catch {
+      // Fall through cleanly
+    }
+  }
+
+  return { dispatched: false, provider: 'NONE' };
 }
 
 export async function dispatchOtpChallenge(
   env: Partial<Env> | undefined,
   options: OtpDispatchOptions
 ): Promise<OtpDispatchResult> {
-  const { identifier, channel, code } = options;
+  const { identifier, channel, code, magicToken } = options;
 
   if (channel === 'EMAIL_MAGIC_LINK') {
-    if (env?.SMS_GATEWAY_URL) {
-      try {
-        const res = await fetch(env.SMS_GATEWAY_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(env.SMS_API_KEY ? { Authorization: `Bearer ${env.SMS_API_KEY}` } : {}),
-          },
-          body: JSON.stringify({
-            channel: 'EMAIL',
-            to: identifier,
-            message: `Your HSR verification code is ${code}. Valid for 10 minutes.`,
-          }),
-        });
-        if (res.ok) return { dispatched: true, provider: 'SMS_GATEWAY' };
-      } catch {
-        // Fall through
-      }
-    }
-    return { dispatched: false, provider: 'NONE' };
+    const siteBase = (env?.PUBLIC_SITE_URL || env?.APP_BASE_URL || 'https://hsrcng.app').replace(/\/$/, '');
+    const magicLink = magicToken ? `${siteBase}/login/?token=${encodeURIComponent(magicToken)}` : '';
+    const text = [
+      `Your HSR CNG verification code is ${code}. Valid for 10 minutes.`,
+      magicLink ? `Or click to sign in directly: ${magicLink}` : '',
+      'Do not share this code with anyone.',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    const html = `<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:20px;border:1px solid #e2e8f0;border-radius:12px;">
+      <p style="margin:0 0 8px;font-size:12px;font-weight:700;color:#ea580c;letter-spacing:0.06em;">HSR CNG HYDROTESTING</p>
+      <h2 style="margin:0 0 12px;color:#0a1128;font-size:20px;">Your Verification Code</h2>
+      <p style="font-size:28px;font-weight:800;letter-spacing:6px;color:#0a1128;background:#f8fafc;padding:12px 16px;border-radius:8px;display:inline-block;margin:0 0 14px;">${code}</p>
+      <p style="color:#475569;font-size:14px;margin:0 0 14px;">This code is valid for 10 minutes. Do not share it with anyone.</p>
+      ${magicLink ? `<p style="margin:0;"><a href="${magicLink}" style="display:inline-block;background:#ea580c;color:#fff;text-decoration:none;font-weight:700;padding:10px 16px;border-radius:8px;">Sign In Automatically</a></p>` : ''}
+    </div>`;
+
+    return sendTransactionalEmail(env, {
+      to: identifier,
+      subject: `${code} is your HSR CNG verification code`,
+      text,
+      html,
+    });
   }
 
   const digits = identifier.replace(/\D/g, '');

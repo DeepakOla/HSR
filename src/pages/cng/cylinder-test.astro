@@ -37,7 +37,7 @@ const brandLogo = settings.brand_logo_url || '/images/hsr-gauge-logo.jpg';
 
 const pageTitle = "Find Verified CNG Cylinder Hydro Testing Centres | Haryana & NCR | HSR";
 const pageDescription = "Compare PESO Form GCT authorized CNG cylinder hydrostatic testing centres across Haryana and NCR. Check 3-year retest due dates and avoid CNG pump refusals.";
-const canonicalUrl = "https://hsrgreenenergy.in/cng/cylinder-test/";
+const canonicalUrl = "https://hsrcng.app/cng/cylinder-test/";
 
 // Preload blog articles
 const allPosts = await getCollection('blog', ({ data }) => !data.draft && data.locale === 'en');
@@ -75,14 +75,14 @@ const structuredData = {
   "@graph": [
     {
       "@type": "Organization",
-      "@id": "https://hsrgreenenergy.in/#org",
+      "@id": "https://hsrcng.app/#org",
       "name": businessName,
-      "url": "https://hsrgreenenergy.in/"
+      "url": "https://hsrcng.app/"
     },
     {
       "@type": "Service",
       "name": "CNG Cylinder Hydrostatic Testing Directory & Booking Network",
-      "provider": { "@id": "https://hsrgreenenergy.in/#org" },
+      "provider": { "@id": "https://hsrcng.app/#org" },
       "serviceType": "CNG Cylinder Hydrostatic Stretch Testing Directory",
       "areaServed": ["Rewari", "Gurugram", "Manesar", "Dharuhera", "Bhiwadi", "Pataudi", "Haryana"]
     },
@@ -548,8 +548,8 @@ const structuredData = {
       </div>
     </section>
 
-    <!-- 4. DEMAND CAPTURE & FLEET COORDINATION -->
-    <section class="page-section" id="demand-section">
+    <!-- 4. DEMAND CAPTURE & FLEET COORDINATION (Contextual when 0 local stations) -->
+    <section class="page-section" id="demand-section" hidden={nearbyStationsSeed.length > 0}>
       <span class="section-eyebrow">Area Demand &amp; Fleet Coordination</span>
       <h2 class="section-heading">Need a Testing Centre in Your Area?</h2>
       <p class="section-lead">
@@ -838,6 +838,14 @@ const structuredData = {
 
       const dForm = document.getElementById('cng-demand-form');
       const dMsg = document.getElementById('cng-demand-msg');
+      const dSection = document.getElementById('demand-section');
+      document.querySelectorAll('a[href="#demand-section"]').forEach(function(link) {
+        link.addEventListener('click', function() {
+          if (dSection) dSection.hidden = false;
+          const areaEl = document.getElementById('cng-demand-area');
+          if (areaEl && typeof areaEl.focus === 'function') setTimeout(function() { areaEl.focus(); }, 150);
+        });
+      });
       if (dForm && dMsg) {
         dForm.addEventListener('submit', async function(e) {
           e.preventDefault();
