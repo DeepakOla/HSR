@@ -1,11 +1,7 @@
 ---
 import type { Locale } from '../lib/constants';
 import type { BusinessSettings } from '../lib/types';
-import { inr } from '../lib/booking-wizard-helpers';
-import { getDb } from '../lib/db';
-import { fetchVehicleCategories } from '../lib/booking-engine';
 import DueDateChecker from './home/DueDateChecker';
-import InlineBooking from './booking/InlineBooking';
 
 interface Props {
   locale: Locale;
@@ -14,65 +10,26 @@ interface Props {
 
 const { locale, settings } = Astro.props;
 const businessName = locale === 'hi' ? settings.business_name_hi : settings.business_name_en;
-const cityReady = settings.city !== 'SETUP_REQUIRED';
 const phoneReady = settings.contact_phone !== 'SETUP_REQUIRED';
-const mapReady = settings.map_url !== 'SETUP_REQUIRED' && settings.map_url.startsWith('https://');
+const whatsappReady = Boolean(settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED');
+const whatsappDigits = whatsappReady ? settings.whatsapp_number.replace(/\D/g, '') : '';
 
-const cityName = cityReady ? settings.city : 'Rewari';
-const db = getDb(Astro);
-const categories = await fetchVehicleCategories(db, locale).catch(() => []);
-const byCyl = (count: number, defaultTotalPaise: number) => {
-  const match = categories.find((c) => c.cylinderCount === count);
-  const totalPaise = match ? match.totalPaise : defaultTotalPaise;
-  const adv = match ? match.advancePaise : null;
-  const advLabel =
-    adv === null
-      ? locale === 'en' ? 'Phone / WhatsApp Only' : 'केवल फ़ोन / व्हाट्सएप'
-      : adv === 0
-        ? locale === 'en' ? '₹0 Online (Pay at Station)' : '₹0 ऑनलाइन (केंद्र पर दें)'
-        : inr(adv);
-  const balLabel =
-    adv === null || adv === 0
-      ? inr(totalPaise)
-      : inr(Math.max(0, totalPaise - adv));
-  return { totalPaise, adv, advLabel, balLabel };
-};
-
-const carTier = byCyl(1, 295000);
-const dualTier = byCyl(2, 590000);
-const vanTier = byCyl(4, 1180000);
-const truckTier = byCyl(6, 1770000);
-
-const publicAdvances = categories
-  .filter((c) => c.cylinderCount <= 6 && c.advancePaise !== null && c.advancePaise !== undefined)
-  .map((c) => c.advancePaise as number);
-const flatAdvancePaise: number | null = publicAdvances.length > 0 ? Math.min(...publicAdvances) : null;
-const advanceFormatted =
-  flatAdvancePaise === null
-    ? locale === 'en' ? 'Phone Desk' : 'फ़ोन डेस्क'
-    : flatAdvancePaise === 0
-      ? locale === 'en' ? '₹0 (Pay at Station)' : '₹0 (केंद्र पर भुगतान)'
-      : inr(flatAdvancePaise);
-const carBalanceFormatted = carTier.balLabel;
-const dualBalanceFormatted = dualTier.balLabel;
-const vanBalanceFormatted = vanTier.balLabel;
-const truckBalanceFormatted = truckTier.balLabel;
 const heading = locale === 'en'
-  ? 'Avoid CNG Pump Refusals. Get Hydrotested in 2 Hours.'
-  : 'सीएनजी पंप पर गैस रिफिलिंग इंकार से बचें। 2 घंटे में हाइड्रो टेस्टिंग कराएं।';
+  ? 'Find a Verified CNG Cylinder Testing Centre Near You'
+  : 'अपने नज़दीकी प्रमाणित सीएनजी सिलेंडर टेस्टिंग केंद्र खोजें';
 const subHeading = locale === 'en'
-  ? 'Stay safe and road-legal with fast, reliable CNG cylinder hydrotesting. Valid across all CNG stations in India.'
-  : 'तेज़, विश्वसनीय एवं प्रमाणित सीएनजी सिलेंडर हाइड्रो टेस्टिंग के साथ सुरक्षित एवं वैधानिक रहें। भारत के सभी सीएनजी स्टेशनों पर मान्य।';
+  ? 'Compare PESO-authorized testing stations by location, vehicle suitability, confirmed price, and appointment availability. Valid across all CNG pumps in India.'
+  : 'स्थान, वाहन श्रेणी, दर और उपलब्धता के अनुसार प्रमाणित PESO टेस्टिंग केंद्रों की तुलना करें। पूरे भारत के सभी सीएनजी पंपों पर मान्य।';
 ---
 
-<!-- SECTION 1: HERO & IDENTITY -->
+<!-- SECTION 1: HERO & MARKETPLACE ENTRY -->
 <section class="section hero-section" id="hero">
   <div class="container hero-grid">
     <div class="hero-content">
       <p class="hero-eyebrow">
         {locale === 'en'
-          ? 'Authorized Testing Station Network · Rewari, Haryana'
-          : 'अधिकृत टेस्टिंग स्टेशन नेटवर्क · रेवाड़ी, हरियाणा'}
+          ? 'Authorized Testing Station Network · Verified Marketplace'
+          : 'अधिकृत टेस्टिंग स्टेशन नेटवर्क · प्रमाणित मार्केटप्लेस'}
       </p>
       <h1 class="hero-title">{heading}</h1>
       <p class="hero-subtitle-trust">
@@ -91,16 +48,19 @@ const subHeading = locale === 'en'
         </li>
         <li>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-          <span>{locale === 'en' ? '2-Hour Express Service' : '2 घंटे एक्सप्रेस सेवा'}</span>
+          <span>{locale === 'en' ? 'Verified PESO Form GCT Centres' : 'प्रमाणित PESO फॉर्म GCT केंद्र'}</span>
         </li>
       </ul>
 
       <div class="hero-actions">
-        <a class="btn btn-primary hero-btn-main" href="#booking-form">
-          {locale === 'en' ? 'Book Hydrotesting Now' : 'अभी हाइड्रो टेस्टिंग बुक करें'}
+        <a class="btn btn-primary hero-btn-main" href="/stations/">
+          {locale === 'en' ? 'Find Testing Centres →' : 'टेस्टिंग केंद्र खोजें →'}
+        </a>
+        <a class="btn btn-secondary" href="#check-due-date">
+          {locale === 'en' ? 'Check Retest Due Date' : 'रीटेस्ट तिथि जाँचें'}
         </a>
         <button type="button" class="btn btn-secondary hero-btn-notice" id="open-compliance-notice-btn">
-          {locale === 'en' ? 'Rule 35 Notice & Checker' : 'नियम 35 सूचना एवं जाँच'}
+          {locale === 'en' ? 'Rule 35 Notice' : 'नियम 35 सूचना'}
         </button>
       </div>
     </div>
@@ -127,9 +87,9 @@ const subHeading = locale === 'en'
     <DueDateChecker
       client:visible
       locale={locale}
-      bookUrl={`/${locale}/book/`}
+      bookUrl="/stations/"
       stationPhone={phoneReady ? settings.contact_phone : undefined}
-      initialFlatAdvancePaise={flatAdvancePaise}
+      initialFlatAdvancePaise={null}
     />
   </div>
 </section>
@@ -158,8 +118,8 @@ const subHeading = locale === 'en'
           <h3>{locale === 'en' ? 'Official Stamped Brass Plate' : 'मोहरबंद पीतल की प्लेट'}</h3>
           <p>
             {locale === 'en'
-              ? 'Our technicians rivet a permanent stamped brass plate near your filler valve showing the new 3-year expiry date.'
-              : 'हमारे तकनीशियन फिलर वाल्व के पास एक आधिकारिक पीतल की प्लेट लगाते हैं जिस पर अगली 3-वर्षीय देय तारीख अंकित होती है।'}
+              ? 'Certified testing station technicians rivet a permanent stamped brass plate near your filler valve showing the new 3-year expiry date.'
+              : 'प्रमाणित टेस्टिंग केंद्र के तकनीशियन फिलर वाल्व के पास एक आधिकारिक पीतल की प्लेट लगाते हैं जिस पर अगली 3-वर्षीय देय तारीख अंकित होती है।'}
           </p>
         </div>
 
@@ -167,18 +127,18 @@ const subHeading = locale === 'en'
           <div class="deliverable-icon" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
           </div>
-          <h3>{locale === 'en' ? 'Digital Form C Certificate' : 'डिजिटल फॉर्म सी प्रमाणपत्र'}</h3>
+          <h3>{locale === 'en' ? 'PESO Form C Test Certificate' : 'PESO फॉर्म सी प्रमाणपत्र'}</h3>
           <p>
             {locale === 'en'
-              ? 'Download your certified test report on WhatsApp and email, accepted across RTOs and insurance providers.'
-              : 'व्हाट्सएप एवं ईमेल पर अपना आधिकारिक टेस्ट प्रमाणपत्र प्राप्त करें, जो आरटीओ और बीमा कंपनियों में पूर्णतः मान्य है।'}
+              ? 'Receive your official hydrotest report traceable to an active PESO Form GCT plant license, accepted across RTOs and insurance providers.'
+              : 'सक्रिय PESO फॉर्म GCT लाइसेंस से प्रमाणित टेस्ट रिपोर्ट प्राप्त करें, जो आरटीओ और बीमा कंपनियों में पूर्णतः मान्य है।'}
           </p>
         </div>
       </div>
 
       <div class="refused-actions">
-        <a href="#booking-form" class="btn btn-primary">
-          {locale === 'en' ? 'Book Slot & Get Certified' : 'स्लॉट बुक करें व प्रमाणपत्र पाएं'}
+        <a href="/stations/" class="btn btn-primary">
+          {locale === 'en' ? 'Find Testing Centres →' : 'टेस्टिंग केंद्र खोजें →'}
         </a>
         <a href="#process" class="btn btn-secondary">
           {locale === 'en' ? 'See 5-Step Testing Standard' : '5-चरणीय परीक्षण विधि देखें'}
@@ -237,123 +197,45 @@ const subHeading = locale === 'en'
   </div>
 </section>
 
-<!-- SECTION: TRANSPARENT HSR PRICING -->
-<section class="section pricing-section" id="pricing">
+<!-- SECTION 4: MARKETPLACE STATION FINDER -->
+<section class="section booking-section" id="station-finder">
   <div class="container">
     <div class="section-title-wrap">
-      <span class="section-kicker">{locale === 'en' ? 'Statutory Transparency' : 'पारदर्शी शुल्क'}</span>
+      <span class="section-kicker">{locale === 'en' ? 'Station Finder' : 'केंद्र खोजें'}</span>
       <h2 class="section-heading">
-        {locale === 'en' ? 'Transparent Cylinder Hydro Testing Tariffs' : 'पारदर्शी सीएनजी सिलेंडर हाइड्रो टेस्टिंग दरें'}
+        {locale === 'en' ? 'Search Verified CNG Testing Centres' : 'प्रमाणित सीएनजी टेस्टिंग केंद्र खोजें'}
       </h2>
       <p class="section-subtext">
         {locale === 'en'
-          ? `Flat ${advanceFormatted} advance locks your dedicated express slot. Balance payable on-site after testing & brass plate stamping. Zero hidden middleman markups.`
-          : `फ्लैट ${advanceFormatted} अग्रिम से आपका समर्पित स्लॉट सुरक्षित होता है। शेष राशि परीक्षण पूर्ण होने पर देय। कोई छुपा हुआ शुल्क नहीं।`}
+          ? 'Prices and capacity are set independently by each PESO-authorized testing station. Filter by corridor and vehicle type to compare verified options.'
+          : 'शुल्क और क्षमता प्रत्येक प्रमाणित टेस्टिंग केंद्र द्वारा स्वतंत्र रूप से तय की जाती है। अपने क्षेत्र और वाहन के अनुसार केंद्र खोजें।'}
       </p>
     </div>
 
-    <div class="tariff-cards-grid">
-      <article class="tariff-card">
-        <div>
-          <span class="tariff-cap">1 Cylinder</span>
-          <h3>{locale === 'en' ? 'Passenger Car / Taxi' : 'यात्री कार / टैक्सी'}</h3>
-          <p class="tariff-desc">Sedan, Hatchback, Cab</p>
-          <div class="tariff-price-block">
-            <div class="tariff-price font-mono-num">₹2,950</div>
-            <span class="tariff-tax">(₹2,500 Base + 18% GST)</span>
-          </div>
-          <div class="tariff-split">
-            <div><strong>{carTier.advLabel}</strong> {locale === 'en' ? (carTier.adv === 0 ? 'Free reservation' : carTier.adv === null ? 'Booking mode' : 'Online advance') : 'बुकिंग मोड'}</div>
-            <div class="tariff-balance-chip"><strong>{carBalanceFormatted}</strong> {locale === 'en' ? (carTier.adv ? 'Balance at station' : 'Payable at station') : 'केंद्र पर देय राशि'}</div>
-          </div>
-        </div>
-        <a href="#booking-form" class="btn btn-primary tariff-cta">
-          {locale === 'en' ? 'Book Car Slot' : 'कार स्लॉट बुक करें'}
-        </a>
-      </article>
-
-      <article class="tariff-card">
-        <div>
-          <span class="tariff-cap">2 Cylinders</span>
-          <h3>{locale === 'en' ? 'Dual-Cylinder Vehicle' : 'दो-सिलेंडर वाहन'}</h3>
-          <p class="tariff-desc">Twin-Tank Cabs &amp; Sedans</p>
-          <div class="tariff-price-block">
-            <div class="tariff-price font-mono-num">₹5,900</div>
-            <span class="tariff-tax">(₹5,000 Base + 18% GST)</span>
-          </div>
-          <div class="tariff-split">
-            <div><strong>{dualTier.advLabel}</strong> {locale === 'en' ? (dualTier.adv === 0 ? 'Free reservation' : dualTier.adv === null ? 'Booking mode' : 'Online advance') : 'बुकिंग मोड'}</div>
-            <div class="tariff-balance-chip"><strong>{dualBalanceFormatted}</strong> {locale === 'en' ? (dualTier.adv ? 'Balance at station' : 'Payable at station') : 'केंद्र पर देय राशि'}</div>
-          </div>
-        </div>
-        <a href="#booking-form" class="btn btn-primary tariff-cta">
-          {locale === 'en' ? 'Book 2-Cyl Slot' : '2-सिलेंडर स्लॉट बुक करें'}
-        </a>
-      </article>
-
-      <article class="tariff-card">
-        <div>
-          <span class="tariff-cap">4 Cylinders</span>
-          <h3>{locale === 'en' ? 'Commercial Van / Tempo' : 'कमर्शियल वैन / टेम्पो'}</h3>
-          <p class="tariff-desc">Delivery Vans &amp; Compact LCVs</p>
-          <div class="tariff-price-block">
-            <div class="tariff-price font-mono-num">₹11,800</div>
-            <span class="tariff-tax">(₹10,000 Base + 18% GST)</span>
-          </div>
-          <div class="tariff-split">
-            <div><strong>{vanTier.advLabel}</strong> {locale === 'en' ? (vanTier.adv === 0 ? 'Free reservation' : vanTier.adv === null ? 'Booking mode' : 'Online advance') : 'बुकिंग मोड'}</div>
-            <div class="tariff-balance-chip"><strong>{vanBalanceFormatted}</strong> {locale === 'en' ? (vanTier.adv ? 'Balance at station' : 'Payable at station') : 'केंद्र पर देय राशि'}</div>
-          </div>
-        </div>
-        <a href="#booking-form" class="btn btn-primary tariff-cta">
-          {locale === 'en' ? 'Book Van Slot' : 'वैन स्लॉट बुक करें'}
-        </a>
-      </article>
-
-      <article class="tariff-card">
-        <div>
-          <span class="tariff-cap">6 Cylinders</span>
-          <h3>{locale === 'en' ? 'Heavy Commercial / Bus' : 'भारी कमर्शियल / बस'}</h3>
-          <p class="tariff-desc">Haulage Trucks &amp; Buses</p>
-          <div class="tariff-price-block">
-            <div class="tariff-price font-mono-num">₹17,700</div>
-            <span class="tariff-tax">(₹15,000 Base + 18% GST)</span>
-          </div>
-          <div class="tariff-split">
-            <div><strong>{truckTier.advLabel}</strong> {locale === 'en' ? (truckTier.adv === 0 ? 'Free reservation' : truckTier.adv === null ? 'Booking mode' : 'Online advance') : 'बुकिंग मोड'}</div>
-            <div class="tariff-balance-chip"><strong>{truckBalanceFormatted}</strong> {locale === 'en' ? (truckTier.adv ? 'Balance at station' : 'Payable at station') : 'केंद्र पर देय राशि'}</div>
-          </div>
-        </div>
-        <a href="#booking-form" class="btn btn-primary tariff-cta">
-          {locale === 'en' ? 'Book Truck Slot' : 'ट्रक स्लॉट बुक करें'}
-        </a>
-      </article>
-    </div>
-
-    <p class="pricing-policy-note">
-      <strong>{locale === 'en' ? 'Per-Category Advance Policy:' : 'अग्रिम एवं भुगतान नीति:'}</strong>{' '}
-      {locale === 'en'
-        ? `Per-category advance policy (from ${advanceFormatted}) applies as shown on each tier above. See our refund policy before confirming.`
-        : `प्रत्येक वाहन श्रेणी की अग्रिम (${advanceFormatted} से) या केंद्र भुगतान नीति ऊपर दर्शाई गई है।`}
-    </p>
-  </div>
-</section>
-
-<!-- SECTION 4: INLINE BOOKING WIZARD -->
-<section class="section booking-section" id="booking-form">
-  <div class="container">
-    <div class="section-title-wrap">
-      <span class="section-kicker">{locale === 'en' ? 'Direct Slot Reservation' : 'सीधी स्लॉट बुकिंग'}</span>
-      <h2 class="section-heading">
-        {locale === 'en' ? 'Book Cylinder Hydro Testing Appointment' : 'सिलेंडर हाइड्रो टेस्टिंग अपॉइंटमेंट बुक करें'}
-      </h2>
-      <p class="section-subtext">
-        {locale === 'en'
-          ? `Lock your 20-minute testing slot in ${cityName}, Haryana. Official stamped brass plate & WhatsApp certificate in 2 to 3 hours.`
-          : `${cityName}, हरियाणा में अपना 20-मिनट स्लॉट बुक करें। 2 से 3 घंटे में पीतल की प्लेट और व्हाट्सएप सर्टिफिकेट।`}
-      </p>
-    </div>
-    <InlineBooking client:visible locale={locale} stationPhone={phoneReady ? settings.contact_phone : '+919910055355'} stationCity={cityName} initialFlatAdvancePaise={flatAdvancePaise} />
+    <form action="/stations/" method="get" style="max-width: 760px; margin: 0 auto; background: var(--color-slate-50); border: 1.5px solid var(--border-default); border-radius: var(--radius-lg); padding: 1.25rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; align-items: end;">
+      <label style="display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.8rem; font-weight: 700; color: var(--color-slate-700);">
+        <span>{locale === 'en' ? 'Select Area / Corridor' : 'अपना क्षेत्र चुनें'}</span>
+        <select name="area" style="padding: 0.65rem 0.75rem; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 0.92rem; background: #fff;">
+          <option value="">{locale === 'en' ? 'All Areas (Haryana / NCR)' : 'सभी क्षेत्र'}</option>
+          <option value="rewari">Rewari</option>
+          <option value="dharuhera">Dharuhera</option>
+          <option value="manesar">Manesar</option>
+          <option value="gurugram">Gurugram</option>
+          <option value="bhiwadi">Bhiwadi</option>
+        </select>
+      </label>
+      <label style="display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.8rem; font-weight: 700; color: var(--color-slate-700);">
+        <span>{locale === 'en' ? 'Vehicle Type' : 'वाहन प्रकार'}</span>
+        <select name="vehicle" style="padding: 0.65rem 0.75rem; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 0.92rem; background: #fff;">
+          <option value="ALL">{locale === 'en' ? 'All Vehicles' : 'सभी वाहन'}</option>
+          <option value="CAR">{locale === 'en' ? 'Car / Taxi / Van' : 'कार / टैक्सी / वैन'}</option>
+          <option value="TRUCK">{locale === 'en' ? 'Heavy Truck / Bus' : 'भारी ट्रक / बस'}</option>
+        </select>
+      </label>
+      <button type="submit" class="btn btn-primary" style="min-height: 44px; width: 100%;">
+        {locale === 'en' ? 'Find Testing Centres →' : 'केंद्र खोजें →'}
+      </button>
+    </form>
   </div>
 </section>
 
@@ -415,66 +297,79 @@ const subHeading = locale === 'en'
   </div>
 </section>
 
-<!-- SECTION 7: LOCATION, HOURS & ESSENTIAL FAQS -->
+<!-- SECTION 7: FLEETS, DEMAND CAPTURE & ESSENTIAL FAQS -->
 <section class="section location-faq-section" id="location">
   <div class="container">
     <div class="section-title-wrap">
-      <span class="trust-badge">{locale === 'en' ? 'Facility Information' : 'सुविधा एवं केंद्र विवरण'}</span>
+      <span class="trust-badge">{locale === 'en' ? 'Fleets, Demand & FAQs' : 'फ्लीट, मांग और प्रश्न'}</span>
       <h2 class="section-heading">
-        {locale === 'en' ? 'Station Location, Operating Hours & FAQs' : 'स्टेशन का पता, कार्य समय और अक्सर पूछे जाने वाले प्रश्न'}
+        {locale === 'en' ? 'For Fleets, Regional Coverage & Common Questions' : 'फ्लीट पूछताछ, क्षेत्रीय मांग और अक्सर पूछे जाने वाले प्रश्न'}
       </h2>
-      <p class="section-subtext">
-        {locale === 'en'
-          ? 'Located conveniently in Rewari, Haryana to serve passenger cars, regional taxis, transport fleets, and commercial haulers.'
-          : 'रेवाड़ी, हरियाणा में स्थित केंद्र; यात्री कारों, टैक्सियों और वाणिज्यिक फ्लीट के लिए सुविधाजनक।'}
-      </p>
     </div>
 
     <div class="location-grid">
-      <!-- Facility Info Card -->
-      <div class="facility-info-card">
-        <h3 class="facility-card-title">{businessName || 'HSR'} {locale === 'en' ? 'Testing Station' : 'टेस्टिंग केंद्र'}</h3>
-        <p class="facility-address">
-          <strong>{locale === 'en' ? 'Facility Location:' : 'स्थान:'}</strong> {cityName}, Haryana, India
-        </p>
-
-        <div class="facility-meta-list">
-          <div class="facility-meta-item">
-            <span>{locale === 'en' ? 'Working Hours:' : 'कार्य समय:'}</span>
-            <strong>Monday – Saturday, 09:00 AM – 06:00 PM</strong>
-          </div>
-          <div class="facility-meta-item">
-            <span>{locale === 'en' ? 'Turnaround Time:' : 'समय अवधि:'}</span>
-            <strong>2 to 3 Hours per Vehicle</strong>
-          </div>
-          {phoneReady && (
-            <div class="facility-meta-item">
-              <span>{locale === 'en' ? 'Phone Desk:' : 'फ़ोन डेस्क:'}</span>
-              <a href={`tel:${settings.contact_phone}`} class="facility-phone-link">
-                {settings.contact_phone}
+      <div style="display: flex; flex-direction: column; gap: 1.25rem;">
+        <div class="facility-info-card">
+          <h3 class="facility-card-title">{locale === 'en' ? 'For Fleets & Transport Unions' : 'फ्लीट और ट्रांसपोर्ट यूनियनों के लिए'}</h3>
+          <p style="font-size: 0.9rem; color: var(--color-slate-600); line-height: 1.55; margin-bottom: 1rem;">
+            {locale === 'en'
+              ? 'Managing multiple CNG trucks, buses, or commercial vans? Coordinate bulk testing schedules and jumbo-cylinder station capacity with the HSR fleet desk.'
+              : 'क्या आपके पास कई सीएनजी ट्रक, बस या कमर्शियल वैन हैं? बल्क टेस्टिंग शेड्यूल और जंबो सिलेंडर क्षमता के लिए HSR फ्लीट डेस्क से संपर्क करें।'}
+          </p>
+          <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+            {phoneReady && (
+              <a href={`tel:${settings.contact_phone}`} class="btn btn-secondary">
+                {locale === 'en' ? 'Call Fleet Desk' : 'फ्लीट डेस्क को कॉल करें'}
               </a>
-            </div>
-          )}
-          {settings.whatsapp_number !== 'SETUP_REQUIRED' && (
-            <div class="facility-meta-item">
-              <span>WhatsApp:</span>
+            )}
+            {whatsappReady && (
               <a
-                href={`https://wa.me/${settings.whatsapp_number.replace(/\D/g, '')}`}
+                href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent('Hi HSR, I want to enquire about CNG cylinder hydrotesting for a commercial fleet.')}`}
                 target="_blank"
                 rel="noreferrer"
-                class="facility-wa-link"
+                class="btn btn-primary"
               >
-                {settings.whatsapp_number}
+                {locale === 'en' ? 'WhatsApp Fleet Desk' : 'व्हाट्सएप फ्लीट डेस्क'}
               </a>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
-        {mapReady && (
-          <a href={settings.map_url} target="_blank" rel="noreferrer" class="btn btn-outline facility-map-btn">
-            {locale === 'en' ? 'Open in Google Maps' : 'गूगल मैप्स में रास्ता देखें'}
-          </a>
-        )}
+        <div class="facility-info-card" id="demand-capture">
+          <h3 class="facility-card-title">{locale === 'en' ? 'Need a Testing Centre in Your Area?' : 'क्या आपके क्षेत्र में टेस्टिंग केंद्र की आवश्यकता है?'}</h3>
+          <p style="font-size: 0.88rem; color: var(--color-slate-600); line-height: 1.5; margin-bottom: 0.9rem;">
+            {locale === 'en'
+              ? 'Tell us your town and vehicle type. We will notify you on WhatsApp as soon as a verified station is onboarded nearby.'
+              : 'अपना शहर और वाहन प्रकार बताएं। नज़दीकी प्रमाणित केंद्र जुड़ते ही हम आपको व्हाट्सएप पर सूचित करेंगे।'}
+          </p>
+          <form id="home-demand-form" style="display: flex; flex-direction: column; gap: 0.6rem;">
+            <input
+              type="text"
+              id="home-demand-area"
+              required
+              placeholder={locale === 'en' ? 'Town / Area (e.g. Farrukhnagar, Bawal, Pataudi)' : 'शहर / क्षेत्र (जैसे फरुखनगर, बावल)'}
+              style="padding: 0.55rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem;"
+            />
+            <select
+              id="home-demand-vehicle"
+              style="padding: 0.55rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem;"
+            >
+              <option value="CAR">{locale === 'en' ? 'Car / Taxi / Van' : 'कार / टैक्सी / वैन'}</option>
+              <option value="TRUCK_BUS">{locale === 'en' ? 'Heavy Truck / Bus' : 'भारी ट्रक / बस'}</option>
+            </select>
+            <input
+              type="tel"
+              id="home-demand-wa"
+              required
+              placeholder={locale === 'en' ? '10-digit WhatsApp number' : '10-अंकों का व्हाट्सएप नंबर'}
+              style="padding: 0.55rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem;"
+            />
+            <button type="submit" class="btn btn-primary" style="width: 100%;">
+              {locale === 'en' ? 'Notify Me on WhatsApp' : 'व्हाट्सएप पर सूचित करें'}
+            </button>
+            <div id="home-demand-msg" hidden style="font-size: 0.84rem; padding: 0.5rem 0.7rem; border-radius: 7px;"></div>
+          </form>
+        </div>
       </div>
 
       <!-- FAQs Column -->
@@ -500,21 +395,21 @@ const subHeading = locale === 'en'
           </summary>
           <p class="faq-answer">
             {locale === 'en'
-              ? 'Yes. Upon passing the hydrostatic test, our technicians mount an official stamped brass compliance plate near your filling valve and issue a digital certificate. Pump operators will verify this plate and refill immediately.'
-              : 'हाँ, परीक्षण सफल होने पर फिलर वाल्व के पास आधिकारिक पीतल की प्लेट लगा दी जाती है और प्रमाणपत्र जारी होता है। पंप कर्मी इस प्लेट को देखकर तुरंत गैस भर देंगे।'}
+              ? 'Yes. Upon passing the hydrostatic test, the testing station mounts an official stamped brass compliance plate near your filling valve and issues a Form C certificate. Pump operators will verify this plate and refill immediately.'
+              : 'हाँ, परीक्षण सफल होने पर टेस्टिंग केंद्र द्वारा फिलर वाल्व के पास आधिकारिक पीतल की प्लेट लगा दी जाती है और फॉर्म सी प्रमाणपत्र जारी होता है। पंप कर्मी इस प्लेट को देखकर तुरंत गैस भर देंगे।'}
           </p>
         </details>
 
         <details class="faq-item">
           <summary class="faq-question">
             {locale === 'en'
-              ? 'What is the Express Slot Pass and cancellation/refund policy?'
-              : 'एक्सप्रेस स्लॉट पास और रद्दीकरण/रिफंड नीति क्या है?'}
+              ? 'How do online bookings vs phone enquiries work on HSR?'
+              : 'HSR पर ऑनलाइन बुकिंग और फ़ोन पूछताछ कैसे काम करती है?'}
           </summary>
           <p class="faq-answer">
             {locale === 'en'
-              ? 'Confirmed appointments include a 12-hour free cancellation & rescheduling window, a 100% reciprocal refund within 5–7 business days if the station cannot service your verified slot, and transparent disclosures per our Refund Policy.'
-              : 'पुष्ट अपॉइंटमेंट में स्लॉट समय से 12 घंटे पहले तक निःशुल्क रद्दीकरण व पुनर्निर्धारण मिलता है; स्टेशन-पक्ष से रद्दीकरण पर 5–7 कार्यदिवसों में 100% रिफंड हमारी रिफंड नीति के अनुसार वापस किया जाता है।'}
+              ? 'Stations that enable online slot booking allow you to reserve an appointment window directly; confirmed slots carry a 12-hour free cancellation window and 100% refund if the station cancels. Other verified stations can be contacted directly by phone or WhatsApp.'
+              : 'जो केंद्र ऑनलाइन स्लॉट बुकिंग स्वीकार करते हैं, वहां आप सीधे समय बुक कर सकते हैं; अन्य प्रमाणित केंद्रों पर आप सीधे फ़ोन या व्हाट्सएप के माध्यम से संपर्क कर सकते हैं।'}
           </p>
         </details>
 
@@ -534,6 +429,44 @@ const subHeading = locale === 'en'
     </div>
   </div>
 </section>
+
+<script is:inline define:vars={{ locale }}>
+  (function () {
+    const hForm = document.getElementById('home-demand-form');
+    const hMsg = document.getElementById('home-demand-msg');
+    if (hForm && hMsg) {
+      hForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        hMsg.hidden = false;
+        hMsg.style.background = '#f1f5f9';
+        hMsg.style.color = '#0f172a';
+        hMsg.textContent = locale === 'hi' ? 'सबमिट हो रहा है...' : 'Submitting...';
+        const areaInput = document.getElementById('home-demand-area');
+        const vehSelect = document.getElementById('home-demand-vehicle');
+        const waInput = document.getElementById('home-demand-wa');
+        const areaTown = areaInput ? areaInput.value.trim() : '';
+        const vehicleType = vehSelect ? vehSelect.value : 'CAR';
+        const whatsappMobile = waInput ? waInput.value.trim() : '';
+        const res = await fetch('/api/public/station-demand/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ areaTown, vehicleType, whatsappMobile, locale }),
+        });
+        const j = await res.json();
+        if (res.ok) {
+          hMsg.style.background = '#dcfce7';
+          hMsg.style.color = '#166534';
+          hMsg.textContent = (j && j.data && j.data.message) || 'Recorded.';
+          hForm.reset();
+        } else {
+          hMsg.style.background = '#fee2e2';
+          hMsg.style.color = '#991b1b';
+          hMsg.textContent = (j && j.error && j.error.message) || 'Failed to submit.';
+        }
+      });
+    }
+  })();
+</script>
 
 <style>
   /* Common Section Title Utilities */
