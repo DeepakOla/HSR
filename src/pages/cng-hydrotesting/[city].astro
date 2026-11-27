@@ -93,7 +93,7 @@ const otherCities = Object.entries(CITY_CATALOG).filter(([slug]) => slug !== cit
         <h1>CNG Cylinder Hydrotesting in {hub.name}</h1>
         <p class="lead">{hub.summary}</p>
         <div class="cta-row">
-          <a href="/stations/" class="btn-primary">Browse All Authorized Stations →</a>
+          <a href="/stations/" class="btn-primary">Browse All Authorized Stations</a>
           <a href="/en/#due-date-checker" class="btn-outline">Check 3-Year Cylinder Due Date</a>
         </div>
       </header>
@@ -120,7 +120,7 @@ const otherCities = Object.entries(CITY_CATALOG).filter(([slug]) => slug !== cit
                   <p class="meta">Station Gate Tariff: <strong>&#8377;{s.car_station_tariff_inr}</strong> (Car) &bull; {s.supports_heavy_trucks_buses ? 'Trucks/Buses Supported' : 'Cars Only'}</p>
                   <div class="actions">
                     <a href={`/stations/${s.id}/`} class="link">Details</a>
-                    {bookable && <a href={`/book/${s.id}/`} class="btn-sm">Book Slot →</a>}
+                    {bookable && <a href={`/book/${s.id}/`} class="btn-sm">Book Slot</a>}
                   </div>
                 </article>
               );

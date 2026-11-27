@@ -141,7 +141,7 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
                   )}
                   {mapsHref && <a href={mapsHref} target="_blank" rel="noreferrer" class="btn-outline">🗺️ Map</a>}
                   {canBookOnline ? (
-                    <a href={`/book/${s.id}/`} class="btn-primary">Book Slot →</a>
+                    <a href={`/book/${s.id}/`} class="btn-primary">Book Slot</a>
                   ) : (
                     <a href={`/stations/${s.id}/`} class="btn-muted">Details</a>
                   )}
@@ -201,9 +201,12 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
       if (!demandMsg) return;
       demandMsg.hidden = false;
       demandMsg.textContent = 'Submitting...';
-      const areaTown = (document.getElementById('dir-demand-area') as HTMLInputElement).value.trim();
-      const vehicleType = (document.getElementById('dir-demand-vehicle') as HTMLSelectElement).value;
-      const whatsappMobile = (document.getElementById('dir-demand-wa') as HTMLInputElement).value.trim();
+      const areaEl = document.getElementById('dir-demand-area');
+      const vehEl = document.getElementById('dir-demand-vehicle');
+      const waEl = document.getElementById('dir-demand-wa');
+      const areaTown = areaEl instanceof HTMLInputElement ? areaEl.value.trim() : '';
+      const vehicleType = vehEl instanceof HTMLSelectElement ? vehEl.value : 'CAR';
+      const whatsappMobile = waEl instanceof HTMLInputElement ? waEl.value.trim() : '';
       const res = await fetch('/api/public/station-demand/', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },

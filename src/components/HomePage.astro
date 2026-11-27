@@ -9,7 +9,6 @@ interface Props {
 }
 
 const { locale, settings } = Astro.props;
-const businessName = locale === 'hi' ? settings.business_name_hi : settings.business_name_en;
 const phoneReady = settings.contact_phone !== 'SETUP_REQUIRED';
 const whatsappReady = Boolean(settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED');
 const whatsappDigits = whatsappReady ? settings.whatsapp_number.replace(/\D/g, '') : '';
@@ -54,7 +53,7 @@ const subHeading = locale === 'en'
 
       <div class="hero-actions">
         <a class="btn btn-primary hero-btn-main" href="/stations/">
-          {locale === 'en' ? 'Find Testing Centres →' : 'टेस्टिंग केंद्र खोजें →'}
+          {locale === 'en' ? 'Find Testing Centres' : 'टेस्टिंग केंद्र खोजें'}
         </a>
         <a class="btn btn-secondary" href="#check-due-date">
           {locale === 'en' ? 'Check Retest Due Date' : 'रीटेस्ट तिथि जाँचें'}
@@ -138,7 +137,7 @@ const subHeading = locale === 'en'
 
       <div class="refused-actions">
         <a href="/stations/" class="btn btn-primary">
-          {locale === 'en' ? 'Find Testing Centres →' : 'टेस्टिंग केंद्र खोजें →'}
+          {locale === 'en' ? 'Find Testing Centres' : 'टेस्टिंग केंद्र खोजें'}
         </a>
         <a href="#process" class="btn btn-secondary">
           {locale === 'en' ? 'See 5-Step Testing Standard' : '5-चरणीय परीक्षण विधि देखें'}
@@ -233,7 +232,7 @@ const subHeading = locale === 'en'
         </select>
       </label>
       <button type="submit" class="btn btn-primary" style="min-height: 44px; width: 100%;">
-        {locale === 'en' ? 'Find Testing Centres →' : 'केंद्र खोजें →'}
+        {locale === 'en' ? 'Find Testing Centres' : 'केंद्र खोजें'}
       </button>
     </form>
   </div>
