@@ -36,8 +36,8 @@ export const GET: APIRoute = async ({ locals }) => {
       (p) => `
     <item>
       <title><![CDATA[${p.title_en}]]></title>
-      <link>https://hsrgreenenergy.in/blog/${p.slug}/</link>
-      <guid>https://hsrgreenenergy.in/blog/${p.slug}/</guid>
+      <link>https://hsrcng.app/blog/${p.slug}/</link>
+      <guid>https://hsrcng.app/blog/${p.slug}/</guid>
       <description><![CDATA[${p.summary_en || ''}]]></description>
       <pubDate>${new Date(p.published_at).toUTCString()}</pubDate>
     </item>`
@@ -48,10 +48,10 @@ export const GET: APIRoute = async ({ locals }) => {
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
     <title>HSR Green Energy — CNG Hydro Testing Updates</title>
-    <link>https://hsrgreenenergy.in/</link>
+    <link>https://hsrcng.app/</link>
     <description>PESO Form GCT certified automotive CNG cylinder hydro testing laboratory news, safety guides, and corridor updates.</description>
     <language>en-in</language>
-    <atom:link href="https://hsrgreenenergy.in/rss.xml" rel="self" type="application/rss+xml" />
+    <atom:link href="https://hsrcng.app/rss.xml" rel="self" type="application/rss+xml" />
     ${itemsXml}
   </channel>
 </rss>`;

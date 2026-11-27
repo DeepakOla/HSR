@@ -29,6 +29,11 @@
       "bucket_name": "hsr-prod"
     }
   ],
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
   "triggers": {
     "crons": [
       "*/5 * * * *",
@@ -37,6 +42,8 @@
   },
   "vars": {
     "APP_BASE_URL": "https://hsr.kumardeepakola.workers.dev",
+    "PUBLIC_SITE_URL": "https://hsrcng.app",
+    "EMAIL_FROM": "noreply@hsrcng.app",
     "ACCESS_AUDIENCE": "SETUP_REQUIRED",
     "ACCESS_TEAM_DOMAIN": "kumardeepakola.cloudflareaccess.com",
     "R2_MAX_EVIDENCE_BYTES": "1048576"
@@ -51,8 +58,15 @@
           "migrations_dir": "migrations"
         }
       ],
+      "send_email": [
+        {
+          "name": "EMAIL"
+        }
+      ],
       "vars": {
         "APP_BASE_URL": "https://copilot-build-cng-cylinder-hydro-testing-website-hsr.kumardeepakola.workers.dev",
+        "PUBLIC_SITE_URL": "https://hsrcng.app",
+        "EMAIL_FROM": "noreply@hsrcng.app",
         "ACCESS_AUDIENCE": "SETUP_REQUIRED",
         "ACCESS_TEAM_DOMAIN": "kumardeepakola.cloudflareaccess.com",
         "R2_MAX_EVIDENCE_BYTES": "1048576"

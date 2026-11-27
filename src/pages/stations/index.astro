@@ -151,6 +151,25 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
           })}
         </div>
       )}
+
+      {stations.length > 0 && (
+        <div class="empty-box" id="filter-empty-demand" hidden>
+          <h2>No Matching Testing Centre in This Filter</h2>
+          <p style="color: #475569; margin-bottom: 1.25rem;">
+            No listed station matched your area or vehicle search. Request a verified centre in your town and we will notify you on WhatsApp.
+          </p>
+          <form id="filter-demand-form" class="demand-form">
+            <input type="text" id="filter-demand-area" required placeholder="Your town / area (e.g. Farrukhnagar, Bawal)" class="f-input" />
+            <select id="filter-demand-vehicle" class="f-input">
+              <option value="CAR">Car / Taxi / Van</option>
+              <option value="TRUCK_BUS">Truck / Bus (Commercial)</option>
+            </select>
+            <input type="tel" id="filter-demand-wa" required placeholder="10-digit WhatsApp number" class="f-input" />
+            <button type="submit" class="btn-primary">Notify Me on WhatsApp</button>
+          </form>
+          <div id="filter-demand-msg" class="demand-msg" hidden></div>
+        </div>
+      )}
     </div>
   </section>
 
@@ -158,10 +177,14 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
     const qInput = document.getElementById('st-search') as HTMLInputElement | null;
     const areaSel = document.getElementById('st-area') as HTMLSelectElement | null;
     const vSel = document.getElementById('st-vehicle') as HTMLSelectElement | null;
+    const filterEmptyBox = document.getElementById('filter-empty-demand') as HTMLElement | null;
+    const filterAreaInput = document.getElementById('filter-demand-area') as HTMLInputElement | null;
+
     const filterCards = () => {
       const q = (qInput?.value || '').trim().toLowerCase();
       const area = (areaSel?.value || '').trim().toLowerCase();
       const v = vSel?.value || 'ALL';
+      let visibleCount = 0;
       document.querySelectorAll('.st-card').forEach((el) => {
         const card = el as HTMLElement;
         const hay = card.dataset.search || '';
@@ -172,8 +195,16 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
           (v === 'CAR' && card.dataset.car === '1') ||
           (v === 'TRUCK' && card.dataset.truck === '1') ||
           (v === 'BOOKABLE' && card.dataset.bookable === '1');
-        card.hidden = !(matchQ && matchA && matchV);
+        const visible = matchQ && matchA && matchV;
+        card.hidden = !visible;
+        if (visible) visibleCount += 1;
       });
+      if (filterEmptyBox) {
+        filterEmptyBox.hidden = visibleCount > 0;
+        if (visibleCount === 0 && filterAreaInput && !filterAreaInput.value.trim()) {
+          filterAreaInput.value = (qInput?.value || areaSel?.value || '').trim();
+        }
+      }
     };
 
     const params = new URLSearchParams(window.location.search);
@@ -194,29 +225,34 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
     areaSel?.addEventListener('change', filterCards);
     vSel?.addEventListener('change', filterCards);
 
-    const demandForm = document.getElementById('dir-demand-form') as HTMLFormElement | null;
-    const demandMsg = document.getElementById('dir-demand-msg') as HTMLElement | null;
-    demandForm?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!demandMsg) return;
-      demandMsg.hidden = false;
-      demandMsg.textContent = 'Submitting...';
-      const areaEl = document.getElementById('dir-demand-area');
-      const vehEl = document.getElementById('dir-demand-vehicle');
-      const waEl = document.getElementById('dir-demand-wa');
-      const areaTown = areaEl instanceof HTMLInputElement ? areaEl.value.trim() : '';
-      const vehicleType = vehEl instanceof HTMLSelectElement ? vehEl.value : 'CAR';
-      const whatsappMobile = waEl instanceof HTMLInputElement ? waEl.value.trim() : '';
-      const res = await fetch('/api/public/station-demand/', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ areaTown, vehicleType, whatsappMobile, locale: 'en' }),
+    const bindDemandForm = (formId: string, areaId: string, vehId: string, waId: string, msgId: string) => {
+      const demandForm = document.getElementById(formId) as HTMLFormElement | null;
+      const demandMsg = document.getElementById(msgId) as HTMLElement | null;
+      demandForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!demandMsg) return;
+        demandMsg.hidden = false;
+        demandMsg.textContent = 'Submitting...';
+        const areaEl = document.getElementById(areaId);
+        const vehEl = document.getElementById(vehId);
+        const waEl = document.getElementById(waId);
+        const areaTown = areaEl instanceof HTMLInputElement ? areaEl.value.trim() : '';
+        const vehicleType = vehEl instanceof HTMLSelectElement ? vehEl.value : 'CAR';
+        const whatsappMobile = waEl instanceof HTMLInputElement ? waEl.value.trim() : '';
+        const res = await fetch('/api/public/station-demand/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ areaTown, vehicleType, whatsappMobile, locale: 'en' }),
+        });
+        const j: any = await res.json();
+        demandMsg.className = res.ok ? 'demand-msg ok' : 'demand-msg err';
+        demandMsg.textContent = res.ok ? (j.data?.message || 'Request recorded.') : (j.error?.message || 'Failed to submit.');
+        if (res.ok) demandForm.reset();
       });
-      const j: any = await res.json();
-      demandMsg.className = res.ok ? 'demand-msg ok' : 'demand-msg err';
-      demandMsg.textContent = res.ok ? (j.data?.message || 'Request recorded.') : (j.error?.message || 'Failed to submit.');
-      if (res.ok) demandForm.reset();
-    });
+    };
+
+    bindDemandForm('dir-demand-form', 'dir-demand-area', 'dir-demand-vehicle', 'dir-demand-wa', 'dir-demand-msg');
+    bindDemandForm('filter-demand-form', 'filter-demand-area', 'filter-demand-vehicle', 'filter-demand-wa', 'filter-demand-msg');
   </script>
 
   <style>

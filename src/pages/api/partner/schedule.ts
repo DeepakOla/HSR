@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
-import { assertStationAccess, getStaffContext, requireStationScope } from '../../../lib/auth';
+import { assertStationAccess, getStaffContext, hashStaffPassword, requireStationScope } from '../../../lib/auth';
 import { getDb, queryAll } from '../../../lib/db';
 import { todayInIndia } from '../../../lib/expiry';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
@@ -23,6 +23,19 @@ const partnerPostSchema = z.discriminatedUnion('action', [
     stationId: z.string().trim().min(2).max(64),
     bookingId: z.string().trim().min(3).max(80),
     status: z.enum(['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'NO_SHOW', 'CANCELLED']),
+  }),
+  z.object({
+    action: z.literal('UPSERT_STAFF'),
+    stationId: z.string().trim().min(2).max(64),
+    email: z.string().trim().email().max(160),
+    pin: z.string().min(4).max(64).optional(),
+    stationRole: z.enum(['STATION_OPERATOR', 'STATION_OWNER']).default('STATION_OPERATOR'),
+  }),
+  z.object({
+    action: z.literal('TOGGLE_STAFF'),
+    stationId: z.string().trim().min(2).max(64),
+    email: z.string().trim().email().max(160),
+    isActive: z.boolean(),
   }),
 ]);
 
@@ -91,6 +104,29 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     return errorResponse('Station not found', 404, 'STATION_NOT_FOUND');
   }
 
+  const canManageTeam =
+    staff.canAccessAllStations ||
+    staff.role === 'OWNER' ||
+    staff.stationRoles[targetStationId] === 'STATION_OWNER';
+
+  let teamMembers: any[] = [];
+  if (canManageTeam) {
+    teamMembers = await queryAll(
+      db,
+      `SELECT ssa.user_identifier AS email,
+              ssa.role AS station_role,
+              ssa.is_active AS access_active,
+              COALESCE(su.staff_role, su.role) AS staff_role,
+              COALESCE(su.is_active, 0) AS user_active,
+              CASE WHEN length(trim(COALESCE(su.password_hash, ''))) > 0 THEN 1 ELSE 0 END AS has_pin
+       FROM station_staff_access ssa
+       LEFT JOIN staff_users su ON lower(su.email) = lower(ssa.user_identifier)
+       WHERE ssa.station_id = ? AND ssa.role != 'SUPER_ADMIN'
+       ORDER BY CASE WHEN ssa.role = 'STATION_OWNER' THEN 0 ELSE 1 END, ssa.created_at DESC`,
+      [targetStationId]
+    ).catch(() => []);
+  }
+
   return jsonResponse({
     station,
     accessibleStations,
@@ -98,6 +134,8 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     overrides,
     allocations,
     bookings,
+    canManageTeam,
+    teamMembers,
   });
 };
 
@@ -162,6 +200,92 @@ export const POST: APIRoute = async ({ request, locals }) => {
       slotDate: data.slotDate,
       slotCode: data.slotCode,
       isClosed: data.isClosed,
+    });
+  }
+
+  if (data.action === 'UPSERT_STAFF' || data.action === 'TOGGLE_STAFF') {
+    const canManageTeam =
+      scoped.staff.canAccessAllStations ||
+      scoped.staff.role === 'OWNER' ||
+      scoped.staff.stationRoles[targetStationId] === 'STATION_OWNER';
+    if (!canManageTeam) {
+      return errorResponse(
+        'Forbidden: only the Station Owner or HSR Admin can manage station staff.',
+        403,
+        'TEAM_FORBIDDEN'
+      );
+    }
+
+    const memberEmail = data.email.trim().toLowerCase();
+    const existingStaff = await db
+      .prepare('SELECT id, role FROM staff_users WHERE lower(email) = ? LIMIT 1')
+      .bind(memberEmail)
+      .first<{ id: number; role: string }>();
+
+    if (existingStaff?.role === 'OWNER' && scoped.staff.role !== 'OWNER') {
+      return errorResponse('Forbidden: cannot modify platform owner accounts.', 403, 'OWNER_PROTECTED');
+    }
+
+    if (data.action === 'TOGGLE_STAFF') {
+      if (memberEmail === scoped.staff.email.toLowerCase() && !data.isActive) {
+        return errorResponse('You cannot deactivate your own active station access.', 400, 'CANNOT_DEACTIVATE_SELF');
+      }
+      await db
+        .prepare(
+          `UPDATE station_staff_access
+           SET is_active = ?
+           WHERE station_id = ? AND lower(user_identifier) = ? AND role != 'SUPER_ADMIN'`
+        )
+        .bind(data.isActive ? 1 : 0, targetStationId, memberEmail)
+        .run();
+      return jsonResponse({
+        updated: true,
+        stationId: targetStationId,
+        email: memberEmail,
+        isActive: data.isActive,
+      });
+    }
+
+    const allowedStationRole =
+      scoped.staff.role === 'OWNER' ? data.stationRole : 'STATION_OPERATOR';
+
+    if (!existingStaff) {
+      if (!data.pin || data.pin.length < 4) {
+        return errorResponse('Please set an initial PIN/password (minimum 4 characters) for new staff.', 400, 'PIN_REQUIRED');
+      }
+      const pwHash = await hashStaffPassword(data.pin);
+      await db
+        .prepare(
+          `INSERT INTO staff_users (
+            email, role, staff_role, password_hash, default_station_id, can_access_all_stations, can_verify_payments, is_active
+          ) VALUES (?, 'RECEPTIONIST', 'RECEPTIONIST', ?, ?, 0, 1, 1)`
+        )
+        .bind(memberEmail, pwHash, targetStationId)
+        .run();
+    } else if (data.pin && data.pin.length >= 4 && existingStaff.role !== 'OWNER') {
+      const pwHash = await hashStaffPassword(data.pin);
+      await db
+        .prepare('UPDATE staff_users SET password_hash = ?, is_active = 1 WHERE id = ?')
+        .bind(pwHash, existingStaff.id)
+        .run();
+    }
+
+    await db
+      .prepare(
+        `INSERT INTO station_staff_access (station_id, user_identifier, role, is_active)
+         VALUES (?, ?, ?, 1)
+         ON CONFLICT(station_id, user_identifier) DO UPDATE SET
+           role = CASE WHEN station_staff_access.role = 'SUPER_ADMIN' THEN 'SUPER_ADMIN' ELSE excluded.role END,
+           is_active = 1`
+      )
+      .bind(targetStationId, memberEmail, allowedStationRole)
+      .run();
+
+    return jsonResponse({
+      updated: true,
+      stationId: targetStationId,
+      email: memberEmail,
+      stationRole: allowedStationRole,
     });
   }
 

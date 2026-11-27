@@ -108,18 +108,57 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const cookie = `${SESSION_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${secureFlag}`;
 
   const effectiveRole = staffUser.staff_role || (staffUser.role === 'OWNER' ? 'ADMIN_OWNER' : 'RECEPTIONIST');
+  let workspaces: Array<{ label: string; url: string; role: string }> = [];
+  if (staffUser.role === 'OWNER' || effectiveRole === 'ADMIN_OWNER') {
+    workspaces = [
+      { label: 'HSR Owner Executive Console', url: '/admin/owner/', role: 'OWNER' },
+      { label: 'Partner Station Portal', url: '/partner/', role: 'STATION_OWNER' },
+      { label: 'Reception Desk', url: '/admin/reception/', role: 'RECEPTIONIST' },
+    ];
+  } else {
+    try {
+      const assigned = await db
+        .prepare(
+          `SELECT ssa.station_id, ssa.role AS station_role, s.name AS station_name
+           FROM station_staff_access ssa
+           LEFT JOIN stations s ON s.id = ssa.station_id
+           WHERE lower(ssa.user_identifier) = ? AND ssa.is_active = 1
+           ORDER BY s.name ASC`
+        )
+        .bind(staffUser.email.toLowerCase())
+        .all<{ station_id: string; station_role: string; station_name: string | null }>();
+      for (const row of assigned.results || []) {
+        workspaces.push({
+          label: `${row.station_name || row.station_id} (${row.station_role === 'STATION_OWNER' ? 'Station Owner' : 'Operator'})`,
+          url: `/partner/?stationId=${encodeURIComponent(row.station_id)}`,
+          role: row.station_role,
+        });
+      }
+    } catch {
+      // Partial test schemas may not include station_staff_access
+    }
+    if (effectiveRole === 'TECHNICIAN') {
+      workspaces.push({ label: '300-Bar Testing Workbench', url: '/staff/testing/', role: 'TECHNICIAN' });
+    } else {
+      workspaces.push({ label: 'Reception Desk', url: '/admin/reception/', role: 'RECEPTIONIST' });
+    }
+  }
+
   const redirect =
     staffUser.role === 'OWNER' || effectiveRole === 'ADMIN_OWNER'
       ? '/admin/owner/'
       : effectiveRole === 'TECHNICIAN'
         ? '/staff/testing/'
-        : '/admin/reception/';
+        : workspaces.some((w) => w.url.startsWith('/partner/'))
+          ? workspaces.find((w) => w.url.startsWith('/partner/'))!.url
+          : '/admin/reception/';
 
   return new Response(
     JSON.stringify({
       success: true,
       message: 'Authentication successful',
       redirect,
+      workspaces,
       staff: {
         id: Number(staffUser.id),
         email: staffUser.email,

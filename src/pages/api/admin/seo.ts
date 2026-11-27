@@ -88,7 +88,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       recommendation: 'Ensure HTTPS 301 redirects enforce trailing slash consistency at Cloudflare edge.',
       status: 'RESOLVED',
       type: 'AUTOMATED',
-      evidence: 'href="https://hsrgreenenergy.in/cng/cylinder-test/"',
+      evidence: 'href="https://hsrcng.app/cng/cylinder-test/"',
       resolvedAt: new Date().toISOString(),
     });
 

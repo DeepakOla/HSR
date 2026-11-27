@@ -13,6 +13,10 @@ interface Env {
   SMS_GATEWAY_URL?: string;
   SMS_API_KEY?: string;
   DEV_OTP_ENABLED?: string;
+  EMAIL?: SendEmail;
+  EMAIL_FROM?: string;
+  PUBLIC_SITE_URL?: string;
+  RESEND_API_KEY?: string;
 }
 
 declare namespace App {
