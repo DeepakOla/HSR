@@ -312,14 +312,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
     .prepare(
       `UPDATE station_bookings
        SET status = ?, updated_at = datetime('now')
-       WHERE id = ? AND station_id = ?`
+       WHERE id = ? AND station_id = ? AND status NOT IN ('CANCELLED', 'COMPLETED', 'NO_SHOW')`
     )
     .bind(data.status, data.bookingId, targetStationId)
     .run();
 
+  // Only release slot capacity when exactly one row changed (atomic guard against concurrent Cancel/Decline)
   if (
-    data.status === 'CANCELLED' &&
-    existingBooking.status !== 'CANCELLED' &&
+    (data.status === 'CANCELLED') &&
     (res.meta?.changes ?? 0) === 1
   ) {
     await db

@@ -451,6 +451,38 @@ export function assertStationAccess(staff: StaffContext, stationId: string): boo
   return staff.allowedStationIds.includes(cleanId);
 }
 
+/**
+ * requireOwnerOnly – fail-closed internal-only guard.
+ * Returns 403 for ANY session that is not role='OWNER' (including legacy
+ * role='RECEPTIONIST' partner cookies). Use on every /admin/* and /api/admin/*
+ * handler that must remain internal-only.
+ */
+export async function requireOwnerOnly(
+  request: Request,
+  env: Env
+): Promise<{ ok: true; staff: StaffContext } | { ok: false; response: Response }> {
+  const staff = await getStaffContext(request, env);
+  if (!staff) {
+    const accept = request.headers.get('accept') || '';
+    if (accept.includes('text/html') && request.method === 'GET') {
+      const url = new URL(request.url);
+      const redirectUrl = `/login/?role=admin&redirect=${encodeURIComponent(url.pathname + url.search)}`;
+      return {
+        ok: false,
+        response: new Response(null, {
+          status: 302,
+          headers: { Location: redirectUrl, 'Cache-Control': 'no-store' },
+        }),
+      };
+    }
+    return { ok: false, response: errorResponse('Authentication required', 401, 'UNAUTHORIZED') };
+  }
+  if (staff.role !== 'OWNER') {
+    return { ok: false, response: errorResponse('Forbidden: internal-only endpoint', 403, 'FORBIDDEN') };
+  }
+  return { ok: true, staff };
+}
+
 export async function requireRole(request: Request, env: Env, allowedRoles: StaffRole[]) {
   const staff = await getStaffContext(request, env);
   if (!staff) {
