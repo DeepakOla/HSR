@@ -17,6 +17,10 @@ interface Env {
   EMAIL_FROM?: string;
   PUBLIC_SITE_URL?: string;
   RESEND_API_KEY?: string;
+  // Zoho CRM India DC — set via `wrangler secret put`
+  ZOHO_CLIENT_ID?: string;
+  ZOHO_CLIENT_SECRET?: string;
+  ZOHO_REFRESH_TOKEN?: string;
 }
 
 declare namespace App {

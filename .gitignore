@@ -11,6 +11,7 @@ test-results/
 .wrangler/
 
 .dev.vars*
+.agents/mcp_config.json
 tmp_*
 gemini_share*
 payload_*.json

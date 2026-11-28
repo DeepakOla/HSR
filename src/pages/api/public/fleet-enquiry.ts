@@ -3,6 +3,7 @@ import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
 import { validateOrigin } from '../../../lib/security';
 import { errorResponse, jsonResponse } from '../../../lib/utils';
+import { syncToZohoCrm, buildZohoDescription } from '../../../lib/zoho-crm';
 
 export const POST: APIRoute = async ({ request, locals }) => {
   const env = getRuntimeEnv(locals);
@@ -66,7 +67,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       submittedAt: new Date().toISOString(),
     };
 
-    if (env.DB) {
+    if (env?.DB) {
       await env.DB
         .prepare(
           `INSERT INTO booking_audit_events (booking_id, event_type, actor_type, actor_id, event_payload_json)
@@ -74,6 +75,41 @@ export const POST: APIRoute = async ({ request, locals }) => {
         )
         .bind(cleanPhone, JSON.stringify(enquiryPayload))
         .run();
+    }
+
+    // Async Zoho CRM sync — B2B fleet enquiry only; never fails the user response
+    if (env?.ZOHO_CLIENT_ID) {
+      const e164Phone = `+91${cleanPhone}`;
+      const nameParts = (contactName || '').trim().split(/\s+/);
+      const lastName = nameParts.pop() || 'Unknown';
+      const firstName = nameParts.join(' ') || undefined;
+
+      void syncToZohoCrm(
+        env as any,
+        'FLEET_ENQUIRY',
+        `fleet_${cleanPhone}_${Date.now()}`,
+        null,
+        {
+          Company: `Fleet — ${vehicles.length} vehicle(s)`,
+          First_Name: firstName,
+          Last_Name: lastName,
+          Phone: e164Phone,
+          Mobile: e164Phone,
+          Industry: 'Transportation',
+          Lead_Source: 'Web Site',
+          Lead_Status: 'New',
+          City: 'Rewari',
+          State: 'Haryana',
+          Description: buildZohoDescription({
+            HSR_D1_ID: `fleet_${cleanPhone}`,
+            Requested_Date: fleetDate || 'flexible',
+            Vehicle_Count: vehicles.length,
+            Vehicles: vehicles.map((v) => `${v.registration}(${v.vehicleType}/${v.cylinderCount}cyl)`).join('; '),
+            Source: 'WEB_FLEET_FORM',
+            Submitted_At: new Date().toISOString(),
+          }),
+        }
+      );
     }
 
     return jsonResponse({
