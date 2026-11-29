@@ -3,12 +3,14 @@ import { errorResponse } from './utils';
 export type StaffRole = 'OWNER' | 'RECEPTIONIST';
 export type UnifiedStaffRole = 'ADMIN_OWNER' | 'RECEPTIONIST' | 'TECHNICIAN';
 export type StationAccessRole = 'SUPER_ADMIN' | 'STATION_OWNER' | 'STATION_OPERATOR';
+export type AccountScope = 'INTERNAL' | 'PARTNER';
 
 export interface StaffContext {
   id: number;
   email: string;
   role: StaffRole;
   staffRole: UnifiedStaffRole;
+  accountScope: AccountScope;
   defaultStationId: string;
   canAccessAllStations: boolean;
   allowedStationIds: string[];
@@ -342,7 +344,7 @@ export async function getStaffContext(request: Request, env: Env): Promise<Staff
   let staff: StaffUserRow | null = null;
   try {
     staff = await env.DB.prepare(
-      `SELECT id, email, username_or_email, phone_e164, role, staff_role, default_station_id, can_access_all_stations
+      `SELECT id, email, username_or_email, phone_e164, role, staff_role, account_scope, default_station_id, can_access_all_stations
        FROM staff_users
        WHERE (lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ?) AND is_active = 1`
     )
@@ -432,11 +434,14 @@ export async function getStaffContext(request: Request, env: Env): Promise<Staff
     defaultStationId = rawDefault && !revokedStations.has(rawDefault) ? rawDefault : (activeStationIds[0] || '');
   }
 
+  const accountScope: AccountScope = (staff as any).account_scope === 'PARTNER' ? 'PARTNER' : 'INTERNAL';
+
   return {
     id: Number(staff.id),
     email: staff.email.trim().toLowerCase(),
     role: staff.role,
     staffRole,
+    accountScope,
     defaultStationId,
     canAccessAllStations,
     allowedStationIds,
@@ -500,6 +505,16 @@ export async function requireRole(request: Request, env: Env, allowedRoles: Staf
       };
     }
     return { ok: false as const, response: errorResponse('Authentication required', 401, 'UNAUTHORIZED') };
+  }
+  const pathname = new URL(request.url).pathname;
+  if (
+    staff.accountScope === 'PARTNER' &&
+    (pathname.startsWith('/admin') || pathname.startsWith('/api/admin'))
+  ) {
+    return {
+      ok: false as const,
+      response: errorResponse('Forbidden: HSR internal access only', 403, 'FORBIDDEN'),
+    };
   }
   if (!allowedRoles.includes(staff.role)) {
     return { ok: false as const, response: errorResponse('Forbidden', 403, 'FORBIDDEN') };

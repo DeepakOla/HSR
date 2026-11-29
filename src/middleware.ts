@@ -79,6 +79,9 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
       const redirectUrl = `/login/?role=admin&redirect=${encodeURIComponent(pathname + context.url.search)}`;
       return context.redirect(redirectUrl, 302);
     }
+    if (staffSession.accountScope === 'PARTNER') {
+      return new Response('Forbidden: HSR internal access only', { status: 403 });
+    }
   }
 
   const response = await next();
@@ -108,15 +111,15 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
   // Preview environment isolation: block search engine indexing on *.workers.dev, previews & local dev
   const isWorkersDev = normalizedHost.endsWith('.workers.dev');
   const isPreview =
-    isWorkersDev ||
-    (!isExplicitProdHost &&
-      (normalizedHost.includes('preview') ||
-        normalizedHost.includes('localhost') ||
-        normalizedHost === '127.0.0.1' ||
-        (env?.APP_BASE_URL && env.APP_BASE_URL.includes('example'))));
+    !isExplicitProdHost &&
+    (isWorkersDev ||
+      normalizedHost.includes('preview') ||
+      normalizedHost.includes('localhost') ||
+      normalizedHost === '127.0.0.1' ||
+      Boolean(env?.APP_BASE_URL && env.APP_BASE_URL.includes('example')));
 
   if (isPreview) {
-    headers.set('X-Robots-Tag', 'noindex, nofollow');
+    headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
   }
 
   if (pathname.startsWith('/_astro/')) {
