@@ -1,14 +1,17 @@
 ---
 import type { Locale } from '../lib/constants';
 import type { BusinessSettings } from '../lib/types';
+import type { PublicStationItem } from '../lib/stations-public';
 import DueDateChecker from './home/DueDateChecker';
+import StationFinder from './stations/StationFinder';
 
 interface Props {
   locale: Locale;
   settings: BusinessSettings;
+  stations?: PublicStationItem[];
 }
 
-const { locale, settings } = Astro.props;
+const { locale, settings, stations = [] } = Astro.props;
 const phoneReady = settings.contact_phone !== 'SETUP_REQUIRED';
 const whatsappReady = Boolean(settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED');
 const whatsappDigits = whatsappReady ? settings.whatsapp_number.replace(/\D/g, '') : '';
@@ -211,30 +214,25 @@ const subHeading = locale === 'en'
       </p>
     </div>
 
-    <form action="/stations/" method="get" style="max-width: 760px; margin: 0 auto; background: var(--color-slate-50); border: 1.5px solid var(--border-default); border-radius: var(--radius-lg); padding: 1.25rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; align-items: end;">
-      <label style="display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.8rem; font-weight: 700; color: var(--color-slate-700);">
-        <span>{locale === 'en' ? 'Select Area / Corridor' : 'अपना क्षेत्र चुनें'}</span>
-        <select name="area" style="padding: 0.65rem 0.75rem; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 0.92rem; background: #fff;">
-          <option value="">{locale === 'en' ? 'All Areas (Haryana / NCR)' : 'सभी क्षेत्र'}</option>
-          <option value="rewari">Rewari</option>
-          <option value="dharuhera">Dharuhera</option>
-          <option value="manesar">Manesar</option>
-          <option value="gurugram">Gurugram</option>
-          <option value="bhiwadi">Bhiwadi</option>
-        </select>
-      </label>
-      <label style="display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.8rem; font-weight: 700; color: var(--color-slate-700);">
-        <span>{locale === 'en' ? 'Vehicle Type' : 'वाहन प्रकार'}</span>
-        <select name="vehicle" style="padding: 0.65rem 0.75rem; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 0.92rem; background: #fff;">
-          <option value="ALL">{locale === 'en' ? 'All Vehicles' : 'सभी वाहन'}</option>
-          <option value="CAR">{locale === 'en' ? 'Car / Taxi / Van' : 'कार / टैक्सी / वैन'}</option>
-          <option value="TRUCK">{locale === 'en' ? 'Heavy Truck / Bus' : 'भारी ट्रक / बस'}</option>
-        </select>
-      </label>
-      <button type="submit" class="btn btn-primary" style="min-height: 44px; width: 100%;">
-        {locale === 'en' ? 'Find Testing Centres' : 'केंद्र खोजें'}
-      </button>
-    </form>
+    <div style="max-width: 920px; margin: 0 auto;">
+      <StationFinder
+        client:visible
+        stations={stations}
+        locale={locale}
+        showSearch={false}
+        showBookableFilter={true}
+        deskPhone={phoneReady ? settings.contact_phone : null}
+        deskWhatsapp={whatsappReady ? settings.whatsapp_number : null}
+        directoryHref="/stations/"
+      />
+      {stations.length > 0 && (
+        <div style="margin-top: 1.15rem; text-align: center;">
+          <a href="/stations/" class="btn btn-secondary">
+            {locale === 'en' ? 'Open Full Station Directory' : 'पूर्ण स्टेशन डायरेक्टरी देखें'}
+          </a>
+        </div>
+      )}
+    </div>
   </div>
 </section>
 

@@ -2,37 +2,25 @@
 // File: src/pages/cng/cylinder-test.astro
 // Unified Customer-Facing CNG Cylinder Hydro Testing Landing Page
 import { getCollection } from 'astro:content';
-import { getDb, getBusinessSettings, queryAll } from '../../lib/db';
-import { todayInIndia } from '../../lib/expiry';
+import { getDb, getBusinessSettings } from '../../lib/db';
+import { fetchPublicStations } from '../../lib/stations-public';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
 import ComplianceModal from '../../components/ComplianceModal.astro';
 import FeedbackModal from '../../components/FeedbackModal.astro';
 import RetestDueLauncher from '../../components/home/RetestDueLauncher';
+import StationFinder from '../../components/stations/StationFinder';
 import FloatingWhatsApp from '../../components/FloatingWhatsApp.astro';
 import '../../styles/design-tokens.css';
 
 const db = getDb(Astro);
-const todayIst = todayInIndia();
-const [settings, dbStations] = await Promise.all([
-  getBusinessSettings(db),
-  queryAll<any>(
-    db,
-    `SELECT id, name, peso_license_no, peso_valid_until, address_line, city_or_hub, district, pincode,
-            car_station_tariff_inr, pricing_display_mode, supports_cars, supports_heavy_trucks_buses,
-            max_cylinder_length_mm, latitude, longitude, onboarding_status, booking_consent,
-            contact_phone_e164, whatsapp_phone_e164, google_maps_url, operating_hours_notes, is_owned_by_hsr
-     FROM stations
-     WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
-     ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END ASC, avg_rating DESC, name ASC`
-  ).catch(() => []),
-]);
+const settings = await getBusinessSettings(db);
+const stations = await fetchPublicStations(db, settings);
 
 const businessName = settings.business_name_en || 'HSR Green Energy';
 const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.city : 'Rewari';
 const contactPhone = settings.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED' ? settings.contact_phone : '';
 const whatsappNumber = settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED' ? settings.whatsapp_number : '';
-const whatsappDigits = whatsappNumber.replace(/\D/g, '');
 const brandLogo = settings.brand_logo_url || '/images/hsr-gauge-logo.jpg';
 
 const pageTitle = "Find Verified CNG Cylinder Hydro Testing Centres | Haryana & NCR | HSR";
@@ -43,32 +31,6 @@ const canonicalUrl = "https://hsrcng.app/cng/cylinder-test/";
 const allPosts = await getCollection('blog', ({ data }) => !data.draft && data.locale === 'en');
 allPosts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
 const articles = allPosts.slice(0, 3);
-
-const nearbyStationsSeed = dbStations.map((st: any) => {
-  const pesoValid = Boolean(st.peso_license_no && st.peso_valid_until && String(st.peso_valid_until) >= todayIst);
-  const canBookOnline = st.onboarding_status === 'PARTNER_ACTIVE' && pesoValid && st.booking_consent !== 'LISTED_ONLY';
-  const showPrice = st.pricing_display_mode !== 'CALL_FOR_PRICE' && Number(st.car_station_tariff_inr) > 0;
-  return {
-    id: st.id,
-    station_name: st.name,
-    peso_approval_no: st.peso_license_no || 'Pending Verification',
-    peso_valid_until: st.peso_valid_until || null,
-    address_line: st.address_line,
-    landmark: `${st.city_or_hub}, ${st.district}`,
-    pincode: st.pincode || '',
-    car_price_inr: showPrice ? Number(st.car_station_tariff_inr) : null,
-    accepts_maruti_eeco: Number(st.supports_cars ?? 1),
-    supports_heavy_trucks: Number(st.supports_heavy_trucks_buses ?? 0),
-    max_cylinder_length_mm: st.max_cylinder_length_mm ?? null,
-    lat: st.latitude != null ? Number(st.latitude) : null,
-    lng: st.longitude != null ? Number(st.longitude) : null,
-    can_book_online: canBookOnline,
-    contact_phone_e164: st.contact_phone_e164 || contactPhone || null,
-    whatsapp_phone_e164: st.whatsapp_phone_e164 || whatsappNumber || null,
-    google_maps_url: st.google_maps_url || null,
-    operating_hours_notes: st.operating_hours_notes || null,
-  };
-});
 
 const structuredData = {
   "@context": "https://schema.org",
@@ -138,7 +100,7 @@ const structuredData = {
   <!-- High-Performance Web Fonts (Inter & Plus Jakarta Sans with display=swap) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
 
   <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
 
@@ -240,50 +202,8 @@ const structuredData = {
     }
 
     /* Nearby Stations Discovery */
-    .nearby-box {
-      background: #ffffff;
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      padding: 1.5rem;
-      box-shadow: var(--shadow-sm);
-    }
-    .search-bar-grid {
-      display: grid;
-      grid-template-columns: 2fr 1fr;
-      gap: 1rem;
-      margin-bottom: 1.25rem;
-    }
-    @media (max-width: 640px) {
-      .search-bar-grid { grid-template-columns: 1fr; }
-    }
-    .station-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-      gap: 1.25rem;
-    }
-    .station-card {
-      background: var(--color-slate-50);
-      border: 1px solid var(--border-default);
-      border-radius: var(--radius-lg);
-      padding: 1.35rem;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      position: relative;
-    }
-    .station-card.flagship-card {
-      border: 1.5px solid var(--color-action);
-      background: #fffaf5;
-    }
-    .badge-flagship-pill {
-      display: inline-block;
-      background: #ffedd5;
-      color: #9a3412;
-      font-size: 0.74rem;
-      font-weight: 700;
-      padding: 0.2rem 0.6rem;
-      border-radius: var(--radius-sm);
-      margin-bottom: 0.4rem;
+    #nearby-stations .hsr-finder-wrap {
+      max-width: 100%;
     }
 
     /* 8-Step System Guide */
@@ -414,142 +334,21 @@ const structuredData = {
         Compare verified PESO Form GCT testing facilities across Rewari, Manesar, Dharuhera, and Gurugram corridors. Distances shown are approximate estimates.
       </p>
 
-      <div class="nearby-box">
-        <div class="search-bar-grid">
-          <div>
-            <label style="font-size: 0.75rem; font-weight: 700; color: #475569; text-transform: uppercase; display: block; margin-bottom: 0.35rem;">
-              Select Highway Corridor / City Hub:
-            </label>
-            <select id="station-hub-select" style="width: 100%; padding: 0.75rem 1rem; border-radius: 12px; border: 1.5px solid #cbd5e1; font-weight: 600; font-size: 0.95rem; background: #fff;">
-              <option value="rewari">Rewari City &amp; Industrial Corridor</option>
-              <option value="manesar">IMT Manesar / Bilaspur Chowk (NH-48)</option>
-              <option value="dharuhera">Dharuhera / Bhiwadi Bypass (NH-48)</option>
-              <option value="gurugram">Gurugram City (Rajiv Chowk / Sohna Rd)</option>
-            </select>
-          </div>
-          <div>
-            <label style="font-size: 0.75rem; font-weight: 700; color: #475569; text-transform: uppercase; display: block; margin-bottom: 0.35rem;">
-              Optional GPS Location:
-            </label>
-            <button id="station-gps-btn" type="button" class="btn btn-outline" style="width: 100%; min-height: 46px;">
-              Use Live GPS
-            </button>
-          </div>
-        </div>
-
-        <div style="margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-          <strong id="stations-count-label" style="font-size: 0.95rem; color: #0a1128;">
-            Showing {nearbyStationsSeed.length} Verified Testing Station{nearbyStationsSeed.length === 1 ? '' : 's'}
-          </strong>
-          <span style="font-size: 0.78rem; color: #64748b;">
-            Approximate distance only · Verify hours before travel
-          </span>
-        </div>
-
-        {nearbyStationsSeed.length === 0 ? (
-          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.75rem; text-align: center;">
-            <h3 style="margin: 0 0 0.5rem; color: #0a1128;">No verified testing centres listed in this area yet</h3>
-            <p style="margin: 0 0 1rem; color: #475569; font-size: 0.92rem;">
-              We only publish stations after verifying their PESO Form GCT licence and contact details. Tell us where you need a centre below, or contact our fleet desk directly.
-            </p>
-            <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
-              <a href="#demand-section" class="btn btn-primary">Request Testing Centre in Your Area</a>
-              {contactPhone && <a href={`tel:${contactPhone}`} class="btn btn-outline">Call HSR Desk</a>}
-              {whatsappDigits && (
-                <a href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent('Hi HSR, I need help finding a CNG cylinder hydrotesting centre.')}`} target="_blank" rel="noreferrer" class="btn btn-outline">
-                  WhatsApp Desk
-                </a>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div class="station-grid" id="stations-card-container">
-            {nearbyStationsSeed.map((st) => {
-              const wa = String(st.whatsapp_phone_e164 || '').replace(/\D/g, '');
-              const mapsHref =
-                st.google_maps_url ||
-                (st.lat != null && st.lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${st.lat},${st.lng}` : null);
-              return (
-                <div
-                  class="station-card"
-                  data-id={st.id}
-                  data-lat={st.lat ?? ''}
-                  data-lng={st.lng ?? ''}
-                  data-distance=""
-                >
-                  <div>
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.5rem;">
-                      <span style="background: #e2e8f0; color: #334155; font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 9999px;">
-                        {st.can_book_online ? 'Online Slot Booking' : 'Verified · Call / WhatsApp'}
-                      </span>
-                      <span class="station-distance-badge" style="font-family: monospace; font-size: 0.75rem; font-weight: 700; color: #64748b;">
-                        {st.landmark}
-                      </span>
-                    </div>
-
-                    <h3 style="font-size: 1.15rem; font-weight: 800; color: #0a1128; margin: 0 0 0.35rem;">
-                      <a href={`/stations/${st.id}/`} style="color: inherit; text-decoration: none;">{st.station_name}</a>
-                    </h3>
-                    <p style="font-size: 0.82rem; color: var(--color-slate-600); margin-bottom: 0.75rem;">
-                      {st.address_line}
-                    </p>
-
-                    <div style="background: rgba(0,0,0,0.02); padding: 0.75rem; border-radius: 10px; margin-bottom: 1rem; font-size: 0.82rem;">
-                      <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
-                        <span>Car Tariff:</span>
-                        <strong style="color: #0a1128;">{st.car_price_inr != null ? `₹${st.car_price_inr}` : 'Call for Price'}</strong>
-                      </div>
-                      <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
-                        <span>PESO Licence:</span>
-                        <strong>{st.peso_approval_no}</strong>
-                      </div>
-                      <div style="display: flex; justify-content: space-between;">
-                        <span>Vehicles:</span>
-                        <strong>
-                          {st.accepts_maruti_eeco ? 'Cars' : ''}
-                          {st.accepts_maruti_eeco && st.supports_heavy_trucks ? ' & ' : ''}
-                          {st.supports_heavy_trucks ? 'Trucks/Buses' : ''}
-                        </strong>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                    {st.contact_phone_e164 && (
-                      <a href={`tel:${st.contact_phone_e164}`} class="btn btn-outline" style="font-size: 0.82rem; flex: 1;">
-                        Call
-                      </a>
-                    )}
-                    {wa && (
-                      <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" class="btn btn-outline" style="font-size: 0.82rem; flex: 1;">
-                        WhatsApp
-                      </a>
-                    )}
-                    {mapsHref && (
-                      <a href={mapsHref} target="_blank" rel="noreferrer" class="btn btn-outline" style="font-size: 0.82rem;">
-                        Directions
-                      </a>
-                    )}
-                    {st.can_book_online ? (
-                      <a href={`/book/${st.id}/`} class="btn btn-primary" style="width: 100%; font-size: 0.88rem;">
-                        Book Online Slot
-                      </a>
-                    ) : (
-                      <a href={`/stations/${st.id}/`} class="btn btn-secondary" style="width: 100%; font-size: 0.88rem;">
-                        View Station Details
-                      </a>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      <StationFinder
+        client:visible
+        stations={stations}
+        locale="en"
+        showSearch={true}
+        showGpsSort={true}
+        deskPhone={contactPhone}
+        deskWhatsapp={whatsappNumber}
+        emptyActionHref="#demand-section"
+        emptyActionLabel="Request Testing Centre in Your Area"
+      />
     </section>
 
     <!-- 4. DEMAND CAPTURE & FLEET COORDINATION (Contextual when 0 local stations) -->
-    <section class="page-section" id="demand-section" hidden={nearbyStationsSeed.length > 0}>
+    <section class="page-section" id="demand-section" hidden={stations.length > 0}>
       <span class="section-eyebrow">Area Demand &amp; Fleet Coordination</span>
       <h2 class="section-heading">Need a Testing Centre in Your Area?</h2>
       <p class="section-lead">
@@ -754,88 +553,9 @@ const structuredData = {
     showFloating={settings.show_floating_whatsapp ?? 1}
   />
 
-  <!-- Interactive Scripts (Corridor Hubs, GPS & Demand Form) -->
+  <!-- Interactive Scripts (Demand Form) -->
   <script is:inline>
     (function() {
-      const corridorHubs = {
-        rewari: { lat: 28.1920, lng: 76.6186, name: 'Rewari Corridor' },
-        manesar: { lat: 28.3537, lng: 76.9388, name: 'IMT Manesar (NH-48)' },
-        dharuhera: { lat: 28.2054, lng: 76.7946, name: 'Dharuhera / Bhiwadi Bypass' },
-        gurugram: { lat: 28.4595, lng: 77.0266, name: 'Gurugram City Center' }
-      };
-
-      function calcApproxDistanceKm(lat1, lon1, lat2, lon2) {
-        const R = 6371;
-        const dLat = (lat2 - lat1) * Math.PI / 180;
-        const dLon = (lon2 - lon1) * Math.PI / 180;
-        const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
-                  Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-                  Math.sin(dLon/2) * Math.sin(dLon/2);
-        return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)) * 1.28 * 10) / 10;
-      }
-
-      function updateStationDistances(refLat, refLng, sourceLabel) {
-        const container = document.getElementById('stations-card-container');
-        const countLabel = document.getElementById('stations-count-label');
-        if (!container) return;
-
-        const cards = Array.from(container.querySelectorAll('.station-card'));
-        cards.forEach(function(card) {
-          const lat = parseFloat(card.getAttribute('data-lat') || '');
-          const lng = parseFloat(card.getAttribute('data-lng') || '');
-          if (Number.isFinite(lat) && Number.isFinite(lng)) {
-            const dist = calcApproxDistanceKm(refLat, refLng, lat, lng);
-            card.setAttribute('data-distance', dist.toString());
-            const badge = card.querySelector('.station-distance-badge');
-            if (badge) badge.textContent = '~' + dist + ' km approx.';
-          }
-        });
-
-        cards.sort(function(a, b) {
-          const distA = parseFloat(a.getAttribute('data-distance') || '9999');
-          const distB = parseFloat(b.getAttribute('data-distance') || '9999');
-          return distA - distB;
-        });
-
-        cards.forEach(function(card) {
-          container.appendChild(card);
-        });
-
-        if (countLabel) {
-          countLabel.textContent = 'Showing ' + cards.length + ' Verified Station(s) · Sorted near ' + sourceLabel;
-        }
-      }
-
-      const hubSelect = document.getElementById('station-hub-select');
-      if (hubSelect) {
-        hubSelect.addEventListener('change', function() {
-          const hub = corridorHubs[hubSelect.value] || corridorHubs.rewari;
-          updateStationDistances(hub.lat, hub.lng, hub.name);
-        });
-      }
-
-      const gpsBtn = document.getElementById('station-gps-btn');
-      if (gpsBtn) {
-        gpsBtn.addEventListener('click', function() {
-          if (!navigator.geolocation) {
-            alert('Geolocation is not supported by your browser.');
-            return;
-          }
-          gpsBtn.textContent = 'Locating...';
-          navigator.geolocation.getCurrentPosition(
-            function(pos) {
-              gpsBtn.textContent = 'GPS Active';
-              updateStationDistances(pos.coords.latitude, pos.coords.longitude, 'your Live GPS Location');
-            },
-            function() {
-              gpsBtn.textContent = 'Use Live GPS';
-              alert('Location access denied. Displaying stations for selected highway corridor.');
-            },
-            { enableHighAccuracy: true, timeout: 8000 }
-          );
-        });
-      }
-
       const dForm = document.getElementById('cng-demand-form');
       const dMsg = document.getElementById('cng-demand-msg');
       const dSection = document.getElementById('demand-section');
