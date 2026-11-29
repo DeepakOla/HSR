@@ -78,27 +78,26 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     // Async Zoho CRM sync — B2B fleet enquiry only; never fails the user response
-    if (env?.ZOHO_CLIENT_ID) {
+    if (env?.ZOHO_CLIENT_ID && env?.ZOHO_CLIENT_SECRET && env?.ZOHO_REFRESH_TOKEN) {
       const e164Phone = `+91${cleanPhone}`;
       const nameParts = (contactName || '').trim().split(/\s+/);
       const lastName = nameParts.pop() || 'Unknown';
       const firstName = nameParts.join(' ') || undefined;
 
-      void syncToZohoCrm(
+      const syncTask = syncToZohoCrm(
         env as any,
         'FLEET_ENQUIRY',
         `fleet_${cleanPhone}_${Date.now()}`,
         null,
         {
-          Company: `Fleet — ${vehicles.length} vehicle(s)`,
+          Company: `Fleet - ${vehicles.length} vehicle(s)`,
           First_Name: firstName,
           Last_Name: lastName,
           Phone: e164Phone,
           Mobile: e164Phone,
-          Industry: 'Transportation',
-          Lead_Source: 'Web Site',
-          Lead_Status: 'New',
-          City: 'Rewari',
+          Industry: 'Fleet Operator',
+          Lead_Source: 'HSR Website',
+          Lead_Status: 'Demand Lead - New',
           State: 'Haryana',
           Description: buildZohoDescription({
             HSR_D1_ID: `fleet_${cleanPhone}`,
@@ -109,7 +108,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
             Submitted_At: new Date().toISOString(),
           }),
         }
-      );
+      ).catch((syncErr) => {
+        console.error('Zoho CRM sync failed:', syncErr);
+      });
+
+      const waitUntil = (locals as any)?.runtime?.ctx?.waitUntil;
+      if (typeof waitUntil === 'function') {
+        waitUntil.call((locals as any).runtime.ctx, syncTask);
+      } else {
+        await syncTask;
+      }
     }
 
     return jsonResponse({

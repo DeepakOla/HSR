@@ -257,8 +257,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       await db
         .prepare(
           `INSERT INTO staff_users (
-            email, role, staff_role, password_hash, default_station_id, can_access_all_stations, can_verify_payments, is_active
-          ) VALUES (?, 'RECEPTIONIST', 'RECEPTIONIST', ?, ?, 0, 1, 1)`
+            email, role, staff_role, account_scope, password_hash, default_station_id, can_access_all_stations, can_verify_payments, is_active
+          ) VALUES (?, 'RECEPTIONIST', 'RECEPTIONIST', 'PARTNER', ?, ?, 0, 1, 1)`
         )
         .bind(memberEmail, pwHash, targetStationId)
         .run();

@@ -30,7 +30,7 @@ export interface SeoAuditRecord {
 }
 
 export const GET: APIRoute = async ({ request, locals }) => {
-  const auth = await requireRole(request, getRuntimeEnv(locals), ['OWNER']);
+  const auth = await requireRole(request, getRuntimeEnv(locals), ['OWNER', 'RECEPTIONIST']);
   if (!auth.ok) return auth.response;
 
   const db = getDb({ locals } as any);
