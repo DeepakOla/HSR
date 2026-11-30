@@ -10,6 +10,9 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
 
   const staff = await getStaffContext(request, env);
   if (!staff) return errorResponse('Authentication required', 401, 'UNAUTHORIZED');
+  if (staff.accountScope === 'PARTNER') {
+    return errorResponse('Forbidden: HSR internal access only', 403, 'FORBIDDEN');
+  }
 
   const docId = (url.searchParams.get('id') || '').trim();
   const mode = (url.searchParams.get('mode') || 'json').trim().toLowerCase();

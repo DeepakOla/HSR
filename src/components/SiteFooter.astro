@@ -19,12 +19,14 @@ const {
 
 const copy = t(locale);
 const cityReady = settings?.city && settings.city !== 'SETUP_REQUIRED';
-const cityDisplay = cityReady ? settings!.city : 'Rewari';
+const rawCity = cityReady ? settings!.city! : 'Rewari';
+const cityDisplay = locale === 'hi' && rawCity === 'Rewari' ? 'रेवाड़ी' : rawCity;
 const pincodeDisplay = settings?.facility_pincode || '123401';
 const phoneDisplay = settings?.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED' ? settings.contact_phone : '+919910055355';
 const whatsappDisplay = settings?.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED' ? settings.whatsapp_number : '+919910055355';
 const grievanceName = settings?.grievance_officer_name || 'Deepak Ola';
 const grievanceEmail = settings?.grievance_officer_email || 'contact@hsrcng.app';
+const isHi = locale === 'hi';
 ---
 
 <footer class="app-footer">
@@ -103,16 +105,16 @@ const grievanceEmail = settings?.grievance_officer_email || 'contact@hsrcng.app'
               <strong>{locale === 'en' ? 'Grievance Officer:' : 'शिकायत अधिकारी:'}</strong> {grievanceName}
             </p>
             <p class="footer-contact-item">
-              <strong>Email:</strong> <a href={`mailto:${grievanceEmail}`}>{grievanceEmail}</a>
+              <strong>{isHi ? 'ईमेल:' : 'Email:'}</strong> <a href={`mailto:${grievanceEmail}`}>{grievanceEmail}</a>
             </p>
           </>
         ) : (
           <>
             <p class="footer-contact-item">
-              <strong>{locale === 'en' ? 'Facility:' : 'स्थान:'}</strong> {cityDisplay}, Haryana {pincodeDisplay}
+              <strong>{isHi ? 'स्थान:' : 'Facility:'}</strong> {cityDisplay}, {isHi ? 'हरियाणा' : 'Haryana'} {pincodeDisplay}
             </p>
             <p class="footer-contact-item">
-              <strong>{locale === 'en' ? 'Hours:' : 'कार्य समय:'}</strong> Mon–Fri 09:00–18:00
+              <strong>{isHi ? 'कार्य समय:' : 'Hours:'}</strong> {isHi ? 'सोम–शुक्र 09:00–18:00' : 'Mon–Fri 09:00–18:00'}
             </p>
           </>
         )}
@@ -169,11 +171,42 @@ const grievanceEmail = settings?.grievance_officer_email || 'contact@hsrcng.app'
           ? 'Gate testing charges are set independently by each authorized testing plant and paid directly at the station. Pre-booking fees are separate.'
           : 'टेस्टिंग शुल्क प्रत्येक अधिकृत केंद्र द्वारा स्वतंत्र रूप से तय व वहीं देय होता है। ऑनलाइन स्लॉट पास शुल्क अलग है।'}
       </p>
-      <div class="footer-staff-login">
-        <a href="/login/?role=staff" class="staff-login-link">
-          {locale === 'en' ? 'Staff / Partner Login' : 'कर्मचारी / पार्टनर लॉगिन'}
-        </a>
+      <div class="footer-bottom-actions">
+        <button
+          type="button"
+          class="feedback-floating-btn footer-feedback-btn"
+          id="open-feedback-btn-pill"
+          aria-label={isHi ? 'प्रतिक्रिया साझा करें' : 'Share Feedback'}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span class="feedback-btn-label">{isHi ? 'प्रतिक्रिया दें' : 'Give Feedback'}</span>
+        </button>
+        <div class="footer-staff-login">
+          <a href="/login/?role=staff" class="staff-login-link">
+            {locale === 'en' ? 'Staff / Partner Login' : 'कर्मचारी / पार्टनर लॉगिन'}
+          </a>
+        </div>
       </div>
     </div>
   </div>
 </footer>
+
+<style>
+  .footer-bottom-actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .footer-feedback-btn {
+    position: static;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    z-index: auto;
+    box-shadow: var(--shadow-sm);
+  }
+</style>

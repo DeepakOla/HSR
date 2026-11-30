@@ -4,14 +4,20 @@ import {
   Bus,
   Calendar,
   Car,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
   Info,
+  MapPin,
   MessageSquare,
+  Navigation,
   Phone,
+  ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
   Truck,
+  X,
 } from 'lucide-react';
 import type { Locale } from '../../lib/constants';
 import { readApiJson } from '../../lib/client-api';
@@ -33,6 +39,116 @@ export interface Slot {
   endTime: string;
   canStartBooking: boolean;
   dayRemaining: number;
+}
+
+export interface SearchStation {
+  id: string;
+  slug: string;
+  display_name: string;
+  legal_entity_name: string;
+  peso_license_no: string;
+  peso_valid_until: string | null;
+  gstin: string | null;
+  state: string;
+  district: string;
+  city_or_hub: string;
+  address_line: string;
+  latitude: number | null;
+  longitude: number | null;
+  onboarding_status: string;
+  booking_consent: string;
+  can_book_online: boolean;
+  is_owned_by_hsr: boolean;
+  car_station_tariff_inr: number | null;
+  truck_station_tariff_per_cyl_inr: number | null;
+  platform_fee_inr: number | null;
+  car_platform_fee_inr: number | null;
+  truck_platform_fee_inr: number | null;
+  fee_model: string;
+  pricing_display_mode: string;
+  distance_km: number | null;
+  next_available_date: string | null;
+  contact_phone_e164: string | null;
+  whatsapp_phone_e164: string | null;
+  supports_cars: number;
+  supports_heavy_trucks_buses: number;
+}
+
+export interface PartnerSlot {
+  slotCode: string;
+  slotStartTime: string;
+  slotEndTime: string;
+  vehicleClass: 'CAR' | 'TRUCK_BUS' | 'ANY';
+  maxVehicles: number;
+  maxCylinders: number;
+  remainingVehicles: number;
+  remainingCylinders: number;
+  isAvailable: boolean;
+}
+
+export interface SearchFacets {
+  states: string[];
+  districtsByState: Record<string, string[]>;
+}
+
+function normalizeSearchStation(raw: any): SearchStation {
+  const landmarkParts = String(raw?.landmark || '')
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return {
+    id: String(raw?.id || raw?.slug || ''),
+    slug: String(raw?.slug || raw?.id || ''),
+    display_name: String(raw?.display_name || raw?.station_name || raw?.name || ''),
+    legal_entity_name: String(raw?.legal_entity_name || raw?.display_name || raw?.station_name || ''),
+    peso_license_no: String(raw?.peso_license_no || raw?.peso_approval_no || ''),
+    peso_valid_until: raw?.peso_valid_until ?? null,
+    gstin: raw?.gstin ?? null,
+    state: String(raw?.state || ''),
+    district: String(raw?.district || landmarkParts[1] || ''),
+    city_or_hub: String(raw?.city_or_hub || landmarkParts[0] || ''),
+    address_line: String(raw?.address_line || ''),
+    latitude: raw?.latitude != null ? Number(raw.latitude) : raw?.lat != null ? Number(raw.lat) : null,
+    longitude: raw?.longitude != null ? Number(raw.longitude) : raw?.lng != null ? Number(raw.lng) : null,
+    onboarding_status: String(raw?.onboarding_status || raw?.license_verification_badge || ''),
+    booking_consent: String(raw?.booking_consent || 'LISTED_ONLY'),
+    can_book_online: Boolean(raw?.can_book_online),
+    is_owned_by_hsr: Boolean(raw?.is_owned_by_hsr ?? raw?.is_hsr_flagship),
+    car_station_tariff_inr:
+      raw?.car_station_tariff_inr != null
+        ? Number(raw.car_station_tariff_inr)
+        : raw?.car_price_inr != null
+          ? Number(raw.car_price_inr)
+          : null,
+    truck_station_tariff_per_cyl_inr:
+      raw?.truck_station_tariff_per_cyl_inr != null ? Number(raw.truck_station_tariff_per_cyl_inr) : null,
+    platform_fee_inr:
+      raw?.platform_fee_inr != null
+        ? Number(raw.platform_fee_inr)
+        : raw?.car_platform_fee_inr != null
+          ? Number(raw.car_platform_fee_inr)
+          : null,
+    car_platform_fee_inr:
+      raw?.car_platform_fee_inr != null
+        ? Number(raw.car_platform_fee_inr)
+        : raw?.platform_fee_inr != null
+          ? Number(raw.platform_fee_inr)
+          : null,
+    truck_platform_fee_inr: raw?.truck_platform_fee_inr != null ? Number(raw.truck_platform_fee_inr) : null,
+    fee_model: String(raw?.fee_model || 'CUSTOMER_PLATFORM_FEE'),
+    pricing_display_mode: String(raw?.pricing_display_mode || 'FIXED'),
+    distance_km:
+      raw?.distance_km != null
+        ? Number(raw.distance_km)
+        : raw?.approxDistanceKm != null
+          ? Number(raw.approxDistanceKm)
+          : null,
+    next_available_date: raw?.next_available_date ?? null,
+    contact_phone_e164: raw?.contact_phone_e164 ?? null,
+    whatsapp_phone_e164: raw?.whatsapp_phone_e164 ?? null,
+    supports_cars: Number(raw?.supports_cars ?? raw?.accepts_maruti_eeco ?? 1),
+    supports_heavy_trucks_buses: Number(raw?.supports_heavy_trucks_buses ?? raw?.supports_heavy_trucks ?? 0),
+  };
 }
 
 export interface Category {
@@ -111,7 +227,7 @@ interface MultiVehicleRow {
   registration: string;
 }
 
-export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_PHONE, stationCity = 'Rewari', initialFlatAdvancePaise }: Props) {
+export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_PHONE, stationCity: _stationCity = '', initialFlatAdvancePaise }: Props) {
   const hindi = locale === 'hi';
 
   // Mode: single vehicle or multiple fleet
@@ -121,10 +237,12 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
   const [selectedTier, setSelectedTier] = useState<string>('PASSENGER_CAR');
   const [vehicleClass, setVehicleClass] = useState<string>('Passenger Cars & Taxis');
   const [cylinderCount, setCylinderCount] = useState<number>(1);
+  const [extraCylinderNotice, setExtraCylinderNotice] = useState<number | null>(null);
   const [serviceDate, setServiceDate] = useState<string>(() => todayInIndia());
   const [hasUserSelectedDate, setHasUserSelectedDate] = useState<boolean>(false);
   const [selectedHour, setSelectedHour] = useState<string>('');
   const [selectedSlotId, setSelectedSlotId] = useState<number | null>(null);
+  const [selectedPartnerSlotCode, setSelectedPartnerSlotCode] = useState<string>('');
   const [termsAccepted, setTermsAccepted] = useState<boolean>(false);
 
   const [regNumber, setRegNumber] = useState<string>('');
@@ -136,6 +254,34 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
   const [driverName, setDriverName] = useState<string>('');
   const [driverPhone, setDriverPhone] = useState<string>('');
   const [showDriverDrawer, setShowDriverDrawer] = useState<boolean>(false);
+
+  // Step 4: Verified Testing Station & Bottom-Sheet / Modal State
+  const [requestedStationSlug, setRequestedStationSlug] = useState<string>('');
+  const [stations, setStations] = useState<SearchStation[]>([]);
+  const [facets, setFacets] = useState<SearchFacets>({ states: [], districtsByState: {} });
+  const [stationsLoading, setStationsLoading] = useState<boolean>(true);
+  const [stationsError, setStationsError] = useState<string>('');
+  const [selectedStation, setSelectedStation] = useState<SearchStation | null>(null);
+  const [stationModalOpen, setStationModalOpen] = useState<boolean>(false);
+  const [modalStation, setModalStation] = useState<SearchStation | null>(null);
+  const [stateFilter, setStateFilter] = useState<string>('');
+  const [districtFilter, setDistrictFilter] = useState<string>('');
+  const [sortBy, setSortBy] = useState<'distance' | 'price' | 'next_available'>('distance');
+  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [gpsStatus, setGpsStatus] = useState<string>('');
+  const [autoSelectDone, setAutoSelectDone] = useState<boolean>(false);
+
+  // Partner Station Slots State
+  const [partnerSlots, setPartnerSlots] = useState<PartnerSlot[]>([]);
+  const [loadingPartnerSlots, setLoadingPartnerSlots] = useState<boolean>(false);
+  const [partnerSlotsError, setPartnerSlotsError] = useState<string>('');
+
+  // Honest Request Slot Assistance State (when 0 verified partners or no slots)
+  const [assistanceArea, setAssistanceArea] = useState<string>('');
+  const [assistancePhone, setAssistancePhone] = useState<string>('');
+  const [assistanceSubmitting, setAssistanceSubmitting] = useState<boolean>(false);
+  const [assistanceResult, setAssistanceResult] = useState<string>('');
+  const [assistanceError, setAssistanceError] = useState<string>('');
 
   // Fleet Multi-vehicle State
   const [fleetVehicles, setFleetVehicles] = useState<MultiVehicleRow[]>([
@@ -166,6 +312,9 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
     return VEHICLE_TIERS.find((t) => t.id === selectedTier) || VEHICLE_TIERS[0];
   }, [selectedTier]);
 
+  const partnerVehicleClass: 'CAR' | 'TRUCK_BUS' =
+    selectedTier === 'HEAVY_TRUCK_BUS' ? 'TRUCK_BUS' : 'CAR';
+
   const handleTierSelect = (tierId: string) => {
     const tier = VEHICLE_TIERS.find((t) => t.id === tierId) || VEHICLE_TIERS[0];
     setSelectedTier(tier.id);
@@ -173,7 +322,54 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
     if (!tier.allowedCylinders.includes(cylinderCount)) {
       setCylinderCount(tier.defaultCylinders);
     }
+    setSelectedPartnerSlotCode('');
   };
+
+  // Safely read ?station=<slug>&cylinders=<1..12> on client mount
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const cylParam = params.get('cylinders');
+    if (cylParam) {
+      const parsedCyl = parseInt(cylParam, 10);
+      if (Number.isFinite(parsedCyl) && parsedCyl >= 1 && parsedCyl <= 12) {
+        if (parsedCyl <= 6) {
+          setCylinderCount(parsedCyl);
+          if (parsedCyl <= 2) {
+            setSelectedTier('PASSENGER_CAR');
+            setVehicleClass(
+              parsedCyl === 2 ? 'Car — Twin Cylinder / iCNG (2 Cyl)' : 'Passenger Cars & Taxis'
+            );
+          } else if (parsedCyl <= 4) {
+            setSelectedTier('COMMERCIAL_VAN_LCV');
+            setVehicleClass('Commercial Vans, Tempos & LCVs');
+          } else {
+            setSelectedTier('HEAVY_TRUCK_BUS');
+            setVehicleClass('Heavy Commercial Trucks & Buses');
+          }
+        } else {
+          setCylinderCount(6);
+          setSelectedTier('HEAVY_TRUCK_BUS');
+          setVehicleClass('Heavy Commercial Trucks & Buses');
+          setExtraCylinderNotice(parsedCyl);
+        }
+      }
+    }
+    const stParam = params.get('station')?.trim();
+    if (stParam) {
+      setRequestedStationSlug(stParam);
+    }
+  }, []);
+
+  // Close Step 4 modal on Escape
+  useEffect(() => {
+    if (!stationModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setStationModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [stationModalOpen]);
 
   // Backend Data
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -181,16 +377,17 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
   const [loadingAvailability, setLoadingAvailability] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string>('');
 
-  // Submission & Hold State
+  // Submission & Hold / Partner Reservation State
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string>('');
   const [holdResult, setHoldResult] = useState<any | null>(null);
+  const [partnerReserveResult, setPartnerReserveResult] = useState<any | null>(null);
   const [utrNumber, setUtrNumber] = useState<string>('');
   const [evidenceSubmitted, setEvidenceSubmitted] = useState<boolean>(false);
   const [evidenceError, setEvidenceError] = useState<string>('');
   const [idempotencyKey] = useState<string>(() => crypto.randomUUID());
 
-  // Promotions & Discounts
+  // Promotions & Discounts (flagship only)
   const [publicConfig, setPublicConfig] = useState<any>(() =>
     initialFlatAdvancePaise !== undefined && initialFlatAdvancePaise !== null
       ? { flatAdvancePaise: initialFlatAdvancePaise }
@@ -215,7 +412,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
       .catch(() => {});
   }, []);
 
-  // Fetch vehicle pricing categories once on mount
+  // Fetch vehicle pricing categories once on mount (for active HSR flagship only)
   useEffect(() => {
     let cancelled = false;
     fetch(`/api/public/vehicle-categories/?locale=${locale}`)
@@ -229,58 +426,177 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
     return () => { cancelled = true; };
   }, [locale]);
 
-  // Fetch slots ONLY when customer selects a date or opens slot selection (0 requests on initial mount)
+  // Fetch verified bookable stations from /api/public/search-cng/
   useEffect(() => {
-    if (!hasUserSelectedDate || !serviceDate) return;
     let cancelled = false;
-    const loadSlots = async () => {
-      setLoadingAvailability(true);
-      setLoadError('');
-      setSelectedSlotId(null);
-      setSelectedHour('');
+    const loadStations = async () => {
+      setStationsLoading(true);
+      setStationsError('');
       try {
-        const availRes = await fetch(
-          `/api/public/availability/?locale=${locale}&fromDate=${encodeURIComponent(serviceDate)}&days=1&cylinderCount=${cylinderCount}`
-        );
-        const availData: any = await readApiJson(availRes);
-        if (!availRes.ok) {
-          throw new Error(availData?.error?.message || 'Could not load availability');
+        const params = new URLSearchParams({
+          bookableOnly: '1',
+          vehicle: partnerVehicleClass,
+          sort: sortBy,
+          limit: '50',
+        });
+        if (stateFilter) params.set('state', stateFilter);
+        if (districtFilter) params.set('district', districtFilter);
+        if (userCoords) {
+          params.set('lat', String(userCoords.lat));
+          params.set('lng', String(userCoords.lng));
         }
-        if (!cancelled) {
-          setSlots(availData?.data?.slots || []);
+
+        const res = await fetch(`/api/public/search-cng/?${params.toString()}`);
+        const json: any = await readApiJson(res);
+        if (!res.ok) {
+          throw new Error(json?.error?.message || 'Could not load stations');
+        }
+        const payload = json?.data ?? json;
+        const rawList: any[] = Array.isArray(payload?.stations) ? payload.stations : [];
+        const normalized = rawList
+          .map(normalizeSearchStation)
+          .filter((st) => st.onboarding_status === 'PARTNER_ACTIVE' && st.can_book_online);
+
+        if (cancelled) return;
+        setStations(normalized);
+
+        if (payload?.facets?.states && Array.isArray(payload.facets.states)) {
+          setFacets({
+            states: payload.facets.states,
+            districtsByState: payload.facets.districtsByState || {},
+          });
+        } else {
+          const stSet = new Set<string>();
+          const byState: Record<string, Set<string>> = {};
+          for (const st of normalized) {
+            if (st.state) {
+              stSet.add(st.state);
+              if (!byState[st.state]) byState[st.state] = new Set<string>();
+              if (st.district) byState[st.state].add(st.district);
+            }
+          }
+          setFacets({
+            states: Array.from(stSet).sort(),
+            districtsByState: Object.fromEntries(
+              Object.entries(byState).map(([k, v]) => [k, Array.from(v).sort()])
+            ),
+          });
+        }
+
+        if (!autoSelectDone) {
+          setAutoSelectDone(true);
+          if (requestedStationSlug) {
+            const match = normalized.find(
+              (st) => st.id === requestedStationSlug || st.slug === requestedStationSlug
+            );
+            if (match) {
+              setSelectedStation(match);
+              setModalStation(match);
+            }
+          } else {
+            // Auto-select HSR flagship ONLY if active & verified in D1 — NEVER pre-select DRAFT!
+            const activeFlagship = normalized.find(
+              (st) => st.id === 'hsr-primary' && st.onboarding_status === 'PARTNER_ACTIVE' && st.can_book_online
+            );
+            if (activeFlagship) {
+              setSelectedStation(activeFlagship);
+              setModalStation(activeFlagship);
+            }
+          }
         }
       } catch (err: any) {
         if (!cancelled) {
-          setLoadError(err.message || 'Error fetching testing slots');
-          setSlots([]);
+          setStationsError(err?.message || (hindi ? 'स्टेशन सूची लोड करने में समस्या' : 'Could not load verified stations'));
+          setStations([]);
         }
       } finally {
-        if (!cancelled) setLoadingAvailability(false);
+        if (!cancelled) setStationsLoading(false);
       }
     };
-    loadSlots();
+    loadStations();
     return () => { cancelled = true; };
-  }, [hasUserSelectedDate, serviceDate, cylinderCount, locale]);
+  }, [partnerVehicleClass, sortBy, stateFilter, districtFilter, userCoords, requestedStationSlug, autoSelectDone, hindi]);
 
-  // Current category pricing match with immediate mathematical fallback
+  const activeSlotStation = stationModalOpen ? modalStation : selectedStation;
+  const isFlagshipActive =
+    Boolean(activeSlotStation) &&
+    activeSlotStation!.id === 'hsr-primary' &&
+    activeSlotStation!.is_owned_by_hsr &&
+    activeSlotStation!.onboarding_status === 'PARTNER_ACTIVE' &&
+    activeSlotStation!.can_book_online;
+
+  // Fetch slots ONLY when a verified station is active and customer interacts with date/modal
+  useEffect(() => {
+    if (!activeSlotStation || !activeSlotStation.can_book_online) return;
+    if (!stationModalOpen && !hasUserSelectedDate) return;
+    if (!serviceDate) return;
+
+    let cancelled = false;
+    if (isFlagshipActive) {
+      const loadFlagshipSlots = async () => {
+        setLoadingAvailability(true);
+        setLoadError('');
+        setSelectedSlotId(null);
+        setSelectedHour('');
+        try {
+          const availRes = await fetch(
+            `/api/public/availability/?locale=${locale}&fromDate=${encodeURIComponent(serviceDate)}&days=1&cylinderCount=${cylinderCount}`
+          );
+          const availData: any = await readApiJson(availRes);
+          if (!availRes.ok) {
+            throw new Error(availData?.error?.message || 'Could not load availability');
+          }
+          if (!cancelled) {
+            setSlots(availData?.data?.slots || []);
+          }
+        } catch (err: any) {
+          if (!cancelled) {
+            setLoadError(err.message || 'Error fetching testing slots');
+            setSlots([]);
+          }
+        } finally {
+          if (!cancelled) setLoadingAvailability(false);
+        }
+      };
+      loadFlagshipSlots();
+    } else {
+      const loadPartnerSlots = async () => {
+        setLoadingPartnerSlots(true);
+        setPartnerSlotsError('');
+        setSelectedPartnerSlotCode('');
+        try {
+          const res = await fetch(
+            `/api/booking/reserve-slot/?stationId=${encodeURIComponent(activeSlotStation.id)}&date=${encodeURIComponent(serviceDate)}`
+          );
+          const json: any = await readApiJson(res);
+          if (!res.ok) {
+            throw new Error(json?.error?.message || 'Could not load station slots');
+          }
+          if (!cancelled) {
+            const rawSlots: PartnerSlot[] = Array.isArray(json?.data?.slots) ? json.data.slots : [];
+            setPartnerSlots(rawSlots);
+          }
+        } catch (err: any) {
+          if (!cancelled) {
+            setPartnerSlotsError(err?.message || 'Could not load station slots');
+            setPartnerSlots([]);
+          }
+        } finally {
+          if (!cancelled) setLoadingPartnerSlots(false);
+        }
+      };
+      loadPartnerSlots();
+    }
+    return () => { cancelled = true; };
+  }, [activeSlotStation, isFlagshipActive, stationModalOpen, hasUserSelectedDate, serviceDate, cylinderCount, locale]);
+
+  // Flagship category pricing match (ONLY from D1 categories — zero hardcoded ₹2,500 fallback)
   const selectedCategory = useMemo(() => {
     const match = categories.find((c) => c.cylinderCount === cylinderCount);
     if (match) return match;
     if (categories.length > 0) return categories[0];
-    const base = 250000 * cylinderCount;
-    const gst = Math.round(base * 0.18);
-    return {
-      id: cylinderCount,
-      code: `CYL_0${cylinderCount}`,
-      name: `${cylinderCount} CNG cylinder(s)`,
-      cylinderCount,
-      basePricePaise: base,
-      gstRateBps: 1800,
-      gstPaise: gst,
-      totalPaise: base + gst,
-      advancePaise: initialFlatAdvancePaise !== undefined ? initialFlatAdvancePaise : null,
-    };
-  }, [categories, cylinderCount, initialFlatAdvancePaise]);
+    return null;
+  }, [categories, cylinderCount]);
 
   const carFeeLabel = hindi
     ? (publicConfig?.feeLabels?.carHi || 'एक्सप्रेस स्लॉट पास')
@@ -330,12 +646,62 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
     setCouponMsg(null);
   };
 
-  // Filter slots for chosen date
+  // Filter flagship slots for chosen date
   const dateSlots = useMemo(() => {
     return slots.filter((s) => s.serviceDate === serviceDate && s.canStartBooking);
   }, [slots, serviceDate]);
 
-  // Group slots by hour
+  // Filter partner slots for chosen vehicle class
+  const availablePartnerSlots = useMemo(() => {
+    return partnerSlots.filter(
+      (s) => s.isAvailable && (s.vehicleClass === 'ANY' || s.vehicleClass === partnerVehicleClass)
+    );
+  }, [partnerSlots, partnerVehicleClass]);
+
+  const selectedPartnerSlotObj = useMemo(() => {
+    return availablePartnerSlots.find((s) => s.slotCode === selectedPartnerSlotCode) || null;
+  }, [availablePartnerSlots, selectedPartnerSlotCode]);
+
+  const selectedFlagshipSlotObj = useMemo(() => {
+    return dateSlots.find((s) => s.slotSnapshotId === selectedSlotId) || null;
+  }, [dateSlots, selectedSlotId]);
+
+  const selectedIsFlagship =
+    Boolean(selectedStation) &&
+    selectedStation!.id === 'hsr-primary' &&
+    selectedStation!.is_owned_by_hsr;
+
+  const hasSelectedStation = Boolean(
+    selectedStation &&
+      selectedStation.onboarding_status === 'PARTNER_ACTIVE' &&
+      selectedStation.can_book_online
+  );
+  const hasSelectedSlot = selectedIsFlagship
+    ? Boolean(selectedSlotId)
+    : Boolean(selectedPartnerSlotCode);
+
+  // Partner tariff computation (transparent 2-part split)
+  const partnerTariffInr = useMemo(() => {
+    if (!selectedStation || selectedIsFlagship) return null;
+    if (selectedStation.pricing_display_mode === 'CALL_FOR_PRICE') return null;
+    if (partnerVehicleClass === 'CAR') {
+      return selectedStation.car_station_tariff_inr;
+    }
+    const perCyl =
+      selectedStation.truck_station_tariff_per_cyl_inr ?? selectedStation.car_station_tariff_inr;
+    return perCyl != null ? perCyl * cylinderCount : null;
+  }, [selectedStation, selectedIsFlagship, partnerVehicleClass, cylinderCount]);
+
+  const partnerFeeInr = useMemo(() => {
+    if (!selectedStation || selectedIsFlagship) return 0;
+    if (selectedStation.fee_model !== 'CUSTOMER_PLATFORM_FEE') return 0;
+    if (partnerVehicleClass === 'CAR') {
+      return Number(selectedStation.car_platform_fee_inr ?? selectedStation.platform_fee_inr ?? 0);
+    }
+    return Number(selectedStation.truck_platform_fee_inr ?? 499);
+  }, [selectedStation, selectedIsFlagship, partnerVehicleClass]);
+
+  // Group flagship slots by hour
   const hoursWithSlots = useMemo(() => {
     const map = new Map<string, Slot[]>();
     for (const s of dateSlots) {
@@ -346,12 +712,10 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
     return map;
   }, [dateSlots]);
 
-  // Available hours list
   const availableHours = useMemo(() => {
     return Array.from(hoursWithSlots.keys()).sort();
   }, [hoursWithSlots]);
 
-  // Auto-select first hour when date changes
   useEffect(() => {
     if (availableHours.length > 0 && (!selectedHour || !hoursWithSlots.has(selectedHour))) {
       setSelectedHour(availableHours[0]);
@@ -376,7 +740,69 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
     return dates;
   }, [hindi]);
 
-  // Handle Single Vehicle Submission (Create Hold)
+  const handleUseGps = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGpsStatus(hindi ? 'इस डिवाइस में GPS उपलब्ध नहीं है।' : 'GPS location is unavailable on this device.');
+      return;
+    }
+    setGpsStatus(hindi ? 'लोकेशन प्राप्त की जा रही है...' : 'Detecting your location...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setSortBy('distance');
+        setGpsStatus(hindi ? 'नज़दीकी स्टेशन क्रमबद्ध किए गए।' : 'Sorted by your current GPS location.');
+      },
+      () => {
+        setGpsStatus(hindi ? 'GPS अनुमति नहीं मिली — कृपया राज्य/ज़िला चुनें।' : 'Location permission denied — please select State / District.');
+      },
+      { enableHighAccuracy: false, timeout: 8000 }
+    );
+  };
+
+  const handleRequestAssistance = async (e: React.SyntheticEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setAssistanceError('');
+    setAssistanceResult('');
+    const areaVal = (assistanceArea || districtFilter || stateFilter).trim();
+    const phoneVal = (assistancePhone || customerPhone).replace(/\D/g, '');
+    if (areaVal.length < 2) {
+      setAssistanceError(hindi ? 'कृपया अपना शहर या ज़िला दर्ज करें।' : 'Please enter your town or district.');
+      return;
+    }
+    if (!/^[6-9]\d{9}$/.test(phoneVal)) {
+      setAssistanceError(hindi ? 'कृपया 10-अंकों का मान्य मोबाइल / WhatsApp नंबर दर्ज करें।' : 'Please enter a valid 10-digit Indian mobile / WhatsApp number.');
+      return;
+    }
+    setAssistanceSubmitting(true);
+    try {
+      const res = await fetch('/api/public/station-demand/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          areaTown: areaVal,
+          vehicleType: partnerVehicleClass,
+          whatsappMobile: phoneVal,
+          locale,
+        }),
+      });
+      const json: any = await readApiJson(res);
+      if (!res.ok) {
+        throw new Error(json?.error?.message || (hindi ? 'अनुरोध दर्ज करने में त्रुटि' : 'Could not log assistance request'));
+      }
+      setAssistanceResult(
+        json?.data?.message ||
+          (hindi
+            ? 'अनुरोध दर्ज हो गया! हमारी टीम जल्द ही WhatsApp पर संपर्क करेगी।'
+            : 'Request logged! Our team will contact you on WhatsApp with nearest verified slot options.')
+      );
+    } catch (err: any) {
+      setAssistanceError(err?.message || (hindi ? 'अनुरोध विफल रहा।' : 'Could not submit request.'));
+    } finally {
+      setAssistanceSubmitting(false);
+    }
+  };
+
+  // Handle Single Vehicle Submission (Create Hold for Flagship OR Reserve Slot for Partner)
   const handleCreateHold = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFormError('');
@@ -390,8 +816,15 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
       return;
     }
 
-    if (!selectedSlotId) {
+    if (!hasSelectedStation || !selectedStation) {
+      setFormError(hindi ? 'कृपया चरण 4 में प्रमाणित टेस्टिंग स्टेशन चुनें।' : 'Please select a verified testing station in Step 4.');
+      setStationModalOpen(true);
+      return;
+    }
+
+    if (!hasSelectedSlot) {
       setFormError(hindi ? 'कृपया परीक्षण का समय (स्लॉट) चुनें।' : 'Please select an appointment time slot.');
+      setStationModalOpen(true);
       return;
     }
 
@@ -402,7 +835,11 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
     }
 
     if (!customerName.trim() || customerName.trim().length < 2) {
-      setFormError(hindi ? 'कृपया आरसी / आधार के अनुसार वाहन मालिक का कानूनी नाम दर्ज करें।' : 'Please enter registered vehicle owner legal name as on RC / Aadhaar.');
+      setFormError(
+        hindi
+          ? 'कृपया वाहन आरसी (RC) के अनुसार वाहन मालिक का कानूनी नाम दर्ज करें।'
+          : 'Please enter registered vehicle owner legal name as on Vehicle RC.'
+      );
       return;
     }
 
@@ -412,40 +849,68 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
       return;
     }
 
-    if (!selectedCategory) {
-      setFormError(hindi ? 'मूल्य निर्धारण उपलब्ध नहीं है।' : 'Pricing category unavailable.');
-      return;
-    }
-
     setIsSubmitting(true);
     try {
-      const payload = {
-        locale,
-        slotSnapshotId: selectedSlotId,
-        categoryId: selectedCategory.id,
-        vehicleType: `${vehicleClass}${companyName ? ` (${companyName})` : ''}`,
-        customerName: customerName.trim(),
-        rcOwnerLegalName: customerName.trim(),
-        driverName: driverName.trim() || undefined,
-        driverPhone: driverPhone.trim() ? driverPhone.replace(/\D/g, '') : undefined,
-        mobile: cleanPhone,
-        vehicleRegistration: regValidation.normalized,
-        source: 'WEB',
-        promoCode: appliedCoupon || undefined,
-        idempotencyKey,
-      };
+      if (selectedIsFlagship) {
+        if (!selectedCategory || !selectedSlotId) {
+          throw new Error(hindi ? 'मूल्य निर्धारण या स्लॉट उपलब्ध नहीं है।' : 'Pricing category or slot unavailable.');
+        }
+        const payload = {
+          locale,
+          slotSnapshotId: selectedSlotId,
+          categoryId: selectedCategory.id,
+          vehicleType: `${vehicleClass}${companyName ? ` (${companyName})` : ''}`,
+          customerName: customerName.trim(),
+          rcOwnerLegalName: customerName.trim(),
+          driverName: driverName.trim() || undefined,
+          driverPhone: driverPhone.trim() ? driverPhone.replace(/\D/g, '') : undefined,
+          mobile: cleanPhone,
+          vehicleRegistration: regValidation.normalized,
+          source: 'WEB',
+          promoCode: appliedCoupon || undefined,
+          idempotencyKey,
+        };
 
-      const res = await fetch('/api/booking/create-hold/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+        const res = await fetch('/api/booking/create-hold/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
 
-      const data: any = await readApiJson(res);
-      if (!res.ok) {
-        throw new Error(data?.error?.message || (hindi ? 'स्लॉट होल्ड करने में विफल।' : 'Could not reserve appointment slot.'));
+        const data: any = await readApiJson(res);
+        if (!res.ok) {
+          throw new Error(data?.error?.message || (hindi ? 'स्लॉट होल्ड करने में विफल।' : 'Could not reserve appointment slot.'));
+        }
+        setHoldResult(data?.data);
+      } else {
+        const res = await fetch('/api/booking/reserve-slot/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            stationId: selectedStation.id,
+            slotDate: serviceDate,
+            slotCode: selectedPartnerSlotCode,
+            vehicleRegistration: regValidation.normalized,
+            vehicleClass: partnerVehicleClass,
+            bookedCylinderCount: cylinderCount,
+            customerName: customerName.trim(),
+            customerMobile: cleanPhone,
+            ownerLegalName: customerName.trim(),
+            driverName: driverName.trim() || undefined,
+            driverMobile: driverPhone.trim() ? driverPhone.replace(/\D/g, '') : undefined,
+            companyName: companyName.trim() || undefined,
+            gstin: companyGstin.trim() || undefined,
+            emptyTankConfirmed: true,
+            bookingSource: 'DIRECT_WEB',
+            acceptedDisclosures: true,
+          }),
+        });
+        const data: any = await readApiJson(res);
+        if (!res.ok) {
+          throw new Error(data?.error?.message || (hindi ? 'स्टेशन स्लॉट बुक करने में विफल।' : 'Could not reserve station slot.'));
+        }
+        setPartnerReserveResult(data?.data);
       }
-      setHoldResult(data?.data);
     } catch (err: any) {
       setFormError(err.message || (hindi ? 'बुकिंग त्रुटि। कृपया पुनः प्रयास करें।' : 'Booking failed. Please retry.'));
     } finally {
@@ -453,7 +918,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
     }
   };
 
-  // Handle UTR Evidence Submission
+  // Handle UTR Evidence Submission (Flagship create-hold)
   const handleSubmitUtr = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     setEvidenceError('');
@@ -480,7 +945,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
       }
       setEvidenceSubmitted(true);
     } catch (err: any) {
-      setEvidenceError(err.message || 'Error submitting UTR reference');
+      setEvidenceError(err.message || (hindi ? 'UTR जमा करने में त्रुटि' : 'Error submitting UTR reference'));
     } finally {
       setIsSubmitting(false);
     }
@@ -570,7 +1035,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
       {/* SINGLE VEHICLE MODE */}
       {bookingMode === 'single' && (
         <div className="booking-pane">
-          {!holdResult ? (
+          {!holdResult && !partnerReserveResult ? (
             <form onSubmit={handleCreateHold} className="booking-form-flow">
               {/* Step 1: Vehicle Category & Cylinder Selection */}
               <div className="flow-step">
@@ -612,6 +1077,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                     <div className="cylinder-pills-row">
                       {[1, 2, 3, 4, 5, 6].map((num) => {
                         const isSelected = cylinderCount === num;
+                        const isTwinCar = num === 2 && selectedTier === 'PASSENGER_CAR';
                         return (
                           <button
                             type="button"
@@ -619,8 +1085,13 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                             className={`cyl-pill-btn ${isSelected ? 'selected' : ''}`}
                             onClick={() => {
                               setCylinderCount(num);
+                              setSelectedPartnerSlotCode('');
                               if (num <= 2 && selectedTier !== 'PASSENGER_CAR' && selectedTier !== 'COMMERCIAL_VAN_LCV') {
                                 setSelectedTier('PASSENGER_CAR');
+                                setVehicleClass(num === 2 ? 'Car — Twin Cylinder / iCNG (2 Cyl)' : 'Passenger Cars & Taxis');
+                              } else if (num === 2 && selectedTier === 'PASSENGER_CAR') {
+                                setVehicleClass('Car — Twin Cylinder / iCNG (2 Cyl)');
+                              } else if (num === 1 && selectedTier === 'PASSENGER_CAR') {
                                 setVehicleClass('Passenger Cars & Taxis');
                               } else if ((num === 3 || num === 4) && selectedTier === 'PASSENGER_CAR') {
                                 setSelectedTier('COMMERCIAL_VAN_LCV');
@@ -632,10 +1103,30 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                             }}
                           >
                             <span className="cyl-num font-mono-num">{num}</span>
-                            <span className="cyl-label">{num === 1 ? (hindi ? 'सिलेंडर' : 'Cyl') : (hindi ? 'सिलेंडर' : 'Cyls')}</span>
+                            <span className="cyl-label">
+                              {isTwinCar
+                                ? (hindi ? 'ट्विन / iCNG' : 'Twin / iCNG')
+                                : num === 1
+                                  ? (hindi ? 'सिलेंडर' : 'Cyl')
+                                  : (hindi ? 'सिलेंडर' : 'Cyls')}
+                            </span>
                           </button>
                         );
                       })}
+                    </div>
+                    <div className="twin-icng-chip-row">
+                      <button
+                        type="button"
+                        className={`twin-icng-chip ${selectedTier === 'PASSENGER_CAR' && cylinderCount === 2 ? 'selected' : ''}`}
+                        onClick={() => {
+                          setSelectedTier('PASSENGER_CAR');
+                          setCylinderCount(2);
+                          setVehicleClass('Car — Twin Cylinder / iCNG (2 Cyl)');
+                          setSelectedPartnerSlotCode('');
+                        }}
+                      >
+                        {hindi ? 'कार — ट्विन सिलेंडर / iCNG (2 सिलेंडर)' : 'Car — Twin Cylinder / iCNG (2 Cyl)'}
+                      </button>
                     </div>
                   </div>
                   <a
@@ -649,9 +1140,20 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                     {hindi ? '> 6 सिलेंडर? संपर्क करें' : '> 6 Cylinders? Contact Us'}
                   </a>
                 </div>
+
+                {extraCylinderNotice && (
+                  <div className="extra-cyl-notice" role="status">
+                    <Info size={15} strokeWidth={2} aria-hidden="true" style={{ flexShrink: 0 }} />
+                    <span>
+                      {hindi
+                        ? `ऑनलाइन सेल्फ-बुकिंग अधिकतम 6 सिलेंडर तक सीमित है (${extraCylinderNotice} सिलेंडर के लिए ऊपर 'एकाधिक वाहन / फ्लीट' टैब या WhatsApp का उपयोग करें)।`
+                        : `Online self-service booking supports 1–6 cylinders (for ${extraCylinderNotice} cylinders, please use the Multiple Vehicles / Fleets tab or contact our desk).`}
+                    </span>
+                  </div>
+                )}
               </div>
 
-              {/* Step 2: Date & Available Time Slot */}
+              {/* Step 2: Date & Time Slot Preview */}
               <div className="flow-step">
                 <div className="step-badge">
                   <span className="badge-num">2</span>
@@ -706,74 +1208,134 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   </div>
                 </div>
 
-                {/* Slots Loading or Hour Grid (0 network queries before date interaction) */}
-                {!hasUserSelectedDate ? (
-                  <div className="select-date-prompt" style={{ padding: '1.25rem', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1', textAlign: 'center', margin: '0.75rem 0' }}>
-                    <p style={{ margin: '0 0 0.65rem 0', color: '#334155', fontSize: '0.9rem', fontWeight: 600 }}>
-                      {hindi ? 'उपलब्ध 20-मिनट टेस्टिंग स्लॉट देखने के लिए ऊपर तारीख चुनें' : 'Select an appointment date above to view available slots'}
+                {!selectedStation ? (
+                  <div className="select-date-prompt" style={{ padding: '1.1rem', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1', textAlign: 'center', margin: '0.5rem 0' }}>
+                    <p style={{ margin: '0 0 0.6rem 0', color: '#334155', fontSize: '0.88rem', fontWeight: 600 }}>
+                      {hindi
+                        ? 'लाइव स्लॉट और शुल्क देखने के लिए चरण 4 में प्रमाणित टेस्टिंग स्टेशन चुनें।'
+                        : 'Choose a verified Testing Station & Slot in Step 4 below to view live timings and exact fees.'}
                     </p>
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      style={{ fontSize: '0.84rem', padding: '0.45rem 1.15rem', minHeight: '40px' }}
+                      style={{ fontSize: '0.84rem', padding: '0.45rem 1.1rem', minHeight: '40px' }}
+                      onClick={() => setStationModalOpen(true)}
+                    >
+                      <MapPin size={15} strokeWidth={2} aria-hidden="true" />
+                      <span>{hindi ? 'स्टेशन और स्लॉट चुनें' : 'Choose Testing Station & Slot'}</span>
+                    </button>
+                  </div>
+                ) : !hasUserSelectedDate && !hasSelectedSlot ? (
+                  <div className="select-date-prompt" style={{ padding: '1.1rem', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1', textAlign: 'center', margin: '0.5rem 0' }}>
+                    <p style={{ margin: '0 0 0.6rem 0', color: '#334155', fontSize: '0.88rem', fontWeight: 600 }}>
+                      {hindi
+                        ? `${selectedStation.display_name} के उपलब्ध स्लॉट देखने के लिए ऊपर तारीख चुनें`
+                        : `Select a date above to view available slots at ${selectedStation.display_name}`}
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ fontSize: '0.84rem', padding: '0.45rem 1.1rem', minHeight: '40px' }}
                       onClick={() => setHasUserSelectedDate(true)}
                     >
                       {hindi ? 'आज के उपलब्ध स्लॉट देखें' : "View Today's Available Slots"}
                     </button>
                   </div>
-                ) : loadingAvailability ? (
-                  <div className="loading-slots-notice">
-                    <span className="spinner"></span> {hindi ? 'उपलब्ध स्लॉट लोड हो रहे हैं...' : 'Checking slot availability...'}
-                  </div>
-                ) : loadError ? (
-                  <div className="form-error-banner">{loadError}</div>
-                ) : dateSlots.length === 0 ? (
-                  <div className="no-slots-alert">
-                    <p>{hindi ? 'चयनित तारीख पर ऑनलाइन स्लॉट उपलब्ध नहीं हैं। कृपया अन्य तारीख चुनें या सीधे स्टेशन पर कॉल करें।' : 'No online slots remaining on this date. Please choose another date or contact the station directly.'}</p>
-                    <a href={`tel:${stationPhone}`} className="btn btn-outline" style={{ display: 'inline-flex', marginTop: '0.5rem' }}>
-                      <Phone size={15} strokeWidth={2} aria-hidden="true" />
-                      <span>{stationPhone}</span>
-                    </a>
-                  </div>
-                ) : (
-                  <div className="slots-selection-container">
-                    {/* Hour Tabs */}
-                    <div className="hour-pills-row">
-                      {availableHours.map((hr) => (
-                        <button
-                          type="button"
-                          key={hr}
-                          className={`hour-btn ${selectedHour === hr ? 'active' : ''}`}
-                          onClick={() => setSelectedHour(hr)}
-                        >
-                          {formatHourOption(hr, locale)}
-                        </button>
-                      ))}
+                ) : selectedIsFlagship ? (
+                  loadingAvailability ? (
+                    <div className="loading-slots-notice">
+                      <span className="spinner"></span> {hindi ? 'उपलब्ध स्लॉट लोड हो रहे हैं...' : 'Checking slot availability...'}
                     </div>
-
-                    {/* Exact Start Times in Selected Hour */}
-                    <div className="slot-cards-grid">
-                      {activeSlots.map((slot) => {
-                        const isSelected = selectedSlotId === slot.slotSnapshotId;
-                        return (
+                  ) : loadError ? (
+                    <div className="form-error-banner">{loadError}</div>
+                  ) : dateSlots.length === 0 ? (
+                    <div className="no-slots-alert">
+                      <p>{hindi ? 'चयनित तारीख पर ऑनलाइन स्लॉट उपलब्ध नहीं हैं। कृपया अन्य तारीख चुनें या अन्य स्टेशन देखें।' : 'No online slots remaining on this date. Please choose another date or station.'}</p>
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        style={{ display: 'inline-flex', marginTop: '0.5rem' }}
+                        onClick={() => setStationModalOpen(true)}
+                      >
+                        {hindi ? 'अन्य स्टेशन या तारीख चुनें' : 'Choose Another Date / Station'}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="slots-selection-container">
+                      <div className="hour-pills-row">
+                        {availableHours.map((hr) => (
                           <button
                             type="button"
-                            key={slot.slotSnapshotId}
-                            className={`slot-card ${isSelected ? 'selected' : ''}`}
-                            onClick={() => setSelectedSlotId(slot.slotSnapshotId)}
+                            key={hr}
+                            className={`hour-btn ${selectedHour === hr ? 'active' : ''}`}
+                            onClick={() => setSelectedHour(hr)}
                           >
-                            <span className="slot-time font-mono-num">{slot.startTime}</span>
-                            <span className="slot-bay-tag">
-                              {slot.dayRemaining > 2 ? (
-                                <span className="metric-chip metric-pass">{slot.dayRemaining} {hindi ? 'स्थान' : 'slots'}</span>
-                              ) : (
-                                <span className="metric-chip metric-amber">{slot.dayRemaining} {hindi ? 'बचे' : 'left'}</span>
-                              )}
-                            </span>
+                            {formatHourOption(hr, locale)}
                           </button>
-                        );
-                      })}
+                        ))}
+                      </div>
+                      <div className="slot-cards-grid">
+                        {activeSlots.map((slot) => {
+                          const isSelected = selectedSlotId === slot.slotSnapshotId;
+                          return (
+                            <button
+                              type="button"
+                              key={slot.slotSnapshotId}
+                              className={`slot-card ${isSelected ? 'selected' : ''}`}
+                              onClick={() => setSelectedSlotId(slot.slotSnapshotId)}
+                            >
+                              <span className="slot-time font-mono-num">{slot.startTime}</span>
+                              <span className="slot-bay-tag">
+                                {slot.dayRemaining > 2 ? (
+                                  <span className="metric-chip metric-pass">{slot.dayRemaining} {hindi ? 'स्थान' : 'slots'}</span>
+                                ) : (
+                                  <span className="metric-chip metric-amber">{slot.dayRemaining} {hindi ? 'बचे' : 'left'}</span>
+                                )}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
+                  )
+                ) : loadingPartnerSlots ? (
+                  <div className="loading-slots-notice">
+                    <span className="spinner"></span> {hindi ? 'स्टेशन स्लॉट लोड हो रहे हैं...' : 'Loading station slots...'}
+                  </div>
+                ) : partnerSlotsError ? (
+                  <div className="form-error-banner">{partnerSlotsError}</div>
+                ) : availablePartnerSlots.length === 0 ? (
+                  <div className="no-slots-alert">
+                    <p>{hindi ? 'इस तारीख पर इस स्टेशन में स्लॉट उपलब्ध नहीं हैं। कृपया दूसरा कार्यदिवस (सोम–शुक्र) या स्टेशन चुनें।' : 'No open slots on this date at this station. Please pick another weekday or open Step 4 to request assistance.'}</p>
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      style={{ display: 'inline-flex', marginTop: '0.5rem' }}
+                      onClick={() => setStationModalOpen(true)}
+                    >
+                      {hindi ? 'स्टेशन और स्लॉट खोलें' : 'Open Station & Slot Selector'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="slot-cards-grid">
+                    {availablePartnerSlots.map((slot) => {
+                      const isSelected = selectedPartnerSlotCode === slot.slotCode;
+                      return (
+                        <button
+                          type="button"
+                          key={slot.slotCode}
+                          className={`slot-card ${isSelected ? 'selected' : ''}`}
+                          onClick={() => setSelectedPartnerSlotCode(slot.slotCode)}
+                        >
+                          <span className="slot-time font-mono-num">{slot.slotStartTime} – {slot.slotEndTime}</span>
+                          <span className="slot-bay-tag">
+                            <span className="metric-chip metric-pass">
+                              {slot.remainingVehicles} {hindi ? 'स्लॉट' : 'slots'}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -813,12 +1375,14 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                       type="text"
                       className="form-input"
                       required
-                      placeholder={hindi ? 'आरसी / आधार के अनुसार नाम' : 'As on RC / Aadhaar (PESO Form C)'}
+                      placeholder={hindi ? 'वाहन आरसी (RC) के अनुसार नाम' : 'As on Vehicle RC'}
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
                     />
                     <span className="field-hint">
-                      {hindi ? 'वैधानिक फॉर्म C प्रमाणपत्र हेतु अनिवार्य' : 'Mandatory for statutory PESO Form C certificate'}
+                      {hindi
+                        ? 'PESO नियम 35 हाइड्रोस्टेटिक टेस्ट प्रमाणपत्र हेतु अनिवार्य'
+                        : 'Mandatory for PESO Rule 35 Hydrostatic Test Certificate'}
                     </span>
                   </div>
 
@@ -921,145 +1485,291 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                 </div>
               </div>
 
-              {/* Price Breakdown & Advance Banner */}
-              {publicConfig?.hidePricingUntilVehicleDetails && regNumber.trim().length < 5 ? (
-                <div style={{ padding: '1rem', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1', textAlign: 'center', margin: '1rem 0' }}>
-                  <span style={{ fontSize: '0.88rem', color: '#64748b', fontWeight: 600 }}>
-                    {hindi ? 'सटीक हाइड्रो टेस्टिंग दरें देखने के लिए कृपया ऊपर वाहन पंजीकरण संख्या दर्ज करें।' : 'Enter vehicle registration number above to unlock certified testing rates.'}
-                  </span>
+              {/* Step 4: Choose Testing Station & Slot */}
+              <div className="flow-step">
+                <div className="step-badge">
+                  <span className="badge-num">4</span>
+                  <label className="step-title">{hindi ? 'टेस्टिंग स्टेशन और स्लॉट चुनें' : 'Choose Testing Station & Slot'}</label>
                 </div>
-              ) : selectedCategory && (
-                <div className="pricing-summary-card">
-                  <div className="pricing-header-row">
-                    <div>
-                      <strong className="summary-title">{vehicleClass} — {cylinderCount} {hindi ? 'सिलेंडर' : 'Cylinder(s)'}</strong>
-                      <span className="summary-subtitle">{hindi ? '300 बार हाइड्रोस्टेटिक स्ट्रेच टेस्टिंग + प्लेट + प्रमाणन' : '300 Bar Hydrostatic Stretch Test + Plate + Certificate'}</span>
-                    </div>
-                  </div>
 
-                  <div className="price-calc-grid">
-                    <div className="calc-item">
-                      <span>{hindi ? 'मूल सेवा शुल्क' : 'Service Fee'}:</span>
-                      <strong>{inr(selectedCategory.basePricePaise)}</strong>
-                    </div>
-                    <div className="calc-item">
-                      <span>GST (18%):</span>
-                      <strong>{inr(selectedCategory.gstPaise)}</strong>
-                    </div>
-                    <div className="calc-item total-item">
-                      <span>{hindi ? 'कुल शुल्क' : 'Total Amount'}:</span>
-                      {discountPaise > 0 ? (
-                        <div style={{ textAlign: 'right' }}>
-                          <span style={{ textDecoration: 'line-through', color: '#94a3b8', fontSize: '0.85rem', marginRight: '0.5rem' }}>
-                            {inr(selectedCategory.totalPaise)}
-                          </span>
-                          <strong className="highlight-price">{inr(finalTotalPaise)}</strong>
-                        </div>
-                      ) : (
-                        <strong className="highlight-price">{inr(selectedCategory.totalPaise)}</strong>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Coupon section */}
-                  <div style={{ padding: '0.65rem 0', borderTop: '1px solid #e2e8f0', marginTop: '0.5rem' }}>
-                    {appliedCoupon ? (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '0.4rem 0.75rem', borderRadius: '6px', fontSize: '0.82rem' }}>
-                        <span style={{ color: '#065f46', fontWeight: 600 }}>
-                          Coupon <strong>{appliedCoupon}</strong> Applied: -{inr(discountPaise)}
+                {hasSelectedStation && selectedStation ? (
+                  <div className="selected-station-summary">
+                    <div className="selected-station-meta">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                        <ShieldCheck size={17} strokeWidth={2} aria-hidden="true" style={{ color: '#15803d' }} />
+                        <strong>{selectedStation.display_name}</strong>
+                        <span className="verified-pill-mini">
+                          {hindi ? 'सत्यापित PESO केंद्र' : 'Verified PESO Station'}
                         </span>
-                        <button
-                          type="button"
-                          onClick={handleRemoveCoupon}
-                          style={{ background: 'none', border: 'none', color: '#b91c1c', cursor: 'pointer', fontWeight: 600, fontSize: '0.78rem' }}
-                        >
-                          {hindi ? 'हटाएँ' : 'Remove'}
-                        </button>
                       </div>
-                    ) : (
-                      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                        <input
-                          type="text"
-                          placeholder={hindi ? 'कूपन / प्रोमो कोड' : 'Have a promo coupon?'}
-                          value={couponInput}
-                          onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                          style={{ padding: '0.35rem 0.6rem', fontSize: '0.82rem', border: '1px solid #cbd5e1', borderRadius: '6px', maxWidth: '180px', textTransform: 'uppercase' }}
-                        />
-                        <button
-                          type="button"
-                          onClick={handleApplyCoupon}
-                          className="btn btn-secondary"
-                          style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem' }}
-                        >
-                          {hindi ? 'लागू करें' : 'Apply'}
-                        </button>
-                        {couponMsg && (
-                          <span style={{ fontSize: '0.78rem', color: couponMsg.isError ? '#dc2626' : '#16a34a' }}>
-                            {couponMsg.text}
-                          </span>
+                      <span className="selected-station-loc">
+                        {[selectedStation.city_or_hub, selectedStation.district, selectedStation.state].filter(Boolean).join(', ')}
+                        {selectedStation.peso_license_no ? ` · PESO: ${selectedStation.peso_license_no}` : ''}
+                      </span>
+                      <span className="selected-station-slot-line">
+                        {hasSelectedSlot
+                          ? (hindi
+                              ? `चयनित स्लॉट: ${serviceDate} (${selectedIsFlagship ? selectedFlagshipSlotObj?.startTime : `${selectedPartnerSlotObj?.slotStartTime}–${selectedPartnerSlotObj?.slotEndTime}`})`
+                              : `Selected Slot: ${serviceDate} (${selectedIsFlagship ? selectedFlagshipSlotObj?.startTime : `${selectedPartnerSlotObj?.slotStartTime}–${selectedPartnerSlotObj?.slotEndTime}`})`)
+                          : (hindi ? 'कृपया समय स्लॉट चुनें' : 'Please pick a time slot')}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-outline choose-station-modal-btn"
+                      onClick={() => {
+                        setModalStation(selectedStation);
+                        setStationModalOpen(true);
+                      }}
+                    >
+                      <SlidersHorizontal size={15} strokeWidth={2} aria-hidden="true" />
+                      <span>{hindi ? 'स्टेशन / स्लॉट बदलें' : 'Change Station / Slot'}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="station-picker-trigger-box">
+                    <div className="station-picker-copy">
+                      <strong>
+                        {stationsLoading
+                          ? (hindi ? 'सत्यापित स्टेशन खोजे जा रहे हैं...' : 'Loading verified PESO testing stations...')
+                          : stations.length > 0
+                            ? (hindi
+                                ? `${stations.length} सत्यापित PESO स्टेशन ऑनलाइन बुकिंग के लिए उपलब्ध हैं`
+                                : `${stations.length} verified PESO station(s) available for online slot booking`)
+                            : (hindi
+                                ? 'अभी कोई ऑनलाइन पार्टनर स्लॉट सक्रिय नहीं है — स्लॉट सहायता अनुरोध भेजें'
+                                : 'No online partner slots active yet — request free slot assistance')}
+                      </strong>
+                      <span>
+                        {hindi
+                          ? 'अपना राज्य/ज़िला चुनें या GPS से नज़दीकी केंद्र खोजें। स्टेशन और स्लॉट चुनने के बाद ही सही शुल्क दिखेगा।'
+                          : 'Filter by State / District or use GPS to find nearby stations. Exact gate tariff and slot fee unlock once both station and slot are chosen.'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-primary choose-station-modal-btn"
+                      onClick={() => setStationModalOpen(true)}
+                    >
+                      <MapPin size={16} strokeWidth={2} aria-hidden="true" />
+                      <span>
+                        {stations.length === 0 && !stationsLoading
+                          ? (hindi ? 'स्लॉट सहायता अनुरोध भेजें' : 'Request Slot Assistance')
+                          : (hindi ? 'टेस्टिंग स्टेशन और स्लॉट चुनें' : 'Choose Testing Station & Slot')}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Price Breakdown & Advance Banner — ONLY shown after BOTH station and slot are chosen */}
+              {hasSelectedStation && hasSelectedSlot && selectedStation && (
+                selectedIsFlagship ? (
+                  publicConfig?.hidePricingUntilVehicleDetails && regNumber.trim().length < 5 ? (
+                    <div style={{ padding: '1rem', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1', textAlign: 'center', margin: '1rem 0' }}>
+                      <span style={{ fontSize: '0.88rem', color: '#64748b', fontWeight: 600 }}>
+                        {hindi ? 'सटीक हाइड्रो टेस्टिंग दरें देखने के लिए कृपया ऊपर वाहन पंजीकरण संख्या दर्ज करें।' : 'Enter vehicle registration number above to unlock certified testing rates.'}
+                      </span>
+                    </div>
+                  ) : selectedCategory && (
+                    <div className="pricing-summary-card">
+                      <div className="pricing-header-row">
+                        <div>
+                          <strong className="summary-title">{vehicleClass} — {cylinderCount} {hindi ? 'सिलेंडर' : 'Cylinder(s)'}</strong>
+                          <span className="summary-subtitle">{hindi ? '300 बार हाइड्रोस्टेटिक स्ट्रेच टेस्टिंग + प्लेट + प्रमाणन' : '300 Bar Hydrostatic Stretch Test + Plate + Certificate'}</span>
+                        </div>
+                      </div>
+
+                      <div className="price-calc-grid">
+                        <div className="calc-item">
+                          <span>{hindi ? 'मूल सेवा शुल्क' : 'Service Fee'}:</span>
+                          <strong>{inr(selectedCategory.basePricePaise)}</strong>
+                        </div>
+                        <div className="calc-item">
+                          <span>GST (18%):</span>
+                          <strong>{inr(selectedCategory.gstPaise)}</strong>
+                        </div>
+                        <div className="calc-item total-item">
+                          <span>{hindi ? 'कुल शुल्क' : 'Total Amount'}:</span>
+                          {discountPaise > 0 ? (
+                            <div style={{ textAlign: 'right' }}>
+                              <span style={{ textDecoration: 'line-through', color: '#94a3b8', fontSize: '0.85rem', marginRight: '0.5rem' }}>
+                                {inr(selectedCategory.totalPaise)}
+                              </span>
+                              <strong className="highlight-price">{inr(finalTotalPaise)}</strong>
+                            </div>
+                          ) : (
+                            <strong className="highlight-price">{inr(selectedCategory.totalPaise)}</strong>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Coupon section */}
+                      <div style={{ padding: '0.65rem 0', borderTop: '1px solid #e2e8f0', marginTop: '0.5rem' }}>
+                        {appliedCoupon ? (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '0.4rem 0.75rem', borderRadius: '6px', fontSize: '0.82rem' }}>
+                            <span style={{ color: '#065f46', fontWeight: 600 }}>
+                              {hindi ? (
+                                <>कूपन <strong>{appliedCoupon}</strong> लागू: -{inr(discountPaise)}</>
+                              ) : (
+                                <>Coupon <strong>{appliedCoupon}</strong> Applied: -{inr(discountPaise)}</>
+                              )}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={handleRemoveCoupon}
+                              style={{ background: 'none', border: 'none', color: '#b91c1c', cursor: 'pointer', fontWeight: 600, fontSize: '0.78rem' }}
+                            >
+                              {hindi ? 'हटाएँ' : 'Remove'}
+                            </button>
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                            <input
+                              type="text"
+                              placeholder={hindi ? 'कूपन / प्रोमो कोड' : 'Have a promo coupon?'}
+                              value={couponInput}
+                              onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                              style={{ padding: '0.35rem 0.6rem', fontSize: '0.82rem', border: '1px solid #cbd5e1', borderRadius: '6px', maxWidth: '180px', textTransform: 'uppercase' }}
+                            />
+                            <button
+                              type="button"
+                              onClick={handleApplyCoupon}
+                              className="btn btn-secondary"
+                              style={{ padding: '0.35rem 0.75rem', fontSize: '0.8rem' }}
+                            >
+                              {hindi ? 'लागू करें' : 'Apply'}
+                            </button>
+                            {couponMsg && (
+                              <span style={{ fontSize: '0.78rem', color: couponMsg.isError ? '#dc2626' : '#16a34a' }}>
+                                {couponMsg.text}
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
-                    )}
-                  </div>
 
-                  {(() => {
-                    const effectiveAdvancePaise = selectedCategory.advancePaise;
-                    if (effectiveAdvancePaise === null || effectiveAdvancePaise === undefined) {
-                      return (
-                        <div className="advance-highlight-banner" style={{ borderColor: '#f59e0b', background: '#fffbeb' }}>
-                          <div className="advance-info">
-                            <span className="adv-tag" style={{ background: '#fef3c7', color: '#92400e' }}>
-                              {hindi ? 'फ़ोन / व्हाट्सएप बुकिंग' : 'Phone / WhatsApp Desk Required'}
-                            </span>
-                            <strong className="adv-amt" style={{ fontSize: '1rem', color: '#92400e' }}>
-                              {hindi ? 'इस श्रेणी की ऑनलाइन बुकिंग अभी बंद है' : 'Online self-service paused for this cylinder tier'}
-                            </strong>
-                            <span className="adv-desc">
-                              {hindi
-                                ? `केंद्र पर कुल देय: ${inr(finalTotalPaise)}। अपॉइंटमेंट हेतु कॉल (${stationPhone}) या WhatsApp करें।`
-                                : `Total tariff ${inr(finalTotalPaise)}. Please call ${stationPhone} or message WhatsApp to book this slot.`}
-                            </span>
+                      {(() => {
+                        const effectiveAdvancePaise = selectedCategory.advancePaise;
+                        if (effectiveAdvancePaise === null || effectiveAdvancePaise === undefined) {
+                          return (
+                            <div className="advance-highlight-banner" style={{ borderColor: '#f59e0b', background: '#fffbeb' }}>
+                              <div className="advance-info">
+                                <span className="adv-tag" style={{ background: '#fef3c7', color: '#92400e' }}>
+                                  {hindi ? 'फ़ोन / व्हाट्सएप बुकिंग' : 'Phone / WhatsApp Desk Required'}
+                                </span>
+                                <strong className="adv-amt" style={{ fontSize: '1rem', color: '#92400e' }}>
+                                  {hindi ? 'इस श्रेणी की ऑनलाइन बुकिंग अभी बंद है' : 'Online self-service paused for this cylinder tier'}
+                                </strong>
+                                <span className="adv-desc">
+                                  {hindi
+                                    ? `केंद्र पर कुल देय: ${inr(finalTotalPaise)}। अपॉइंटमेंट हेतु कॉल (${stationPhone}) या WhatsApp करें।`
+                                    : `Total tariff ${inr(finalTotalPaise)}. Please call ${stationPhone} or message WhatsApp to book this slot.`}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        }
+                        if (effectiveAdvancePaise === 0) {
+                          return (
+                            <div className="advance-highlight-banner" style={{ borderColor: '#16a34a', background: '#f0fdf4' }}>
+                              <div className="advance-info">
+                                <span className="adv-tag" style={{ background: '#dcfce7', color: '#166534' }}>
+                                  {hindi ? 'मुफ़्त ऑनलाइन स्लॉट आरक्षण' : 'Free Online Reservation'}
+                                </span>
+                                <strong className="adv-amt" style={{ color: '#166534' }}>₹0 {activeFeeLabel}</strong>
+                                <span className="adv-desc">
+                                  {hindi
+                                    ? `स्लॉट अभी मुफ़्त बुक करें। पूरी राशि (${inr(finalTotalPaise)}) टेस्टिंग पूर्ण होने पर केंद्र पर देय होगी।`
+                                    : `Reserve your testing slot online for free. Full tariff (${inr(finalTotalPaise)}) payable at the station after handover.`}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        }
+                        const remainingBalancePaise = Math.max(0, finalTotalPaise - effectiveAdvancePaise);
+                        return (
+                          <div className="advance-highlight-banner">
+                            <div className="advance-info">
+                              <span className="adv-tag">{activeFeeLabel}</span>
+                              <strong className="adv-amt">{inr(effectiveAdvancePaise)}</strong>
+                              <span className="adv-desc">
+                                {effectiveAdvancePaise >= finalTotalPaise
+                                  ? (hindi
+                                      ? `कुल ${inr(finalTotalPaise)} का ऑनलाइन भुगतान। स्टेशन पर शून्य देय राशि।`
+                                      : `Full payment of ${inr(finalTotalPaise)} online. Zero balance payable at station.`)
+                                  : (hindi
+                                      ? `${inr(effectiveAdvancePaise)} (${activeFeeLabel}) ऑनलाइन देकर स्लॉट आरक्षित करें। शेष ${inr(remainingBalancePaise)} टेस्टिंग पूर्ण होने पर स्टेशन पर देय होगा।`
+                                      : `Pay ${inr(effectiveAdvancePaise)} (${activeFeeLabel}) online to lock your slot. Remaining ${inr(remainingBalancePaise)} station tariff is payable after inspection.`)}
+                              </span>
+                            </div>
                           </div>
+                        );
+                      })()}
+                    </div>
+                  )
+                ) : (
+                  <div className="pricing-summary-card">
+                    <div className="pricing-header-row">
+                      <div>
+                        <strong className="summary-title">{selectedStation.display_name}</strong>
+                        <span className="summary-subtitle">
+                          {selectedStation.legal_entity_name} · PESO: {selectedStation.peso_license_no}
+                          {selectedStation.peso_valid_until ? ` (${hindi ? 'वैध' : 'Valid'} ${selectedStation.peso_valid_until})` : ''}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="price-calc-grid">
+                      <div className="calc-item">
+                        <span>{hindi ? 'स्टेशन गेट शुल्क (केंद्र पर देय)' : 'Station Gate Tariff (Pay at Station)'}:</span>
+                        <strong>
+                          {partnerTariffInr != null
+                            ? `₹${partnerTariffInr.toLocaleString('en-IN')}`
+                            : (hindi ? 'केंद्र से पुष्टि करें' : 'Confirm at Station')}
+                        </strong>
+                      </div>
+                      <div className="calc-item">
+                        <span>{activeFeeLabel}:</span>
+                        <strong>{partnerFeeInr === 0 ? '₹0' : `₹${partnerFeeInr.toLocaleString('en-IN')}`}</strong>
+                      </div>
+                      <div className="calc-item total-item">
+                        <span>{hindi ? 'चयनित स्लॉट' : 'Selected Window'}:</span>
+                        <strong className="highlight-price">
+                          {serviceDate} ({selectedPartnerSlotObj?.slotStartTime})
+                        </strong>
+                      </div>
+                    </div>
+
+                    {partnerFeeInr === 0 ? (
+                      <div className="advance-highlight-banner" style={{ borderColor: '#16a34a', background: '#f0fdf4' }}>
+                        <div className="advance-info">
+                          <span className="adv-tag" style={{ background: '#dcfce7', color: '#166534' }}>
+                            {hindi ? 'मुफ़्त ऑनलाइन स्लॉट आरक्षण' : 'Free Online Reservation'}
+                          </span>
+                          <strong className="adv-amt" style={{ color: '#166534' }}>₹0 {activeFeeLabel}</strong>
+                          <span className="adv-desc">
+                            {hindi
+                              ? 'ऑनलाइन शुल्क शून्य है। टेस्टिंग पूर्ण होने पर स्टेशन गेट शुल्क सीधे केंद्र पर अदा करें।'
+                              : 'Zero online booking fee. Pay the station gate tariff directly at the testing station after inspection.'}
+                          </span>
                         </div>
-                      );
-                    }
-                    if (effectiveAdvancePaise === 0) {
-                      return (
-                        <div className="advance-highlight-banner" style={{ borderColor: '#16a34a', background: '#f0fdf4' }}>
-                          <div className="advance-info">
-                            <span className="adv-tag" style={{ background: '#dcfce7', color: '#166534' }}>
-                              {hindi ? 'मुफ़्त ऑनलाइन स्लॉट आरक्षण' : 'Free Online Reservation'}
-                            </span>
-                            <strong className="adv-amt" style={{ color: '#166534' }}>₹0 {activeFeeLabel}</strong>
-                            <span className="adv-desc">
-                              {hindi
-                                ? `स्लॉट अभी मुफ़्त बुक करें। पूरी राशि (${inr(finalTotalPaise)}) टेस्टिंग पूर्ण होने पर केंद्र पर देय होगी।`
-                                : `Reserve your testing slot online for free. Full tariff (${inr(finalTotalPaise)}) payable at the station after handover.`}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    }
-                    const remainingBalancePaise = Math.max(0, finalTotalPaise - effectiveAdvancePaise);
-                    return (
+                      </div>
+                    ) : (
                       <div className="advance-highlight-banner">
                         <div className="advance-info">
                           <span className="adv-tag">{activeFeeLabel}</span>
-                          <strong className="adv-amt">{inr(effectiveAdvancePaise)}</strong>
+                          <strong className="adv-amt">₹{partnerFeeInr.toLocaleString('en-IN')}</strong>
                           <span className="adv-desc">
-                            {effectiveAdvancePaise >= finalTotalPaise
-                              ? (hindi
-                                  ? `कुल ${inr(finalTotalPaise)} का ऑनलाइन भुगतान। स्टेशन पर शून्य देय राशि।`
-                                  : `Full payment of ${inr(finalTotalPaise)} online. Zero balance payable at station.`)
-                              : (hindi
-                                  ? `${inr(effectiveAdvancePaise)} (${activeFeeLabel}) ऑनलाइन देकर स्लॉट आरक्षित करें। शेष ${inr(remainingBalancePaise)} टेस्टिंग पूर्ण होने पर स्टेशन पर देय होगा।`
-                                  : `Pay ${inr(effectiveAdvancePaise)} (${activeFeeLabel}) online to lock your slot. Remaining ${inr(remainingBalancePaise)} station tariff is payable after inspection.`)}
+                            {hindi
+                              ? `स्लॉट लॉक करने हेतु ₹${partnerFeeInr} (${activeFeeLabel}) ऑनलाइन दें। स्टेशन शुल्क सीधे केंद्र पर देय होगा।`
+                              : `Pay ₹${partnerFeeInr} (${activeFeeLabel}) online to lock your slot. Station gate tariff is paid directly at the station.`}
                           </span>
                         </div>
                       </div>
-                    );
-                  })()}
-                </div>
+                    )}
+                  </div>
+                )
               )}
 
               {/* Terms, 12-Hour Free Cancellation & Reciprocal Refund Checkbox */}
@@ -1128,7 +1838,13 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   type="submit"
                   aria-label="Book Testing Slot"
                   className="btn btn-primary submit-book-btn"
-                  disabled={isSubmitting || !selectedSlotId || !termsAccepted || selectedCategory?.advancePaise === null || selectedCategory?.advancePaise === undefined}
+                  disabled={
+                    isSubmitting ||
+                    !hasSelectedStation ||
+                    !hasSelectedSlot ||
+                    !termsAccepted ||
+                    (selectedIsFlagship && (selectedCategory?.advancePaise === null || selectedCategory?.advancePaise === undefined))
+                  }
                 >
                   {isSubmitting ? (
                     <span>{hindi ? 'स्लॉट सुरक्षित हो रहा है...' : 'Reserving Appointment Slot...'}</span>
@@ -1138,6 +1854,77 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                 </button>
               </div>
             </form>
+          ) : partnerReserveResult ? (
+            <div className="verified-confirmation-pane">
+              <div className="success-icon-badge">✓</div>
+              <h3 className="success-title">
+                {partnerReserveResult.status === 'CONFIRMED'
+                  ? (hindi ? 'स्लॉट कन्फर्म — केंद्र पर भुगतान करें' : 'Booking Confirmed — Pay at Station')
+                  : (hindi ? 'स्लॉट आरक्षित — ऑनलाइन शुल्क पूरा करें' : 'Slot Reserved — Complete Online Slot Fee')}
+              </h3>
+              <p className="success-desc">
+                {partnerReserveResult.status === 'CONFIRMED'
+                  ? (hindi
+                      ? 'आपका टेस्टिंग स्लॉट मुफ़्त आरक्षित हो गया है। कृपया टेस्टिंग पूर्ण होने पर स्टेशन काउंटर पर शुल्क अदा करें।'
+                      : 'Your testing slot is confirmed with zero online booking fee. Pay station gate tariff directly at the station after inspection.')
+                  : (hindi
+                      ? 'आपका स्लॉट आरक्षित है। नीचे दिए गए UPI QR से ऑनलाइन शुल्क पूरा करें और स्टेशन पर बुकिंग आईडी दिखाएँ।'
+                      : 'Your slot is reserved. Complete the online platform slot fee via UPI below and present your booking reference at the station.')}
+              </p>
+
+              <div className="booking-receipt-box">
+                <div className="receipt-row">
+                  <span>{hindi ? 'बुकिंग आईडी' : 'Booking ID'}:</span>
+                  <strong className="font-mono-num">{partnerReserveResult.bookingId}</strong>
+                </div>
+                <div className="receipt-row">
+                  <span>{hindi ? 'टेस्टिंग स्टेशन' : 'Testing Station'}:</span>
+                  <strong>{partnerReserveResult.stationName}</strong>
+                </div>
+                <div className="receipt-row">
+                  <span>{hindi ? 'वाहन नंबर' : 'Vehicle Reg'}:</span>
+                  <strong className="font-mono-num">{partnerReserveResult.vehicleRegistration}</strong>
+                </div>
+                <div className="receipt-row">
+                  <span>{hindi ? 'तारीख व समय' : 'Slot Window'}:</span>
+                  <strong>{partnerReserveResult.slotDate} ({partnerReserveResult.slotTimeWindow})</strong>
+                </div>
+                <div className="receipt-row">
+                  <span>{hindi ? 'स्टेशन गेट पर देय' : 'Payable at Station Gate'}:</span>
+                  <strong>₹{Number(partnerReserveResult.stationPayableInr ?? 0).toLocaleString('en-IN')}</strong>
+                </div>
+                <div className="receipt-row">
+                  <span>{partnerReserveResult.platformFeeLabelSnapshot || activeFeeLabel}:</span>
+                  <strong>₹{Number(partnerReserveResult.platformFeeInr ?? 0).toLocaleString('en-IN')}</strong>
+                </div>
+              </div>
+
+              {partnerReserveResult.status === 'PENDING' && (partnerReserveResult.upiQrDataUrl || partnerReserveResult.upiUri) && (
+                <div className="upi-qr-box" style={{ margin: '0 auto 1.25rem', maxWidth: '280px' }}>
+                  {partnerReserveResult.upiQrDataUrl && (
+                    <div className="qr-img-wrap">
+                      <img src={partnerReserveResult.upiQrDataUrl} alt="UPI Payment QR" className="qr-img" width={180} height={180} />
+                    </div>
+                  )}
+                  <span className="qr-caption">{hindi ? 'किसी भी UPI ऐप से स्कैन करें' : 'Scan with GPay, PhonePe, Paytm'}</span>
+                  {partnerReserveResult.upiUri && (
+                    <a href={partnerReserveResult.upiUri} className="btn btn-outline upi-intent-btn">
+                      <Smartphone size={16} strokeWidth={2} aria-hidden="true" />
+                      <span>{hindi ? 'UPI ऐप में खोलें' : 'Pay via UPI App'}</span>
+                    </a>
+                  )}
+                </div>
+              )}
+
+              <div className="arrival-tip-banner" role="note">
+                <Info size={16} strokeWidth={2} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>
+                  {hindi
+                    ? 'स्टेशन पर लगभग खाली CNG टैंक (आखिरी 5 किमी पेट्रोल पर चलाएं) और खाली डिक्की (बूट) के साथ आएं।'
+                    : 'Arrive with near-empty CNG (switch to petrol for the last 5 km) and keep your boot empty.'}
+                </span>
+              </div>
+            </div>
           ) : holdResult.reservationState === 'CONFIRMED' && (holdResult.pricing?.advancePaise ?? 0) === 0 ? (
             <div className="verified-confirmation-pane">
               <div className="success-icon-badge">✓</div>
@@ -1154,6 +1941,12 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   <span>{hindi ? 'बुकिंग कोड' : 'Booking Code'}:</span>
                   <strong>{holdResult?.bookingCode}</strong>
                 </div>
+                {selectedStation && (
+                  <div className="receipt-row">
+                    <span>{hindi ? 'टेस्टिंग स्टेशन' : 'Station'}:</span>
+                    <strong>{selectedStation.display_name}</strong>
+                  </div>
+                )}
                 <div className="receipt-row">
                   <span>{hindi ? 'वाहन नंबर' : 'Vehicle Reg'}:</span>
                   <strong className="font-mono-num">{regNumber}</strong>
@@ -1163,9 +1956,18 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   <strong>{inr(holdResult?.pricing?.balancePaise ?? holdResult?.pricing?.totalPaise ?? finalTotalPaise)}</strong>
                 </div>
               </div>
+
+              <div className="arrival-tip-banner" role="note">
+                <Info size={16} strokeWidth={2} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>
+                  {hindi
+                    ? 'स्टेशन पर लगभग खाली CNG टैंक (आखिरी 5 किमी पेट्रोल पर चलाएं) और खाली डिक्की (बूट) के साथ आएं।'
+                    : 'Arrive with near-empty CNG (switch to petrol for the last 5 km) and keep your boot empty.'}
+                </span>
+              </div>
             </div>
           ) : !evidenceSubmitted ? (
-            /* STEP 2: HOLD CREATED — UPI PAYMENT & UTR SUBMISSION */
+            /* HOLD CREATED — UPI PAYMENT & UTR SUBMISSION */
             <div className="hold-confirmation-card">
               <div className="hold-header">
                 <span className="metric-chip metric-amber" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
@@ -1216,7 +2018,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                       />
                     </div>
                   ) : (
-                    <div className="qr-placeholder">QR Code</div>
+                    <div className="qr-placeholder">{hindi ? 'QR कोड' : 'QR Code'}</div>
                   )}
                   <span className="qr-caption">{hindi ? 'किसी भी UPI ऐप से स्कैन करें' : 'Scan with GPay, PhonePe, Paytm'}</span>
 
@@ -1262,7 +2064,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
               </div>
             </div>
           ) : (
-            /* STEP 3: EVIDENCE SUBMITTED CONFIRMATION */
+            /* UTR EVIDENCE SUBMITTED CONFIRMATION */
             <div className="verified-confirmation-pane">
               <div className="success-icon-badge">✓</div>
               <h3 className="success-title">{hindi ? `${activeFeeLabel} संदर्भ दर्ज — सत्यापन लंबित` : `${activeFeeLabel} Submitted — Pending Verification`}</h3>
@@ -1291,14 +2093,28 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   <span>{hindi ? 'तारीख व समय' : 'Slot Time'}:</span>
                   <strong>{serviceDate}</strong>
                 </div>
-                <div className="receipt-row">
-                  <span>{hindi ? 'स्थान' : 'Station'}:</span>
-                  <strong>{stationCity}, Haryana</strong>
-                </div>
+                {selectedStation && (
+                  <div className="receipt-row">
+                    <span>{hindi ? 'स्थान' : 'Station'}:</span>
+                    <strong>
+                      {selectedStation.display_name}
+                      {selectedStation.district ? ` (${selectedStation.district})` : ''}
+                    </strong>
+                  </div>
+                )}
                 <div className="receipt-row">
                   <span>{hindi ? 'रद्दीकरण नीति' : 'Cancellation Policy'}:</span>
                   <strong style={{ color: '#0f172a' }}>{hindi ? '12 घंटे पहले तक निःशुल्क (रिफंड नीति अनुसार)' : '12h Free Cancel / 100% Station-Fault Refund'}</strong>
                 </div>
+              </div>
+
+              <div className="arrival-tip-banner" role="note" style={{ marginBottom: '1rem' }}>
+                <Info size={16} strokeWidth={2} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>
+                  {hindi
+                    ? 'स्टेशन पर लगभग खाली CNG टैंक (आखिरी 5 किमी पेट्रोल पर चलाएं) और खाली डिक्की (बूट) के साथ आएं।'
+                    : 'Arrive with near-empty CNG (switch to petrol for the last 5 km) and keep your boot empty.'}
+                </span>
               </div>
 
               <div className="next-steps-guide">
@@ -1311,6 +2127,376 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* STEP 4 MODAL / BOTTOM-SHEET: CHOOSE TESTING STATION & SLOT */}
+      {stationModalOpen && (
+        <div
+          className="station-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={hindi ? 'टेस्टिंग स्टेशन और स्लॉट चुनें' : 'Choose Testing Station & Slot'}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setStationModalOpen(false);
+          }}
+        >
+          <div className="station-modal-sheet">
+            <div className="station-modal-header">
+              <div>
+                <span className="modal-step-tag">{hindi ? 'चरण 4 · सत्यापित PESO नेटवर्क' : 'Step 4 · Verified PESO Network'}</span>
+                <h3>{hindi ? 'टेस्टिंग स्टेशन और स्लॉट चुनें' : 'Choose Testing Station & Slot'}</h3>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn"
+                aria-label={hindi ? 'बंद करें' : 'Close'}
+                onClick={() => setStationModalOpen(false)}
+              >
+                <X size={18} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* Filters: State -> District/City + GPS + Sort */}
+            <div className="station-modal-filters">
+              <div className="filter-select-wrap">
+                <label htmlFor="booking-state-select">{hindi ? 'राज्य' : 'State'}</label>
+                <select
+                  id="booking-state-select"
+                  value={stateFilter}
+                  onChange={(e) => {
+                    setStateFilter(e.target.value);
+                    setDistrictFilter('');
+                  }}
+                >
+                  <option value="">{hindi ? 'सभी राज्य' : 'All States'}</option>
+                  {facets.states.map((st) => (
+                    <option key={st} value={st}>{st}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="filter-select-wrap">
+                <label htmlFor="booking-district-select">{hindi ? 'ज़िला / शहर' : 'District / City'}</label>
+                <select
+                  id="booking-district-select"
+                  value={districtFilter}
+                  onChange={(e) => setDistrictFilter(e.target.value)}
+                >
+                  <option value="">{hindi ? 'सभी ज़िले' : 'All Districts / Cities'}</option>
+                  {(stateFilter
+                    ? facets.districtsByState[stateFilter] || []
+                    : Array.from(new Set(Object.values(facets.districtsByState).flat())).sort()
+                  ).map((dist) => (
+                    <option key={dist} value={dist}>{dist}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="filter-select-wrap">
+                <label htmlFor="booking-sort-select">{hindi ? 'क्रमबद्ध करें' : 'Sort By'}</label>
+                <select
+                  id="booking-sort-select"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as 'distance' | 'price' | 'next_available')}
+                >
+                  <option value="distance">{hindi ? 'दूरी (नज़दीकी)' : 'Distance (Nearest)'}</option>
+                  <option value="price">{hindi ? 'कीमत (कम से ज़्यादा)' : 'Price (Low to High)'}</option>
+                  <option value="next_available">{hindi ? 'अगली उपलब्ध तारीख' : 'Next Available Date'}</option>
+                </select>
+              </div>
+
+              <div className="filter-gps-wrap">
+                <button type="button" className="btn btn-outline gps-btn" onClick={handleUseGps}>
+                  <Navigation size={15} strokeWidth={2} aria-hidden="true" />
+                  <span>{hindi ? 'नज़दीकी (GPS उपयोग करें)' : 'Nearby (Use GPS)'}</span>
+                </button>
+              </div>
+            </div>
+            {gpsStatus && <div className="gps-status-note">{gpsStatus}</div>}
+
+            {/* Verified Station List */}
+            <div className="station-modal-body">
+              {stationsLoading ? (
+                <div className="loading-slots-notice">
+                  <span className="spinner"></span> {hindi ? 'सत्यापित स्टेशन लोड हो रहे हैं...' : 'Loading verified stations...'}
+                </div>
+              ) : stationsError ? (
+                <div className="form-error-banner">{stationsError}</div>
+              ) : stations.length === 0 ? (
+                <div className="honest-assistance-box">
+                  <h4>{hindi ? 'इस क्षेत्र में अभी कोई ऑनलाइन पार्टनर स्लॉट नहीं मिला' : 'No Verified Online Partner Slots Available Here Yet'}</h4>
+                  <p>
+                    {hindi
+                      ? 'हम नकली स्लॉट नहीं दिखाते। अपना शहर और WhatsApp नंबर भेजें — हमारी टीम नज़दीकी सक्रिय PESO केंद्र से आपका स्लॉट पक्का करवाएगी।'
+                      : 'We never show unverified slots. Request Slot Assistance below and our team will coordinate an appointment at a verified PESO testing centre near you.'}
+                  </p>
+                  {assistanceResult ? (
+                    <div className="assistance-success-banner" role="status">
+                      <CheckCircle2 size={16} strokeWidth={2} aria-hidden="true" />
+                      <span>{assistanceResult}</span>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleRequestAssistance} className="assistance-form-grid">
+                      <input
+                        type="text"
+                        placeholder={hindi ? 'आपका शहर / ज़िला (उदा. रेवाड़ी, गुरुग्राम)' : 'Your Town / District (e.g. Rewari, Gurugram)'}
+                        value={assistanceArea || districtFilter || stateFilter}
+                        onChange={(e) => setAssistanceArea(e.target.value)}
+                        className="form-input"
+                        required
+                      />
+                      <input
+                        type="tel"
+                        maxLength={10}
+                        placeholder={hindi ? '10-अंकों का WhatsApp / मोबाइल नंबर' : '10-digit WhatsApp / Mobile Number'}
+                        value={assistancePhone || customerPhone}
+                        onChange={(e) => setAssistancePhone(e.target.value.replace(/\D/g, ''))}
+                        className="form-input font-mono-num"
+                        required
+                      />
+                      <button type="submit" className="btn btn-primary" disabled={assistanceSubmitting}>
+                        {assistanceSubmitting
+                          ? '...'
+                          : (hindi ? 'स्लॉट सहायता अनुरोध भेजें' : 'Request Slot Assistance')}
+                      </button>
+                      {assistanceError && <div className="form-error-banner">{assistanceError}</div>}
+                    </form>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="modal-stations-list">
+                    {stations.map((st) => {
+                      const isChosen = modalStation?.id === st.id;
+                      const gatePrice =
+                        partnerVehicleClass === 'CAR'
+                          ? st.car_station_tariff_inr
+                          : (st.truck_station_tariff_per_cyl_inr ?? st.car_station_tariff_inr);
+                      const slotFee =
+                        st.fee_model === 'CUSTOMER_PLATFORM_FEE'
+                          ? partnerVehicleClass === 'CAR'
+                            ? Number(st.car_platform_fee_inr ?? st.platform_fee_inr ?? 0)
+                            : Number(st.truck_platform_fee_inr ?? 499)
+                          : 0;
+                      return (
+                        <button
+                          type="button"
+                          key={st.id}
+                          className={`modal-station-card ${isChosen ? 'selected' : ''}`}
+                          onClick={() => {
+                            setModalStation(st);
+                            setSelectedStation(st);
+                            setHasUserSelectedDate(true);
+                            setSelectedSlotId(null);
+                            setSelectedPartnerSlotCode('');
+                          }}
+                        >
+                          <div className="mst-top">
+                            <div>
+                              <strong>{st.display_name}</strong>
+                              <span className="mst-loc">
+                                {[st.city_or_hub, st.district, st.state].filter(Boolean).join(', ')}
+                              </span>
+                            </div>
+                            <span className="verified-pill-mini">
+                              {hindi ? 'सत्यापित' : 'Verified'}
+                            </span>
+                          </div>
+                          <div className="mst-meta-row">
+                            <span>PESO: {st.peso_license_no}</span>
+                            {st.distance_km != null && <span>~{st.distance_km} km</span>}
+                            {st.next_available_date && (
+                              <span>{hindi ? 'अगला स्लॉट:' : 'Next:'} {st.next_available_date}</span>
+                            )}
+                          </div>
+                          <div className="mst-price-row">
+                            <span>
+                              {hindi ? 'गेट शुल्क:' : 'Gate Tariff:'}{' '}
+                              <strong>
+                                {gatePrice != null
+                                  ? partnerVehicleClass === 'TRUCK_BUS'
+                                    ? `₹${gatePrice}/cyl`
+                                    : `₹${gatePrice}`
+                                  : (hindi ? 'कॉल पर पूछें' : 'Call for Price')}
+                              </strong>
+                            </span>
+                            <span>
+                              {hindi ? 'ऑनलाइन शुल्क:' : 'Slot Fee:'}{' '}
+                              <strong>{slotFee === 0 ? (hindi ? 'मुफ़्त (₹0)' : 'Free (₹0)') : `₹${slotFee}`}</strong>
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Date & Slot Picker inside Modal */}
+                  {modalStation && (
+                    <div className="modal-slot-picker">
+                      <h4>
+                        {hindi
+                          ? `${modalStation.display_name} — तारीख और समय चुनें`
+                          : `${modalStation.display_name} — Pick Date & Time Slot`}
+                      </h4>
+                      <div className="date-pills-row modal-date-pills">
+                        {quickDates.map((qd) => (
+                          <button
+                            type="button"
+                            key={qd.dateStr}
+                            className={`date-pill ${serviceDate === qd.dateStr ? 'selected' : ''}`}
+                            onClick={() => {
+                              setServiceDate(qd.dateStr);
+                              setHasUserSelectedDate(true);
+                            }}
+                          >
+                            {qd.label}
+                          </button>
+                        ))}
+                        <input
+                          type="date"
+                          aria-label={hindi ? 'तारीख चुनें' : 'Choose date'}
+                          min={todayInIndia()}
+                          max={addDays(todayInIndia(), 30)}
+                          value={serviceDate}
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              setServiceDate(e.target.value);
+                              setHasUserSelectedDate(true);
+                            }
+                          }}
+                          className="modal-date-input font-mono-num"
+                        />
+                      </div>
+
+                      {modalStation.id === 'hsr-primary' && modalStation.is_owned_by_hsr ? (
+                        loadingAvailability ? (
+                          <div className="loading-slots-notice">
+                            <span className="spinner"></span> {hindi ? 'स्लॉट लोड हो रहे हैं...' : 'Loading slots...'}
+                          </div>
+                        ) : dateSlots.length === 0 ? (
+                          <div className="no-slots-alert">
+                            <p>{hindi ? 'इस तारीख पर स्लॉट उपलब्ध नहीं हैं। कृपया अन्य तारीख चुनें।' : 'No online slots open on this date. Please select another date.'}</p>
+                          </div>
+                        ) : (
+                          <div className="slots-selection-container">
+                            <div className="hour-pills-row">
+                              {availableHours.map((hr) => (
+                                <button
+                                  type="button"
+                                  key={hr}
+                                  className={`hour-btn ${selectedHour === hr ? 'active' : ''}`}
+                                  onClick={() => setSelectedHour(hr)}
+                                >
+                                  {formatHourOption(hr, locale)}
+                                </button>
+                              ))}
+                            </div>
+                            <div className="slot-cards-grid">
+                              {activeSlots.map((slot) => (
+                                <button
+                                  type="button"
+                                  key={slot.slotSnapshotId}
+                                  className={`slot-card ${selectedSlotId === slot.slotSnapshotId ? 'selected' : ''}`}
+                                  onClick={() => {
+                                    setSelectedStation(modalStation);
+                                    setSelectedSlotId(slot.slotSnapshotId);
+                                  }}
+                                >
+                                  <span className="slot-time font-mono-num">{slot.startTime}</span>
+                                  <span className="slot-bay-tag">
+                                    <span className="metric-chip metric-pass">{slot.dayRemaining} {hindi ? 'स्लॉट' : 'slots'}</span>
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )
+                      ) : loadingPartnerSlots ? (
+                        <div className="loading-slots-notice">
+                          <span className="spinner"></span> {hindi ? 'स्टेशन स्लॉट लोड हो रहे हैं...' : 'Loading station slots...'}
+                        </div>
+                      ) : availablePartnerSlots.length === 0 ? (
+                        <div className="honest-assistance-box" style={{ marginTop: '0.75rem' }}>
+                          <p>
+                            {hindi
+                              ? 'इस तारीख पर कोई स्लॉट खुला नहीं है (सोमवार–शुक्रवार कार्यदिवस कोटा लागू है)। दूसरी तारीख चुनें या सहायता अनुरोध भेजें:'
+                              : 'No slots open on this date (Mon–Fri weekday quotas apply). Pick another weekday or request slot assistance:'}
+                          </p>
+                          {assistanceResult ? (
+                            <div className="assistance-success-banner" role="status">
+                              <CheckCircle2 size={16} strokeWidth={2} aria-hidden="true" />
+                              <span>{assistanceResult}</span>
+                            </div>
+                          ) : (
+                            <form onSubmit={handleRequestAssistance} className="assistance-form-grid">
+                              <input
+                                type="text"
+                                placeholder={hindi ? 'आपका शहर / ज़िला' : 'Your Town / District'}
+                                value={assistanceArea || modalStation.district || districtFilter}
+                                onChange={(e) => setAssistanceArea(e.target.value)}
+                                className="form-input"
+                                required
+                              />
+                              <input
+                                type="tel"
+                                maxLength={10}
+                                placeholder={hindi ? '10-अंकों का WhatsApp नंबर' : '10-digit WhatsApp Number'}
+                                value={assistancePhone || customerPhone}
+                                onChange={(e) => setAssistancePhone(e.target.value.replace(/\D/g, ''))}
+                                className="form-input font-mono-num"
+                                required
+                              />
+                              <button type="submit" className="btn btn-secondary" disabled={assistanceSubmitting}>
+                                {assistanceSubmitting
+                                  ? '...'
+                                  : (hindi ? 'स्लॉट सहायता अनुरोध भेजें' : 'Request Slot Assistance')}
+                              </button>
+                            </form>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="slot-cards-grid">
+                          {availablePartnerSlots.map((slot) => (
+                            <button
+                              type="button"
+                              key={slot.slotCode}
+                              className={`slot-card ${selectedPartnerSlotCode === slot.slotCode ? 'selected' : ''}`}
+                              onClick={() => {
+                                setSelectedStation(modalStation);
+                                setSelectedPartnerSlotCode(slot.slotCode);
+                              }}
+                            >
+                              <span className="slot-time font-mono-num">{slot.slotStartTime} – {slot.slotEndTime}</span>
+                              <span className="slot-bay-tag">
+                                <span className="metric-chip metric-pass">
+                                  {slot.remainingVehicles} {hindi ? 'स्लॉट' : 'slots'}
+                                </span>
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="station-modal-footer">
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ width: '100%' }}
+                disabled={!hasSelectedStation || !hasSelectedSlot}
+                onClick={() => setStationModalOpen(false)}
+              >
+                {hasSelectedStation && hasSelectedSlot
+                  ? (hindi ? 'चयनित स्टेशन व स्लॉट पक्का करें' : 'Confirm Selected Station & Slot')
+                  : (hindi ? 'जारी रखने के लिए स्टेशन और स्लॉट चुनें' : 'Select a Station and Time Slot to Continue')}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -2146,6 +3332,394 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
           font-size: 0.85rem;
         }
 
+        .date-pills-row::-webkit-scrollbar,
+        .hour-pills-row::-webkit-scrollbar {
+          display: none;
+        }
+
+        .date-pills-row,
+        .hour-pills-row {
+          scrollbar-width: none;
+          -ms-overflow-style: none;
+          scroll-snap-type: x proximity;
+        }
+
+        .date-pill,
+        .hour-btn {
+          scroll-snap-align: start;
+        }
+
+        .twin-icng-chip-row {
+          margin-top: 0.65rem;
+          display: flex;
+          flex-wrap: wrap;
+          gap: 0.5rem;
+        }
+
+        .twin-icng-chip {
+          background: #f8fafc;
+          border: 1.5px solid #cbd5e1;
+          border-radius: 999px;
+          padding: 0.4rem 0.9rem;
+          font-size: 0.82rem;
+          font-weight: 700;
+          color: var(--color-navy-900);
+          cursor: pointer;
+          transition: all 0.15s ease;
+        }
+
+        .twin-icng-chip:hover {
+          border-color: var(--color-steel-600);
+        }
+
+        .twin-icng-chip.selected {
+          background: #fff7ed;
+          border-color: var(--color-action);
+          color: var(--color-action-active);
+          box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.16);
+        }
+
+        .extra-cyl-notice {
+          margin-top: 0.85rem;
+          padding: 0.75rem 1rem;
+          background: #eff6ff;
+          border: 1px solid #bfdbfe;
+          border-radius: var(--radius-md);
+          color: #1e40af;
+          font-size: 0.84rem;
+          display: flex;
+          align-items: flex-start;
+          gap: 0.5rem;
+        }
+
+        .station-picker-trigger-box,
+        .selected-station-summary {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 1rem;
+          flex-wrap: wrap;
+          padding: 1.1rem 1.25rem;
+          background: #f8fafc;
+          border: 1.5px solid #cbd5e1;
+          border-radius: var(--radius-md);
+        }
+
+        .selected-station-summary {
+          background: #f0fdf4;
+          border-color: #86efac;
+        }
+
+        .station-picker-copy,
+        .selected-station-meta {
+          display: flex;
+          flex-direction: column;
+          gap: 0.25rem;
+          flex: 1;
+          min-width: 220px;
+        }
+
+        .station-picker-copy strong,
+        .selected-station-meta strong {
+          font-size: 0.98rem;
+          color: var(--color-navy-900);
+        }
+
+        .station-picker-copy span,
+        .selected-station-loc {
+          font-size: 0.82rem;
+          color: var(--color-slate-600);
+        }
+
+        .selected-station-slot-line {
+          font-size: 0.85rem;
+          font-weight: 700;
+          color: #166534;
+          margin-top: 0.15rem;
+        }
+
+        .verified-pill-mini {
+          background: #dcfce7;
+          color: #166534;
+          font-size: 0.72rem;
+          font-weight: 800;
+          padding: 0.15rem 0.55rem;
+          border-radius: 999px;
+          text-transform: uppercase;
+        }
+
+        .choose-station-modal-btn {
+          min-height: 44px;
+          white-space: nowrap;
+        }
+
+        .arrival-tip-banner {
+          display: flex;
+          align-items: flex-start;
+          gap: 0.55rem;
+          max-width: 500px;
+          margin: 0 auto;
+          padding: 0.85rem 1rem;
+          background: #fffbeb;
+          border: 1px solid #fde68a;
+          border-radius: var(--radius-md);
+          color: #92400e;
+          font-size: 0.88rem;
+          font-weight: 600;
+          text-align: left;
+          line-height: 1.45;
+        }
+
+        /* Step 4 Station & Slot Bottom-Sheet / Modal */
+        .station-modal-backdrop {
+          position: fixed;
+          inset: 0;
+          background: rgba(10, 17, 40, 0.72);
+          backdrop-filter: blur(4px);
+          z-index: 10050;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 1rem;
+        }
+
+        .station-modal-sheet {
+          background: #ffffff;
+          border-radius: 18px;
+          width: 100%;
+          max-width: 760px;
+          max-height: 90vh;
+          display: flex;
+          flex-direction: column;
+          box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35);
+          overflow: hidden;
+        }
+
+        .station-modal-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 1rem;
+          padding: 1.15rem 1.35rem;
+          border-bottom: 1px solid #e2e8f0;
+        }
+
+        .modal-step-tag {
+          display: block;
+          font-size: 0.72rem;
+          font-weight: 800;
+          text-transform: uppercase;
+          letter-spacing: 0.05em;
+          color: var(--color-action);
+          margin-bottom: 0.15rem;
+        }
+
+        .station-modal-header h3 {
+          margin: 0;
+          font-size: 1.2rem;
+          color: var(--color-navy-900);
+        }
+
+        .modal-close-btn {
+          width: 36px;
+          height: 36px;
+          border-radius: 50%;
+          border: 1px solid #e2e8f0;
+          background: #f8fafc;
+          color: #475569;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          flex-shrink: 0;
+        }
+
+        .station-modal-filters {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 0.65rem;
+          padding: 0.9rem 1.35rem;
+          background: #f8fafc;
+          border-bottom: 1px solid #e2e8f0;
+          align-items: end;
+        }
+
+        .filter-select-wrap {
+          display: flex;
+          flex-direction: column;
+          gap: 0.25rem;
+        }
+
+        .filter-select-wrap label {
+          font-size: 0.74rem;
+          font-weight: 700;
+          color: var(--color-slate-600);
+        }
+
+        .filter-select-wrap select {
+          height: 40px;
+          padding: 0 0.6rem;
+          border: 1px solid #cbd5e1;
+          border-radius: 8px;
+          background: #ffffff;
+          font-size: 0.84rem;
+          color: var(--color-navy-900);
+          width: 100%;
+          min-width: 0;
+        }
+
+        .filter-gps-wrap {
+          display: flex;
+        }
+
+        .gps-btn {
+          width: 100%;
+          min-height: 40px;
+          font-size: 0.82rem;
+          padding: 0.4rem 0.65rem;
+          justify-content: center;
+        }
+
+        .gps-status-note {
+          padding: 0.4rem 1.35rem;
+          font-size: 0.78rem;
+          color: #0369a1;
+          background: #f0f9ff;
+          border-bottom: 1px solid #bae6fd;
+        }
+
+        .station-modal-body {
+          padding: 1.15rem 1.35rem;
+          overflow-y: auto;
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+          gap: 1rem;
+        }
+
+        .modal-stations-list {
+          display: grid;
+          gap: 0.75rem;
+        }
+
+        .modal-station-card {
+          width: 100%;
+          text-align: left;
+          padding: 0.9rem 1rem;
+          border: 1.5px solid #e2e8f0;
+          border-radius: 12px;
+          background: #ffffff;
+          cursor: pointer;
+          display: flex;
+          flex-direction: column;
+          gap: 0.45rem;
+          transition: all 0.15s ease;
+        }
+
+        .modal-station-card:hover {
+          border-color: var(--color-steel-600);
+        }
+
+        .modal-station-card.selected {
+          border-color: var(--color-action);
+          background: #fff7ed;
+          box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.18);
+        }
+
+        .mst-top {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 0.5rem;
+        }
+
+        .mst-top strong {
+          display: block;
+          font-size: 0.96rem;
+          color: var(--color-navy-900);
+        }
+
+        .mst-loc {
+          display: block;
+          font-size: 0.8rem;
+          color: var(--color-slate-600);
+        }
+
+        .mst-meta-row,
+        .mst-price-row {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 0.75rem;
+          font-size: 0.8rem;
+          color: var(--color-slate-700);
+        }
+
+        .modal-slot-picker {
+          border-top: 1px solid #e2e8f0;
+          padding-top: 1rem;
+        }
+
+        .modal-slot-picker h4 {
+          margin: 0 0 0.75rem;
+          font-size: 0.98rem;
+          color: var(--color-navy-900);
+        }
+
+        .modal-date-input {
+          height: 38px;
+          padding: 0 0.65rem;
+          border: 1px solid #cbd5e1;
+          border-radius: 8px;
+          font-size: 0.82rem;
+          flex-shrink: 0;
+        }
+
+        .honest-assistance-box {
+          padding: 1rem;
+          background: #f8fafc;
+          border: 1px dashed #94a3b8;
+          border-radius: 12px;
+        }
+
+        .honest-assistance-box h4 {
+          margin: 0 0 0.35rem;
+          font-size: 0.96rem;
+          color: var(--color-navy-900);
+        }
+
+        .honest-assistance-box p {
+          margin: 0 0 0.85rem;
+          font-size: 0.84rem;
+          color: var(--color-slate-600);
+          line-height: 1.45;
+        }
+
+        .assistance-form-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr auto;
+          gap: 0.6rem;
+          align-items: center;
+        }
+
+        .assistance-success-banner {
+          display: flex;
+          align-items: center;
+          gap: 0.5rem;
+          padding: 0.75rem 1rem;
+          background: #dcfce7;
+          border: 1px solid #86efac;
+          border-radius: 8px;
+          color: #166534;
+          font-size: 0.86rem;
+          font-weight: 600;
+        }
+
+        .station-modal-footer {
+          padding: 0.9rem 1.35rem;
+          border-top: 1px solid #e2e8f0;
+          background: #ffffff;
+        }
+
         @media (max-width: 768px) {
           .booking-pane, .fleet-booking-pane {
             padding: 1.25rem;
@@ -2165,6 +3739,36 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
             flex-wrap: wrap;
           }
           .fleet-reg-input {
+            width: 100%;
+          }
+          .station-modal-filters {
+            grid-template-columns: 1fr 1fr;
+          }
+          .assistance-form-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+
+        @media (max-width: 640px) {
+          .station-modal-backdrop {
+            align-items: flex-end;
+            padding: 0;
+          }
+          .station-modal-sheet {
+            border-radius: 20px 20px 0 0;
+            max-height: 92vh;
+          }
+          .station-modal-filters {
+            grid-template-columns: 1fr;
+            padding: 0.85rem 1rem;
+          }
+          .station-modal-header,
+          .station-modal-body,
+          .station-modal-footer {
+            padding-left: 1rem;
+            padding-right: 1rem;
+          }
+          .choose-station-modal-btn {
             width: 100%;
           }
         }

@@ -166,4 +166,164 @@ describe('StationFinder & fetchPublicStations', () => {
     expect(css).toContain('var(--font-mono)');
     expect(css).toContain('html.dark');
   });
+
+  function wrapDbWithFault(
+    baseDb: D1Database,
+    shouldFailSql: (sql: string) => Error | null
+  ): D1Database {
+    const wrapStmt = (stmt: D1PreparedStatement, sql: string): D1PreparedStatement =>
+      ({
+        bind: (...values: unknown[]) => wrapStmt(stmt.bind(...values), sql),
+        first: <T = unknown>(colName?: string) => {
+          const err = shouldFailSql(sql);
+          if (err) return Promise.reject(err);
+          return colName !== undefined ? stmt.first<T>(colName) : stmt.first<T>();
+        },
+        all: <T = Record<string, unknown>>() => {
+          const err = shouldFailSql(sql);
+          if (err) return Promise.reject(err);
+          return stmt.all<T>();
+        },
+        run: <T = Record<string, unknown>>() => {
+          const err = shouldFailSql(sql);
+          if (err) return Promise.reject(err);
+          return stmt.run<T>();
+        },
+        raw: <T = unknown[]>(options?: { columnNames?: boolean }) => {
+          const err = shouldFailSql(sql);
+          if (err) return Promise.reject(err);
+          return options ? stmt.raw<T>(options as any) : stmt.raw<T>();
+        },
+      }) as unknown as D1PreparedStatement;
+
+    return {
+      prepare: (sql: string) => wrapStmt(baseDb.prepare(sql), sql),
+    } as unknown as D1Database;
+  }
+
+  async function seedActivePartnerWithQuota(db: ReturnType<typeof createMockD1>) {
+    await db
+      .prepare(
+        `INSERT INTO stations (
+          id, name, legal_entity_name, peso_license_no, peso_valid_until,
+          district, city_or_hub, address_line, car_station_tariff_inr,
+          pricing_display_mode, onboarding_status, booking_consent
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        'st-probe-active',
+        'Probe Active Station',
+        'Probe Energy Pvt Ltd',
+        'A/G/NC/HN/GCT/201',
+        '2029-12-31',
+        'Rewari',
+        'Rewari Corridor',
+        'NH-48 Rewari',
+        1800,
+        'FIXED',
+        'PARTNER_ACTIVE',
+        'BOOKING_ENABLED'
+      )
+      .run();
+
+    for (let dow = 0; dow < 7; dow++) {
+      await db
+        .prepare(
+          `INSERT INTO station_weekday_quotas (
+            station_id, day_of_week, slot_code, slot_start_time, slot_end_time,
+            vehicle_class, max_vehicles, max_cylinders, is_enabled
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`
+        )
+        .bind('st-probe-active', dow, 'AM_1100_CAR', '11:00', '13:00', 'CAR', 4, 12)
+        .run();
+    }
+  }
+
+  it('rejects fetchPublicStations when D1 throws D1_ERROR on all queries instead of masking into []', async () => {
+    const baseDb = createMockD1();
+    const faultDb = wrapDbWithFault(
+      baseDb as unknown as D1Database,
+      () => new Error('D1_ERROR: database connection failed')
+    );
+
+    await expect(fetchPublicStations(faultDb)).rejects.toThrow(/D1_ERROR: database connection failed/);
+  });
+
+  it('rejects fetchPublicStations when override/allocation queries throw D1_ERROR instead of returning fabricated nextSlotLabel', async () => {
+    const baseDb = createMockD1();
+    await seedActivePartnerWithQuota(baseDb);
+
+    const faultDb = wrapDbWithFault(baseDb as unknown as D1Database, (sql) => {
+      if (/station_date_overrides|station_slot_allocations/i.test(sql)) {
+        return new Error('D1_ERROR: transient D1 internal error');
+      }
+      return null;
+    });
+
+    await expect(fetchPublicStations(faultDb)).rejects.toThrow(/D1_ERROR: transient D1 internal error/);
+  });
+
+  it('resolves fetchPublicStations cleanly when optional override/allocation tables throw no such table', async () => {
+    const baseDb = createMockD1();
+    await seedActivePartnerWithQuota(baseDb);
+
+    const missingTableDb = wrapDbWithFault(baseDb as unknown as D1Database, (sql) => {
+      if (/station_date_overrides/i.test(sql)) {
+        return new Error('SQLITE_ERROR: no such table: station_date_overrides');
+      }
+      if (/station_slot_allocations/i.test(sql)) {
+        return new Error('SQLITE_ERROR: no such table: station_slot_allocations');
+      }
+      return null;
+    });
+
+    const stations = await fetchPublicStations(missingTableDb);
+    expect(stations).toHaveLength(1);
+    expect(stations[0].id).toBe('st-probe-active');
+    expect(stations[0].canBookOnline).toBe(true);
+    expect(stations[0].nextSlotLabel).toBeTruthy();
+  });
+
+  it('returns HTTP 500 DB_ERROR from GET /api/public/search-cng/ on D1_ERROR and HTTP 200 on missing optional tables', async () => {
+    const { GET: searchCngGet } = await import('../src/pages/api/public/search-cng');
+    const baseDb = createMockD1();
+    await seedActivePartnerWithQuota(baseDb);
+
+    const faultDb = wrapDbWithFault(baseDb as unknown as D1Database, (sql) => {
+      if (/station_date_overrides|station_slot_allocations/i.test(sql)) {
+        return new Error('D1_ERROR: transient D1 internal error');
+      }
+      return null;
+    });
+
+    const errRes = await searchCngGet({
+      url: new URL('https://hsr.example/api/public/search-cng/?hub=rewari&vehicle=ALL'),
+      locals: { runtime: { env: { DB: faultDb } } },
+    } as any);
+    expect(errRes.status).toBe(500);
+    const errJson = (await errRes.json()) as any;
+    expect(errJson.success).toBe(false);
+    expect(errJson.error?.code).toBe('DB_ERROR');
+
+    const missingTableDb = wrapDbWithFault(baseDb as unknown as D1Database, (sql) => {
+      if (/station_date_overrides/i.test(sql)) {
+        return new Error('SQLITE_ERROR: no such table: station_date_overrides');
+      }
+      if (/station_slot_allocations/i.test(sql)) {
+        return new Error('SQLITE_ERROR: no such table: station_slot_allocations');
+      }
+      return null;
+    });
+
+    const okRes = await searchCngGet({
+      url: new URL('https://hsr.example/api/public/search-cng/?hub=rewari&vehicle=ALL'),
+      locals: { runtime: { env: { DB: missingTableDb } } },
+    } as any);
+    expect(okRes.status).toBe(200);
+    const okJson = (await okRes.json()) as any;
+    expect(okJson.success).toBe(true);
+    expect(okJson.data.stations).toHaveLength(1);
+    expect(okJson.data.stations[0].id).toBe('st-probe-active');
+    expect(okJson.data.stations[0].next_slot_label).toBeTruthy();
+  });
 });
