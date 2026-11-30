@@ -17,11 +17,24 @@ const whatsappReady = Boolean(settings.whatsapp_number && settings.whatsapp_numb
 const whatsappDigits = whatsappReady ? settings.whatsapp_number.replace(/\D/g, '') : '';
 
 const heading = locale === 'en'
-  ? 'Find a Verified CNG Cylinder Testing Centre Near You'
-  : 'अपने नज़दीकी प्रमाणित सीएनजी सिलेंडर टेस्टिंग केंद्र खोजें';
+  ? 'Authorized PESO CNG Hydrotesting Stations'
+  : 'अधिकृत PESO सीएनजी हाइड्रो-टेस्टिंग स्टेशन';
 const subHeading = locale === 'en'
   ? 'Compare PESO-authorized testing stations by location, vehicle suitability, confirmed price, and appointment availability. Valid across all CNG pumps in India.'
-  : 'स्थान, वाहन श्रेणी, दर और उपलब्धता के अनुसार प्रमाणित PESO टेस्टिंग केंद्रों की तुलना करें। पूरे भारत के सभी सीएनजी पंपों पर मान्य।';
+  : 'स्थान, वाहन श्रेणी, पक्की दर और उपलब्ध स्लॉट के अनुसार प्रमाणित PESO टेस्टिंग केंद्र चुनें। पूरे भारत के सभी सीएनजी पंपों पर मान्य।';
+
+const heroWaText = locale === 'en'
+  ? 'Hi HSR, I want to book a CNG cylinder hydro test.'
+  : 'नमस्ते HSR, मुझे अपने वाहन की सीएनजी सिलेंडर हाइड्रो टेस्टिंग बुक करनी है।';
+const heroCallWaHref = whatsappReady
+  ? `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(heroWaText)}`
+  : phoneReady
+    ? `tel:${settings.contact_phone}`
+    : `https://wa.me/919910055355?text=${encodeURIComponent(heroWaText)}`;
+const heroCallWaExternal = whatsappReady || !phoneReady;
+const fleetWaText = locale === 'en'
+  ? 'Hi HSR, I want to enquire about CNG cylinder hydrotesting for a commercial fleet.'
+  : 'नमस्ते HSR, मुझे कमर्शियल फ्लीट के सीएनजी सिलेंडर हाइड्रो टेस्टिंग की जानकारी चाहिए।';
 ---
 
 <!-- SECTION 1: HERO & MARKETPLACE ENTRY -->
@@ -55,13 +68,26 @@ const subHeading = locale === 'en'
       </ul>
 
       <div class="hero-actions">
-        <a class="btn btn-primary hero-btn-main" href="/stations/">
+        <a class="btn btn-primary hero-btn-main" href={`/${locale}/book/`}>
+          {locale === 'en' ? 'Book Now' : 'अभी बुक करें'}
+        </a>
+        <a
+          class="btn btn-wa-hero hero-btn-main"
+          href={heroCallWaHref}
+          target={heroCallWaExternal ? '_blank' : undefined}
+          rel={heroCallWaExternal ? 'noopener noreferrer' : undefined}
+        >
+          {locale === 'en' ? 'Book on Call / WhatsApp' : 'कॉल / WhatsApp पर बुक करें'}
+        </a>
+      </div>
+      <div class="hero-secondary-actions">
+        <a class="btn btn-secondary hero-btn-sub" href="/stations/">
           {locale === 'en' ? 'Find Testing Centres' : 'टेस्टिंग केंद्र खोजें'}
         </a>
-        <a class="btn btn-secondary" href="#check-due-date">
+        <a class="btn btn-secondary hero-btn-sub" href="#check-due-date">
           {locale === 'en' ? 'Check Retest Due Date' : 'रीटेस्ट तिथि जाँचें'}
         </a>
-        <button type="button" class="btn btn-secondary hero-btn-notice" id="open-compliance-notice-btn">
+        <button type="button" class="btn btn-secondary hero-btn-notice hero-btn-sub" id="open-compliance-notice-btn">
           {locale === 'en' ? 'Rule 35 Notice' : 'नियम 35 सूचना'}
         </button>
       </div>
@@ -165,6 +191,9 @@ const subHeading = locale === 'en'
       </p>
     </div>
 
+    <p class="process-swipe-hint" aria-hidden="true">
+      {locale === 'en' ? 'Swipe cards to see all 5 steps →' : 'सभी 5 चरण देखने के लिए स्वाइप करें →'}
+    </p>
     <div class="standards-grid">
       <article class="card standard-card">
         <span class="step-num">01</span>
@@ -232,6 +261,54 @@ const subHeading = locale === 'en'
           </a>
         </div>
       )}
+
+      <div class="cgd-genuine-strip" aria-label={locale === 'en' ? 'CGD AI Camera Clearance and Genuine Test Guide' : 'CGD AI कैमरा जाँच व असली टेस्ट की पहचान'}>
+        <div class="cgd-strip-header">
+          <span class="cgd-clearance-badge">
+            {locale === 'en'
+              ? 'Cleared for IGL/CGD AI Camera Checks (Live PESO Portal Upload)'
+              : 'IGL / CGD AI कैमरा जाँच के लिए मान्य (लाइव PESO पोर्टल अपलोड)'}
+          </span>
+          <h3 class="cgd-strip-title">
+            {locale === 'en' ? 'How to Spot a Genuine Test' : 'असली टेस्ट की पहचान कैसे करें'}
+          </h3>
+        </div>
+        <ul class="cgd-bullets-list">
+          <li>
+            <span class="cgd-bullet-check" aria-hidden="true">✓</span>
+            <div>
+              <strong>{locale === 'en' ? 'Real 300-Bar Water Jacket & Ultrasonic Check' : 'असली 300-बार वाटर-जैकेट व अल्ट्रासोनिक जाँच'}</strong>
+              <span>
+                {locale === 'en'
+                  ? 'Cylinder is removed, emptied, pressure-tested with water, and hot-air dried — never just a quick sticker.'
+                  : 'सिलेंडर उतारकर पानी के दबाव से टेस्ट व गर्म हवा से सुखाया जाता है — केवल नकली स्टीकर नहीं।'}
+              </span>
+            </div>
+          </li>
+          <li>
+            <span class="cgd-bullet-check" aria-hidden="true">✓</span>
+            <div>
+              <strong>{locale === 'en' ? 'Stamped Brass Plate Near Filling Valve' : 'फिलिंग वाल्व के पास मोहरबंद पीतल प्लेट'}</strong>
+              <span>
+                {locale === 'en'
+                  ? 'Permanent riveted solid brass plate showing PESO plant code, test date, and 3-year next due date.'
+                  : 'फिलिंग वाल्व के पास PESO कोड, टेस्ट तारीख और अगली 3-साल की देय तारीख वाली स्थायी पीतल प्लेट।'}
+              </span>
+            </div>
+          </li>
+          <li>
+            <span class="cgd-bullet-check" aria-hidden="true">✓</span>
+            <div>
+              <strong>{locale === 'en' ? 'Live PESO Portal Upload & Rule 35 Certificate' : 'लाइव PESO पोर्टल अपलोड व नियम 35 प्रमाणपत्र'}</strong>
+              <span>
+                {locale === 'en'
+                  ? 'Updated online by the authorized plant so IGL/CGD pump AI cameras verify your vehicle automatically.'
+                  : 'अधिकृत प्लांट द्वारा ऑनलाइन पोर्टल अपडेट — सभी IGL/CGD पंप के AI कैमरे तुरंत सत्यापित करते हैं।'}
+              </span>
+            </div>
+          </li>
+        </ul>
+      </div>
     </div>
   </div>
 </section>
@@ -255,21 +332,21 @@ const subHeading = locale === 'en'
           <div class="bullet-item">
             <span class="check-mark">✓</span>
             <div>
-              <strong>IS 15490 / ISO 11439 Standard:</strong>
+              <strong>{locale === 'en' ? 'IS 15490 / ISO 11439 Standard:' : 'IS 15490 / ISO 11439 मानक:'}</strong>
               <span>{locale === 'en' ? 'Rigorous water-jacket volumetric expansion testing standard.' : 'सख्त वाटर-जैकेट वॉल्यूमेट्रिक विस्तार परीक्षण मानक।'}</span>
             </div>
           </div>
           <div class="bullet-item">
             <span class="check-mark">✓</span>
             <div>
-              <strong>All CGD Stations Acceptance:</strong>
+              <strong>{locale === 'en' ? 'All CGD Stations Acceptance:' : 'सभी सीजीडी पंपों पर मान्य:'}</strong>
               <span>{locale === 'en' ? 'Official brass compliance plate recognized at all pumps across India.' : 'पूरे भारत के सभी सीएनजी पंपों पर आधिकारिक पीतल की प्लेट मान्य।'}</span>
             </div>
           </div>
           <div class="bullet-item">
             <span class="check-mark">✓</span>
             <div>
-              <strong>Digital Compliance Certificate:</strong>
+              <strong>{locale === 'en' ? 'Digital Compliance Certificate:' : 'डिजिटल अनुपालन प्रमाणपत्र:'}</strong>
               <span>{locale === 'en' ? 'Downloadable PDF certificate showing hydrostatic expansion logs.' : 'विस्तार परीक्षण लॉग विवरण सहित डिजिटल पीडीएफ प्रमाणपत्र।'}</span>
             </div>
           </div>
@@ -282,11 +359,26 @@ const subHeading = locale === 'en'
             <strong>{locale === 'en' ? 'Official Compliance Plate Details' : 'आधिकारिक कंप्लायंस प्लेट विवरण'}</strong>
           </div>
           <div class="plate-body">
-            <div class="plate-line"><span>Plate Material:</span> <strong>Stamped Solid Brass</strong></div>
-            <div class="plate-line"><span>Mounting Location:</span> <strong>Near CNG Filling Valve</strong></div>
-            <div class="plate-line"><span>Test Pressure:</span> <strong>300 Bar (Hydraulic)</strong></div>
-            <div class="plate-line"><span>Testing Interval:</span> <strong>36 Months (3 Years)</strong></div>
-            <div class="plate-line"><span>Permissible Stretch:</span> <strong>&le; 10% Permanent Expansion</strong></div>
+            <div class="plate-line">
+              <span>{locale === 'en' ? 'Plate Material:' : 'प्लेट की धातु:'}</span>
+              <strong>{locale === 'en' ? 'Stamped Solid Brass' : 'मोहरबंद ठोस पीतल'}</strong>
+            </div>
+            <div class="plate-line">
+              <span>{locale === 'en' ? 'Mounting Location:' : 'लगाने का स्थान:'}</span>
+              <strong>{locale === 'en' ? 'Near CNG Filling Valve' : 'सीएनजी फिलिंग वाल्व के पास'}</strong>
+            </div>
+            <div class="plate-line">
+              <span>{locale === 'en' ? 'Test Pressure:' : 'परीक्षण दबाव:'}</span>
+              <strong>{locale === 'en' ? '300 Bar (Hydraulic)' : '300 बार (हाइड्रोलिक)'}</strong>
+            </div>
+            <div class="plate-line">
+              <span>{locale === 'en' ? 'Testing Interval:' : 'परीक्षण अंतराल:'}</span>
+              <strong>{locale === 'en' ? '36 Months (3 Years)' : '36 महीने (3 वर्ष)'}</strong>
+            </div>
+            <div class="plate-line">
+              <span>{locale === 'en' ? 'Permissible Stretch:' : 'अनुमत फैलाव:'}</span>
+              <strong>{locale === 'en' ? '≤ 10% Permanent Expansion' : '≤ 10% स्थायी फैलाव'}</strong>
+            </div>
           </div>
         </div>
       </div>
@@ -321,7 +413,7 @@ const subHeading = locale === 'en'
             )}
             {whatsappReady && (
               <a
-                href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent('Hi HSR, I want to enquire about CNG cylinder hydrotesting for a commercial fleet.')}`}
+                href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(fleetWaText)}`}
                 target="_blank"
                 rel="noreferrer"
                 class="btn btn-primary"
@@ -335,7 +427,7 @@ const subHeading = locale === 'en'
 
       <!-- FAQs Column -->
       <div class="faqs-list" id="faqs">
-        <details class="faq-item" open>
+        <details class="faq-item">
           <summary class="faq-question">
             {locale === 'en'
               ? 'Why is CNG cylinder hydro-testing mandatory every 3 years?'
@@ -474,12 +566,39 @@ const subHeading = locale === 'en'
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.75rem;
   }
   .hero-btn-main {
-    min-height: 48px;
-    padding: 0.65rem 1.5rem;
-    font-size: 1rem;
+    min-height: 50px;
+    padding: 0.75rem 1.55rem;
+    font-size: 1.02rem;
+  }
+  .btn-wa-hero {
+    background-color: #15803d;
+    color: #ffffff !important;
+    border-color: #15803d;
+    box-shadow: 0 1px 2px rgba(10, 17, 40, 0.12);
+  }
+  .btn-wa-hero:hover {
+    background-color: #166534;
+    border-color: #166534;
+    text-decoration: none;
+  }
+  .hero-secondary-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-bottom: 0.35rem;
+  }
+  .hero-btn-sub {
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    font-size: 0.88rem;
+  }
+  @media (max-width: 520px) {
+    .hero-actions .hero-btn-main {
+      flex: 1 1 100%;
+    }
   }
   .hero-visual-card {
     border-radius: var(--radius-lg);
@@ -807,10 +926,113 @@ const subHeading = locale === 'en'
   }
 
   /* Section 5: Standards Grid */
+  .process-swipe-hint {
+    display: none;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--color-steel-600);
+    margin: 0 0 0.65rem;
+  }
   .standards-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
     gap: 1.25rem;
+  }
+  @media (max-width: 768px) {
+    .process-swipe-hint {
+      display: block;
+    }
+    .standards-grid {
+      display: flex;
+      flex-direction: row;
+      gap: 0.9rem;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      padding-bottom: 0.35rem;
+    }
+    .standards-grid::-webkit-scrollbar {
+      display: none;
+    }
+    .standards-grid .standard-card {
+      flex: 0 0 82%;
+      max-width: 300px;
+      scroll-snap-align: start;
+    }
+  }
+
+  /* CGD AI Camera Clearance & How to Spot Genuine Test Strip */
+  .cgd-genuine-strip {
+    margin-top: 2rem;
+    background: var(--color-slate-50);
+    border: 1px solid var(--border-default);
+    border-left: 4px solid var(--color-success);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+  }
+  .cgd-strip-header {
+    margin-bottom: 1rem;
+  }
+  .cgd-clearance-badge {
+    display: inline-block;
+    background: #dcfce7;
+    color: #166534;
+    border: 1px solid #bbf7d0;
+    border-radius: var(--radius-sm);
+    padding: 0.25rem 0.65rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+  }
+  .cgd-strip-title {
+    margin: 0;
+    font-size: 1.15rem;
+    color: var(--color-navy-900);
+  }
+  .cgd-bullets-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 0.9rem;
+  }
+  .cgd-bullets-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    background: #ffffff;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 0.9rem;
+  }
+  .cgd-bullet-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #dcfce7;
+    color: #166534;
+    font-weight: 800;
+    font-size: 0.8rem;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .cgd-bullets-list li strong {
+    display: block;
+    font-size: 0.9rem;
+    color: var(--color-navy-900);
+    margin-bottom: 0.2rem;
+  }
+  .cgd-bullets-list li span {
+    font-size: 0.83rem;
+    color: var(--color-slate-600);
+    line-height: 1.45;
+    display: block;
   }
   .standard-card {
     position: relative;

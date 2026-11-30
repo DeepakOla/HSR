@@ -5,7 +5,7 @@ import { getDb, queryAll } from '../../../lib/db';
 import { todayInIndia } from '../../../lib/expiry';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { validateOrigin } from '../../../lib/security';
-import { errorResponse, jsonResponse } from '../../../lib/utils';
+import { errorResponse, generateOpaqueToken, jsonResponse, sha256 } from '../../../lib/utils';
 
 const quotaItemSchema = z.object({
   dayOfWeek: z.number().int().min(0).max(6),
@@ -88,6 +88,7 @@ const patchSchema = z
       'ASSIGN_STAFF',
       'REVOKE_STAFF',
       'UPDATE_STAFF_PREFERENCES',
+      'GENERATE_INVITE',
     ]),
     stationId: z.string().trim().min(2).max(64).optional(),
     onboardingStatus: z.enum(['DRAFT', 'LISTED_UNCLAIMED', 'PARTNER_ACTIVE', 'PAUSED', 'SUSPENDED']).optional(),
@@ -686,6 +687,43 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
       .run();
 
     return jsonResponse({ updated: true, stationId: p.stationId, revoked: identifier });
+  }
+
+  if (p.action === 'GENERATE_INVITE') {
+    const rawToken = generateOpaqueToken(32);
+    const tokenHash = sha256(rawToken);
+    await db
+      .prepare(
+        `UPDATE stations
+         SET invite_token_hash = ?,
+             invite_token_expires_at = datetime('now', '+7 days'),
+             invite_claimed_at = NULL,
+             updated_at = datetime('now')
+         WHERE id = ?`
+      )
+      .bind(tokenHash, p.stationId)
+      .run();
+
+    const updated = await db
+      .prepare('SELECT invite_token_expires_at FROM stations WHERE id = ?')
+      .bind(p.stationId)
+      .first<{ invite_token_expires_at: string | null }>();
+
+    const invitePath = `/partner/invite/?token=${encodeURIComponent(rawToken)}`;
+    let origin = '';
+    try {
+      origin = new URL(request.url).origin;
+    } catch {
+      origin = '';
+    }
+
+    return jsonResponse({
+      generated: true,
+      stationId: p.stationId,
+      invitePath,
+      inviteUrl: origin ? `${origin}${invitePath}` : invitePath,
+      expiresAt: updated?.invite_token_expires_at ?? null,
+    });
   }
 
   return errorResponse('Unsupported station update action', 400);

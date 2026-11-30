@@ -1,32 +1,55 @@
 import type { APIRoute } from 'astro';
+import { addDays } from '../../../lib/booking-wizard-helpers';
 import { getDb, queryAll } from '../../../lib/db';
 import { todayInIndia } from '../../../lib/expiry';
-import { jsonResponse } from '../../../lib/utils';
+import { safeQueryAll } from '../../../lib/stations-public';
+import { errorResponse, jsonResponse } from '../../../lib/utils';
 
 interface StationRecord {
   id: string;
   station_name: string;
+  legal_entity_name: string | null;
   is_hsr_flagship: number;
+  is_sponsored: number;
   peso_approval_no: string;
   peso_doc_no: string;
+  peso_valid_until: string | null;
+  peso_valid: boolean;
+  gstin: string | null;
+  msme_udyam_no: string | null;
+  state: string;
+  district: string;
+  city_or_hub: string;
   address_line: string;
   landmark: string;
   pincode: string;
   lat: number | null;
   lng: number | null;
   car_price_inr: number | null;
+  car_station_tariff_inr: number | null;
+  truck_price_inr: number | null;
+  truck_station_tariff_per_cyl_inr: number | null;
+  fee_model: string;
   pricing_display_mode: string;
   pricing_label: string;
   price_transparency_note: string;
+  platform_fee_inr: number;
+  car_platform_fee_inr: number;
+  truck_platform_fee_inr: number;
   accepts_maruti_eeco: number;
   supports_heavy_trucks: number;
   max_cylinder_length_mm: number | null;
   booking_consent: string;
+  onboarding_status: string;
   can_book_online: boolean;
+  next_available_date: string | null;
+  next_slot_label: string | null;
   contact_phone_e164: string | null;
   whatsapp_phone_e164: string | null;
   google_maps_url: string | null;
   operating_hours_notes: string | null;
+  avg_rating: number | null;
+  review_count: number;
   booking_mode_summary: string;
   refund_policy_summary: string;
   deduplication_and_audit_note: string;
@@ -39,10 +62,104 @@ const HUBS: Record<string, { lat: number; lng: number; label: string }> = {
   manesar: { lat: 28.3537, lng: 76.9388, label: 'IMT Manesar / Bilaspur Chowk (NH-48)' },
   dharuhera: { lat: 28.2054, lng: 76.7946, label: 'Dharuhera / Bhiwadi Bypass (NH-48)' },
   rewari: { lat: 28.192, lng: 76.6186, label: 'Rewari City / Mahendergarh Rd / Sec-1' },
+  bawal: { lat: 28.0786, lng: 76.5936, label: 'Bawal Industrial Area (NH-48)' },
   bhiwadi: { lat: 28.2084, lng: 76.845, label: 'Bhiwadi Industrial Area' },
   bahadurgarh: { lat: 28.6924, lng: 76.924, label: 'Bahadurgarh / Jhajjar' },
   faridabad: { lat: 28.4089, lng: 77.3178, label: 'Faridabad / Ballabhgarh' },
 };
+
+const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+
+interface QuotaItem {
+  station_id: string;
+  day_of_week: number;
+  slot_code: string;
+  slot_start_time: string;
+  slot_end_time: string;
+  vehicle_class: string;
+  max_vehicles: number;
+  max_cylinders: number;
+}
+
+interface OverrideItem {
+  station_id: string;
+  slot_date: string;
+  slot_code: string;
+  is_closed: number;
+  override_max_vehicles: number | null;
+  override_max_cylinders: number | null;
+}
+
+interface AllocationItem {
+  station_id: string;
+  slot_date: string;
+  slot_code: string;
+  booked_vehicles: number;
+  booked_cylinders: number;
+}
+
+function currentTimeInIndiaHHMM(): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date());
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  return `${map.hour}:${map.minute}`;
+}
+
+function resolveNextAvailability(
+  stationId: string,
+  quotas: QuotaItem[] | undefined,
+  overrideMap: Map<string, OverrideItem>,
+  allocMap: Map<string, AllocationItem>,
+  todayIst: string,
+  nowTime: string,
+  vehicleFilter: string
+): { nextAvailableDate: string | null; nextSlotLabel: string | null } {
+  if (!quotas || quotas.length === 0) {
+    return { nextAvailableDate: null, nextSlotLabel: null };
+  }
+
+  for (let offset = 0; offset < 14; offset++) {
+    const dateStr = addDays(todayIst, offset);
+    const dow = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
+    const dayClosed = overrideMap.get(`${stationId}|${dateStr}|__ALL__`);
+    if (dayClosed && Number(dayClosed.is_closed) === 1) continue;
+
+    const matchingQuotas = quotas.filter((q) => {
+      if (Number(q.day_of_week) !== dow) return false;
+      if (offset === 0 && q.slot_start_time <= nowTime) return false;
+      if (vehicleFilter === 'TRUCK_BUS') {
+        return q.vehicle_class === 'TRUCK_BUS' || q.vehicle_class === 'ANY';
+      }
+      if (vehicleFilter === 'CAR' || vehicleFilter === 'EECO') {
+        return q.vehicle_class === 'CAR' || q.vehicle_class === 'ANY';
+      }
+      return true;
+    });
+
+    for (const q of matchingQuotas) {
+      const ov = overrideMap.get(`${stationId}|${dateStr}|${q.slot_code}`);
+      if (ov && Number(ov.is_closed) === 1) continue;
+      const maxVehicles = Number(ov?.override_max_vehicles ?? q.max_vehicles);
+      const maxCylinders = Number(ov?.override_max_cylinders ?? q.max_cylinders);
+      const alloc = allocMap.get(`${stationId}|${dateStr}|${q.slot_code}`);
+      const remVehicles = maxVehicles - Number(alloc?.booked_vehicles ?? 0);
+      const remCylinders = maxCylinders - Number(alloc?.booked_cylinders ?? 0);
+      if (remVehicles > 0 && remCylinders > 0) {
+        const prefix = offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : SHORT_DAYS[dow];
+        return {
+          nextAvailableDate: dateStr,
+          nextSlotLabel: `${prefix}, ${q.slot_start_time}–${q.slot_end_time}`,
+        };
+      }
+    }
+  }
+
+  return { nextAvailableDate: null, nextSlotLabel: null };
+}
 
 const FEEDER_WARNINGS = [
   {
@@ -73,64 +190,241 @@ function calculateApproxDistanceKm(lat1: number, lon1: number, lat2: number, lon
 }
 
 export const GET: APIRoute = async ({ url, locals }) => {
-  const hubParam = url.searchParams.get('hub') || 'gurugram-rewari';
-  const vehicleFilter = url.searchParams.get('vehicle') || 'ALL';
+  const hubParam = (url.searchParams.get('hub') || 'gurugram-rewari').trim().toLowerCase();
+  const stateParam = (url.searchParams.get('state') || '').trim();
+  const districtParam = (url.searchParams.get('district') || '').trim();
+  const qParam = (url.searchParams.get('q') || '').trim();
+  const rawVehicle = (url.searchParams.get('vehicle') || 'ALL').trim().toUpperCase();
+  const vehicleFilter = rawVehicle === 'TRUCK' ? 'TRUCK_BUS' : rawVehicle;
+  const sortParam = (url.searchParams.get('sort') || '').trim().toLowerCase();
+  const bookableOnly =
+    url.searchParams.get('bookableOnly') === '1' ||
+    url.searchParams.get('bookableOnly') === 'true' ||
+    vehicleFilter === 'BOOKABLE';
+  const pageRaw = Number.parseInt(url.searchParams.get('page') || '1', 10);
+  const limitRaw = Number.parseInt(url.searchParams.get('limit') || '20', 10);
+  const page = Number.isFinite(pageRaw) && pageRaw >= 1 ? pageRaw : 1;
+  const limit = Number.isFinite(limitRaw) && limitRaw >= 1 ? Math.min(limitRaw, 50) : 20;
+
   const latParam = url.searchParams.get('lat');
   const lngParam = url.searchParams.get('lng');
   const todayIst = todayInIndia();
+  const endDate14 = addDays(todayIst, 13);
+  const nowTime = currentTimeInIndiaHHMM();
 
   let liveStations: StationRecord[] = [];
+  let states: string[] = [];
+  let districtsByState: Record<string, string[]> = {};
+
   try {
     const db = getDb({ locals } as any);
-    const dbRows = await queryAll<any>(
-      db,
-      `SELECT id, name, peso_license_no, address_line, district, city_or_hub, pincode,
-              latitude, longitude, car_station_tariff_inr, pricing_display_mode,
-              supports_cars, supports_heavy_trucks_buses, max_cylinder_length_mm,
-              onboarding_status, booking_consent, contact_phone_e164, whatsapp_phone_e164,
-              google_maps_url, operating_hours_notes, is_owned_by_hsr, peso_valid_until
-       FROM stations
-       WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
-       ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END ASC, avg_rating DESC, name ASC`
+
+    const whereClauses: string[] = [`onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')`];
+    const bindParams: unknown[] = [];
+
+    if (stateParam) {
+      whereClauses.push(`LOWER(state) = LOWER(?)`);
+      bindParams.push(stateParam);
+    }
+    if (districtParam) {
+      whereClauses.push(`LOWER(district) = LOWER(?)`);
+      bindParams.push(districtParam);
+    }
+    if (vehicleFilter === 'EECO' || vehicleFilter === 'CAR') {
+      whereClauses.push(`supports_cars = 1`);
+    } else if (vehicleFilter === 'TRUCK_BUS') {
+      whereClauses.push(`supports_heavy_trucks_buses = 1`);
+    }
+    if (qParam) {
+      const likeTerm = `%${qParam.toLowerCase()}%`;
+      whereClauses.push(
+        `(LOWER(name) LIKE ? OR LOWER(city_or_hub) LIKE ? OR LOWER(district) LIKE ? OR LOWER(state) LIKE ? OR LOWER(address_line) LIKE ? OR LOWER(COALESCE(peso_license_no, '')) LIKE ?)`
+      );
+      bindParams.push(likeTerm, likeTerm, likeTerm, likeTerm, likeTerm, likeTerm);
+    }
+
+    const [facetRows, dbRows, quotaRows, overrideRows, allocRows] = await Promise.all([
+      safeQueryAll<{ state: string | null; district: string | null }>(
+        db,
+        `SELECT DISTINCT state, district
+         FROM stations
+         WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+         ORDER BY state ASC, district ASC`
+      ),
+      queryAll<any>(
+        db,
+        `SELECT id, name, legal_entity_name, peso_license_no, peso_valid_until,
+                gstin, msme_udyam_no, state, district, city_or_hub, address_line, pincode,
+                latitude, longitude, car_station_tariff_inr, truck_station_tariff_per_cyl_inr,
+                fee_model, pricing_display_mode, default_car_platform_fee_inr, default_truck_flat_platform_fee_inr,
+                supports_cars, supports_heavy_trucks_buses, max_cylinder_length_mm,
+                onboarding_status, booking_consent, contact_phone_e164, whatsapp_phone_e164,
+                google_maps_url, operating_hours_notes, is_owned_by_hsr, is_sponsored,
+                avg_rating, review_count
+         FROM stations
+         WHERE ${whereClauses.join(' AND ')}
+         ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END ASC,
+                  is_sponsored DESC,
+                  avg_rating DESC,
+                  name ASC`,
+        bindParams
+      ),
+      safeQueryAll<QuotaItem>(
+        db,
+        `SELECT station_id, day_of_week, slot_code, slot_start_time, slot_end_time,
+                vehicle_class, max_vehicles, max_cylinders
+         FROM station_weekday_quotas
+         WHERE is_enabled = 1
+         ORDER BY day_of_week ASC, slot_start_time ASC`
+      ),
+      safeQueryAll<OverrideItem>(
+        db,
+        `SELECT station_id, slot_date, slot_code, is_closed,
+                override_max_vehicles, override_max_cylinders
+         FROM station_date_overrides
+         WHERE slot_date >= ? AND slot_date <= ?`,
+        [todayIst, endDate14]
+      ),
+      safeQueryAll<AllocationItem>(
+        db,
+        `SELECT station_id, slot_date, slot_code, booked_vehicles, booked_cylinders
+         FROM station_slot_allocations
+         WHERE slot_date >= ? AND slot_date <= ?`,
+        [todayIst, endDate14]
+      ),
+    ]);
+
+    const stateSet = new Set<string>();
+    const districtMap = new Map<string, Set<string>>();
+    for (const f of facetRows) {
+      const stName = (f.state || 'Haryana').trim();
+      const distName = (f.district || '').trim();
+      if (!stName) continue;
+      stateSet.add(stName);
+      if (distName) {
+        if (!districtMap.has(stName)) districtMap.set(stName, new Set());
+        districtMap.get(stName)!.add(distName);
+      }
+    }
+    states = Array.from(stateSet).sort((a, b) => a.localeCompare(b));
+    districtsByState = Object.fromEntries(
+      Array.from(districtMap.entries()).map(([k, v]) => [k, Array.from(v).sort((a, b) => a.localeCompare(b))])
     );
+
+    const quotasByStation = new Map<string, QuotaItem[]>();
+    for (const q of quotaRows) {
+      const list = quotasByStation.get(q.station_id);
+      if (list) list.push(q);
+      else quotasByStation.set(q.station_id, [q]);
+    }
+    const overrideMap = new Map<string, OverrideItem>();
+    for (const ov of overrideRows) {
+      overrideMap.set(`${ov.station_id}|${ov.slot_date}|${ov.slot_code}`, ov);
+    }
+    const allocMap = new Map<string, AllocationItem>();
+    for (const al of allocRows) {
+      allocMap.set(`${al.station_id}|${al.slot_date}|${al.slot_code}`, al);
+    }
+
     liveStations = dbRows.map((row) => {
       const pesoValid = Boolean(row.peso_license_no && row.peso_valid_until && String(row.peso_valid_until) >= todayIst);
-      const canBookOnline = row.onboarding_status === 'PARTNER_ACTIVE' && pesoValid && row.booking_consent === 'BOOKING_ENABLED';
-      const pricingMode = row.pricing_display_mode === 'CALL_FOR_PRICE' || !row.car_station_tariff_inr ? 'CALL_FOR_PRICE' : 'FIXED';
+      const bookingConsent = row.booking_consent || 'LISTED_ONLY';
+      const canBookOnline =
+        row.onboarding_status === 'PARTNER_ACTIVE' &&
+        pesoValid &&
+        bookingConsent !== 'LISTED_ONLY';
+
+      const pricingMode =
+        row.pricing_display_mode === 'CALL_FOR_PRICE' || !row.car_station_tariff_inr
+          ? 'CALL_FOR_PRICE'
+          : 'FIXED';
       const carPrice = pricingMode === 'FIXED' ? Number(row.car_station_tariff_inr) : null;
+      const truckPrice =
+        pricingMode === 'FIXED' &&
+        row.truck_station_tariff_per_cyl_inr != null &&
+        Number(row.truck_station_tariff_per_cyl_inr) > 0
+          ? Number(row.truck_station_tariff_per_cyl_inr)
+          : null;
+
+      const carPlatformFeeInr = Number(row.default_car_platform_fee_inr ?? 0);
+      const truckPlatformFeeInr = Number(row.default_truck_flat_platform_fee_inr ?? 0);
+      const platformFeeInr = vehicleFilter === 'TRUCK_BUS' ? truckPlatformFeeInr : carPlatformFeeInr;
+
+      const availability = canBookOnline
+        ? resolveNextAvailability(
+            row.id,
+            quotasByStation.get(row.id),
+            overrideMap,
+            allocMap,
+            todayIst,
+            nowTime,
+            vehicleFilter
+          )
+        : { nextAvailableDate: null, nextSlotLabel: null };
+
+      const reviewCount = Number(row.review_count ?? 0);
+      const avgRating = reviewCount > 0 && row.avg_rating != null ? Number(row.avg_rating) : null;
+
       return {
         id: row.id,
         station_name: row.name,
+        legal_entity_name: row.legal_entity_name || null,
         is_hsr_flagship: Number(row.is_owned_by_hsr ?? 0),
+        is_sponsored: Number(row.is_sponsored ?? 0),
         peso_approval_no: row.peso_license_no || 'PENDING_VERIFICATION',
         peso_doc_no: 'FORM-GCT',
+        peso_valid_until: row.peso_valid_until || null,
+        peso_valid: pesoValid,
+        gstin: row.gstin || null,
+        msme_udyam_no: row.msme_udyam_no || null,
+        state: row.state || 'Haryana',
+        district: row.district,
+        city_or_hub: row.city_or_hub,
         address_line: row.address_line,
         landmark: `${row.city_or_hub}, ${row.district}`,
         pincode: row.pincode || '',
         lat: row.latitude != null ? Number(row.latitude) : null,
         lng: row.longitude != null ? Number(row.longitude) : null,
         car_price_inr: carPrice,
+        car_station_tariff_inr: carPrice,
+        truck_price_inr: truckPrice,
+        truck_station_tariff_per_cyl_inr: truckPrice,
+        fee_model: row.fee_model || 'CUSTOMER_PLATFORM_FEE',
         pricing_display_mode: pricingMode,
         pricing_label: carPrice != null ? `₹${carPrice}` : 'Call for Price',
         price_transparency_note: 'Station gate tariff shown separately from any platform booking fee',
+        platform_fee_inr: platformFeeInr,
+        car_platform_fee_inr: carPlatformFeeInr,
+        truck_platform_fee_inr: truckPlatformFeeInr,
         accepts_maruti_eeco: Number(row.supports_cars ?? 1),
         supports_heavy_trucks: Number(row.supports_heavy_trucks_buses ?? 0),
         max_cylinder_length_mm: row.max_cylinder_length_mm != null ? Number(row.max_cylinder_length_mm) : null,
-        booking_consent: row.booking_consent || 'LISTED_ONLY',
+        booking_consent: bookingConsent,
+        onboarding_status: row.onboarding_status,
         can_book_online: canBookOnline,
+        next_available_date: availability.nextAvailableDate,
+        next_slot_label: availability.nextSlotLabel,
         contact_phone_e164: row.contact_phone_e164 || null,
         whatsapp_phone_e164: row.whatsapp_phone_e164 || null,
         google_maps_url: row.google_maps_url || null,
         operating_hours_notes: row.operating_hours_notes || null,
+        avg_rating: avgRating,
+        review_count: reviewCount,
         booking_mode_summary: canBookOnline ? 'Online slot booking enabled' : 'Verified station · Call or WhatsApp',
         refund_policy_summary: '12-hour free cancellation; full refund if station cancels',
         deduplication_and_audit_note: row.peso_valid_until ? `PESO License Valid Until ${row.peso_valid_until}` : 'PESO verification in progress',
         license_verification_badge: row.onboarding_status,
       };
     });
-  } catch {
-    // Return empty list honestly when DB is unavailable
-    liveStations = [];
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/D1 binding DB is missing/i.test(msg)) {
+      // Return empty list honestly when DB binding is absent
+      liveStations = [];
+    } else {
+      console.error('[search-cng] D1 query failed:', err);
+      return errorResponse('Unable to load testing stations right now', 500, 'DB_ERROR');
+    }
   }
 
   let originLat: number;
@@ -149,12 +443,9 @@ export const GET: APIRoute = async ({ url, locals }) => {
   }
 
   const filtered = liveStations.filter((s) => {
-    if (vehicleFilter === 'EECO' || vehicleFilter === 'CAR') {
-      return s.accepts_maruti_eeco === 1;
-    }
-    if (vehicleFilter === 'TRUCK_BUS') {
-      return s.supports_heavy_trucks === 1;
-    }
+    if (bookableOnly && !s.can_book_online) return false;
+    if ((vehicleFilter === 'EECO' || vehicleFilter === 'CAR') && s.accepts_maruti_eeco !== 1) return false;
+    if (vehicleFilter === 'TRUCK_BUS' && s.supports_heavy_trucks !== 1) return false;
     return true;
   });
 
@@ -170,12 +461,41 @@ export const GET: APIRoute = async ({ url, locals }) => {
   });
 
   enriched.sort((a, b) => {
-    if (a.can_book_online !== b.can_book_online) return a.can_book_online ? -1 : 1;
-    if (a.approxDistanceKm == null && b.approxDistanceKm == null) return 0;
+    if (sortParam === 'price') {
+      const pa = a.car_price_inr ?? Number.MAX_SAFE_INTEGER;
+      const pb = b.car_price_inr ?? Number.MAX_SAFE_INTEGER;
+      if (pa !== pb) return pa - pb;
+      if (a.can_book_online !== b.can_book_online) return a.can_book_online ? -1 : 1;
+    } else if (sortParam === 'next_available') {
+      const da = a.next_available_date ?? '9999-12-31';
+      const dbDate = b.next_available_date ?? '9999-12-31';
+      if (da !== dbDate) return da.localeCompare(dbDate);
+      if (a.can_book_online !== b.can_book_online) return a.can_book_online ? -1 : 1;
+    } else if (sortParam === 'distance') {
+      if (a.approxDistanceKm == null && b.approxDistanceKm != null) return 1;
+      if (a.approxDistanceKm != null && b.approxDistanceKm == null) return -1;
+      if (a.approxDistanceKm != null && b.approxDistanceKm != null && a.approxDistanceKm !== b.approxDistanceKm) {
+        return a.approxDistanceKm - b.approxDistanceKm;
+      }
+      if (a.can_book_online !== b.can_book_online) return a.can_book_online ? -1 : 1;
+    } else {
+      if (a.can_book_online !== b.can_book_online) return a.can_book_online ? -1 : 1;
+      if (a.is_sponsored !== b.is_sponsored) return b.is_sponsored - a.is_sponsored;
+    }
+
+    if (a.approxDistanceKm == null && b.approxDistanceKm == null) {
+      return a.station_name.localeCompare(b.station_name);
+    }
     if (a.approxDistanceKm == null) return 1;
     if (b.approxDistanceKm == null) return -1;
     return a.approxDistanceKm - b.approxDistanceKm;
   });
+
+  const total = enriched.length;
+  const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+  const safePage = totalPages > 0 ? Math.min(page, totalPages) : 1;
+  const startIdx = (safePage - 1) * limit;
+  const pagedStations = enriched.slice(startIdx, startIdx + limit);
 
   return jsonResponse({
     origin: {
@@ -185,10 +505,25 @@ export const GET: APIRoute = async ({ url, locals }) => {
     },
     filter: {
       hub: hubParam,
+      state: stateParam || null,
+      district: districtParam || null,
+      q: qParam || null,
       vehicle: vehicleFilter,
+      sort: sortParam || 'default',
+      bookableOnly,
     },
     distanceDisclaimer: 'Distances shown are approximate estimates, not live road routing.',
-    stations: enriched,
+    pagination: {
+      page: safePage,
+      limit,
+      total,
+      totalPages,
+    },
+    facets: {
+      states,
+      districtsByState,
+    },
+    stations: pagedStations,
     feederWarnings: FEEDER_WARNINGS,
   });
 };

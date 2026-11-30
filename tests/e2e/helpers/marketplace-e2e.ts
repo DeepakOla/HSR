@@ -280,8 +280,8 @@ export function seedMarketplaceFixtures(): void {
         supports_cars, supports_heavy_trucks_buses, max_cylinder_length_mm, daily_peso_cap_cylinders,
         car_station_tariff_inr, truck_station_tariff_per_cyl_inr, fee_model,
         default_car_platform_fee_inr, default_truck_platform_fee_per_cyl_inr, default_truck_flat_platform_fee_inr,
-        is_sponsored, embed_allowed_origins, onboarding_status, is_owned_by_hsr, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Haryana', ?, ?, ?, '123401', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CUSTOMER_PLATFORM_FEE', ?, ?, ?, ?, ?, ?, 0, datetime('now'))
+        is_sponsored, embed_allowed_origins, onboarding_status, booking_consent, is_owned_by_hsr, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Haryana', ?, ?, ?, '123401', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CUSTOMER_PLATFORM_FEE', ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'))
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         legal_entity_name = excluded.legal_entity_name,
@@ -298,6 +298,7 @@ export function seedMarketplaceFixtures(): void {
         is_sponsored = excluded.is_sponsored,
         embed_allowed_origins = excluded.embed_allowed_origins,
         onboarding_status = excluded.onboarding_status,
+        booking_consent = excluded.booking_consent,
         updated_at = datetime('now')
     `);
 
@@ -326,7 +327,8 @@ export function seedMarketplaceFixtures(): void {
       499,
       1,
       BASE_URL,
-      'PARTNER_ACTIVE'
+      'PARTNER_ACTIVE',
+      'BOOKING_ENABLED'
     );
 
     upsertStation.run(
@@ -354,7 +356,8 @@ export function seedMarketplaceFixtures(): void {
       0,
       0,
       BASE_URL,
-      'PARTNER_ACTIVE'
+      'PARTNER_ACTIVE',
+      'BOOKING_ENABLED'
     );
 
     upsertStation.run(
@@ -382,7 +385,8 @@ export function seedMarketplaceFixtures(): void {
       499,
       0,
       BASE_URL,
-      'PARTNER_ACTIVE'
+      'PARTNER_ACTIVE',
+      'LISTED_ONLY'
     );
 
     upsertStation.run(
@@ -410,7 +414,8 @@ export function seedMarketplaceFixtures(): void {
       499,
       0,
       BASE_URL,
-      'PAUSED'
+      'PAUSED',
+      'LISTED_ONLY'
     );
 
     upsertStaffUser(STAFF_EMAIL, 'RECEPTIONIST', 'RECEPTIONIST', staffHash, 0, E2E_STATIONS.ACTIVE);

@@ -12,7 +12,7 @@ const settings = db ? await getBusinessSettings(db).catch(() => null) : null;
 const businessName = settings?.business_name_en || 'HSR Green Energy';
 
 const roleParam = Astro.url.searchParams.get('role') || 'customer';
-const initialRole = ['customer', 'staff', 'admin'].includes(roleParam) ? roleParam : 'customer';
+const initialRole = ['customer', 'partner', 'staff', 'admin'].includes(roleParam) ? roleParam : 'customer';
 
 const pageTitle = "Unified Sign-In Portal | HSR Green Energy";
 const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing Desk, or Station Owner Console.";
@@ -332,7 +332,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
       <label for="login-role-select" style="font-size: 0.85rem; font-weight: 700; color: var(--navy);">Sign in as:</label>
       <select id="login-role-select" class="form-input" style="flex: 1; min-width: 240px; padding: 0.55rem 0.85rem;">
         <option value="customer" selected={initialRole === 'customer'}>Customer (Vehicle Owner — Phone or Email OTP)</option>
-        <option value="partner">Partner Station (Owner / Operator — 6-Digit PIN)</option>
+        <option value="partner" selected={initialRole === 'partner'}>Partner Station (Owner / Operator — 6-Digit PIN)</option>
         <option value="staff" selected={initialRole === 'staff'}>HSR Staff (Reception / Testing — 6-Digit PIN)</option>
         <option value="admin" selected={initialRole === 'admin'}>Admin / Owner Console (6-Digit PIN)</option>
       </select>
@@ -415,8 +415,8 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
     </div>
 
     <!-- PARTNER / HSR STAFF LOGIN CARD -->
-    <div id="card-staff" class="auth-card" style={initialRole === 'staff' ? 'display: block;' : 'display: none;'}>
-      <h2 class="card-title" id="staff-card-title">Partner &amp; HSR Staff Sign-In</h2>
+    <div id="card-staff" class="auth-card" style={initialRole === 'staff' || initialRole === 'partner' ? 'display: block;' : 'display: none;'}>
+      <h2 class="card-title" id="staff-card-title">{initialRole === 'partner' ? 'Partner Station Sign-In' : 'Staff Sign-In'}</h2>
       <p class="card-desc">
         Enter your registered work email and <strong>6-digit numeric PIN</strong> to open your station portal or testing desk.
       </p>
@@ -519,19 +519,20 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
     const staffTitle = document.getElementById('staff-card-title');
 
     function switchRole(role: string) {
-      const cardRole = role === 'partner' ? 'staff' : role;
+      const normalizedRole = ['customer', 'partner', 'staff', 'admin'].includes(role) ? role : 'customer';
+      const cardRole = normalizedRole === 'partner' ? 'staff' : normalizedRole;
       customerCard.style.display = cardRole === 'customer' ? 'block' : 'none';
       staffCard.style.display = cardRole === 'staff' ? 'block' : 'none';
       adminCard.style.display = cardRole === 'admin' ? 'block' : 'none';
       if (staffTitle) {
-        staffTitle.textContent = role === 'partner' ? 'Partner Station Sign-In' : 'HSR Staff & Operations Desk Sign-In';
+        staffTitle.textContent = normalizedRole === 'partner' ? 'Partner Station Sign-In' : 'Staff Sign-In';
       }
-      if (roleSelect && roleSelect.value !== role) {
-        roleSelect.value = role;
+      if (roleSelect && roleSelect.value !== normalizedRole) {
+        roleSelect.value = normalizedRole;
       }
 
       const url = new URL(window.location.href);
-      url.searchParams.set('role', cardRole);
+      url.searchParams.set('role', normalizedRole);
       window.history.replaceState({}, '', url.toString());
     }
 

@@ -8,51 +8,102 @@ const db = getDb(Astro);
 const settings = await getBusinessSettings(db);
 const stations = await fetchPublicStations(db, settings);
 
+const langParam = Astro.url.searchParams.get('lang');
+const cookieLang = Astro.cookies.get('hsr_lang')?.value;
+const locale: 'en' | 'hi' =
+  langParam === 'hi' || (langParam !== 'en' && cookieLang === 'hi') ? 'hi' : 'en';
+
+if (langParam === 'en' || langParam === 'hi') {
+  Astro.cookies.set('hsr_lang', langParam, {
+    path: '/',
+    maxAge: 31536000,
+    sameSite: 'lax',
+  });
+}
+
+const hi = locale === 'hi';
 const deskPhone = settings.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED' ? settings.contact_phone : '';
 const deskWhatsapp = settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED' ? settings.whatsapp_number : '';
 const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
 ---
 
 <BaseLayout
-  locale="en"
-  title="Authorized PESO CNG Hydrotesting Stations Directory"
-  description="Browse verified PESO Form GCT CNG cylinder hydrostatic testing plants across Haryana and NCR. Compare transparent gate tariffs, heavy truck capability, and booking options."
+  locale={locale}
+  title={hi ? 'अधिकृत PESO सीएनजी हाइड्रो-टेस्टिंग स्टेशन डायरेक्टरी' : 'Authorized PESO CNG Hydrotesting Stations Directory'}
+  description={hi
+    ? 'हरियाणा और एनसीआर में सत्यापित PESO फॉर्म GCT सीएनजी सिलेंडर हाइड्रोस्टेटिक टेस्टिंग केंद्र खोजें और तुलना करें।'
+    : 'Browse verified PESO Form GCT CNG cylinder hydrostatic testing plants across Haryana and NCR. Compare transparent gate tariffs, heavy truck capability, and booking options.'}
   canonicalPath="/stations/"
-  businessName={settings.business_name_en}
+  businessName={hi ? settings.business_name_hi : settings.business_name_en}
   settings={settings}
 >
   <section class="section" style="padding: 2.5rem 0 4rem;">
     <div class="container">
       <div class="dir-head">
-        <span class="trust-badge trust-badge-amber">Verified Station Marketplace &amp; Directory</span>
-        <h1>Authorized PESO CNG Hydrotesting Stations</h1>
+        <span class="trust-badge trust-badge-amber">
+          {hi ? 'सत्यापित स्टेशन मार्केटप्लेस व डायरेक्टरी' : 'Verified Station Marketplace & Directory'}
+        </span>
+        <h1>
+          {hi ? 'अधिकृत PESO सीएनजी हाइड्रो-टेस्टिंग स्टेशन' : 'Authorized PESO CNG Hydrotesting Stations'}
+        </h1>
         <p class="dir-lead">
-          Compare PESO Form GCT testing centres by location, vehicle suitability, confirmed tariff, and booking availability. Online slot booking appears only for stations that have enabled it.
+          {hi
+            ? 'लोकेशन, वाहन श्रेणी, शुल्क और स्लॉट उपलब्धता के आधार पर प्रमाणित PESO फॉर्म GCT टेस्टिंग केंद्रों की तुलना करें। ऑनलाइन बुकिंग केवल उन्हीं केंद्रों पर दिखती है जिन्होंने इसे सक्रिय किया है।'
+            : 'Compare PESO Form GCT testing centres by location, vehicle suitability, confirmed tariff, and booking availability. Online slot booking appears only for stations that have enabled it.'}
         </p>
       </div>
 
       {stations.length === 0 ? (
         <div class="empty-box" id="demand-form">
-          <h2>Verified Partner Stations Coming Soon</h2>
+          <h2>{hi ? 'सत्यापित पार्टनर स्टेशन जल्द ही उपलब्ध होंगे' : 'Verified Partner Stations Coming Soon'}</h2>
           <p style="color: #475569; margin-bottom: 1.25rem;">
-            We list stations only after verifying their active PESO Form GCT licence and contact details. Tell us where you need a CNG testing centre and we will notify you on WhatsApp.
+            {hi
+              ? 'हम केवल सक्रिय PESO फॉर्म GCT लाइसेंस की पुष्टि के बाद ही स्टेशन सूचीबद्ध करते हैं। अपना शहर और WhatsApp नंबर दें — केंद्र जुड़ते ही हम सूचित करेंगे।'
+              : 'We list stations only after verifying their active PESO Form GCT licence and contact details. Tell us where you need a CNG testing centre and we will notify you on WhatsApp.'}
           </p>
           <form id="dir-demand-form" class="demand-form">
-            <input type="text" id="dir-demand-area" required placeholder="Your town / area (e.g. Rewari, Dharuhera, Farrukhnagar)" class="f-input" />
+            <input
+              type="text"
+              id="dir-demand-area"
+              required
+              placeholder={hi ? 'आपका शहर / क्षेत्र (जैसे रेवाड़ी, धारूहेड़ा, बावल)' : 'Your town / area (e.g. Rewari, Dharuhera, Farrukhnagar)'}
+              class="f-input"
+            />
             <select id="dir-demand-vehicle" class="f-input">
-              <option value="CAR">Car / Taxi / Van</option>
-              <option value="TRUCK_BUS">Truck / Bus (Commercial)</option>
+              <option value="CAR">{hi ? 'कार / टैक्सी / वैन' : 'Car / Taxi / Van'}</option>
+              <option value="TRUCK_BUS">{hi ? 'ट्रक / बस (कमर्शियल)' : 'Truck / Bus (Commercial)'}</option>
             </select>
-            <input type="tel" id="dir-demand-wa" required placeholder="10-digit WhatsApp number" class="f-input" />
-            <button type="submit" class="btn-primary">Notify Me on WhatsApp</button>
+            <input
+              type="tel"
+              id="dir-demand-wa"
+              required
+              placeholder={hi ? '10 अंकों का WhatsApp नंबर' : '10-digit WhatsApp number'}
+              class="f-input"
+            />
+            <button type="submit" class="btn-primary">
+              {hi ? 'WhatsApp पर सूचित करें' : 'Notify Me on WhatsApp'}
+            </button>
           </form>
           <div id="dir-demand-msg" class="demand-msg" hidden></div>
           {(deskPhone || deskWaDigits) && (
             <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap; margin-top: 1.25rem;">
-              {deskPhone && <a href={`tel:${deskPhone}`} class="btn-outline">📞 Call HSR Desk</a>}
+              {deskPhone && (
+                <a href={`tel:${deskPhone}`} class="btn-outline">
+                  {hi ? 'HSR डेस्क पर कॉल करें' : 'Call HSR Desk'}
+                </a>
+              )}
               {deskWaDigits && (
-                <a href={`https://wa.me/${deskWaDigits}?text=${encodeURIComponent('Hi HSR, I need help finding a CNG cylinder hydrotesting centre.')}`} target="_blank" rel="noreferrer" class="btn-outline">
-                  💬 WhatsApp Fleet Desk
+                <a
+                  href={`https://wa.me/${deskWaDigits}?text=${encodeURIComponent(
+                    hi
+                      ? 'नमस्ते HSR, मुझे सीएनजी सिलेंडर हाइड्रो-टेस्टिंग केंद्र खोजने में सहायता चाहिए।'
+                      : 'Hi HSR, I need help finding a CNG cylinder hydrotesting centre.'
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  class="btn-outline"
+                >
+                  {hi ? 'WhatsApp फ्लीट डेस्क' : 'WhatsApp Fleet Desk'}
                 </a>
               )}
             </div>
@@ -62,9 +113,10 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
         <StationFinder
           client:load
           stations={stations}
-          locale="en"
+          locale={locale}
           showSearch={true}
           showBookableFilter={true}
+          showGpsSort={true}
           enableFilterIds={true}
           deskPhone={deskPhone}
           deskWhatsapp={deskWhatsapp}
@@ -73,18 +125,34 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
 
       {stations.length > 0 && (
         <div class="empty-box" id="filter-empty-demand" hidden>
-          <h2>No Matching Testing Centre in This Filter</h2>
+          <h2>{hi ? 'इस फ़िल्टर में कोई केंद्र नहीं मिला' : 'No Matching Testing Centre in This Filter'}</h2>
           <p style="color: #475569; margin-bottom: 1.25rem;">
-            No listed station matched your area or vehicle search. Request a verified centre in your town and we will notify you on WhatsApp.
+            {hi
+              ? 'आपके फ़िल्टर से कोई स्टेशन मेल नहीं खाया। अपने शहर की माँग दर्ज करें — केंद्र उपलब्ध होते ही हम WhatsApp पर सूचित करेंगे।'
+              : 'No listed station matched your area or vehicle search. Request a verified centre in your town and we will notify you on WhatsApp.'}
           </p>
           <form id="filter-demand-form" class="demand-form">
-            <input type="text" id="filter-demand-area" required placeholder="Your town / area (e.g. Farrukhnagar, Bawal)" class="f-input" />
+            <input
+              type="text"
+              id="filter-demand-area"
+              required
+              placeholder={hi ? 'आपका शहर / क्षेत्र (जैसे फरुखनगर, बावल)' : 'Your town / area (e.g. Farrukhnagar, Bawal)'}
+              class="f-input"
+            />
             <select id="filter-demand-vehicle" class="f-input">
-              <option value="CAR">Car / Taxi / Van</option>
-              <option value="TRUCK_BUS">Truck / Bus (Commercial)</option>
+              <option value="CAR">{hi ? 'कार / टैक्सी / वैन' : 'Car / Taxi / Van'}</option>
+              <option value="TRUCK_BUS">{hi ? 'ट्रक / बस (कमर्शियल)' : 'Truck / Bus (Commercial)'}</option>
             </select>
-            <input type="tel" id="filter-demand-wa" required placeholder="10-digit WhatsApp number" class="f-input" />
-            <button type="submit" class="btn-primary">Notify Me on WhatsApp</button>
+            <input
+              type="tel"
+              id="filter-demand-wa"
+              required
+              placeholder={hi ? '10 अंकों का WhatsApp नंबर' : '10-digit WhatsApp number'}
+              class="f-input"
+            />
+            <button type="submit" class="btn-primary">
+              {hi ? 'WhatsApp पर सूचित करें' : 'Notify Me on WhatsApp'}
+            </button>
           </form>
           <div id="filter-demand-msg" class="demand-msg" hidden></div>
         </div>
@@ -95,6 +163,7 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
   <script>
     const filterEmptyBox = document.getElementById('filter-empty-demand') as HTMLElement | null;
     const filterAreaInput = document.getElementById('filter-demand-area') as HTMLInputElement | null;
+    const pageLocale = document.documentElement.lang === 'hi' ? 'hi' : 'en';
 
     window.addEventListener('hsr:station-filter-change', (ev: Event) => {
       const detail = (ev as CustomEvent<{ visibleCount?: number; areaQuery?: string }>).detail;
@@ -113,7 +182,7 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
         e.preventDefault();
         if (!demandMsg) return;
         demandMsg.hidden = false;
-        demandMsg.textContent = 'Submitting...';
+        demandMsg.textContent = pageLocale === 'hi' ? 'भेजा जा रहा है...' : 'Submitting...';
         const areaEl = document.getElementById(areaId);
         const vehEl = document.getElementById(vehId);
         const waEl = document.getElementById(waId);
@@ -123,11 +192,13 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
         const res = await fetch('/api/public/station-demand/', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ areaTown, vehicleType, whatsappMobile, locale: 'en' }),
+          body: JSON.stringify({ areaTown, vehicleType, whatsappMobile, locale: pageLocale }),
         });
         const j: any = await res.json();
         demandMsg.className = res.ok ? 'demand-msg ok' : 'demand-msg err';
-        demandMsg.textContent = res.ok ? (j.data?.message || 'Request recorded.') : (j.error?.message || 'Failed to submit.');
+        demandMsg.textContent = res.ok
+          ? (j.data?.message || (pageLocale === 'hi' ? 'अनुरोध दर्ज हो गया।' : 'Request recorded.'))
+          : (j.error?.message || (pageLocale === 'hi' ? 'सबमिट करने में त्रुटि।' : 'Failed to submit.'));
         if (res.ok) demandForm.reset();
       });
     };
@@ -140,9 +211,9 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
     .dir-head { max-width: 820px; margin: 0 auto 2rem; text-align: center; }
     .dir-head h1 { font-size: clamp(1.75rem, 3.5vw, 2.35rem); color: #0a1128; margin: 0.6rem 0 0.5rem; }
     .dir-lead { color: #475569; font-size: 1rem; margin: 0 0 1.25rem; }
-    .f-input { padding: 0.6rem 0.9rem; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 0.92rem; min-width: 210px; }
-    .empty-box { max-width: 680px; margin: 2rem auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 2rem; text-align: center; }
-    .btn-primary { flex: 1; background: #ea580c; color: #fff; text-align: center; padding: 0.6rem; border-radius: 8px; font-weight: 700; text-decoration: none; font-size: 0.86rem; border: none; cursor: pointer; }
+    .f-input { width: 100%; min-width: 0; box-sizing: border-box; padding: 0.6rem 0.9rem; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 0.92rem; }
+    .empty-box { max-width: 680px; margin: 2rem auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 2rem; text-align: center; box-sizing: border-box; }
+    .btn-primary { flex: 1; background: #ea580c; color: #fff; text-align: center; padding: 0.65rem; border-radius: 8px; font-weight: 700; text-decoration: none; font-size: 0.88rem; border: none; cursor: pointer; }
     .btn-outline { border: 1px solid #cbd5e1; color: #0a1128; padding: 0.55rem 0.75rem; border-radius: 8px; font-weight: 700; text-decoration: none; font-size: 0.82rem; }
     .demand-form { display: grid; gap: 0.65rem; max-width: 440px; margin: 0 auto; text-align: left; }
     .demand-msg { margin-top: 0.75rem; padding: 0.6rem 0.85rem; border-radius: 8px; font-size: 0.86rem; }

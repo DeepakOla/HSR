@@ -1,3 +1,4 @@
+import { addDays } from './booking-wizard-helpers';
 import { todayInIndia } from './expiry';
 import { queryAll } from './db';
 import type { BusinessSettings } from './types';
@@ -11,6 +12,7 @@ export interface PublicStationItem {
   pesoValid: boolean;
   gstin: string | null;
   msmeUdyamNo: string | null;
+  state: string;
   district: string;
   cityOrHub: string;
   addressLine: string;
@@ -48,6 +50,7 @@ interface StationRow {
   peso_valid_until: string | null;
   gstin: string | null;
   msme_udyam_no: string | null;
+  state: string | null;
   district: string;
   city_or_hub: string;
   address_line: string;
@@ -77,11 +80,59 @@ interface StationRow {
 interface QuotaRow {
   station_id: string;
   day_of_week: number;
+  slot_code: string;
   slot_start_time: string;
   slot_end_time: string;
+  max_vehicles: number;
+  max_cylinders: number;
+}
+
+interface OverrideRow {
+  station_id: string;
+  slot_date: string;
+  slot_code: string;
+  is_closed: number;
+  override_max_vehicles: number | null;
+  override_max_cylinders: number | null;
+}
+
+interface AllocationRow {
+  station_id: string;
+  slot_date: string;
+  slot_code: string;
+  booked_vehicles: number;
+  booked_cylinders: number;
 }
 
 const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+
+export function isMissingTableError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/no such table/i.test(msg)) return true;
+  if (err && typeof err === 'object' && 'cause' in err) {
+    const cause = (err as { cause?: unknown }).cause;
+    if (cause) {
+      const causeMsg = cause instanceof Error ? cause.message : String(cause);
+      if (/no such table/i.test(causeMsg)) return true;
+    }
+  }
+  return false;
+}
+
+export async function safeQueryAll<T>(
+  db: D1Database,
+  sql: string,
+  bindings: unknown[] = []
+): Promise<T[]> {
+  try {
+    return await queryAll<T>(db, sql, bindings);
+  } catch (err) {
+    if (isMissingTableError(err)) {
+      return [];
+    }
+    throw err;
+  }
+}
 
 function currentTimeInIndiaHHMM(): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -94,21 +145,53 @@ function currentTimeInIndiaHHMM(): string {
   return `${map.hour}:${map.minute}`;
 }
 
-function resolveNextSlotLabel(quotas: QuotaRow[] | undefined, todayIst: string, nowTime: string): string | null {
+function resolveNextSlotLabel(
+  stationId: string,
+  quotas: QuotaRow[] | undefined,
+  overrideMap: Map<string, OverrideRow>,
+  allocMap: Map<string, AllocationRow>,
+  todayIst: string,
+  nowTime: string
+): string | null {
   if (!quotas || quotas.length === 0) return null;
-  const todayDow = new Date(`${todayIst}T00:00:00Z`).getUTCDay();
 
-  for (let offset = 0; offset < 7; offset++) {
-    const targetDow = (todayDow + offset) % 7;
+  for (let offset = 0; offset < 14; offset++) {
+    const slotDate = addDays(todayIst, offset);
+    const targetDow = new Date(`${slotDate}T00:00:00Z`).getUTCDay();
+    const allOverride = overrideMap.get(`${stationId}|${slotDate}|__ALL__`);
+    if (allOverride && Number(allOverride.is_closed) === 1) continue;
+
     const daySlots = quotas.filter((q) => {
       if (Number(q.day_of_week) !== targetDow) return false;
       if (offset === 0) return q.slot_start_time > nowTime;
       return true;
     });
-    if (daySlots.length > 0) {
-      const first = daySlots[0];
-      const prefix = offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : SHORT_DAYS[targetDow];
-      return `${prefix}, ${first.slot_start_time}–${first.slot_end_time}`;
+
+    for (const q of daySlots) {
+      const slotOverride = overrideMap.get(`${stationId}|${slotDate}|${q.slot_code}`);
+      if (slotOverride && Number(slotOverride.is_closed) === 1) continue;
+
+      const maxVehicles = Number(
+        slotOverride?.override_max_vehicles ?? allOverride?.override_max_vehicles ?? q.max_vehicles
+      );
+      const maxCylinders = Number(
+        slotOverride?.override_max_cylinders ?? allOverride?.override_max_cylinders ?? q.max_cylinders
+      );
+      const alloc = allocMap.get(`${stationId}|${slotDate}|${q.slot_code}`);
+      const remVehicles = maxVehicles - Number(alloc?.booked_vehicles ?? 0);
+      const remCylinders = maxCylinders - Number(alloc?.booked_cylinders ?? 0);
+
+      if (remVehicles > 0 && remCylinders > 0) {
+        const prefix =
+          offset === 0
+            ? 'Today'
+            : offset === 1
+              ? 'Tomorrow'
+              : offset <= 6
+                ? SHORT_DAYS[targetDow]
+                : `Next ${SHORT_DAYS[targetDow]}`;
+        return `${prefix}, ${q.slot_start_time}–${q.slot_end_time}`;
+      }
     }
   }
   return null;
@@ -119,13 +202,14 @@ export async function fetchPublicStations(
   settings?: Partial<BusinessSettings> | null
 ): Promise<PublicStationItem[]> {
   const todayIst = todayInIndia();
+  const endDate14 = addDays(todayIst, 13);
   const nowTime = currentTimeInIndiaHHMM();
 
-  const [stationRows, quotaRows] = await Promise.all([
-    queryAll<StationRow>(
+  const [stationRows, quotaRows, overrideRows, allocRows] = await Promise.all([
+    safeQueryAll<StationRow>(
       db,
       `SELECT id, name, legal_entity_name, peso_license_no, peso_valid_until,
-              gstin, msme_udyam_no, district, city_or_hub, address_line, pincode,
+              gstin, msme_udyam_no, state, district, city_or_hub, address_line, pincode,
               latitude, longitude, contact_phone_e164, whatsapp_phone_e164,
               supports_cars, supports_heavy_trucks_buses, max_cylinder_length_mm,
               car_station_tariff_inr, truck_station_tariff_per_cyl_inr, pricing_display_mode,
@@ -138,14 +222,30 @@ export async function fetchPublicStations(
                 is_sponsored DESC,
                 avg_rating DESC,
                 name ASC`
-    ).catch(() => []),
-    queryAll<QuotaRow>(
+    ),
+    safeQueryAll<QuotaRow>(
       db,
-      `SELECT station_id, day_of_week, slot_start_time, slot_end_time
+      `SELECT station_id, day_of_week, slot_code, slot_start_time, slot_end_time,
+              max_vehicles, max_cylinders
        FROM station_weekday_quotas
        WHERE is_enabled = 1
        ORDER BY day_of_week ASC, slot_start_time ASC`
-    ).catch(() => []),
+    ),
+    safeQueryAll<OverrideRow>(
+      db,
+      `SELECT station_id, slot_date, slot_code, is_closed,
+              override_max_vehicles, override_max_cylinders
+       FROM station_date_overrides
+       WHERE slot_date >= ? AND slot_date <= ?`,
+      [todayIst, endDate14]
+    ),
+    safeQueryAll<AllocationRow>(
+      db,
+      `SELECT station_id, slot_date, slot_code, booked_vehicles, booked_cylinders
+       FROM station_slot_allocations
+       WHERE slot_date >= ? AND slot_date <= ?`,
+      [todayIst, endDate14]
+    ),
   ]);
 
   const quotasByStation = new Map<string, QuotaRow[]>();
@@ -153,6 +253,14 @@ export async function fetchPublicStations(
     const existing = quotasByStation.get(q.station_id);
     if (existing) existing.push(q);
     else quotasByStation.set(q.station_id, [q]);
+  }
+  const overrideMap = new Map<string, OverrideRow>();
+  for (const ov of overrideRows) {
+    overrideMap.set(`${ov.station_id}|${ov.slot_date}|${ov.slot_code}`, ov);
+  }
+  const allocMap = new Map<string, AllocationRow>();
+  for (const al of allocRows) {
+    allocMap.set(`${al.station_id}|${al.slot_date}|${al.slot_code}`, al);
   }
 
   const deskPhone =
@@ -197,7 +305,14 @@ export async function fetchPublicStations(
     const avgRating = reviewCount > 0 && row.avg_rating != null ? Number(row.avg_rating) : null;
 
     const nextSlotLabel = canBookOnline
-      ? resolveNextSlotLabel(quotasByStation.get(row.id), todayIst, nowTime)
+      ? resolveNextSlotLabel(
+          row.id,
+          quotasByStation.get(row.id),
+          overrideMap,
+          allocMap,
+          todayIst,
+          nowTime
+        )
       : null;
 
     return {
@@ -209,6 +324,7 @@ export async function fetchPublicStations(
       pesoValid,
       gstin: row.gstin || null,
       msmeUdyamNo: row.msme_udyam_no || null,
+      state: row.state || 'Haryana',
       district: row.district,
       cityOrHub: row.city_or_hub,
       addressLine: row.address_line,
@@ -238,6 +354,7 @@ export async function fetchPublicStations(
       reviewCount,
       searchText: [
         row.name,
+        row.state || 'Haryana',
         row.district,
         row.city_or_hub,
         row.address_line,

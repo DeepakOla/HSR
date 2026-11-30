@@ -9,19 +9,6 @@ const { locale } = Astro.props;
 const isHi = locale === 'hi';
 ---
 
-<!-- Floating Feedback button on bottom left -->
-<button
-  type="button"
-  class="feedback-floating-btn"
-  id="open-feedback-btn-pill"
-  aria-label={isHi ? 'प्रतिक्रिया साझा करें' : 'Share Feedback'}
->
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-  </svg>
-  <span class="feedback-btn-label">{isHi ? 'प्रतिक्रिया दें' : 'Give Feedback'}</span>
-</button>
-
 <div class="feedback-modal-backdrop" id="feedback-modal-backdrop" style="display: none;">
   <div
     class="feedback-modal-dialog"
@@ -31,7 +18,7 @@ const isHi = locale === 'hi';
   >
     <div class="feedback-modal-header">
       <h2 id="feedback-title" class="feedback-title">
-        {isHi ? 'पूर्वावलोकन प्रतिक्रिया (Demo Feedback)' : 'Preview Experience Feedback'}
+        {isHi ? 'पूर्वावलोकन प्रतिक्रिया' : 'Preview Experience Feedback'}
       </h2>
       <button
         type="button"
@@ -71,12 +58,12 @@ const isHi = locale === 'hi';
       <!-- Star rating -->
       <div class="form-group">
         <label class="form-label">{isHi ? 'आपका समग्र अनुभव:' : 'Your Overall Experience:'}</label>
-        <div class="star-rating-row" role="radiogroup" aria-label="Rating" id="feedback-star-row">
-          <button type="button" class="star-btn active" data-rating="1" aria-label="1 star">★</button>
-          <button type="button" class="star-btn active" data-rating="2" aria-label="2 stars">★</button>
-          <button type="button" class="star-btn active" data-rating="3" aria-label="3 stars">★</button>
-          <button type="button" class="star-btn active" data-rating="4" aria-label="4 stars">★</button>
-          <button type="button" class="star-btn active" data-rating="5" aria-label="5 stars">★</button>
+        <div class="star-rating-row" role="radiogroup" aria-label={isHi ? 'रेटिंग' : 'Rating'} id="feedback-star-row">
+          <button type="button" class="star-btn active" data-rating="1" aria-label={isHi ? '1 स्टार' : '1 star'}>★</button>
+          <button type="button" class="star-btn active" data-rating="2" aria-label={isHi ? '2 स्टार' : '2 stars'}>★</button>
+          <button type="button" class="star-btn active" data-rating="3" aria-label={isHi ? '3 स्टार' : '3 stars'}>★</button>
+          <button type="button" class="star-btn active" data-rating="4" aria-label={isHi ? '4 स्टार' : '4 stars'}>★</button>
+          <button type="button" class="star-btn active" data-rating="5" aria-label={isHi ? '5 स्टार' : '5 stars'}>★</button>
           <span class="rating-text" id="feedback-rating-label">{isHi ? 'उत्कृष्ट (5/5)' : 'Excellent (5/5)'}</span>
         </div>
       </div>

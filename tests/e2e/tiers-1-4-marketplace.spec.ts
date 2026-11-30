@@ -1564,7 +1564,7 @@ test.describe('Tier 2 — F5: Staff, Partner & Admin Security/Scoping Boundaries
 
     const rPartner = await page.request.get(`${BASE_URL}/partner/`, { maxRedirects: 0 });
     expect(rPartner.status()).toBe(302);
-    expect(rPartner.headers().location).toMatch(/\/login\/\?role=staff/);
+    expect(rPartner.headers().location).toMatch(/\/login\/\?role=partner/);
 
     const rAdmin = await page.request.get(`${BASE_URL}/admin/owner/`, { maxRedirects: 0 });
     expect(rAdmin.status()).toBe(302);

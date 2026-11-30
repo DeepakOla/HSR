@@ -137,6 +137,7 @@ const schema = buildLocalBusinessSchema({
     <FeedbackModal locale={locale} />
 
     <FloatingWhatsApp
+      locale={locale}
       whatsappNumber={effectiveSettings.whatsapp_number}
       contactPhone={effectiveSettings.contact_phone}
       businessName={businessName}
@@ -144,3 +145,27 @@ const schema = buildLocalBusinessSchema({
     />
   </body>
 </html>
+
+<style is:global>
+  html:root {
+    scroll-padding-top: 5.5rem;
+  }
+
+  footer.app-footer {
+    padding-bottom: 5.5rem;
+  }
+
+  @media (max-width: 768px) {
+    footer.app-footer {
+      padding-bottom: 6.25rem;
+    }
+  }
+
+  footer.app-footer .feedback-floating-btn {
+    position: static;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    z-index: auto;
+  }
+</style>

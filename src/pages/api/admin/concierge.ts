@@ -98,6 +98,9 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
 
   const staff = await getStaffContext(request, env);
   if (!staff) return errorResponse('Staff authentication required', 401, 'UNAUTHORIZED');
+  if (staff.accountScope === 'PARTNER') {
+    return errorResponse('Forbidden: HSR internal access only', 403, 'FORBIDDEN');
+  }
 
   const db = getDb({ locals } as any);
   const q = (url.searchParams.get('q') || '').trim();
@@ -326,6 +329,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const staff = await getStaffContext(request, env);
   if (!staff) return errorResponse('Staff authentication required', 401, 'UNAUTHORIZED');
+  if (staff.accountScope === 'PARTNER') {
+    return errorResponse('Forbidden: HSR internal access only', 403, 'FORBIDDEN');
+  }
 
   const rawBody = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const db = getDb({ locals } as any);

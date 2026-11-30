@@ -11,6 +11,7 @@ if (!auth.ok) return auth.response;
 
 const db = getDb(Astro);
 const todayIst = todayInIndia();
+const nowUtcSql = new Date().toISOString().slice(0, 19).replace('T', ' ');
 const stations = await queryAll<any>(
   db,
   'SELECT * FROM stations ORDER BY is_owned_by_hsr DESC, created_at ASC'
@@ -293,13 +294,24 @@ const stations = await queryAll<any>(
 
     <section class="card" style="margin-top: 1.5rem;">
       <h2>Registered Stations ({stations.length})</h2>
+      <div id="invite-output-box" class="invite-box" hidden style="margin-bottom: 1rem;">
+        <div class="invite-box-head">
+          <strong id="invite-box-title">One-Time Partner Onboarding Invite Link</strong>
+          <span id="invite-box-expiry" class="sub"></span>
+        </div>
+        <div class="invite-box-row">
+          <input id="invite-url-input" type="text" readonly class="input mono" aria-label="Generated Partner Invite URL" />
+          <button type="button" id="copy-invite-btn" class="btn-secondary" style="width: auto; white-space: nowrap;">Copy Invite URL</button>
+        </div>
+        <p class="sub" style="margin-top: 0.35rem;">Share this one-time link with the station owner. Regenerating invalidates any prior unclaimed link.</p>
+      </div>
       <div class="table-wrap">
         <table class="st-table">
           <thead>
             <tr>
               <th>Station / Legal Entity</th>
               <th>PESO License &amp; Validity</th>
-              <th>Status</th>
+              <th>Status &amp; Invite</th>
               <th>Independent Gate Tariff</th>
               <th>HSR Platform Fee</th>
               <th>Quick Action</th>
@@ -308,6 +320,9 @@ const stations = await queryAll<any>(
           <tbody>
             {stations.map((s) => {
               const expired = !s.peso_valid_until || String(s.peso_valid_until) < todayIst;
+              const inviteClaimed = Boolean(s.invite_claimed_at);
+              const inviteExpired = Boolean(s.invite_token_hash && s.invite_token_expires_at && String(s.invite_token_expires_at) <= nowUtcSql);
+              const invitePending = Boolean(s.invite_token_hash && !inviteClaimed && !inviteExpired);
               return (
                 <tr>
                   <td>
@@ -323,6 +338,17 @@ const stations = await queryAll<any>(
                   <td>
                     <span class="pill">{s.onboarding_status}</span>
                     <div class="sub">{s.booking_consent === 'BOOKING_ENABLED' ? 'Booking On' : 'Listing Only'} {s.peso_verified ? '• PESO Checked' : ''}</div>
+                    <div style="margin-top: 0.25rem;">
+                      {inviteClaimed ? (
+                        <span class="inv-badge inv-claimed">Invite Claimed</span>
+                      ) : invitePending ? (
+                        <span class="inv-badge inv-pending">Invite Pending</span>
+                      ) : inviteExpired ? (
+                        <span class="inv-badge inv-expired">Invite Expired</span>
+                      ) : (
+                        <span class="inv-badge inv-none">No Invite</span>
+                      )}
+                    </div>
                   </td>
                   <td>
                     {s.pricing_display_mode === 'CALL_FOR_PRICE'
@@ -333,6 +359,10 @@ const stations = await queryAll<any>(
                   <td>Car: &#8377;{s.default_car_platform_fee_inr} | Truck: &#8377;{s.default_truck_flat_platform_fee_inr}</td>
                   <td>
                     <button type="button" class="link-btn load-station-btn" data-station={JSON.stringify(s)}>Load</button>
+                    {' · '}
+                    <button type="button" class="link-btn gen-invite-btn" data-station-id={s.id} data-station-name={s.name}>
+                      {invitePending ? 'Regenerate Invite' : 'Generate Invite'}
+                    </button>
                     {' · '}
                     <a href={`/book/${s.id}/`} class="link-btn">Preview</a>
                   </td>
@@ -535,6 +565,54 @@ const stations = await queryAll<any>(
       sfMsg.className = res.ok ? 'msg ok' : 'msg err';
       sfMsg.textContent = res.ok ? 'Staff operator scoped & default station saved.' : (j?.error?.message || 'Failed');
     });
+
+    const inviteBox = document.getElementById('invite-output-box') as HTMLElement | null;
+    const inviteTitle = document.getElementById('invite-box-title') as HTMLElement | null;
+    const inviteExpiry = document.getElementById('invite-box-expiry') as HTMLElement | null;
+    const inviteUrlInput = document.getElementById('invite-url-input') as HTMLInputElement | null;
+    const copyInviteBtn = document.getElementById('copy-invite-btn') as HTMLButtonElement | null;
+
+    document.querySelectorAll('.gen-invite-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const stationId = (btn as HTMLElement).dataset.stationId || '';
+        const stationName = (btn as HTMLElement).dataset.stationName || stationId;
+        if (!stationId) return;
+
+        (btn as HTMLButtonElement).disabled = true;
+        try {
+          const res = await fetch('/api/admin/stations/', {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'GENERATE_INVITE', stationId }),
+          });
+          const json: any = await res.json().catch(() => ({}));
+          if (!res.ok || !json?.data?.inviteUrl) {
+            alert(json?.error?.message || 'Could not generate invite link.');
+            return;
+          }
+          if (inviteBox && inviteUrlInput) {
+            inviteBox.hidden = false;
+            if (inviteTitle) inviteTitle.textContent = `One-Time Partner Invite for ${stationName}`;
+            if (inviteExpiry) inviteExpiry.textContent = json.data.expiresAt ? `Expires: ${json.data.expiresAt} UTC` : '';
+            inviteUrlInput.value = json.data.inviteUrl;
+            inviteBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        } finally {
+          (btn as HTMLButtonElement).disabled = false;
+        }
+      });
+    });
+
+    copyInviteBtn?.addEventListener('click', async () => {
+      if (!inviteUrlInput?.value) return;
+      try {
+        await navigator.clipboard.writeText(inviteUrlInput.value);
+        copyInviteBtn.textContent = 'Copied!';
+        setTimeout(() => { copyInviteBtn.textContent = 'Copy Invite URL'; }, 2000);
+      } catch {
+        inviteUrlInput.select();
+      }
+    });
   </script>
 
   <style>
@@ -579,6 +657,15 @@ const stations = await queryAll<any>(
     .txt-ok { color: #15803d; font-weight: 600; }
     .link-btn { color: #0284c7; font-weight: 700; text-decoration: none; background: none; border: none; padding: 0; cursor: pointer; font-size: inherit; }
     .schedule-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 9px; padding: 0.75rem; }
+    .invite-box { background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; padding: 0.85rem 1rem; }
+    .invite-box-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.45rem; font-size: 0.88rem; color: #0a1128; }
+    .invite-box-row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+    .invite-box-row .input { flex: 1; min-width: 240px; }
+    .inv-badge { display: inline-block; padding: 0.12rem 0.45rem; border-radius: 999px; font-size: 0.7rem; font-weight: 700; }
+    .inv-claimed { background: #dcfce7; color: #166534; }
+    .inv-pending { background: #fef3c7; color: #92400e; }
+    .inv-expired { background: #fee2e2; color: #991b1b; }
+    .inv-none { background: #f1f5f9; color: #64748b; }
     .schedule-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.8rem; margin-bottom: 0.5rem; }
     .day-grid { display: flex; flex-wrap: wrap; gap: 0.45rem; }
     .day-chip { display: inline-flex; align-items: center; gap: 0.3rem; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0.25rem 0.55rem; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
