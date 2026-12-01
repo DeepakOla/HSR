@@ -109,6 +109,29 @@ const fleetWaText = locale === 'en'
   </div>
 </section>
 
+<!-- SECTION 2: NH-48 STATION FINDER -->
+<section class="section booking-section" id="station-finder">
+  <div class="container">
+    <div class="section-title-wrap">
+      <span class="section-kicker">{locale === 'en' ? 'Station Finder' : 'केंद्र खोजें'}</span>
+      <h2 class="section-heading">
+        {locale === 'en' ? 'Search Verified CNG Testing Centres' : 'प्रमाणित सीएनजी टेस्टिंग केंद्र खोजें'}
+      </h2>
+    </div>
+    <StationFinder
+      client:visible
+      stations={stations}
+      locale={locale}
+      showSearch={false}
+      showBookableFilter={true}
+      enableInPageBooking={true}
+      deskPhone={phoneReady ? settings.contact_phone : null}
+      deskWhatsapp={whatsappReady ? settings.whatsapp_number : null}
+      directoryHref="/stations/"
+    />
+  </div>
+</section>
+
 <!-- SECTION 2: INTELLIGENT CNG DUE-DATE CHECKER -->
 <section class="section due-date-section" id="check-due-date">
   <div class="container">
@@ -191,124 +214,40 @@ const fleetWaText = locale === 'en'
       </p>
     </div>
 
-    <p class="process-swipe-hint" aria-hidden="true">
-      {locale === 'en' ? 'Swipe cards to see all 5 steps →' : 'सभी 5 चरण देखने के लिए स्वाइप करें →'}
-    </p>
-    <div class="standards-grid">
-      <article class="card standard-card">
-        <span class="step-num">01</span>
-        <h3>{locale === 'en' ? 'Degas & Empty' : 'गैस खाली करना'}</h3>
-        <p>{locale === 'en' ? 'Safely empty leftover gas before filling with water.' : 'पानी भरने से पूर्व बची हुई गैस को सुरक्षित तरीके से खाली करना।'}</p>
-      </article>
-
-      <article class="card standard-card">
-        <span class="step-num">02</span>
-        <h3>{locale === 'en' ? 'Visual & Ultrasonic Check' : 'विजुअल व अल्ट्रासोनिक जांच'}</h3>
-        <p>{locale === 'en' ? 'Inspect cylinder inside and out for corrosion, dents, and wall thickness.' : 'सिलेंडर के अंदर और बाहर जंग, खरोंच व दीवार की मोटाई की सटीक जांच।'}</p>
-      </article>
-
-      <article class="card standard-card">
-        <span class="step-num">03</span>
-        <h3>{locale === 'en' ? '300 Bar Water Pressure Test' : '300 बार वाटर प्रेशर टेस्ट'}</h3>
-        <p>{locale === 'en' ? 'High-pressure water test at 300 bar inside a water jacket to measure expansion and strength.' : 'वाटर जैकेट में 300 बार दबाव पर पानी भरकर मजबूती व फैलाव की जांच।'}</p>
-      </article>
-
-      <article class="card standard-card">
-        <span class="step-num">04</span>
-        <h3>{locale === 'en' ? 'Heat Dry' : 'गर्म हवा से सुखाना'}</h3>
-        <p>{locale === 'en' ? 'Dry inside with hot air to ensure zero moisture or rust remains.' : 'गर्म हवा से अंदरूनी नमी को पूरी तरह सुखाना ताकि जंग न लगे।'}</p>
-      </article>
-
-      <article class="card standard-card">
-        <span class="step-num">05</span>
-        <h3>{locale === 'en' ? 'Brass Plate & Certificate' : 'ब्रास प्लेट व सर्टिफिकेट'}</h3>
-        <p>{locale === 'en' ? 'Stamp test date, fix official brass plate near filler valve, and issue test certificate.' : 'टेस्ट तारीख की मोहर, फिलर वाल्व के पास पीतल की प्लेट लगाना और डिजिटल सर्टिफिकेट जारी करना।'}</p>
-      </article>
-    </div>
+    <details class="process-accordion">
+      <summary>{locale === 'en' ? 'View 5-Step Hydrostatic Testing Standard' : '5-चरणीय हाइड्रोस्टेटिक टेस्टिंग मानक देखें'}</summary>
+      <ol class="standards-grid">
+        <li class="card standard-card"><span class="step-num">01</span><h3>{locale === 'en' ? 'Degas & Empty' : 'गैस खाली करना'}</h3></li>
+        <li class="card standard-card"><span class="step-num">02</span><h3>{locale === 'en' ? 'Visual & Ultrasonic Check' : 'विजुअल व अल्ट्रासोनिक जांच'}</h3></li>
+        <li class="card standard-card"><span class="step-num">03</span><h3>{locale === 'en' ? '300-Bar Pressure Test' : '300-बार प्रेशर टेस्ट'}</h3></li>
+        <li class="card standard-card"><span class="step-num">04</span><h3>{locale === 'en' ? 'Heat Dry' : 'गर्म हवा से सुखाना'}</h3></li>
+        <li class="card standard-card"><span class="step-num">05</span><h3>{locale === 'en' ? 'Plate & Certificate' : 'प्लेट व प्रमाणपत्र'}</h3></li>
+      </ol>
+    </details>
   </div>
 </section>
 
-<!-- SECTION 4: MARKETPLACE STATION FINDER -->
-<section class="section booking-section" id="station-finder">
+<!-- SECTION 4: WHY FAKE PLATES GET CAUGHT -->
+<section class="section fake-plate-section" id="fake-plate-check">
   <div class="container">
     <div class="section-title-wrap">
-      <span class="section-kicker">{locale === 'en' ? 'Station Finder' : 'केंद्र खोजें'}</span>
       <h2 class="section-heading">
-        {locale === 'en' ? 'Search Verified CNG Testing Centres' : 'प्रमाणित सीएनजी टेस्टिंग केंद्र खोजें'}
+        {locale === 'en' ? 'Why Fake Plates Get Caught' : 'नकली प्लेटें क्यों पकड़ी जाती हैं'}
       </h2>
-      <p class="section-subtext">
-        {locale === 'en'
-          ? 'Prices and capacity are set independently by each PESO-authorized testing station. Filter by corridor and vehicle type to compare verified options.'
-          : 'शुल्क और क्षमता प्रत्येक प्रमाणित टेस्टिंग केंद्र द्वारा स्वतंत्र रूप से तय की जाती है। अपने क्षेत्र और वाहन के अनुसार केंद्र खोजें।'}
-      </p>
     </div>
-
-    <div style="max-width: 920px; margin: 0 auto;">
-      <StationFinder
-        client:visible
-        stations={stations}
-        locale={locale}
-        showSearch={false}
-        showBookableFilter={true}
-        deskPhone={phoneReady ? settings.contact_phone : null}
-        deskWhatsapp={whatsappReady ? settings.whatsapp_number : null}
-        directoryHref="/stations/"
-      />
-      {stations.length > 0 && (
-        <div style="margin-top: 1.15rem; text-align: center;">
-          <a href="/stations/" class="btn btn-secondary">
-            {locale === 'en' ? 'Open Full Station Directory' : 'पूर्ण स्टेशन डायरेक्टरी देखें'}
-          </a>
-        </div>
-      )}
-
-      <div class="cgd-genuine-strip" aria-label={locale === 'en' ? 'CGD AI Camera Clearance and Genuine Test Guide' : 'CGD AI कैमरा जाँच व असली टेस्ट की पहचान'}>
-        <div class="cgd-strip-header">
-          <span class="cgd-clearance-badge">
-            {locale === 'en'
-              ? 'Cleared for IGL/CGD AI Camera Checks (Live PESO Portal Upload)'
-              : 'IGL / CGD AI कैमरा जाँच के लिए मान्य (लाइव PESO पोर्टल अपलोड)'}
-          </span>
-          <h3 class="cgd-strip-title">
-            {locale === 'en' ? 'How to Spot a Genuine Test' : 'असली टेस्ट की पहचान कैसे करें'}
-          </h3>
-        </div>
-        <ul class="cgd-bullets-list">
-          <li>
-            <span class="cgd-bullet-check" aria-hidden="true">✓</span>
-            <div>
-              <strong>{locale === 'en' ? 'Real 300-Bar Water Jacket & Ultrasonic Check' : 'असली 300-बार वाटर-जैकेट व अल्ट्रासोनिक जाँच'}</strong>
-              <span>
-                {locale === 'en'
-                  ? 'Cylinder is removed, emptied, pressure-tested with water, and hot-air dried — never just a quick sticker.'
-                  : 'सिलेंडर उतारकर पानी के दबाव से टेस्ट व गर्म हवा से सुखाया जाता है — केवल नकली स्टीकर नहीं।'}
-              </span>
-            </div>
-          </li>
-          <li>
-            <span class="cgd-bullet-check" aria-hidden="true">✓</span>
-            <div>
-              <strong>{locale === 'en' ? 'Stamped Brass Plate Near Filling Valve' : 'फिलिंग वाल्व के पास मोहरबंद पीतल प्लेट'}</strong>
-              <span>
-                {locale === 'en'
-                  ? 'Permanent riveted solid brass plate showing PESO plant code, test date, and 3-year next due date.'
-                  : 'फिलिंग वाल्व के पास PESO कोड, टेस्ट तारीख और अगली 3-साल की देय तारीख वाली स्थायी पीतल प्लेट।'}
-              </span>
-            </div>
-          </li>
-          <li>
-            <span class="cgd-bullet-check" aria-hidden="true">✓</span>
-            <div>
-              <strong>{locale === 'en' ? 'Live PESO Portal Upload & Rule 35 Certificate' : 'लाइव PESO पोर्टल अपलोड व नियम 35 प्रमाणपत्र'}</strong>
-              <span>
-                {locale === 'en'
-                  ? 'Updated online by the authorized plant so IGL/CGD pump AI cameras verify your vehicle automatically.'
-                  : 'अधिकृत प्लांट द्वारा ऑनलाइन पोर्टल अपडेट — सभी IGL/CGD पंप के AI कैमरे तुरंत सत्यापित करते हैं।'}
-              </span>
-            </div>
-          </li>
-        </ul>
-      </div>
+    <div class="deliverables-grid fake-plate-grid">
+      <article class="deliverable-card">
+        <h3>{locale === 'en' ? 'AI Cameras Scan Your Plate' : 'AI कैमरे प्लेट स्कैन करते हैं'}</h3>
+      </article>
+      <article class="deliverable-card">
+        <h3>{locale === 'en' ? 'Fake Plates Fail Online' : 'नकली प्लेट ऑनलाइन असफल होती हैं'}</h3>
+      </article>
+      <article class="deliverable-card">
+        <h3>{locale === 'en' ? 'Fines & Insurance Risk' : 'जुर्माना और बीमा जोखिम'}</h3>
+      </article>
+      <article class="deliverable-card">
+        <h3>{locale === 'en' ? '300-Bar Safety Test' : '300-बार सुरक्षा टेस्ट'}</h3>
+      </article>
     </div>
   </div>
 </section>

@@ -348,23 +348,26 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
                   ? 'आधिकारिक PESO पोर्टल पर सर्टिफिकेट जाँचें (या WhatsApp पर फ़ोटो भेजें)'
                   : 'Verify Official Certificate on PESO Portal (or Send Photo on WhatsApp)'}
               </strong>
-              <ol className="peso-steps-list">
-                <li>
-                  {hindi
-                    ? 'PESO पोर्टल खोलें → Status → Gas Cylinders Rules, 2016 चुनें।'
-                    : 'Open PESO Portal → Status → Gas Cylinders Rules, 2016.'}
-                </li>
-                <li>
-                  {hindi
-                    ? 'Search CNG Certificate by Vehicle Number पर क्लिक करें।'
-                    : 'Select Search CNG Certificate by Vehicle Number.'}
-                </li>
-                <li>
-                  {hindi
-                    ? 'गाड़ी नंबर, मालिक का नाम, मोबाइल, कैप्चा और OTP दर्ज करें।'
-                    : 'Enter Vehicle No, Owner Name, Mobile, Captcha & OTP.'}
-                </li>
-              </ol>
+              <details className="peso-steps-toggle">
+                <summary>{hindi ? 'PESO पोर्टल 3 चरण देखें' : 'View 3 PESO portal steps'}</summary>
+                <ol className="peso-steps-list">
+                  <li>
+                    {hindi
+                      ? 'PESO पोर्टल खोलें → Status → Gas Cylinders Rules, 2016 चुनें।'
+                      : 'Open PESO Portal → Status → Gas Cylinders Rules, 2016.'}
+                  </li>
+                  <li>
+                    {hindi
+                      ? 'Search CNG Certificate by Vehicle Number पर क्लिक करें।'
+                      : 'Select Search CNG Certificate by Vehicle Number.'}
+                  </li>
+                  <li>
+                    {hindi
+                      ? 'गाड़ी नंबर, मालिक का नाम, मोबाइल, कैप्चा और OTP दर्ज करें।'
+                      : 'Enter Vehicle No, Owner Name, Mobile, Captcha & OTP.'}
+                  </li>
+                </ol>
+              </details>
             </div>
             <div className="peso-actions-row">
               <a

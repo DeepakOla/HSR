@@ -6,6 +6,7 @@ import { createMockD1 } from './helpers/d1-mock';
 describe('StationFinder & fetchPublicStations', () => {
   it('filters visibility, enforces PESO & consent booking gates, and hides unverified ratings', async () => {
     const db = createMockD1();
+    await db.exec(`DELETE FROM stations WHERE directory_ref_code IS NOT NULL`);
 
     await db
       .prepare(
@@ -202,6 +203,7 @@ describe('StationFinder & fetchPublicStations', () => {
   }
 
   async function seedActivePartnerWithQuota(db: ReturnType<typeof createMockD1>) {
+    await db.exec(`DELETE FROM stations WHERE directory_ref_code IS NOT NULL`);
     await db
       .prepare(
         `INSERT INTO stations (
