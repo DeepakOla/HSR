@@ -169,7 +169,7 @@
   border-radius: var(--radius-lg, 12px);
   padding: 1rem 1.15rem;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.85rem;
   align-items: end;
   box-shadow: var(--shadow-sm);
@@ -292,8 +292,8 @@
 
 /* Stacked Accordion List */
 .hsr-station-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.85rem;
 }
 
@@ -726,6 +726,140 @@
   color: #991b1b;
 }
 
+.hsr-directory-notes,
+.hsr-directory-summary {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--color-slate-600, #475569);
+}
+
+.hsr-directory-notes p,
+.hsr-directory-summary p {
+  margin: 0;
+}
+
+.hsr-office-warning {
+  border-left: 3px solid #f59e0b;
+  background: #fffbeb;
+  color: #92400e;
+  padding: 0.55rem 0.75rem;
+}
+
+.hsr-price-report-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 0.55rem;
+  align-items: center;
+}
+
+.hsr-price-report-form select,
+.hsr-price-report-form input {
+  min-height: 44px;
+  width: 100%;
+  border: 1.5px solid var(--border-default, #cbd5e1);
+  border-radius: var(--radius-md, 8px);
+  background: var(--bg-surface, #ffffff);
+  padding: 0.55rem 0.75rem;
+  color: var(--text-main, #0f172a);
+}
+
+.hsr-mobile-view-toggle {
+  display: none;
+}
+
+.hsr-booking-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.48);
+  padding: 1rem 1rem 0;
+}
+
+.hsr-booking-sheet {
+  position: relative;
+  width: min(620px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  background: var(--bg-surface, #ffffff);
+  border: 1.5px solid var(--border-default, #cbd5e1);
+  border-radius: 16px 16px 0 0;
+  padding: 1.25rem;
+  color: var(--text-main, #0f172a);
+}
+
+.hsr-booking-sheet h3 {
+  margin: 0 0 0.35rem;
+  font-family: var(--font-heading);
+  color: var(--color-navy-900, #0a1128);
+}
+
+.hsr-booking-sheet-close {
+  position: absolute;
+  right: 0.75rem;
+  top: 0.75rem;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border-default, #cbd5e1);
+  border-radius: 50%;
+  background: var(--bg-surface, #ffffff);
+  color: var(--color-navy-900, #0a1128);
+  font-size: 1.5rem;
+  cursor: pointer;
+}
+
+.hsr-booking-station {
+  margin: 0 0 1rem;
+  color: var(--color-slate-600, #475569);
+}
+
+.hsr-booking-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.hsr-booking-fields label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--color-slate-600, #475569);
+}
+
+.hsr-booking-fields input,
+.hsr-booking-fields select {
+  min-height: 44px;
+  width: 100%;
+  border: 1.5px solid var(--border-default, #cbd5e1);
+  border-radius: var(--radius-md, 8px);
+  background: var(--bg-surface, #ffffff);
+  padding: 0.55rem 0.7rem;
+  color: var(--text-main, #0f172a);
+}
+
+.hsr-booking-fees {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0.9rem 0;
+  border-top: 1px dashed var(--border-default, #cbd5e1);
+  border-bottom: 1px dashed var(--border-default, #cbd5e1);
+  padding: 0.75rem 0;
+  font-size: 0.84rem;
+}
+
+.hsr-booking-confirmation {
+  display: grid;
+  gap: 0.65rem;
+  min-height: 220px;
+  align-content: center;
+  text-align: center;
+}
+
 /* Pagination */
 .hsr-pagination {
   display: flex;
@@ -779,6 +913,52 @@
   .hsr-filter-bar {
     grid-template-columns: 1fr;
     padding: 0.9rem;
+  }
+
+  .hsr-mobile-view-toggle {
+    display: flex;
+    border: 1px solid var(--border-default, #cbd5e1);
+    border-radius: var(--radius-full, 9999px);
+    overflow: hidden;
+  }
+
+  .hsr-mobile-view-toggle button {
+    min-height: 44px;
+    border: none;
+    background: var(--bg-surface, #ffffff);
+    color: var(--color-slate-600, #475569);
+    padding: 0.5rem 0.75rem;
+  }
+
+  .hsr-mobile-view-toggle button.is-active {
+    background: var(--color-navy-900, #0a1128);
+    color: #ffffff;
+  }
+
+  .hsr-station-list.hsr-mobile-swipe {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: 0.75rem;
+    padding: 0.15rem 1.4rem 0.65rem 0;
+  }
+
+  .hsr-station-list.hsr-mobile-swipe .hsr-station-card {
+    flex: 0 0 calc(88% - 0.75rem);
+    scroll-snap-align: start;
+  }
+
+  .hsr-station-list.hsr-mobile-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .hsr-price-report-form {
+    grid-template-columns: 1fr;
+  }
+
+  .hsr-booking-fields {
+    grid-template-columns: 1fr;
   }
 
   .hsr-station-trigger {
@@ -910,4 +1090,21 @@ html.dark .hsr-chevron {
 html.dark .hsr-station-card.is-expanded .hsr-chevron {
   background: #ea580c;
   color: #ffffff;
+}
+
+html.dark .hsr-booking-sheet,
+html.dark .hsr-booking-sheet-close,
+html.dark .hsr-booking-fields input,
+html.dark .hsr-booking-fields select,
+html.dark .hsr-price-report-form input,
+html.dark .hsr-price-report-form select,
+html.dark .hsr-mobile-view-toggle button {
+  background: #131b2e;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+html.dark .hsr-booking-sheet h3,
+html.dark .hsr-booking-fields label {
+  color: #f8fafc;
 }

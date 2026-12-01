@@ -589,6 +589,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
 
   it('Stage E: Phase 2 truthful marketplace — search-cng returns empty when no verified stations exist & station-demand records requests', async () => {
     const db = createMockD1({ applyMigrations: true });
+    await db.exec(`DELETE FROM stations WHERE directory_ref_code IS NOT NULL`);
 
     // 1. With only seeded DRAFT hsr-primary in DB, search-cng MUST return empty array (no fake fallback!)
     const emptySearchRes = await searchCngGet({

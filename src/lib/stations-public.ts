@@ -40,6 +40,36 @@ export interface PublicStationItem {
   avgRating: number | null;
   reviewCount: number;
   searchText: string;
+  directoryRefCode: string | null;
+  corridorZone: string | null;
+  tradeAliases: string | null;
+  pesoDocNo: string | null;
+  pesoRegistryVintage: string | null;
+  verificationBadge: 'VERIFIED_ACTIVE_2027_2028' | 'RENEWAL_CHECK_REQUIRED' | 'AUDIT_ALERT_UNLISTED_SEP2026' | null;
+  operationalAlert: string | null;
+  highwayLandmark: string | null;
+  registeredOrBookingOffice: string | null;
+  officePlantSeparated: boolean;
+  plusCode: string | null;
+  geocodeStatus: string;
+  phoneSecondary: string | null;
+  websiteUrl: string | null;
+  carPriceInrMin: number | null;
+  carPriceInrMax: number | null;
+  carPriceBasis: 'QUOTED_VERIFIED' | 'CORRIDOR_BENCHMARK' | null;
+  commercialPriceNote: string | null;
+  vehicleScopeJson: string | null;
+  turnaroundTimeNote: string | null;
+  bookingWorkflowNote: string | null;
+  publicRatingSummary: string | null;
+  lastVerifiedDate: string | null;
+  partnerBookingMode: 'NONE' | 'QUOTA_SLOTS' | 'FULL_CRM';
+  approvedPriceReport: {
+    reportedPriceInr: number;
+    vehicleClass: string;
+    includesPlateCert: boolean;
+    createdAt: string;
+  } | null;
 }
 
 interface StationRow {
@@ -75,6 +105,30 @@ interface StationRow {
   operating_hours_notes: string | null;
   avg_rating: number | null;
   review_count: number | null;
+  directory_ref_code?: string | null;
+  corridor_zone?: string | null;
+  trade_aliases?: string | null;
+  peso_doc_no?: string | null;
+  peso_registry_vintage?: string | null;
+  verification_badge?: 'VERIFIED_ACTIVE_2027_2028' | 'RENEWAL_CHECK_REQUIRED' | 'AUDIT_ALERT_UNLISTED_SEP2026' | null;
+  operational_alert?: string | null;
+  highway_landmark?: string | null;
+  registered_or_booking_office?: string | null;
+  office_plant_separated?: number | null;
+  plus_code?: string | null;
+  geocode_status?: string | null;
+  phone_secondary?: string | null;
+  website_url?: string | null;
+  car_price_inr_min?: number | null;
+  car_price_inr_max?: number | null;
+  car_price_basis?: 'QUOTED_VERIFIED' | 'CORRIDOR_BENCHMARK' | null;
+  commercial_price_note?: string | null;
+  vehicle_scope_json?: string | null;
+  turnaround_time_note?: string | null;
+  booking_workflow_note?: string | null;
+  public_rating_summary?: string | null;
+  last_verified_date?: string | null;
+  partner_booking_mode?: 'NONE' | 'QUOTA_SLOTS' | 'FULL_CRM' | null;
 }
 
 interface QuotaRow {
@@ -104,11 +158,20 @@ interface AllocationRow {
   booked_cylinders: number;
 }
 
+interface ApprovedPriceReportRow {
+  station_id: string;
+  reported_price_inr: number;
+  vehicle_class: string;
+  includes_plate_cert: number;
+  created_at: string;
+}
+
 const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
 export function isMissingTableError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
   if (/no such table/i.test(msg)) return true;
+  if (/no such column/i.test(msg)) return true;
   if (err && typeof err === 'object' && 'cause' in err) {
     const cause = (err as { cause?: unknown }).cause;
     if (cause) {
@@ -205,8 +268,36 @@ export async function fetchPublicStations(
   const endDate14 = addDays(todayIst, 13);
   const nowTime = currentTimeInIndiaHHMM();
 
-  const [stationRows, quotaRows, overrideRows, allocRows] = await Promise.all([
-    safeQueryAll<StationRow>(
+  let stationRows: StationRow[];
+  try {
+    stationRows = await queryAll<StationRow>(
+      db,
+      `SELECT id, name, legal_entity_name, peso_license_no, peso_valid_until,
+              gstin, msme_udyam_no, state, district, city_or_hub, address_line, pincode,
+              latitude, longitude, contact_phone_e164, whatsapp_phone_e164,
+              supports_cars, supports_heavy_trucks_buses, max_cylinder_length_mm,
+              car_station_tariff_inr, truck_station_tariff_per_cyl_inr, pricing_display_mode,
+              default_car_platform_fee_inr, default_truck_flat_platform_fee_inr,
+              is_sponsored, is_owned_by_hsr, onboarding_status, booking_consent,
+              google_maps_url, operating_hours_notes, avg_rating, review_count,
+              directory_ref_code, corridor_zone, trade_aliases, peso_doc_no,
+              peso_registry_vintage, verification_badge, operational_alert,
+              highway_landmark, registered_or_booking_office, office_plant_separated,
+              plus_code, geocode_status, phone_secondary, website_url,
+              car_price_inr_min, car_price_inr_max, car_price_basis,
+              commercial_price_note, vehicle_scope_json, turnaround_time_note,
+              booking_workflow_note, public_rating_summary, last_verified_date,
+              partner_booking_mode
+       FROM stations
+       WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+       ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END ASC,
+                is_sponsored DESC,
+                avg_rating DESC,
+                name ASC`
+    );
+  } catch (err) {
+    if (!isMissingTableError(err)) throw err;
+    stationRows = await safeQueryAll<StationRow>(
       db,
       `SELECT id, name, legal_entity_name, peso_license_no, peso_valid_until,
               gstin, msme_udyam_no, state, district, city_or_hub, address_line, pincode,
@@ -222,7 +313,10 @@ export async function fetchPublicStations(
                 is_sponsored DESC,
                 avg_rating DESC,
                 name ASC`
-    ),
+    );
+  }
+
+  const [quotaRows, overrideRows, allocRows, approvedPriceRows] = await Promise.all([
     safeQueryAll<QuotaRow>(
       db,
       `SELECT station_id, day_of_week, slot_code, slot_start_time, slot_end_time,
@@ -246,6 +340,13 @@ export async function fetchPublicStations(
        WHERE slot_date >= ? AND slot_date <= ?`,
       [todayIst, endDate14]
     ),
+    safeQueryAll<ApprovedPriceReportRow>(
+      db,
+      `SELECT station_id, reported_price_inr, vehicle_class, includes_plate_cert, created_at
+       FROM station_price_reports
+       WHERE status = 'APPROVED'
+       ORDER BY created_at DESC`
+    ),
   ]);
 
   const quotasByStation = new Map<string, QuotaRow[]>();
@@ -261,6 +362,12 @@ export async function fetchPublicStations(
   const allocMap = new Map<string, AllocationRow>();
   for (const al of allocRows) {
     allocMap.set(`${al.station_id}|${al.slot_date}|${al.slot_code}`, al);
+  }
+  const approvedPriceMap = new Map<string, ApprovedPriceReportRow>();
+  for (const report of approvedPriceRows) {
+    if (!approvedPriceMap.has(report.station_id)) {
+      approvedPriceMap.set(report.station_id, report);
+    }
   }
 
   const deskPhone =
@@ -280,7 +387,7 @@ export async function fetchPublicStations(
     const canBookOnline =
       row.onboarding_status === 'PARTNER_ACTIVE' &&
       pesoValid &&
-      bookingConsent !== 'LISTED_ONLY';
+      bookingConsent === 'BOOKING_ENABLED';
 
     const showPrice =
       row.pricing_display_mode !== 'CALL_FOR_PRICE' &&
@@ -303,6 +410,7 @@ export async function fetchPublicStations(
 
     const reviewCount = Number(row.review_count ?? 0);
     const avgRating = reviewCount > 0 && row.avg_rating != null ? Number(row.avg_rating) : null;
+    const approvedPriceReport = approvedPriceMap.get(row.id);
 
     const nextSlotLabel = canBookOnline
       ? resolveNextSlotLabel(
@@ -352,6 +460,38 @@ export async function fetchPublicStations(
       nextSlotLabel,
       avgRating,
       reviewCount,
+      directoryRefCode: row.directory_ref_code || null,
+      corridorZone: row.corridor_zone || null,
+      tradeAliases: row.trade_aliases || null,
+      pesoDocNo: row.peso_doc_no || null,
+      pesoRegistryVintage: row.peso_registry_vintage || null,
+      verificationBadge: row.verification_badge || null,
+      operationalAlert: row.operational_alert || null,
+      highwayLandmark: row.highway_landmark || null,
+      registeredOrBookingOffice: row.registered_or_booking_office || null,
+      officePlantSeparated: Number(row.office_plant_separated ?? 0) === 1,
+      plusCode: row.plus_code || null,
+      geocodeStatus: row.geocode_status || 'PENDING_VERIFICATION',
+      phoneSecondary: row.phone_secondary || null,
+      websiteUrl: row.website_url || null,
+      carPriceInrMin: row.car_price_inr_min != null ? Number(row.car_price_inr_min) : null,
+      carPriceInrMax: row.car_price_inr_max != null ? Number(row.car_price_inr_max) : null,
+      carPriceBasis: row.car_price_basis || null,
+      commercialPriceNote: row.commercial_price_note || null,
+      vehicleScopeJson: row.vehicle_scope_json || null,
+      turnaroundTimeNote: row.turnaround_time_note || null,
+      bookingWorkflowNote: row.booking_workflow_note || null,
+      publicRatingSummary: row.public_rating_summary || null,
+      lastVerifiedDate: row.last_verified_date || null,
+      partnerBookingMode: row.partner_booking_mode || 'NONE',
+      approvedPriceReport: approvedPriceReport
+        ? {
+            reportedPriceInr: Number(approvedPriceReport.reported_price_inr),
+            vehicleClass: approvedPriceReport.vehicle_class,
+            includesPlateCert: Number(approvedPriceReport.includes_plate_cert) === 1,
+            createdAt: approvedPriceReport.created_at,
+          }
+        : null,
       searchText: [
         row.name,
         row.state || 'Haryana',
