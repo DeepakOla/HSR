@@ -582,11 +582,26 @@ export const POST: APIRoute = async ({ request, locals }) => {
           );
         }
 
+        if (
+          !input.markAsVerified &&
+          (workflow.payment_state === 'VERIFIED' ||
+            workflow.payment_state === 'LATE_VERIFIED' ||
+            workflow.payment_state === 'REFUND_PENDING' ||
+            workflow.payment_state === 'REFUNDED' ||
+            ['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'EXPIRED', 'CANCELLED', 'NO_SHOW'].includes(workflow.status))
+        ) {
+          return errorResponse(
+            'Cannot downgrade payment state on a verified or finalized booking.',
+            409,
+            'PAYMENT_DOWNGRADE_NOT_ALLOWED'
+          );
+        }
+
         const feeStatus = input.markAsVerified ? 'PAID' : 'PENDING';
         const nextPaymentState = input.markAsVerified ? 'VERIFIED' : 'PENDING';
         const mayConfirm = input.markAsVerified &&
           (workflow.status === 'PENDING' || workflow.status === 'EXPIRED');
-        const bookingStatus = mayConfirm && workflow.status === 'PENDING' ? 'CONFIRMED' : workflow.status;
+        const nextBookingStatus = mayConfirm ? 'CONFIRMED' : workflow.status;
         const feeStatement = db.prepare(
           `UPDATE booking_platform_fees
            SET payment_status = ?,
@@ -611,7 +626,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
             ]);
           } catch (error) {
             const message = String((error as Error)?.message || '');
-            if (!message.includes('SLOT_CAPACITY_EXCEEDED') && !message.includes('DAILY_CAPACITY_EXCEEDED')) {
+            const isReactivationConflict =
+              message.includes('SLOT_CAPACITY_EXCEEDED') ||
+              message.includes('DAILY_CAPACITY_EXCEEDED') ||
+              message.includes('UNIQUE constraint failed: station_bookings.idempotency_key_hash') ||
+              message.includes('idx_station_booking_idempotency_active');
+            if (!isReactivationConflict) {
               throw error;
             }
             lateVerified = true;
@@ -626,18 +646,31 @@ export const POST: APIRoute = async ({ request, locals }) => {
         } else if (!(input.markAsVerified && workflow.status === 'EXPIRED')) {
           await db.batch([
             feeStatement.bind(feeStatus, input.paymentMode, normalizedUtr, feeStatus, sb.id),
-            bookingStatement.bind(bookingStatus, nextPaymentState, sb.id),
+            bookingStatement.bind(nextBookingStatus, nextPaymentState, sb.id),
           ]);
         }
+
+        const persistedBooking = await db
+          .prepare('SELECT status, payment_state FROM station_bookings WHERE id = ?')
+          .bind(sb.id)
+          .first<{ status: string; payment_state: string }>();
+        const persistedFee = await db
+          .prepare('SELECT payment_status FROM booking_platform_fees WHERE booking_id = ?')
+          .bind(sb.id)
+          .first<{ payment_status: string }>();
+
+        const finalBookingStatus = persistedBooking?.status ?? (lateVerified ? workflow.status : nextBookingStatus);
+        const finalPaymentState = persistedBooking?.payment_state ?? (lateVerified ? 'LATE_VERIFIED' : nextPaymentState);
+        const finalFeeStatus = persistedFee?.payment_status ?? feeStatus;
 
         return jsonResponse(
           {
             bookingId: sb.id,
             stationId: sb.station_id,
-            feePaymentStatus: feeStatus,
-            paymentState: lateVerified ? 'LATE_VERIFIED' : nextPaymentState,
-            bookingStatus: lateVerified ? workflow.status : bookingStatus,
-            requiresRefundReview: lateVerified,
+            feePaymentStatus: finalFeeStatus,
+            paymentState: finalPaymentState,
+            bookingStatus: finalBookingStatus,
+            requiresRefundReview: finalPaymentState === 'LATE_VERIFIED',
           },
           200
         );

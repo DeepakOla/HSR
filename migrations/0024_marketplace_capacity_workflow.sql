@@ -160,6 +160,7 @@ BEGIN
       AND s.peso_license_no IS NOT NULL
       AND s.peso_valid_until >= date('now', '+330 minutes')
       AND s.booking_capacity_mode = NEW.capacity_mode_snapshot
+      AND NEW.slot_date >= date('now', '+330 minutes')
       AND NOT EXISTS (
         SELECT 1 FROM station_date_overrides ov
         WHERE ov.station_id = NEW.station_id
@@ -248,6 +249,7 @@ BEGIN
       AND s.peso_license_no IS NOT NULL
       AND s.peso_valid_until >= date('now', '+330 minutes')
       AND s.booking_capacity_mode = NEW.capacity_mode_snapshot
+      AND NEW.slot_date >= date('now', '+330 minutes')
       AND NOT EXISTS (
         SELECT 1 FROM station_date_overrides ov
         WHERE ov.station_id = NEW.station_id
@@ -380,7 +382,7 @@ FOR EACH ROW
 WHEN OLD.status != NEW.status
   AND NOT (
     (OLD.status = 'PENDING' AND NEW.status IN ('CONFIRMED', 'CANCELLED', 'EXPIRED'))
-    OR (OLD.status = 'CONFIRMED' AND NEW.status IN ('CHECKED_IN', 'CANCELLED', 'NO_SHOW'))
+    OR (OLD.status = 'CONFIRMED' AND NEW.status IN ('CHECKED_IN', 'COMPLETED', 'CANCELLED', 'NO_SHOW'))
     OR (OLD.status = 'CHECKED_IN' AND NEW.status IN ('COMPLETED', 'CANCELLED', 'NO_SHOW'))
     OR (OLD.status = 'EXPIRED' AND NEW.status = 'CONFIRMED')
   )

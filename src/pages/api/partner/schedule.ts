@@ -394,7 +394,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const allowedStatusTransitions: Record<string, string[]> = {
     PENDING: ['CONFIRMED', 'CANCELLED', 'EXPIRED'],
-    CONFIRMED: ['CHECKED_IN', 'CANCELLED', 'NO_SHOW'],
+    CONFIRMED: ['CHECKED_IN', 'COMPLETED', 'CANCELLED', 'NO_SHOW'],
     CHECKED_IN: ['COMPLETED', 'CANCELLED', 'NO_SHOW'],
     EXPIRED: ['CONFIRMED'],
   };
@@ -423,91 +423,207 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
-  if (data.action === 'ACCEPT_BOOKING') {
-    const acceptRes = await db.batch([
-      db
-        .prepare(
-          `UPDATE station_bookings
-           SET partner_status = 'ACCEPTED',
-               partner_commitment_state = 'MANUAL_ACCEPTED',
-               payment_state = CASE WHEN platform_fee_inr > 0 THEN 'PENDING' ELSE 'NOT_REQUIRED' END,
-               status = CASE WHEN platform_fee_inr > 0 THEN 'PENDING' ELSE 'CONFIRMED' END,
-               hold_expires_at = CASE
-                 WHEN platform_fee_inr > 0 THEN datetime(
-                   'now',
-                   '+' || (SELECT pending_slot_expiry_minutes FROM platform_settings WHERE id = 1) || ' minutes'
-                 )
-                 ELSE NULL
-               END,
-               partner_decision_at = datetime('now'),
-               updated_at = datetime('now')
-           WHERE id = ?
-             AND station_id = ?
-             AND partner_commitment_state = 'MANUAL_PENDING'
-             AND status = 'PENDING'`
-        )
-        .bind(data.bookingId, targetStationId),
-      db
-        .prepare(
-          `UPDATE booking_platform_fees
-           SET payment_status = CASE WHEN gross_fee_inr > 0 THEN 'PENDING' ELSE 'WAIVED' END,
-               updated_at = datetime('now')
-           WHERE booking_id = ?
-             AND EXISTS (
-               SELECT 1 FROM station_bookings
-               WHERE station_bookings.id = booking_platform_fees.booking_id
-                 AND station_bookings.partner_commitment_state = 'MANUAL_ACCEPTED'
-             )`
-        )
-        .bind(data.bookingId),
-    ]);
-
-    if ((acceptRes[0]?.meta?.changes ?? 0) !== 1) {
+  if (data.action === 'UPDATE_BOOKING_STATUS' && data.status === 'CONFIRMED') {
+    if (
+      existingBooking.partner_commitment_state === 'MANUAL_PENDING' ||
+      existingBooking.partner_commitment_state === 'MANUAL_DECLINED'
+    ) {
       return errorResponse(
-        'Booking is not awaiting partner acceptance or was already decided.',
+        'Partner commitment must be accepted via ACCEPT_BOOKING before confirming.',
         409,
-        'INVALID_BOOKING_STATE'
+        'PARTNER_ACCEPTANCE_REQUIRED'
       );
     }
-
-    return jsonResponse({
-      updated: true,
-      bookingId: data.bookingId,
-      stationId: targetStationId,
-      partnerStatus: 'ACCEPTED',
-      status: existingBooking.platform_fee_inr > 0 ? 'PENDING' : 'CONFIRMED',
-      paymentState: existingBooking.platform_fee_inr > 0 ? 'PENDING' : 'NOT_REQUIRED',
-    });
+    if (Number(existingBooking.platform_fee_inr || 0) > 0 && existingBooking.payment_state !== 'VERIFIED') {
+      return errorResponse(
+        'Platform fee payment must be verified before confirming this booking.',
+        409,
+        'PAYMENT_VERIFICATION_REQUIRED'
+      );
+    }
   }
 
-  if (data.action === 'DECLINE_BOOKING') {
-    const declineReason = data.reason?.trim() || 'Declined by partner station';
-    const declineRes = await db
+  const cancelFeeStatement = (bookingId: string) =>
+    db
+      .prepare(
+        `UPDATE booking_platform_fees
+         SET payment_status = CASE
+               WHEN payment_status = 'PAID' THEN 'REFUNDED'
+               WHEN payment_status = 'PENDING' THEN 'FAILED'
+               WHEN payment_status = 'WAIVED' AND gross_fee_inr > 0 THEN 'FAILED'
+               ELSE payment_status
+             END,
+             refunded_at = CASE WHEN payment_status = 'PAID' THEN datetime('now') ELSE refunded_at END,
+             updated_at = datetime('now')
+         WHERE booking_id = ?
+           AND payment_status IN ('PENDING', 'PAID', 'WAIVED')
+           AND EXISTS (
+             SELECT 1 FROM station_bookings
+             WHERE station_bookings.id = booking_platform_fees.booking_id
+               AND station_bookings.status = 'CANCELLED'
+           )`
+      )
+      .bind(bookingId);
+
+  const mapScheduleMutationError = (error: unknown): Response => {
+    const msg = String((error as Error)?.message || '');
+    if (msg.includes('PARTNER_ACCEPTANCE_REQUIRED')) {
+      return errorResponse(
+        'Partner commitment must be accepted before payment or confirmation.',
+        409,
+        'PARTNER_ACCEPTANCE_REQUIRED'
+      );
+    }
+    if (msg.includes('BOOKING_CONFIRMATION_NOT_AUTHORIZED')) {
+      return errorResponse(
+        'Booking cannot be confirmed until partner acceptance and payment verification complete.',
+        409,
+        'BOOKING_CONFIRMATION_NOT_AUTHORIZED'
+      );
+    }
+    if (msg.includes('INVALID_BOOKING_TRANSITION')) {
+      return errorResponse('Booking status transition is not allowed.', 409, 'INVALID_BOOKING_TRANSITION');
+    }
+    if (msg.includes('SLOT_CAPACITY_EXCEEDED')) {
+      return errorResponse('Slot capacity would be exceeded for this operation.', 409, 'SLOT_FULL');
+    }
+    if (msg.includes('DAILY_CAPACITY_EXCEEDED')) {
+      return errorResponse('Daily station cylinder capacity would be exceeded.', 409, 'DAILY_CAPACITY_FULL');
+    }
+    if (
+      msg.includes('UNIQUE constraint failed: station_bookings.idempotency_key_hash') ||
+      msg.includes('idx_station_booking_idempotency_active')
+    ) {
+      return errorResponse('An active booking already exists for this vehicle and slot.', 409, 'IDEMPOTENCY_REPLAY');
+    }
+    return errorResponse(msg || 'Failed to update partner booking state.', 500, 'BOOKING_UPDATE_FAILED');
+  };
+
+  try {
+    if (data.action === 'ACCEPT_BOOKING') {
+      const acceptRes = await db.batch([
+        db
+          .prepare(
+            `UPDATE station_bookings
+             SET partner_status = 'ACCEPTED',
+                 partner_commitment_state = 'MANUAL_ACCEPTED',
+                 payment_state = CASE WHEN platform_fee_inr > 0 THEN 'PENDING' ELSE 'NOT_REQUIRED' END,
+                 status = CASE WHEN platform_fee_inr > 0 THEN 'PENDING' ELSE 'CONFIRMED' END,
+                 hold_expires_at = CASE
+                   WHEN platform_fee_inr > 0 THEN datetime(
+                     'now',
+                     '+' || (SELECT pending_slot_expiry_minutes FROM platform_settings WHERE id = 1) || ' minutes'
+                   )
+                   ELSE NULL
+                 END,
+                 partner_decision_at = datetime('now'),
+                 updated_at = datetime('now')
+             WHERE id = ?
+               AND station_id = ?
+               AND partner_commitment_state = 'MANUAL_PENDING'
+               AND status = 'PENDING'`
+          )
+          .bind(data.bookingId, targetStationId),
+        db
+          .prepare(
+            `UPDATE booking_platform_fees
+             SET payment_status = CASE WHEN gross_fee_inr > 0 THEN 'PENDING' ELSE 'WAIVED' END,
+                 updated_at = datetime('now')
+             WHERE booking_id = ?
+               AND EXISTS (
+                 SELECT 1 FROM station_bookings
+                 WHERE station_bookings.id = booking_platform_fees.booking_id
+                   AND station_bookings.partner_commitment_state = 'MANUAL_ACCEPTED'
+               )`
+          )
+          .bind(data.bookingId),
+      ]);
+
+      if ((acceptRes[0]?.meta?.changes ?? 0) !== 1) {
+        return errorResponse(
+          'Booking is not awaiting partner acceptance or was already decided.',
+          409,
+          'INVALID_BOOKING_STATE'
+        );
+      }
+
+      return jsonResponse({
+        updated: true,
+        bookingId: data.bookingId,
+        stationId: targetStationId,
+        partnerStatus: 'ACCEPTED',
+        status: existingBooking.platform_fee_inr > 0 ? 'PENDING' : 'CONFIRMED',
+        paymentState: existingBooking.platform_fee_inr > 0 ? 'PENDING' : 'NOT_REQUIRED',
+      });
+    }
+
+    if (data.action === 'DECLINE_BOOKING') {
+      const declineReason = data.reason?.trim() || 'Declined by partner station';
+      const declineRes = await db.batch([
+        db
+          .prepare(
+            `UPDATE station_bookings
+             SET partner_status = 'DECLINED',
+                 partner_commitment_state = 'MANUAL_DECLINED',
+                 status = 'CANCELLED',
+                 payment_state = CASE
+                   WHEN payment_state = 'PENDING' THEN 'FAILED'
+                   WHEN payment_state = 'VERIFIED' THEN 'REFUND_PENDING'
+                   ELSE payment_state
+                 END,
+                 partner_decision_at = datetime('now'),
+                 partner_decline_reason = ?,
+                 cancellation_reason = COALESCE(cancellation_reason, ?),
+                 updated_at = datetime('now')
+             WHERE id = ?
+               AND station_id = ?
+               AND partner_commitment_state = 'MANUAL_PENDING'
+               AND status = 'PENDING'`
+          )
+          .bind(declineReason, declineReason, data.bookingId, targetStationId),
+        cancelFeeStatement(data.bookingId),
+      ]);
+
+      if ((declineRes[0]?.meta?.changes ?? 0) !== 1) {
+        return errorResponse(
+          'Booking was already declined or finalized; slot capacity unchanged.',
+          409,
+          'ALREADY_FINALIZED'
+        );
+      }
+
+      return jsonResponse({
+        updated: true,
+        bookingId: data.bookingId,
+        stationId: targetStationId,
+        partnerStatus: 'DECLINED',
+        status: 'CANCELLED',
+        capacityReleased: true,
+      });
+    }
+
+    const updateBookingStmt = db
       .prepare(
         `UPDATE station_bookings
-         SET          partner_status = 'DECLINED',
-         partner_commitment_state = 'MANUAL_DECLINED',
-             status = 'CANCELLED',
+         SET status = ?,
              payment_state = CASE
-               WHEN payment_state = 'PENDING' THEN 'FAILED'
-               WHEN payment_state = 'VERIFIED' THEN 'REFUND_PENDING'
+               WHEN ? = 'CANCELLED' AND payment_state = 'PENDING' THEN 'FAILED'
+               WHEN ? = 'CANCELLED' AND payment_state = 'VERIFIED' THEN 'REFUND_PENDING'
                ELSE payment_state
              END,
-             partner_decision_at = datetime('now'),
-             partner_decline_reason = ?,
-             cancellation_reason = COALESCE(cancellation_reason, ?),
              updated_at = datetime('now')
-         WHERE id = ?
-           AND station_id = ?
-           AND partner_commitment_state = 'MANUAL_PENDING'
-           AND status = 'PENDING'`
+         WHERE id = ? AND station_id = ? AND status NOT IN ('CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED')`
       )
-      .bind(declineReason, declineReason, data.bookingId, targetStationId)
-      .run();
+      .bind(data.status, data.status, data.status, data.bookingId, targetStationId);
 
-    if ((declineRes.meta?.changes ?? 0) !== 1) {
+    const updateResult =
+      data.status === 'CANCELLED'
+        ? (await db.batch([updateBookingStmt, cancelFeeStatement(data.bookingId)]))[0]
+        : await updateBookingStmt.run();
+
+    if ((updateResult?.meta?.changes ?? 0) !== 1) {
       return errorResponse(
-        'Booking was already declined or finalized; slot capacity unchanged.',
+        'Booking was already declined, expired, or finalized; slot capacity unchanged.',
         409,
         'ALREADY_FINALIZED'
       );
@@ -517,39 +633,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
       updated: true,
       bookingId: data.bookingId,
       stationId: targetStationId,
-      partnerStatus: 'DECLINED',
-      status: 'CANCELLED',
-      capacityReleased: true,
+      status: data.status,
     });
+  } catch (error) {
+    return mapScheduleMutationError(error);
   }
-
-  const res = await db
-    .prepare(
-      `UPDATE station_bookings
-       SET status = ?,
-           payment_state = CASE
-             WHEN ? = 'CANCELLED' AND payment_state = 'PENDING' THEN 'FAILED'
-             WHEN ? = 'CANCELLED' AND payment_state = 'VERIFIED' THEN 'REFUND_PENDING'
-             ELSE payment_state
-           END,
-           updated_at = datetime('now')
-       WHERE id = ? AND station_id = ? AND status NOT IN ('CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED')`
-    )
-    .bind(data.status, data.status, data.status, data.bookingId, targetStationId)
-    .run();
-
-  if ((res.meta?.changes ?? 0) !== 1) {
-    return errorResponse(
-      'Booking was already declined, expired, or finalized; slot capacity unchanged.',
-      409,
-      'ALREADY_FINALIZED'
-    );
-  }
-
-  return jsonResponse({
-    updated: true,
-    bookingId: data.bookingId,
-    stationId: targetStationId,
-    status: data.status,
-  });
 };

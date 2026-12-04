@@ -13,9 +13,11 @@ import {
   SESSION_COOKIE_NAME,
   verifyStaffPassword,
 } from '../src/lib/auth';
+import { todayInIndia } from '../src/lib/expiry';
 import { sha256 } from '../src/lib/utils';
 import { onRequest as middlewareOnRequest } from '../src/middleware';
 import { POST as manualBookingsPost } from '../src/pages/api/admin/manual-bookings';
+import { POST as staffCertUploadPost } from '../src/pages/api/staff/certificates/upload';
 import { POST as staffPaymentsPost } from '../src/pages/api/staff/payments';
 import { GET as adminConciergeGet, POST as adminConciergePost } from '../src/pages/api/admin/concierge';
 import { GET as adminDocumentsGet } from '../src/pages/api/admin/documents';
@@ -44,6 +46,15 @@ function futureWeekdayIso(daysAhead = 2): string {
   dt.setUTCDate(dt.getUTCDate() + daysAhead);
   while (dt.getUTCDay() === 0 || dt.getUTCDay() === 6) {
     dt.setUTCDate(dt.getUTCDate() + 1);
+  }
+  return dt.toISOString().slice(0, 10);
+}
+
+function pastWeekdayIso(daysAgo = 3): string {
+  const dt = new Date(`${todayInIndia()}T00:00:00Z`);
+  dt.setUTCDate(dt.getUTCDate() - daysAgo);
+  while (dt.getUTCDay() === 0 || dt.getUTCDay() === 6) {
+    dt.setUTCDate(dt.getUTCDate() - 1);
   }
   return dt.toISOString().slice(0, 10);
 }
@@ -1327,5 +1338,682 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
       .prepare("SELECT COUNT(*) AS cnt FROM station_bookings WHERE station_id = 'stn-listed-only'")
       .first<{ cnt: number }>();
     expect(countRow?.cnt).toBe(0);
+  });
+
+  it('returns CONFIRMED and VERIFIED when EXPIRED -> CONFIRMED reactivation succeeds', async () => {
+    const slotDate = futureWeekdayIso(2);
+    const createRes = await postPublicReservation(
+      env,
+      {
+        stationId: 'stn-alpha',
+        slotDate,
+        slotCode: 'AM_1100_CAR',
+        vehicleRegistration: 'HR26RX1001',
+        vehicleClass: 'CAR',
+        bookedCylinderCount: 1,
+        acceptedDisclosures: true,
+      },
+      '10.95.0.1'
+    );
+    expect(createRes.status).toBe(201);
+    const created = ((await createRes.json()) as any).data;
+
+    await db
+      .prepare("UPDATE station_bookings SET hold_expires_at = datetime('now', '-2 minutes') WHERE id = ?")
+      .bind(created.bookingId)
+      .run();
+    expect(await expirePendingStationSlots(db)).toBe(1);
+
+    const ownerToken = await createStaffSessionToken('owner@hsr.test', 'OWNER', env);
+    const paymentRes = await staffPaymentsPost({
+      request: new Request('https://hsr.example/api/staff/payments/', {
+        method: 'POST',
+        headers: {
+          cookie: `${SESSION_COOKIE_NAME}=${ownerToken}`,
+          origin: 'https://hsr.example',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          bookingId: created.bookingId,
+          paymentMode: 'CASH',
+          markAsVerified: true,
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(paymentRes.status).toBe(200);
+    expect(((await paymentRes.json()) as any).data).toMatchObject({
+      bookingId: created.bookingId,
+      bookingStatus: 'CONFIRMED',
+      paymentState: 'VERIFIED',
+      feePaymentStatus: 'PAID',
+      requiresRefundReview: false,
+    });
+
+    const persisted = await db
+      .prepare('SELECT status, payment_state FROM station_bookings WHERE id = ?')
+      .bind(created.bookingId)
+      .first<any>();
+    expect(persisted).toEqual({ status: 'CONFIRMED', payment_state: 'VERIFIED' });
+  });
+
+  it('catches UNIQUE idempotency collision on EXPIRED reactivation and returns LATE_VERIFIED with requiresRefundReview', async () => {
+    const slotDate = futureWeekdayIso(2);
+    const firstRes = await postPublicReservation(
+      env,
+      {
+        stationId: 'stn-alpha',
+        slotDate,
+        slotCode: 'AM_1100_CAR',
+        vehicleRegistration: 'HR26ID0001',
+        vehicleClass: 'CAR',
+        bookedCylinderCount: 1,
+        acceptedDisclosures: true,
+      },
+      '10.95.0.2'
+    );
+    expect(firstRes.status).toBe(201);
+    const firstBooking = ((await firstRes.json()) as any).data;
+
+    await db
+      .prepare("UPDATE station_bookings SET hold_expires_at = datetime('now', '-2 minutes') WHERE id = ?")
+      .bind(firstBooking.bookingId)
+      .run();
+    expect(await expirePendingStationSlots(db)).toBe(1);
+
+    // Replacement booking for the exact same station/date/slot/vehicle while slot still has 1/2 spare capacity
+    const replacementRes = await postPublicReservation(
+      env,
+      {
+        stationId: 'stn-alpha',
+        slotDate,
+        slotCode: 'AM_1100_CAR',
+        vehicleRegistration: 'HR26ID0001',
+        vehicleClass: 'CAR',
+        bookedCylinderCount: 1,
+        acceptedDisclosures: true,
+      },
+      '10.95.0.3'
+    );
+    expect(replacementRes.status).toBe(201);
+
+    const ownerToken = await createStaffSessionToken('owner@hsr.test', 'OWNER', env);
+    const paymentRes = await staffPaymentsPost({
+      request: new Request('https://hsr.example/api/staff/payments/', {
+        method: 'POST',
+        headers: {
+          cookie: `${SESSION_COOKIE_NAME}=${ownerToken}`,
+          origin: 'https://hsr.example',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          bookingId: firstBooking.bookingId,
+          paymentMode: 'CASH',
+          markAsVerified: true,
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(paymentRes.status).toBe(200);
+    expect(((await paymentRes.json()) as any).data).toMatchObject({
+      bookingId: firstBooking.bookingId,
+      bookingStatus: 'EXPIRED',
+      paymentState: 'LATE_VERIFIED',
+      feePaymentStatus: 'PAID',
+      requiresRefundReview: true,
+    });
+
+    const row = await db
+      .prepare('SELECT status, payment_state FROM station_bookings WHERE id = ?')
+      .bind(firstBooking.bookingId)
+      .first<any>();
+    expect(row).toEqual({ status: 'EXPIRED', payment_state: 'LATE_VERIFIED' });
+  });
+
+  it('keeps past-date EXPIRED booking in EXPIRED with LATE_VERIFIED and requiresRefundReview on payment verification', async () => {
+    const pastDate = pastWeekdayIso(3);
+    const pastId = 'sb_past_expired_01';
+    await db
+      .prepare(
+        `INSERT INTO station_bookings (
+          id, station_id, slot_date, slot_code, vehicle_registration, vehicle_class,
+          booked_cylinder_count, customer_name, customer_mobile,
+          station_payable_inr, platform_fee_inr, booking_source, intake_channel,
+          partner_status, status, cancel_token_hash, empty_tank_confirmed_at,
+          platform_fee_label_snapshot, capacity_mode_snapshot, partner_commitment_state,
+          payment_state, hold_expires_at, uses_hsr_allocation
+        ) VALUES (
+          ?, 'stn-alpha', ?, 'AM_1100_CAR', 'HR26PS0001', 'CAR',
+          1, 'Past Customer', '+919876500111',
+          1800, 199, 'DIRECT_WEB', NULL,
+          'ACCEPTED', 'EXPIRED', ?, datetime('now', '-4 days'),
+          'Express Slot Pass', 'PREALLOCATED_HSR_QUOTA', 'PREALLOCATED',
+          'FAILED', datetime('now', '-3 days'), 1
+        )`
+      )
+      .bind(pastId, pastDate, sha256('past-cancel-token-01'))
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO booking_platform_fees (
+          booking_id, station_id, fee_type, gross_fee_inr,
+          taxable_value_paise, cgst_paise, sgst_paise, igst_paise, gst_rate_bps, payment_status
+        ) VALUES (?, 'stn-alpha', 'PLATFORM_CONVENIENCE_FEE', 199, 19900, 0, 0, 0, 0, 'FAILED')`
+      )
+      .bind(pastId)
+      .run();
+
+    const ownerToken = await createStaffSessionToken('owner@hsr.test', 'OWNER', env);
+    const paymentRes = await staffPaymentsPost({
+      request: new Request('https://hsr.example/api/staff/payments/', {
+        method: 'POST',
+        headers: {
+          cookie: `${SESSION_COOKIE_NAME}=${ownerToken}`,
+          origin: 'https://hsr.example',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          bookingId: pastId,
+          paymentMode: 'CASH',
+          markAsVerified: true,
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(paymentRes.status).toBe(200);
+    expect(((await paymentRes.json()) as any).data).toMatchObject({
+      bookingId: pastId,
+      bookingStatus: 'EXPIRED',
+      paymentState: 'LATE_VERIFIED',
+      feePaymentStatus: 'PAID',
+      requiresRefundReview: true,
+    });
+
+    const row = await db
+      .prepare('SELECT status, payment_state FROM station_bookings WHERE id = ?')
+      .bind(pastId)
+      .first<any>();
+    expect(row).toEqual({ status: 'EXPIRED', payment_state: 'LATE_VERIFIED' });
+
+    const alloc = await db
+      .prepare('SELECT booked_vehicles, booked_cylinders FROM station_slot_allocations WHERE station_id = ? AND slot_date = ?')
+      .bind('stn-alpha', pastDate)
+      .first<any>();
+    expect(alloc).toBeNull();
+  });
+
+  it('rejects markAsVerified: false with 409 on VERIFIED/CONFIRMED/EXPIRED/CANCELLED and leaves DB unchanged', async () => {
+    const slotDate = futureWeekdayIso(3);
+    const ownerToken = await createStaffSessionToken('owner@hsr.test', 'OWNER', env);
+    const ownerHeaders = {
+      cookie: `${SESSION_COOKIE_NAME}=${ownerToken}`,
+      origin: 'https://hsr.example',
+      'content-type': 'application/json',
+    };
+
+    const cases = [
+      { id: 'sb_dg_confirmed', status: 'CONFIRMED', paymentState: 'VERIFIED', feeStatus: 'PAID', reg: 'HR26DG0001' },
+      { id: 'sb_dg_pending_verified', status: 'PENDING', paymentState: 'VERIFIED', feeStatus: 'PAID', reg: 'HR26DG0002' },
+      { id: 'sb_dg_expired', status: 'EXPIRED', paymentState: 'FAILED', feeStatus: 'FAILED', reg: 'HR26DG0003' },
+      { id: 'sb_dg_cancelled', status: 'CANCELLED', paymentState: 'FAILED', feeStatus: 'FAILED', reg: 'HR26DG0004' },
+    ] as const;
+
+    for (const c of cases) {
+      await db
+        .prepare(
+          `INSERT INTO station_bookings (
+            id, station_id, slot_date, slot_code, vehicle_registration, vehicle_class,
+            booked_cylinder_count, customer_name, customer_mobile,
+            station_payable_inr, platform_fee_inr, booking_source, intake_channel,
+            partner_status, status, cancel_token_hash, empty_tank_confirmed_at,
+            platform_fee_label_snapshot, capacity_mode_snapshot, partner_commitment_state,
+            payment_state, hold_expires_at, uses_hsr_allocation
+          ) VALUES (
+            ?, 'stn-alpha', ?, 'AM_1100_CAR', ?, 'CAR',
+            1, 'Guard Customer', '+919876500222',
+            1800, 199, 'DIRECT_WEB', NULL,
+            'ACCEPTED', ?, ?, datetime('now'),
+            'Express Slot Pass', 'PREALLOCATED_HSR_QUOTA', 'PREALLOCATED',
+            ?, NULL, 0
+          )`
+        )
+        .bind(c.id, slotDate, c.reg, c.status, sha256(`tok-${c.id}`), c.paymentState)
+        .run();
+      await db
+        .prepare(
+          `INSERT INTO booking_platform_fees (
+            booking_id, station_id, fee_type, gross_fee_inr,
+            taxable_value_paise, cgst_paise, sgst_paise, igst_paise, gst_rate_bps, payment_status
+          ) VALUES (?, 'stn-alpha', 'PLATFORM_CONVENIENCE_FEE', 199, 19900, 0, 0, 0, 0, ?)`
+        )
+        .bind(c.id, c.feeStatus)
+        .run();
+
+      const res = await staffPaymentsPost({
+        request: new Request('https://hsr.example/api/staff/payments/', {
+          method: 'POST',
+          headers: ownerHeaders,
+          body: JSON.stringify({
+            bookingId: c.id,
+            paymentMode: 'CASH',
+            markAsVerified: false,
+          }),
+        }),
+        locals: { runtime: { env } },
+      } as any);
+      expect(res.status).toBe(409);
+
+      const sbAfter = await db
+        .prepare('SELECT status, payment_state FROM station_bookings WHERE id = ?')
+        .bind(c.id)
+        .first<any>();
+      expect(sbAfter).toEqual({ status: c.status, payment_state: c.paymentState });
+
+      const feeAfter = await db
+        .prepare('SELECT payment_status FROM booking_platform_fees WHERE booking_id = ?')
+        .bind(c.id)
+        .first<any>();
+      expect(feeAfter).toEqual({ payment_status: c.feeStatus });
+    }
+  });
+
+  it('completes CONFIRMED station_bookings cleanly on certificate upload and rejects PENDING upload with 409', async () => {
+    const slotDate = futureWeekdayIso(3);
+    const deskToken = await createStaffSessionToken('desk@hsr.test', 'RECEPTIONIST', env);
+    const ownerToken = await createStaffSessionToken('owner@hsr.test', 'OWNER', env);
+    const deskHeaders = {
+      cookie: `${SESSION_COOKIE_NAME}=${deskToken}`,
+      origin: 'https://hsr.example',
+      'content-type': 'application/json',
+    };
+    const ownerHeaders = {
+      cookie: `${SESSION_COOKIE_NAME}=${ownerToken}`,
+      origin: 'https://hsr.example',
+      'content-type': 'application/json',
+    };
+
+    // Walk-in creates CONFIRMED station_booking directly
+    const walkInRes = await manualBookingsPost({
+      request: new Request('https://hsr.example/api/admin/manual-bookings/', {
+        method: 'POST',
+        headers: deskHeaders,
+        body: JSON.stringify({
+          mode: 'STATION_INTAKE',
+          stationId: 'stn-alpha',
+          slotDate,
+          slotCode: 'AM_1100_CAR',
+          intakeChannel: 'WALK_IN',
+          vehicleClass: 'CAR',
+          bookedCylinderCount: 1,
+          vehicleRegistration: 'HR26CT0001',
+          customerName: 'Certificate Customer',
+          customerMobile: '9876500333',
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(walkInRes.status).toBe(201);
+    const confirmedBooking = ((await walkInRes.json()) as any).data;
+    expect(confirmedBooking.status).toBe('CONFIRMED');
+
+    const certRes = await staffCertUploadPost({
+      request: new Request('https://hsr.example/api/staff/certificates/upload/', {
+        method: 'POST',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          bookingId: confirmedBooking.bookingId,
+          pesoCertificateNumber: 'PESO-SB-CONF-001',
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(certRes.status).toBe(200);
+    expect(((await certRes.json()) as any).data.bookingStatus).toBe('COMPLETED');
+
+    const sbCompleted = await db
+      .prepare('SELECT status, booking_state FROM station_bookings WHERE id = ?')
+      .bind(confirmedBooking.bookingId)
+      .first<any>();
+    expect(sbCompleted).toEqual({ status: 'COMPLETED', booking_state: 'COMPLETED' });
+
+    // PENDING booking cannot complete via certificate upload
+    const pendingRes = await postPublicReservation(
+      env,
+      {
+        stationId: 'stn-alpha',
+        slotDate,
+        slotCode: 'AM_1100_CAR',
+        vehicleRegistration: 'HR26CT0002',
+        vehicleClass: 'CAR',
+        bookedCylinderCount: 1,
+        acceptedDisclosures: true,
+      },
+      '10.95.0.4'
+    );
+    expect(pendingRes.status).toBe(201);
+    const pendingBooking = ((await pendingRes.json()) as any).data;
+
+    const pendingCertRes = await staffCertUploadPost({
+      request: new Request('https://hsr.example/api/staff/certificates/upload/', {
+        method: 'POST',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          bookingId: pendingBooking.bookingId,
+          pesoCertificateNumber: 'PESO-SB-PEND-002',
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(pendingCertRes.status).toBe(409);
+
+    const docsOnPending = await db
+      .prepare('SELECT COUNT(*) AS cnt FROM documents WHERE booking_id = ?')
+      .bind(pendingBooking.bookingId)
+      .first<{ cnt: number }>();
+    expect(docsOnPending?.cnt).toBe(0);
+  });
+
+  it('transitions booking_platform_fees on DECLINE_BOOKING & UPDATE_BOOKING_STATUS(CANCELLED) and blocks unverified CONFIRMED bypass', async () => {
+    await db
+      .prepare("UPDATE stations SET booking_capacity_mode = 'MANUAL_APPROVAL' WHERE id = 'stn-alpha'")
+      .run();
+    await db.prepare('UPDATE platform_settings SET partner_approval_timeout_minutes = 60 WHERE id = 1').run();
+    await db
+      .prepare(
+        `INSERT INTO staff_users (
+          email, role, staff_role, account_scope, default_station_id, can_access_all_stations, is_active
+        ) VALUES ('partner-fee@alpha.in', 'RECEPTIONIST', 'RECEPTIONIST', 'PARTNER', 'stn-alpha', 0, 1)`
+      )
+      .run();
+    await db
+      .prepare("INSERT INTO station_staff_access (station_id, user_identifier, role, is_active) VALUES ('stn-alpha', 'partner-fee@alpha.in', 'STATION_OWNER', 1)")
+      .run();
+
+    const partnerToken = await createStaffSessionToken('partner-fee@alpha.in', 'RECEPTIONIST', env);
+    const ownerToken = await createStaffSessionToken('owner@hsr.test', 'OWNER', env);
+    const partnerHeaders = {
+      cookie: `${SESSION_COOKIE_NAME}=${partnerToken}`,
+      origin: 'https://hsr.example',
+      'content-type': 'application/json',
+    };
+    const ownerHeaders = {
+      cookie: `${SESSION_COOKIE_NAME}=${ownerToken}`,
+      origin: 'https://hsr.example',
+      'content-type': 'application/json',
+    };
+
+    const slotDate = futureWeekdayIso(3);
+
+    // 1. MANUAL_PENDING booking cannot bypass via UPDATE_BOOKING_STATUS('CONFIRMED') -> 409; DECLINE_BOOKING -> FAILED fee
+    const r1 = await postPublicReservation(
+      env,
+      {
+        stationId: 'stn-alpha',
+        slotDate,
+        slotCode: 'AM_1100_CAR',
+        vehicleRegistration: 'HR26PS1001',
+        vehicleClass: 'CAR',
+        bookedCylinderCount: 1,
+        acceptedDisclosures: true,
+      },
+      '10.95.0.10'
+    );
+    expect(r1.status).toBe(201);
+    const b1 = ((await r1.json()) as any).data;
+
+    const bypassManual = await partnerSchedulePost({
+      request: new Request('https://hsr.example/api/partner/schedule/', {
+        method: 'POST',
+        headers: partnerHeaders,
+        body: JSON.stringify({
+          action: 'UPDATE_BOOKING_STATUS',
+          stationId: 'stn-alpha',
+          bookingId: b1.bookingId,
+          status: 'CONFIRMED',
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(bypassManual.status).toBe(409);
+
+    const declineRes = await partnerSchedulePost({
+      request: new Request('https://hsr.example/api/partner/schedule/', {
+        method: 'POST',
+        headers: partnerHeaders,
+        body: JSON.stringify({
+          action: 'DECLINE_BOOKING',
+          stationId: 'stn-alpha',
+          bookingId: b1.bookingId,
+          reason: 'Slot unavailable',
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(declineRes.status).toBe(200);
+    const fee1 = await db
+      .prepare('SELECT payment_status FROM booking_platform_fees WHERE booking_id = ?')
+      .bind(b1.bookingId)
+      .first<any>();
+    expect(fee1?.payment_status).toBe('FAILED');
+
+    // 2. Accepted unpaid booking (fee > 0, payment_state = PENDING) cannot bypass to CONFIRMED -> 409; CANCELLED -> FAILED fee
+    const r2 = await postPublicReservation(
+      env,
+      {
+        stationId: 'stn-alpha',
+        slotDate,
+        slotCode: 'AM_1100_CAR',
+        vehicleRegistration: 'HR26PS1002',
+        vehicleClass: 'CAR',
+        bookedCylinderCount: 1,
+        acceptedDisclosures: true,
+      },
+      '10.95.0.11'
+    );
+    expect(r2.status).toBe(201);
+    const b2 = ((await r2.json()) as any).data;
+
+    expect(
+      (
+        await partnerSchedulePost({
+          request: new Request('https://hsr.example/api/partner/schedule/', {
+            method: 'POST',
+            headers: partnerHeaders,
+            body: JSON.stringify({
+              action: 'ACCEPT_BOOKING',
+              stationId: 'stn-alpha',
+              bookingId: b2.bookingId,
+            }),
+          }),
+          locals: { runtime: { env } },
+        } as any)
+      ).status
+    ).toBe(200);
+
+    const bypassUnpaid = await partnerSchedulePost({
+      request: new Request('https://hsr.example/api/partner/schedule/', {
+        method: 'POST',
+        headers: partnerHeaders,
+        body: JSON.stringify({
+          action: 'UPDATE_BOOKING_STATUS',
+          stationId: 'stn-alpha',
+          bookingId: b2.bookingId,
+          status: 'CONFIRMED',
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(bypassUnpaid.status).toBe(409);
+
+    const cancelUnpaid = await partnerSchedulePost({
+      request: new Request('https://hsr.example/api/partner/schedule/', {
+        method: 'POST',
+        headers: partnerHeaders,
+        body: JSON.stringify({
+          action: 'UPDATE_BOOKING_STATUS',
+          stationId: 'stn-alpha',
+          bookingId: b2.bookingId,
+          status: 'CANCELLED',
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(cancelUnpaid.status).toBe(200);
+    const fee2 = await db
+      .prepare('SELECT payment_status FROM booking_platform_fees WHERE booking_id = ?')
+      .bind(b2.bookingId)
+      .first<any>();
+    expect(fee2?.payment_status).toBe('FAILED');
+
+    // 3. Verified PAID booking cancelled by partner -> booking_platform_fees transitions to REFUNDED with refunded_at
+    const r3 = await postPublicReservation(
+      env,
+      {
+        stationId: 'stn-alpha',
+        slotDate,
+        slotCode: 'AM_1100_CAR',
+        vehicleRegistration: 'HR26PS1003',
+        vehicleClass: 'CAR',
+        bookedCylinderCount: 1,
+        acceptedDisclosures: true,
+      },
+      '10.95.0.12'
+    );
+    expect(r3.status).toBe(201);
+    const b3 = ((await r3.json()) as any).data;
+
+    expect(
+      (
+        await partnerSchedulePost({
+          request: new Request('https://hsr.example/api/partner/schedule/', {
+            method: 'POST',
+            headers: partnerHeaders,
+            body: JSON.stringify({
+              action: 'ACCEPT_BOOKING',
+              stationId: 'stn-alpha',
+              bookingId: b3.bookingId,
+            }),
+          }),
+          locals: { runtime: { env } },
+        } as any)
+      ).status
+    ).toBe(200);
+
+    expect(
+      (
+        await staffPaymentsPost({
+          request: new Request('https://hsr.example/api/staff/payments/', {
+            method: 'POST',
+            headers: ownerHeaders,
+            body: JSON.stringify({
+              bookingId: b3.bookingId,
+              paymentMode: 'CASH',
+              markAsVerified: true,
+            }),
+          }),
+          locals: { runtime: { env } },
+        } as any)
+      ).status
+    ).toBe(200);
+
+    const cancelPaid = await partnerSchedulePost({
+      request: new Request('https://hsr.example/api/partner/schedule/', {
+        method: 'POST',
+        headers: partnerHeaders,
+        body: JSON.stringify({
+          action: 'UPDATE_BOOKING_STATUS',
+          stationId: 'stn-alpha',
+          bookingId: b3.bookingId,
+          status: 'CANCELLED',
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(cancelPaid.status).toBe(200);
+    const sb3 = await db
+      .prepare('SELECT status, payment_state FROM station_bookings WHERE id = ?')
+      .bind(b3.bookingId)
+      .first<any>();
+    expect(sb3).toEqual({ status: 'CANCELLED', payment_state: 'REFUND_PENDING' });
+    const fee3 = await db
+      .prepare('SELECT payment_status, refunded_at FROM booking_platform_fees WHERE booking_id = ?')
+      .bind(b3.bookingId)
+      .first<any>();
+    expect(fee3?.payment_status).toBe('REFUNDED');
+    expect(fee3?.refunded_at).toBeTruthy();
+  });
+
+  it('decouples WALK_IN and DIRECT_STATION_PHONE from missing quotas and closed overrides while enforcing daily_peso_cap_cylinders', async () => {
+    await db
+      .prepare(
+        `UPDATE stations
+         SET daily_peso_cap_cylinders = 2, daily_peso_cap_confirmed = 1
+         WHERE id = 'stn-beta'`
+      )
+      .run();
+
+    const deskToken = await createStaffSessionToken('desk@hsr.test', 'RECEPTIONIST', env);
+    const deskHeaders = {
+      cookie: `${SESSION_COOKIE_NAME}=${deskToken}`,
+      origin: 'https://hsr.example',
+      'content-type': 'application/json',
+    };
+    const slotDate = futureWeekdayIso(3);
+
+    const sendIntake = (stationId: string, intakeChannel: 'HSR_PHONE' | 'DIRECT_STATION_PHONE' | 'WALK_IN', reg: string) =>
+      manualBookingsPost({
+        request: new Request('https://hsr.example/api/admin/manual-bookings/', {
+          method: 'POST',
+          headers: deskHeaders,
+          body: JSON.stringify({
+            mode: 'STATION_INTAKE',
+            stationId,
+            slotDate,
+            slotCode: 'AM_1100_CAR',
+            intakeChannel,
+            vehicleClass: 'CAR',
+            bookedCylinderCount: 1,
+            vehicleRegistration: reg,
+            customerName: 'Offline Customer',
+            customerMobile: '9876500444',
+          }),
+        }),
+        locals: { runtime: { env } },
+      } as any);
+
+    // stn-beta has zero station_weekday_quotas: HSR_PHONE fails, WALK_IN & DIRECT_STATION_PHONE succeed up to daily cap
+    expect((await sendIntake('stn-beta', 'HSR_PHONE', 'HR26WK0001')).status).toBe(409);
+    expect((await sendIntake('stn-beta', 'WALK_IN', 'HR26WK0002')).status).toBe(201);
+    expect((await sendIntake('stn-beta', 'DIRECT_STATION_PHONE', 'HR26WK0003')).status).toBe(201);
+
+    const overCapRes = await sendIntake('stn-beta', 'WALK_IN', 'HR26WK0004');
+    expect(overCapRes.status).toBe(409);
+    expect(((await overCapRes.json()) as any).error?.code).toBe('DAILY_CAPACITY_FULL');
+
+    // stn-alpha has an explicit closed override: HSR_PHONE blocked, WALK_IN & DIRECT_STATION_PHONE allowed
+    await db
+      .prepare(
+        `INSERT INTO station_date_overrides (
+          station_id, slot_date, slot_code, is_closed, reason
+        ) VALUES ('stn-alpha', ?, '__ALL__', 1, 'Holiday closure for online HSR quota')`
+      )
+      .bind(slotDate)
+      .run();
+
+    const hsrClosed = await sendIntake('stn-alpha', 'HSR_PHONE', 'HR26WK0005');
+    expect(hsrClosed.status).toBe(409);
+    expect(((await hsrClosed.json()) as any).error?.code).toBe('DATE_CLOSED');
+
+    expect((await sendIntake('stn-alpha', 'WALK_IN', 'HR26WK0006')).status).toBe(201);
+    expect((await sendIntake('stn-alpha', 'DIRECT_STATION_PHONE', 'HR26WK0007')).status).toBe(201);
+  });
+
+  it('unwraps { success, data } envelope and caps TRUCK_BUS DIRECT_WEB cylinders at 6 in BookingBottomSheet', async () => {
+    const sheetSource = await fs.readFile('src/components/stations/BookingBottomSheet.tsx', 'utf8');
+    expect(sheetSource).toContain('max={6}');
+    expect(sheetSource).not.toContain("vehicleClass === 'TRUCK_BUS' ? 12 : 6");
+    expect(sheetSource).toContain('payload?.data');
+    expect(sheetSource).not.toContain('if (!payload?.station)');
+    expect(sheetSource).not.toContain('setConfirmation(payload)');
   });
 });

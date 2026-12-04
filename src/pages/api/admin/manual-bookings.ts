@@ -125,45 +125,47 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    const dayOfWeek = new Date(`${input.slotDate}T00:00:00Z`).getUTCDay();
-    const quota = await db
-      .prepare(
-        `SELECT * FROM station_weekday_quotas
-         WHERE station_id = ? AND day_of_week = ? AND slot_code = ? AND is_enabled = 1`
-      )
-      .bind(input.stationId, dayOfWeek, input.slotCode)
-      .first<any>();
-
-    if (!quota) {
-      return errorResponse('No testing slot quota is open for this day or slot.', 409, 'SLOT_UNAVAILABLE');
-    }
-    if (quota.vehicle_class !== 'ANY' && quota.vehicle_class !== input.vehicleClass) {
-      return errorResponse(`Slot ${input.slotCode} is reserved for ${quota.vehicle_class} vehicles only.`, 409, 'SLOT_CLASS_MISMATCH');
-    }
-
-    const overrides = await queryAll<any>(
-      db,
-      `SELECT * FROM station_date_overrides
-       WHERE station_id = ? AND slot_date = ? AND slot_code IN ('__ALL__', ?)`,
-      [input.stationId, input.slotDate, input.slotCode]
-    );
-    if (overrides.some((o) => o.is_closed === 1)) {
-      return errorResponse('Selected date/slot is closed by station override.', 409, 'DATE_CLOSED');
-    }
-
-    const specificOverride = overrides.find((o) => o.slot_code === input.slotCode);
-    const allDayOverride = overrides.find((o) => o.slot_code === '__ALL__');
-    const effectiveMaxCylinders = Number(
-      specificOverride?.override_max_cylinders ?? allDayOverride?.override_max_cylinders ?? quota.max_cylinders
-    );
     const hsrAllocation = input.intakeChannel === 'HSR_PHONE';
+    if (hsrAllocation) {
+      const dayOfWeek = new Date(`${input.slotDate}T00:00:00Z`).getUTCDay();
+      const quota = await db
+        .prepare(
+          `SELECT * FROM station_weekday_quotas
+           WHERE station_id = ? AND day_of_week = ? AND slot_code = ? AND is_enabled = 1`
+        )
+        .bind(input.stationId, dayOfWeek, input.slotCode)
+        .first<any>();
 
-    if (hsrAllocation && input.bookedCylinderCount > effectiveMaxCylinders) {
-      return errorResponse(
-        `Requested ${input.bookedCylinderCount} cylinders exceed slot limit (${effectiveMaxCylinders}).`,
-        409,
-        'SLOT_CYLINDER_LIMIT_EXCEEDED'
+      if (!quota) {
+        return errorResponse('No testing slot quota is open for this day or slot.', 409, 'SLOT_UNAVAILABLE');
+      }
+      if (quota.vehicle_class !== 'ANY' && quota.vehicle_class !== input.vehicleClass) {
+        return errorResponse(`Slot ${input.slotCode} is reserved for ${quota.vehicle_class} vehicles only.`, 409, 'SLOT_CLASS_MISMATCH');
+      }
+
+      const overrides = await queryAll<any>(
+        db,
+        `SELECT * FROM station_date_overrides
+         WHERE station_id = ? AND slot_date = ? AND slot_code IN ('__ALL__', ?)`,
+        [input.stationId, input.slotDate, input.slotCode]
       );
+      if (overrides.some((o) => o.is_closed === 1)) {
+        return errorResponse('Selected date/slot is closed by station override.', 409, 'DATE_CLOSED');
+      }
+
+      const specificOverride = overrides.find((o) => o.slot_code === input.slotCode);
+      const allDayOverride = overrides.find((o) => o.slot_code === '__ALL__');
+      const effectiveMaxCylinders = Number(
+        specificOverride?.override_max_cylinders ?? allDayOverride?.override_max_cylinders ?? quota.max_cylinders
+      );
+
+      if (input.bookedCylinderCount > effectiveMaxCylinders) {
+        return errorResponse(
+          `Requested ${input.bookedCylinderCount} cylinders exceed slot limit (${effectiveMaxCylinders}).`,
+          409,
+          'SLOT_CYLINDER_LIMIT_EXCEEDED'
+        );
+      }
     }
 
     const platform = await db.prepare('SELECT * FROM platform_settings WHERE id = 1').first<any>().catch(() => null);

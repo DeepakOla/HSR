@@ -19,6 +19,12 @@ interface Slot {
   remainingCylinders: number;
 }
 
+function clampWebCylinders(value: number, vehicleClass: 'CAR' | 'TRUCK_BUS'): number {
+  const min = vehicleClass === 'TRUCK_BUS' ? 4 : 1;
+  if (!Number.isFinite(value)) return min;
+  return Math.min(6, Math.max(min, Math.round(value)));
+}
+
 export default function BookingBottomSheet({
   station,
   locale,
@@ -29,7 +35,9 @@ export default function BookingBottomSheet({
   const hi = locale === 'hi';
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [vehicleClass, setVehicleClass] = useState<'CAR' | 'TRUCK_BUS'>(initialVehicleClass || 'CAR');
-  const [cylinders, setCylinders] = useState(initialCylinders || (initialVehicleClass === 'TRUCK_BUS' ? 4 : 1));
+  const [cylinders, setCylinders] = useState(() =>
+    clampWebCylinders(initialCylinders ?? (initialVehicleClass === 'TRUCK_BUS' ? 4 : 1), initialVehicleClass || 'CAR')
+  );
   const [vehicleRegistration, setVehicleRegistration] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [mobile, setMobile] = useState('');
@@ -43,11 +51,13 @@ export default function BookingBottomSheet({
   useEffect(() => {
     try {
       const draft = JSON.parse(sessionStorage.getItem('hsr_booking_draft') || '{}');
+      const nextClass: 'CAR' | 'TRUCK_BUS' =
+        draft.vehicleClass === 'TRUCK_BUS' || draft.vehicleClass === 'CAR' ? draft.vehicleClass : initialVehicleClass || 'CAR';
       if (draft.vehicleRegistration) setVehicleRegistration(String(draft.vehicleRegistration));
       if (draft.ownerName) setOwnerName(String(draft.ownerName));
       if (draft.mobile) setMobile(String(draft.mobile));
-      if (draft.vehicleClass === 'TRUCK_BUS' || draft.vehicleClass === 'CAR') setVehicleClass(draft.vehicleClass);
-      if (Number.isFinite(Number(draft.cylinders))) setCylinders(Number(draft.cylinders));
+      if (draft.vehicleClass === 'TRUCK_BUS' || draft.vehicleClass === 'CAR') setVehicleClass(nextClass);
+      if (Number.isFinite(Number(draft.cylinders))) setCylinders(clampWebCylinders(Number(draft.cylinders), nextClass));
     } catch {
       // Session storage is optional; booking remains usable without it.
     }
@@ -76,10 +86,13 @@ export default function BookingBottomSheet({
     setLoadingSlots(true);
     setSlotCode('');
     fetch(`/api/booking/reserve-slot/?stationId=${encodeURIComponent(station.id)}&date=${encodeURIComponent(date)}`)
-      .then((res) => res.json())
-      .then((payload: any) => {
-        if (!payload?.station) throw new Error(payload?.error?.message || 'Could not load slots');
-        setSlots(Array.isArray(payload.slots) ? payload.slots : []);
+      .then(async (res) => ({ ok: res.ok, payload: await res.json() }))
+      .then(({ ok, payload }: { ok: boolean; payload: any }) => {
+        const data = payload?.data;
+        if (!ok || payload?.success === false || !data?.station) {
+          throw new Error(payload?.error?.message || 'Could not load slots');
+        }
+        setSlots(Array.isArray(data.slots) ? data.slots : []);
       })
       .catch((err) => {
         setSlots([]);
@@ -105,6 +118,7 @@ export default function BookingBottomSheet({
     setError('');
     setSubmitting(true);
     try {
+      const boundedCylinders = clampWebCylinders(cylinders, vehicleClass);
       const response = await fetch('/api/booking/reserve-slot/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -114,7 +128,7 @@ export default function BookingBottomSheet({
           slotCode,
           vehicleRegistration,
           vehicleClass,
-          bookedCylinderCount: cylinders,
+          bookedCylinderCount: boundedCylinders,
           customerName: ownerName,
           ownerLegalName: ownerName,
           customerMobile: mobile,
@@ -124,8 +138,11 @@ export default function BookingBottomSheet({
         }),
       });
       const payload: any = await response.json();
-      if (!response.ok) throw new Error(payload?.error?.message || 'Booking could not be created');
-      setConfirmation(payload);
+      const bookingData = payload?.data;
+      if (!response.ok || payload?.success === false || !bookingData?.bookingId) {
+        throw new Error(payload?.error?.message || 'Booking could not be created');
+      }
+      setConfirmation(bookingData);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Booking could not be created');
     } finally {
@@ -173,7 +190,13 @@ export default function BookingBottomSheet({
                 </select>
               </label>
               <label>{hi ? 'सिलेंडर' : 'Cylinders'}
-                <input type="number" min={vehicleClass === 'TRUCK_BUS' ? 4 : 1} max={vehicleClass === 'TRUCK_BUS' ? 12 : 6} value={cylinders} onChange={(e) => setCylinders(Number(e.target.value))} />
+                <input
+                  type="number"
+                  min={vehicleClass === 'TRUCK_BUS' ? 4 : 1}
+                  max={6}
+                  value={cylinders}
+                  onChange={(e) => setCylinders(clampWebCylinders(Number(e.target.value), vehicleClass))}
+                />
               </label>
               <label>{hi ? 'वाहन नंबर' : 'Vehicle No.'}
                 <input required value={vehicleRegistration} onChange={(e) => setVehicleRegistration(e.target.value.toUpperCase())} />

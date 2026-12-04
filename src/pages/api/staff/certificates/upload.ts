@@ -151,9 +151,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
       .first<{ id: number; booking_code: string; vehicle_id: number | null; station_id: string }>();
 
     const stationBooking = !hsrBooking
-      ? await env.DB.prepare('SELECT id, station_id FROM station_bookings WHERE id = ?')
+      ? await env.DB.prepare('SELECT id, station_id, status FROM station_bookings WHERE id = ?')
           .bind(rawBookingId)
-          .first<{ id: string; station_id: string }>()
+          .first<{ id: string; station_id: string; status: string }>()
       : null;
 
     if (!hsrBooking && !stationBooking) {
@@ -163,6 +163,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const stationId = hsrBooking ? hsrBooking.station_id : stationBooking!.station_id;
     if (!assertStationAccess(staff, stationId)) {
       return errorResponse('Forbidden: staff account does not have access to this station', 403, 'STATION_FORBIDDEN');
+    }
+
+    if (stationBooking && !['CONFIRMED', 'CHECKED_IN', 'COMPLETED'].includes(stationBooking.status)) {
+      return errorResponse(
+        `Cannot complete certificate upload while station booking is ${stationBooking.status}.`,
+        409,
+        'INVALID_BOOKING_TRANSITION'
+      );
     }
 
     const canonicalBookingId = hsrBooking ? String(hsrBooking.id) : stationBooking!.id;
@@ -272,7 +280,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         `UPDATE station_bookings
          SET status = 'COMPLETED',
              updated_at = datetime('now')
-         WHERE id = ?`
+         WHERE id = ? AND status IN ('CONFIRMED', 'CHECKED_IN', 'COMPLETED')`
       )
         .bind(stationBooking.id)
         .run();
