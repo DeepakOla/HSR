@@ -6,6 +6,7 @@ import {
   cleanupMarketplaceFixtures,
   getNextWeekdayIst,
   seedMarketplaceFixtures,
+  waitForIslandHydration,
 } from './helpers/marketplace-e2e';
 
 test.beforeAll(() => {
@@ -24,12 +25,15 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     const weekday = getNextWeekdayIst(1);
 
     await page.goto('/en/');
+    await waitForIslandHydration(page, '#station-finder');
     const finder = page.locator('#station-finder');
-    await finder.scrollIntoViewIfNeeded();
 
     const activeCard = finder.locator(`.hsr-station-card[data-station-id="${E2E_STATIONS.ACTIVE}"]`);
     await expect(activeCard).toBeVisible({ timeout: 15_000 });
-    await activeCard.locator('.hsr-station-trigger').click();
+    const activeTrigger = activeCard.locator('.hsr-station-trigger');
+    if ((await activeTrigger.getAttribute('aria-expanded')) !== 'true') {
+      await activeTrigger.click();
+    }
     await activeCard.getByRole('button', { name: /Select & Book Slot/i }).click();
 
     const sheet = page.locator('.hsr-booking-sheet');
@@ -42,15 +46,15 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     await expect(sheet.locator('a[href="/en/refund/"]')).toBeVisible();
     await expect(sheet.locator('a[href="/en/legal/grievance/"]')).toBeVisible();
 
-    const consentCheckbox = sheet.locator('input[type="checkbox"]');
+    const consentCheckbox = sheet.locator('.hsr-sheet-consent input[type="checkbox"]');
     await expect(consentCheckbox).not.toBeChecked();
 
-    await sheet.getByLabel(/^Date$/i).fill(weekday);
-    await sheet.getByLabel(/^Time slot$/i).locator('option[value="AM_0900_CAR"]').waitFor({ state: 'attached', timeout: 10_000 });
-    await sheet.getByLabel(/^Time slot$/i).selectOption('AM_0900_CAR');
-    await sheet.getByLabel(/Vehicle No\./i).fill('HR99AT0010');
-    await sheet.getByLabel(/Owner Name/i).fill('A2 E2E Customer');
-    await sheet.getByLabel(/Mobile/i).fill('9811223344');
+    await sheet.locator('#bs-date').fill(weekday);
+    await sheet.locator('#bs-slot option[value="AM_0900_CAR"]').waitFor({ state: 'attached', timeout: 10_000 });
+    await sheet.locator('#bs-slot').selectOption('AM_0900_CAR');
+    await sheet.locator('#bs-reg').fill('HR99AT0010');
+    await sheet.locator('#bs-name').fill('A2 E2E Customer');
+    await sheet.locator('#bs-mobile').fill('9811223344');
     await consentCheckbox.check();
 
     const [reserveRes] = await Promise.all([
@@ -79,7 +83,7 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     await expect(sheet).toContainText('Payment Evidence Submitted');
 
     const statusApiRes = await page.request.get(
-      `${BASE_URL}/api/status/${bookingData.bookingId}?token=${bookingData.statusToken}`
+      `${BASE_URL}/api/status/${bookingData.bookingId}/?token=${bookingData.statusToken}`
     );
     expect(statusApiRes.status()).toBe(200);
     const statusRaw = await statusApiRes.text();
@@ -108,27 +112,30 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     await expect(page.locator('#ms-book-form')).not.toContainText('₹250');
 
     await page.goto('/en/');
+    await waitForIslandHydration(page, '#station-finder');
     const finder = page.locator('#station-finder');
-    await finder.scrollIntoViewIfNeeded();
 
     const zeroCard = finder.locator(`.hsr-station-card[data-station-id="${E2E_STATIONS.ZERO_FEE}"]`);
     await expect(zeroCard).toBeVisible({ timeout: 15_000 });
-    await zeroCard.locator('.hsr-station-trigger').click();
+    const zeroTrigger = zeroCard.locator('.hsr-station-trigger');
+    if ((await zeroTrigger.getAttribute('aria-expanded')) !== 'true') {
+      await zeroTrigger.click();
+    }
     await zeroCard.getByRole('button', { name: /Select & Book Slot/i }).click();
 
     const sheet = page.locator('.hsr-booking-sheet');
     await expect(sheet).toBeVisible();
-    await sheet.getByLabel(/Vehicle class/i).selectOption('TRUCK_BUS');
+    await sheet.locator('#bs-class').selectOption('TRUCK_BUS');
     await expect(sheet).toContainText('₹0');
     expect(await sheet.innerText()).not.toContain('₹250');
 
-    await sheet.getByLabel(/^Date$/i).fill(weekday);
-    await sheet.getByLabel(/^Time slot$/i).locator('option[value="AM_1100_TRUCK"]').waitFor({ state: 'attached', timeout: 10_000 });
-    await sheet.getByLabel(/^Time slot$/i).selectOption('AM_1100_TRUCK');
-    await sheet.getByLabel(/Vehicle No\./i).fill('HR99AT0011');
-    await sheet.getByLabel(/Owner Name/i).fill('Zero Fee Fleet');
-    await sheet.getByLabel(/Mobile/i).fill('9811223345');
-    await sheet.locator('input[type="checkbox"]').check();
+    await sheet.locator('#bs-date').fill(weekday);
+    await sheet.locator('#bs-slot option[value="AM_1100_TRUCK"]').waitFor({ state: 'attached', timeout: 10_000 });
+    await sheet.locator('#bs-slot').selectOption('AM_1100_TRUCK');
+    await sheet.locator('#bs-reg').fill('HR99AT0011');
+    await sheet.locator('#bs-name').fill('Zero Fee Fleet');
+    await sheet.locator('#bs-mobile').fill('9811223345');
+    await sheet.locator('.hsr-sheet-consent input[type="checkbox"]').check();
 
     const [reserveRes] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.request().method() === 'POST'),
