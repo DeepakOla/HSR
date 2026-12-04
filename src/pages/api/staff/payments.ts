@@ -566,32 +566,78 @@ export const POST: APIRoute = async ({ request, locals }) => {
           return errorResponse('Payment reference does not match station booking', 400, 'PAYMENT_REFERENCE_MISMATCH');
         }
 
-        const feeStatus = input.markAsVerified ? 'PAID' : 'PENDING';
-        const nextSbStatus = input.markAsVerified && sb.status === 'PENDING' ? 'CONFIRMED' : sb.status;
+        const workflow = await db
+          .prepare(
+            `SELECT status, partner_commitment_state, payment_state
+             FROM station_bookings WHERE id = ?`
+          )
+          .bind(sb.id)
+          .first<{ status: string; partner_commitment_state: string; payment_state: string }>();
+        if (!workflow) return errorResponse('Station booking not found', 404, 'BOOKING_NOT_FOUND');
+        if (workflow.partner_commitment_state === 'MANUAL_PENDING' || workflow.partner_commitment_state === 'MANUAL_DECLINED') {
+          return errorResponse(
+            'Partner commitment must be recorded before payment is requested or verified.',
+            409,
+            'PARTNER_ACCEPTANCE_REQUIRED'
+          );
+        }
 
-        await db.batch([
-          db
-            .prepare(
-              `UPDATE booking_platform_fees
-               SET payment_status = ?,
-                   payment_channel = ?,
-                   payment_ref = COALESCE(?, payment_ref),
-                   paid_at = CASE WHEN ? = 'PAID' THEN datetime('now') ELSE paid_at END,
-                   updated_at = datetime('now')
-               WHERE booking_id = ?`
-            )
-            .bind(feeStatus, input.paymentMode, normalizedUtr, feeStatus, sb.id),
-          db
-            .prepare("UPDATE station_bookings SET status = ?, updated_at = datetime('now') WHERE id = ?")
-            .bind(nextSbStatus, sb.id),
-        ]);
+        const feeStatus = input.markAsVerified ? 'PAID' : 'PENDING';
+        const nextPaymentState = input.markAsVerified ? 'VERIFIED' : 'PENDING';
+        const mayConfirm = input.markAsVerified &&
+          (workflow.status === 'PENDING' || workflow.status === 'EXPIRED');
+        const bookingStatus = mayConfirm && workflow.status === 'PENDING' ? 'CONFIRMED' : workflow.status;
+        const feeStatement = db.prepare(
+          `UPDATE booking_platform_fees
+           SET payment_status = ?,
+               payment_channel = ?,
+               payment_ref = COALESCE(?, payment_ref),
+               paid_at = CASE WHEN ? = 'PAID' THEN datetime('now') ELSE paid_at END,
+               updated_at = datetime('now')
+           WHERE booking_id = ?`
+        );
+        const bookingStatement = db.prepare(
+          `UPDATE station_bookings
+           SET status = ?, payment_state = ?, updated_at = datetime('now')
+           WHERE id = ?`
+        );
+
+        let lateVerified = input.markAsVerified && workflow.status === 'CANCELLED';
+        if (input.markAsVerified && workflow.status === 'EXPIRED') {
+          try {
+            await db.batch([
+              feeStatement.bind(feeStatus, input.paymentMode, normalizedUtr, feeStatus, sb.id),
+              bookingStatement.bind('CONFIRMED', 'VERIFIED', sb.id),
+            ]);
+          } catch (error) {
+            const message = String((error as Error)?.message || '');
+            if (!message.includes('SLOT_CAPACITY_EXCEEDED') && !message.includes('DAILY_CAPACITY_EXCEEDED')) {
+              throw error;
+            }
+            lateVerified = true;
+          }
+        }
+
+        if (lateVerified) {
+          await db.batch([
+            feeStatement.bind(feeStatus, input.paymentMode, normalizedUtr, feeStatus, sb.id),
+            bookingStatement.bind(workflow.status, 'LATE_VERIFIED', sb.id),
+          ]);
+        } else if (!(input.markAsVerified && workflow.status === 'EXPIRED')) {
+          await db.batch([
+            feeStatement.bind(feeStatus, input.paymentMode, normalizedUtr, feeStatus, sb.id),
+            bookingStatement.bind(bookingStatus, nextPaymentState, sb.id),
+          ]);
+        }
 
         return jsonResponse(
           {
             bookingId: sb.id,
             stationId: sb.station_id,
             feePaymentStatus: feeStatus,
-            bookingStatus: nextSbStatus,
+            paymentState: lateVerified ? 'LATE_VERIFIED' : nextPaymentState,
+            bookingStatus: lateVerified ? workflow.status : bookingStatus,
+            requiresRefundReview: lateVerified,
           },
           200
         );

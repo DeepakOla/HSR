@@ -152,10 +152,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     const specificOverride = overrides.find((o) => o.slot_code === input.slotCode);
-    const effectiveMaxVehicles = Number(specificOverride?.override_max_vehicles ?? quota.max_vehicles);
-    const effectiveMaxCylinders = Number(specificOverride?.override_max_cylinders ?? quota.max_cylinders);
+    const allDayOverride = overrides.find((o) => o.slot_code === '__ALL__');
+    const effectiveMaxCylinders = Number(
+      specificOverride?.override_max_cylinders ?? allDayOverride?.override_max_cylinders ?? quota.max_cylinders
+    );
+    const hsrAllocation = input.intakeChannel === 'HSR_PHONE';
 
-    if (input.bookedCylinderCount > effectiveMaxCylinders) {
+    if (hsrAllocation && input.bookedCylinderCount > effectiveMaxCylinders) {
       return errorResponse(
         `Requested ${input.bookedCylinderCount} cylinders exceed slot limit (${effectiveMaxCylinders}).`,
         409,
@@ -164,6 +167,21 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     const platform = await db.prepare('SELECT * FROM platform_settings WHERE id = 1').first<any>().catch(() => null);
+    const capacityMode = hsrAllocation
+      ? station.booking_capacity_mode === 'LIVE_INVENTORY' || station.booking_capacity_mode === 'MANUAL_APPROVAL'
+        ? station.booking_capacity_mode
+        : 'PREALLOCATED_HSR_QUOTA'
+      : 'OFFLINE';
+    const manualApproval = capacityMode === 'MANUAL_APPROVAL';
+    const manualTimeoutMinutes = Number(platform?.partner_approval_timeout_minutes ?? 0);
+    if (manualApproval && manualTimeoutMinutes <= 0) {
+      return errorResponse(
+        'Manual approval is not configured for this station. Configure a response timeout before using this mode.',
+        409,
+        'MANUAL_APPROVAL_NOT_CONFIGURED'
+      );
+    }
+
     const stationPayableInr =
       input.vehicleClass === 'CAR'
         ? Number(station.car_station_tariff_inr)
@@ -171,7 +189,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           input.bookedCylinderCount;
 
     const platformFeeInr =
-      station.fee_model === 'CUSTOMER_PLATFORM_FEE'
+      hsrAllocation && station.fee_model === 'CUSTOMER_PLATFORM_FEE'
         ? input.vehicleClass === 'CAR'
           ? Number(station.default_car_platform_fee_inr ?? 0)
           : Number(station.default_truck_flat_platform_fee_inr ?? platform?.truck_flat_fee_inr ?? 499)
@@ -186,46 +204,62 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const cgstPaise = Math.floor(gstTotalPaise / 2);
     const sgstPaise = gstTotalPaise - cgstPaise;
 
-    // Atomic capacity guard inside db.batch()
-    const allocBatch = await db.batch([
-      db
-        .prepare(
-          `INSERT OR IGNORE INTO station_slot_allocations (station_id, slot_date, slot_code, booked_vehicles, booked_cylinders)
-           VALUES (?, ?, ?, 0, 0)`
-        )
-        .bind(input.stationId, input.slotDate, input.slotCode),
-      db
-        .prepare(
-          `UPDATE station_slot_allocations
-           SET booked_vehicles = booked_vehicles + 1,
-               booked_cylinders = booked_cylinders + ?,
-               updated_at = datetime('now')
-           WHERE station_id = ?
-             AND slot_date = ?
-             AND slot_code = ?
-             AND booked_vehicles + 1 <= ?
-             AND booked_cylinders + ? <= ?`
-        )
-        .bind(
-          input.bookedCylinderCount,
-          input.stationId,
-          input.slotDate,
-          input.slotCode,
-          effectiveMaxVehicles,
-          input.bookedCylinderCount,
-          effectiveMaxCylinders
-        ),
-    ]);
-
-    if ((allocBatch[1]?.meta?.changes ?? 0) !== 1) {
-      return errorResponse('Selected appointment slot quota is already full.', 409, 'SLOT_FULL');
-    }
-
     const bookingId = `sb_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
     const cancelToken = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
     const cancelTokenHash = sha256(cancelToken);
-    const partnerStatus =
-      input.partnerStatus ?? (input.intakeChannel === 'HSR_PHONE' ? 'PENDING_PARTNER' : 'ACCEPTED');
+    const partnerStatus = manualApproval ? 'PENDING_PARTNER' : 'ACCEPTED';
+    const partnerCommitmentState = manualApproval
+      ? 'MANUAL_PENDING'
+      : capacityMode === 'LIVE_INVENTORY'
+        ? 'LIVE_INVENTORY'
+        : hsrAllocation
+          ? 'PREALLOCATED'
+          : 'NOT_REQUIRED';
+    const status = manualApproval || platformFeeInr > 0 ? 'PENDING' : 'CONFIRMED';
+    const paymentState = manualApproval
+      ? 'NOT_REQUESTED'
+      : platformFeeInr > 0
+        ? 'PENDING'
+        : 'NOT_REQUIRED';
+    const feePaymentStatus = platformFeeInr === 0 || manualApproval ? 'WAIVED' : 'PENDING';
+    const holdMinutes = manualApproval
+      ? manualTimeoutMinutes
+      : Number(platform?.pending_slot_expiry_minutes ?? 15);
+    const holdExpiresAt =
+      status === 'PENDING' ? new Date(Date.now() + holdMinutes * 60_000).toISOString() : null;
+    const requestFingerprint = sha256(
+      JSON.stringify({
+        stationId: input.stationId,
+        slotDate: input.slotDate,
+        slotCode: input.slotCode,
+        vehicleRegistration: regResult.normalized,
+        vehicleClass: input.vehicleClass,
+        bookedCylinderCount: input.bookedCylinderCount,
+        customerMobile: mobileNormalized,
+      })
+    );
+    const idempotencyKeyHash = sha256(
+      JSON.stringify({
+        stationId: input.stationId,
+        slotDate: input.slotDate,
+        slotCode: input.slotCode,
+        vehicleRegistration: regResult.normalized,
+      })
+    );
+    const existingBooking = await db
+      .prepare(
+        `SELECT id FROM station_bookings
+         WHERE idempotency_key_hash = ? AND status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')`
+      )
+      .bind(idempotencyKeyHash)
+      .first<{ id: string }>();
+    if (existingBooking) {
+      return errorResponse(
+        `This vehicle already has an active booking for the selected station slot (${existingBooking.id}).`,
+        409,
+        'IDEMPOTENCY_REPLAY'
+      );
+    }
     const platformFeeLabelSnapshot =
       input.vehicleClass === 'TRUCK_BUS'
         ? (platform?.truck_fee_label_en || 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee')
@@ -239,8 +273,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
               id, station_id, slot_date, slot_code, vehicle_registration, vehicle_class,
               booked_cylinder_count, customer_name, customer_mobile,
               station_payable_inr, platform_fee_inr, booking_source, intake_channel,
-              partner_status, status, cancel_token_hash, empty_tank_confirmed_at, platform_fee_label_snapshot
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FLEET_DESK', ?, ?, 'CONFIRMED', ?, ?, ?)`
+              partner_status, status, cancel_token_hash, empty_tank_confirmed_at, platform_fee_label_snapshot,
+              capacity_mode_snapshot, partner_commitment_state, payment_state, hold_expires_at, uses_hsr_allocation,
+              idempotency_key_hash, request_fingerprint
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FLEET_DESK', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .bind(
             bookingId,
@@ -256,9 +292,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
             platformFeeInr,
             input.intakeChannel,
             partnerStatus,
+            status,
             cancelTokenHash,
             nowIso(),
-            platformFeeLabelSnapshot
+            platformFeeLabelSnapshot,
+            capacityMode,
+            partnerCommitmentState,
+            paymentState,
+            holdExpiresAt,
+            hsrAllocation ? 1 : 0,
+            idempotencyKeyHash,
+            requestFingerprint
           ),
         db
           .prepare(
@@ -277,21 +321,19 @@ export const POST: APIRoute = async ({ request, locals }) => {
             cgstPaise,
             sgstPaise,
             gstRateBps,
-            platformFeeInr === 0 ? 'WAIVED' : 'PENDING'
+            feePaymentStatus
           ),
       ]);
     } catch (err: any) {
-      await db
-        .prepare(
-          `UPDATE station_slot_allocations
-           SET booked_vehicles = MAX(0, booked_vehicles - 1),
-               booked_cylinders = MAX(0, booked_cylinders - ?),
-               updated_at = datetime('now')
-           WHERE station_id = ? AND slot_date = ? AND slot_code = ?`
-        )
-        .bind(input.bookedCylinderCount, input.stationId, input.slotDate, input.slotCode)
-        .run()
-        .catch(() => null);
+      if (String(err?.message || '').includes('UNIQUE constraint failed: station_bookings.idempotency_key_hash')) {
+        return errorResponse('This vehicle already has an active booking for the selected station slot.', 409, 'IDEMPOTENCY_REPLAY');
+      }
+      if (String(err?.message || '').includes('SLOT_CAPACITY_EXCEEDED')) {
+        return errorResponse('Selected appointment slot quota is already full.', 409, 'SLOT_FULL');
+      }
+      if (String(err?.message || '').includes('DAILY_CAPACITY_EXCEEDED')) {
+        return errorResponse('The station has reached its confirmed daily cylinder capacity.', 409, 'DAILY_CAPACITY_FULL');
+      }
       return errorResponse(err?.message || 'Could not create multi-station intake booking', 500, 'BOOKING_FAILED');
     }
 
@@ -310,7 +352,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
         bookingSource: 'FLEET_DESK',
         intakeChannel: input.intakeChannel,
         partnerStatus,
-        status: 'CONFIRMED',
+        status,
+        bookingState: manualApproval ? 'PARTNER_PENDING' : platformFeeInr > 0 ? 'PAYMENT_PENDING' : status,
+        partnerCommitmentState,
+        paymentState,
         stationPayableInr,
         platformFeeInr,
       },

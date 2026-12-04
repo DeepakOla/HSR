@@ -16,6 +16,7 @@ import {
 import { sha256 } from '../src/lib/utils';
 import { onRequest as middlewareOnRequest } from '../src/middleware';
 import { POST as manualBookingsPost } from '../src/pages/api/admin/manual-bookings';
+import { POST as staffPaymentsPost } from '../src/pages/api/staff/payments';
 import { GET as adminConciergeGet, POST as adminConciergePost } from '../src/pages/api/admin/concierge';
 import { GET as adminDocumentsGet } from '../src/pages/api/admin/documents';
 import {
@@ -26,6 +27,7 @@ import {
 import { POST as claimInvitePost } from '../src/pages/api/partner/claim-invite';
 import { GET as partnerScheduleGet, POST as partnerSchedulePost } from '../src/pages/api/partner/schedule';
 import { GET as reserveSlotGet, POST as reserveSlotPost } from '../src/pages/api/booking/reserve-slot';
+import { expirePendingStationSlots } from '../src/lib/cron-multiplexer';
 import { createMockD1, type MockD1Database } from './helpers/d1-mock';
 
 function makeEnv(db: MockD1Database): Env {
@@ -44,6 +46,21 @@ function futureWeekdayIso(daysAhead = 2): string {
     dt.setUTCDate(dt.getUTCDate() + 1);
   }
   return dt.toISOString().slice(0, 10);
+}
+
+function postPublicReservation(env: Env, body: Record<string, unknown>, ip: string) {
+  return reserveSlotPost({
+    request: new Request('https://hsr.example/api/booking/reserve-slot/', {
+      method: 'POST',
+      headers: {
+        origin: 'https://hsr.example',
+        'content-type': 'application/json',
+        'cf-connecting-ip': ip,
+      },
+      body: JSON.stringify(body),
+    }),
+    locals: { runtime: { env } },
+  } as any);
 }
 
 describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scoping', () => {
@@ -490,6 +507,16 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
   it('handles HSR_PHONE intake, 7-day arrival summary, Partner Accept, and atomic Partner Decline without double-decrement', async () => {
     await db
       .prepare(
+        `UPDATE stations
+         SET booking_capacity_mode = 'MANUAL_APPROVAL'
+         WHERE id = 'stn-alpha'`
+      )
+      .run();
+    await db
+      .prepare('UPDATE platform_settings SET partner_approval_timeout_minutes = 30 WHERE id = 1')
+      .run();
+    await db
+      .prepare(
         `INSERT INTO staff_users (
           email, role, staff_role, account_scope, default_station_id, can_access_all_stations, is_active
         ) VALUES ('partner-ops@alpha.in', 'RECEPTIONIST', 'RECEPTIONIST', 'PARTNER', 'stn-alpha', 0, 1)`
@@ -542,6 +569,28 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
     expect(b1.bookingSource).toBe('FLEET_DESK');
     expect(b1.intakeChannel).toBe('HSR_PHONE');
     expect(b1.partnerStatus).toBe('PENDING_PARTNER');
+    expect(b1.status).toBe('PENDING');
+    expect(b1.partnerCommitmentState).toBe('MANUAL_PENDING');
+    expect(b1.paymentState).toBe('NOT_REQUESTED');
+    const ownerToken = await createStaffSessionToken('owner@hsr.test', 'OWNER', env);
+    const preAcceptancePayment = await staffPaymentsPost({
+      request: new Request('https://hsr.example/api/staff/payments/', {
+        method: 'POST',
+        headers: {
+          cookie: `${SESSION_COOKIE_NAME}=${ownerToken}`,
+          origin: 'https://hsr.example',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          bookingId: b1.bookingId,
+          paymentMode: 'CASH',
+          markAsVerified: true,
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(preAcceptancePayment.status).toBe(409);
+    expect(((await preAcceptancePayment.json()) as any).error?.code).toBe('PARTNER_ACCEPTANCE_REQUIRED');
 
     const intake2Res = await manualBookingsPost({
       request: new Request('https://hsr.example/api/admin/manual-bookings/', {
@@ -633,7 +682,15 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
       .first<any>();
     expect(b1Row.partner_status).toBe('ACCEPTED');
     expect(b1Row.partner_decision_at).toBeTruthy();
-    expect(b1Row.status).toBe('CONFIRMED');
+    expect(b1Row.status).toBe('PENDING');
+    const acceptedWorkflow = await db
+      .prepare('SELECT partner_commitment_state, payment_state FROM station_bookings WHERE id = ?')
+      .bind(b1.bookingId)
+      .first<any>();
+    expect(acceptedWorkflow).toEqual({
+      partner_commitment_state: 'MANUAL_ACCEPTED',
+      payment_state: 'PENDING',
+    });
 
     // 4. Partner DECLINE_BOOKING updates b2 to DECLINED/CANCELLED and releases 1 vehicle & 1 cylinder
     const declineRes = await partnerSchedulePost({
@@ -875,6 +932,336 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
       .bind(slotDate)
       .first<any>();
     expect(allocAfter).toEqual({ booked_vehicles: 1, booked_cylinders: 2 });
+  });
+
+  it('confirms a free preallocated booking without per-booking partner acceptance', async () => {
+    await db
+      .prepare("UPDATE stations SET default_car_platform_fee_inr = 0 WHERE id = 'stn-alpha'")
+      .run();
+    const slotDate = futureWeekdayIso(2);
+    const response = await postPublicReservation(
+      env,
+      {
+        stationId: 'stn-alpha',
+        slotDate,
+        slotCode: 'AM_1100_CAR',
+        vehicleRegistration: 'HR26PA1001',
+        vehicleClass: 'CAR',
+        bookedCylinderCount: 2,
+        acceptedDisclosures: true,
+      },
+      '10.91.0.1'
+    );
+
+    expect(response.status).toBe(201);
+    const result = ((await response.json()) as any).data;
+    expect(result).toMatchObject({
+      status: 'CONFIRMED',
+      bookingState: 'CONFIRMED',
+      partnerCommitmentState: 'PREALLOCATED',
+      paymentState: 'NOT_REQUIRED',
+    });
+    const row = await db
+      .prepare('SELECT partner_status, partner_commitment_state, payment_state FROM station_bookings WHERE id = ?')
+      .bind(result.bookingId)
+      .first<any>();
+    expect(row).toEqual({
+      partner_status: 'ACCEPTED',
+      partner_commitment_state: 'PREALLOCATED',
+      payment_state: 'NOT_REQUIRED',
+    });
+    const allocation = await db
+      .prepare('SELECT booked_vehicles, booked_cylinders FROM station_slot_allocations WHERE station_id = ? AND slot_date = ? AND slot_code = ?')
+      .bind('stn-alpha', slotDate, 'AM_1100_CAR')
+      .first<any>();
+    expect(allocation).toEqual({ booked_vehicles: 1, booked_cylinders: 2 });
+  });
+
+  it('keeps duplicate public reservation requests from consuming capacity twice', async () => {
+    await db
+      .prepare("UPDATE stations SET default_car_platform_fee_inr = 0 WHERE id = 'stn-alpha'")
+      .run();
+    const slotDate = futureWeekdayIso(2);
+    const body = {
+      stationId: 'stn-alpha',
+      slotDate,
+      slotCode: 'AM_1100_CAR',
+      vehicleRegistration: 'HR26PA1002',
+      vehicleClass: 'CAR',
+      bookedCylinderCount: 1,
+      acceptedDisclosures: true,
+      idempotencyKey: 'reserve-request-key-1002',
+    };
+
+    const first = await postPublicReservation(env, body, '10.91.0.2');
+    expect(first.status).toBe(201);
+    const replay = await postPublicReservation(env, body, '10.91.0.3');
+    expect(replay.status).toBe(409);
+    expect(((await replay.json()) as any).error?.code).toBe('IDEMPOTENCY_REPLAY');
+
+    const counts = await db
+      .prepare(
+        `SELECT (SELECT COUNT(*) FROM station_bookings WHERE station_id = 'stn-alpha') AS bookings,
+                booked_vehicles, booked_cylinders
+         FROM station_slot_allocations WHERE station_id = 'stn-alpha' AND slot_date = ? AND slot_code = 'AM_1100_CAR'`
+      )
+      .bind(slotDate)
+      .first<any>();
+    expect(counts).toEqual({ bookings: 1, booked_vehicles: 1, booked_cylinders: 1 });
+  });
+
+  it('verifies payment before confirming a paid preallocated booking', async () => {
+    const slotDate = futureWeekdayIso(2);
+    const reservation = await postPublicReservation(
+      env,
+      {
+        stationId: 'stn-alpha',
+        slotDate,
+        slotCode: 'AM_1100_CAR',
+        vehicleRegistration: 'HR26PA1003',
+        vehicleClass: 'CAR',
+        bookedCylinderCount: 1,
+        acceptedDisclosures: true,
+      },
+      '10.91.0.4'
+    );
+    expect(reservation.status).toBe(201);
+    const result = ((await reservation.json()) as any).data;
+    expect(result).toMatchObject({
+      status: 'PENDING',
+      partnerCommitmentState: 'PREALLOCATED',
+      paymentState: 'PENDING',
+    });
+
+    const ownerToken = await createStaffSessionToken('owner@hsr.test', 'OWNER', env);
+    const paymentResponse = await staffPaymentsPost({
+      request: new Request('https://hsr.example/api/staff/payments/', {
+        method: 'POST',
+        headers: {
+          cookie: `${SESSION_COOKIE_NAME}=${ownerToken}`,
+          origin: 'https://hsr.example',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          bookingId: result.bookingId,
+          paymentMode: 'CASH',
+          markAsVerified: true,
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(paymentResponse.status).toBe(200);
+    expect(((await paymentResponse.json()) as any).data).toMatchObject({
+      bookingStatus: 'CONFIRMED',
+      paymentState: 'VERIFIED',
+      requiresRefundReview: false,
+    });
+    const row = await db
+      .prepare('SELECT status, partner_commitment_state, payment_state FROM station_bookings WHERE id = ?')
+      .bind(result.bookingId)
+      .first<any>();
+    expect(row).toEqual({
+      status: 'CONFIRMED',
+      partner_commitment_state: 'PREALLOCATED',
+      payment_state: 'VERIFIED',
+    });
+  });
+
+  it('preserves confirmed bookings when future HSR quota is reduced', async () => {
+    await db
+      .prepare("UPDATE stations SET default_car_platform_fee_inr = 0 WHERE id = 'stn-alpha'")
+      .run();
+    const slotDate = futureWeekdayIso(2);
+    const dow = new Date(`${slotDate}T00:00:00Z`).getUTCDay();
+    for (const [index, registration] of ['HR26PA1004', 'HR26PA1005'].entries()) {
+      const response = await postPublicReservation(
+        env,
+        {
+          stationId: 'stn-alpha',
+          slotDate,
+          slotCode: 'AM_1100_CAR',
+          vehicleRegistration: registration,
+          vehicleClass: 'CAR',
+          bookedCylinderCount: 1,
+          acceptedDisclosures: true,
+        },
+        `10.91.0.${5 + index}`
+      );
+      expect(response.status).toBe(201);
+    }
+
+    await db
+      .prepare(
+        `UPDATE station_weekday_quotas
+         SET max_vehicles = 1
+         WHERE station_id = 'stn-alpha' AND day_of_week = ? AND slot_code = 'AM_1100_CAR'`
+      )
+      .bind(dow)
+      .run();
+    const existing = await db
+      .prepare("SELECT status FROM station_bookings WHERE station_id = 'stn-alpha' AND slot_date = ? ORDER BY id")
+      .bind(slotDate)
+      .all<any>();
+    expect(existing.results).toHaveLength(2);
+    expect(existing.results.every((booking) => booking.status === 'CONFIRMED')).toBe(true);
+
+    const overflow = await postPublicReservation(
+      env,
+      {
+        stationId: 'stn-alpha',
+        slotDate,
+        slotCode: 'AM_1100_CAR',
+        vehicleRegistration: 'HR26PA1006',
+        vehicleClass: 'CAR',
+        bookedCylinderCount: 1,
+        acceptedDisclosures: true,
+      },
+      '10.91.0.7'
+    );
+    expect(overflow.status).toBe(409);
+    expect(((await overflow.json()) as any).error?.code).toBe('SLOT_FULL');
+    const allocation = await db
+      .prepare('SELECT booked_vehicles, booked_cylinders FROM station_slot_allocations WHERE station_id = ? AND slot_date = ? AND slot_code = ?')
+      .bind('stn-alpha', slotDate, 'AM_1100_CAR')
+      .first<any>();
+    expect(allocation).toEqual({ booked_vehicles: 2, booked_cylinders: 2 });
+  });
+
+  it('keeps station walk-ins and direct calls outside the HSR quota', async () => {
+    await db
+      .prepare(
+        `UPDATE stations
+         SET daily_peso_cap_cylinders = 4, daily_peso_cap_confirmed = 1
+         WHERE id = 'stn-alpha'`
+      )
+      .run();
+    const deskToken = await createStaffSessionToken('desk@hsr.test', 'RECEPTIONIST', env);
+    const headers = {
+      cookie: `${SESSION_COOKIE_NAME}=${deskToken}`,
+      origin: 'https://hsr.example',
+      'content-type': 'application/json',
+    };
+    const slotDate = futureWeekdayIso(2);
+    const createIntake = (channel: 'HSR_PHONE' | 'DIRECT_STATION_PHONE' | 'WALK_IN', registration: string) =>
+      manualBookingsPost({
+        request: new Request('https://hsr.example/api/admin/manual-bookings/', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            mode: 'STATION_INTAKE',
+            stationId: 'stn-alpha',
+            slotDate,
+            slotCode: 'AM_1100_CAR',
+            intakeChannel: channel,
+            vehicleClass: 'CAR',
+            bookedCylinderCount: 1,
+            vehicleRegistration: registration,
+            customerName: 'Station Customer',
+            customerMobile: '9876500008',
+          }),
+        }),
+        locals: { runtime: { env } },
+      } as any);
+
+    const firstHsrIntake = await createIntake('HSR_PHONE', 'HR26PA1007');
+    expect(firstHsrIntake.status).toBe(201);
+    expect((await createIntake('HSR_PHONE', 'HR26PA1008')).status).toBe(201);
+    expect((await createIntake('HSR_PHONE', 'HR26PA1009')).status).toBe(409);
+    expect((await createIntake('WALK_IN', 'HR26PA1010')).status).toBe(201);
+    expect((await createIntake('DIRECT_STATION_PHONE', 'HR26PA1011')).status).toBe(201);
+    const overDailyCapacity = await createIntake('DIRECT_STATION_PHONE', 'HR26PA1015');
+    expect(overDailyCapacity.status).toBe(409);
+    expect(((await overDailyCapacity.json()) as any).error?.code).toBe('DAILY_CAPACITY_FULL');
+
+    const allocation = await db
+      .prepare('SELECT booked_vehicles, booked_cylinders FROM station_slot_allocations WHERE station_id = ? AND slot_date = ? AND slot_code = ?')
+      .bind('stn-alpha', slotDate, 'AM_1100_CAR')
+      .first<any>();
+    expect(allocation).toEqual({ booked_vehicles: 2, booked_cylinders: 2 });
+    const offline = await db
+      .prepare(
+        `SELECT COUNT(*) AS count FROM station_bookings
+         WHERE slot_date = ? AND intake_channel IN ('WALK_IN', 'DIRECT_STATION_PHONE')
+           AND uses_hsr_allocation = 0 AND capacity_mode_snapshot = 'OFFLINE'`
+      )
+      .bind(slotDate)
+      .first<any>();
+    expect(offline.count).toBe(2);
+  });
+
+  it('keeps late verified payment unconfirmed when the expired slot has been reallocated', async () => {
+    const slotDate = futureWeekdayIso(2);
+    const first = await postPublicReservation(
+      env,
+      {
+        stationId: 'stn-alpha',
+        slotDate,
+        slotCode: 'AM_1100_CAR',
+        vehicleRegistration: 'HR26PA1012',
+        vehicleClass: 'CAR',
+        bookedCylinderCount: 1,
+        acceptedDisclosures: true,
+      },
+      '10.91.0.12'
+    );
+    expect(first.status).toBe(201);
+    const firstBooking = ((await first.json()) as any).data;
+    await db
+      .prepare("UPDATE station_bookings SET hold_expires_at = datetime('now', '-1 minute') WHERE id = ?")
+      .bind(firstBooking.bookingId)
+      .run();
+    expect(await expirePendingStationSlots(db)).toBe(1);
+
+    for (const [index, registration] of ['HR26PA1013', 'HR26PA1014'].entries()) {
+      const replacement = await postPublicReservation(
+        env,
+        {
+          stationId: 'stn-alpha',
+          slotDate,
+          slotCode: 'AM_1100_CAR',
+          vehicleRegistration: registration,
+          vehicleClass: 'CAR',
+          bookedCylinderCount: 1,
+          acceptedDisclosures: true,
+        },
+        `10.91.0.${13 + index}`
+      );
+      expect(replacement.status).toBe(201);
+    }
+
+    const ownerToken = await createStaffSessionToken('owner@hsr.test', 'OWNER', env);
+    const paymentResponse = await staffPaymentsPost({
+      request: new Request('https://hsr.example/api/staff/payments/', {
+        method: 'POST',
+        headers: {
+          cookie: `${SESSION_COOKIE_NAME}=${ownerToken}`,
+          origin: 'https://hsr.example',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          bookingId: firstBooking.bookingId,
+          paymentMode: 'CASH',
+          markAsVerified: true,
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(paymentResponse.status).toBe(200);
+    expect(((await paymentResponse.json()) as any).data).toMatchObject({
+      bookingStatus: 'EXPIRED',
+      paymentState: 'LATE_VERIFIED',
+      requiresRefundReview: true,
+    });
+    const row = await db
+      .prepare('SELECT status, payment_state FROM station_bookings WHERE id = ?')
+      .bind(firstBooking.bookingId)
+      .first<any>();
+    expect(row).toEqual({ status: 'EXPIRED', payment_state: 'LATE_VERIFIED' });
+    const allocation = await db
+      .prepare('SELECT booked_vehicles, booked_cylinders FROM station_slot_allocations WHERE station_id = ? AND slot_date = ? AND slot_code = ?')
+      .bind('stn-alpha', slotDate, 'AM_1100_CAR')
+      .first<any>();
+    expect(allocation).toEqual({ booked_vehicles: 2, booked_cylinders: 2 });
   });
 
   it('blocks direct POST /api/booking/reserve-slot/ on LISTED_ONLY PARTNER_ACTIVE station with 403 and creates 0 bookings', async () => {

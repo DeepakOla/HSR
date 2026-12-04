@@ -370,7 +370,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const existingBooking = await db
     .prepare(
-      `SELECT id, station_id, slot_date, slot_code, booked_cylinder_count, status, partner_status
+      `SELECT id, station_id, slot_date, slot_code, booked_cylinder_count, status, partner_status,
+              partner_commitment_state, payment_state, platform_fee_inr
        FROM station_bookings WHERE id = ? AND station_id = ?`
     )
     .bind(data.bookingId, targetStationId)
@@ -382,28 +383,86 @@ export const POST: APIRoute = async ({ request, locals }) => {
       booked_cylinder_count: number;
       status: string;
       partner_status: string;
+      partner_commitment_state: string;
+      payment_state: string;
+      platform_fee_inr: number;
     }>();
 
   if (!existingBooking) {
     return errorResponse('Booking not found for this station', 404, 'NOT_FOUND');
   }
 
-  if (data.action === 'ACCEPT_BOOKING') {
-    const acceptRes = await db
-      .prepare(
-        `UPDATE station_bookings
-         SET partner_status = 'ACCEPTED',
-             partner_decision_at = datetime('now'),
-             updated_at = datetime('now')
-         WHERE id = ?
-           AND station_id = ?
-           AND partner_status = 'PENDING_PARTNER'
-           AND status NOT IN ('CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED')`
-      )
-      .bind(data.bookingId, targetStationId)
-      .run();
+  const allowedStatusTransitions: Record<string, string[]> = {
+    PENDING: ['CONFIRMED', 'CANCELLED', 'EXPIRED'],
+    CONFIRMED: ['CHECKED_IN', 'CANCELLED', 'NO_SHOW'],
+    CHECKED_IN: ['COMPLETED', 'CANCELLED', 'NO_SHOW'],
+    EXPIRED: ['CONFIRMED'],
+  };
 
-    if ((acceptRes.meta?.changes ?? 0) !== 1) {
+  if (
+    data.action === 'UPDATE_BOOKING_STATUS' &&
+    ['CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED'].includes(existingBooking.status) &&
+    data.status !== existingBooking.status
+  ) {
+    return errorResponse(
+      'Booking was already declined, expired, or finalized; slot capacity unchanged.',
+      409,
+      'ALREADY_FINALIZED'
+    );
+  }
+
+  if (
+    data.action === 'UPDATE_BOOKING_STATUS' &&
+    existingBooking.status !== data.status &&
+    !allowedStatusTransitions[existingBooking.status]?.includes(data.status)
+  ) {
+    return errorResponse(
+      `Booking cannot move from ${existingBooking.status} to ${data.status}.`,
+      409,
+      'INVALID_BOOKING_TRANSITION'
+    );
+  }
+
+  if (data.action === 'ACCEPT_BOOKING') {
+    const acceptRes = await db.batch([
+      db
+        .prepare(
+          `UPDATE station_bookings
+           SET partner_status = 'ACCEPTED',
+               partner_commitment_state = 'MANUAL_ACCEPTED',
+               payment_state = CASE WHEN platform_fee_inr > 0 THEN 'PENDING' ELSE 'NOT_REQUIRED' END,
+               status = CASE WHEN platform_fee_inr > 0 THEN 'PENDING' ELSE 'CONFIRMED' END,
+               hold_expires_at = CASE
+                 WHEN platform_fee_inr > 0 THEN datetime(
+                   'now',
+                   '+' || (SELECT pending_slot_expiry_minutes FROM platform_settings WHERE id = 1) || ' minutes'
+                 )
+                 ELSE NULL
+               END,
+               partner_decision_at = datetime('now'),
+               updated_at = datetime('now')
+           WHERE id = ?
+             AND station_id = ?
+             AND partner_commitment_state = 'MANUAL_PENDING'
+             AND status = 'PENDING'`
+        )
+        .bind(data.bookingId, targetStationId),
+      db
+        .prepare(
+          `UPDATE booking_platform_fees
+           SET payment_status = CASE WHEN gross_fee_inr > 0 THEN 'PENDING' ELSE 'WAIVED' END,
+               updated_at = datetime('now')
+           WHERE booking_id = ?
+             AND EXISTS (
+               SELECT 1 FROM station_bookings
+               WHERE station_bookings.id = booking_platform_fees.booking_id
+                 AND station_bookings.partner_commitment_state = 'MANUAL_ACCEPTED'
+             )`
+        )
+        .bind(data.bookingId),
+    ]);
+
+    if ((acceptRes[0]?.meta?.changes ?? 0) !== 1) {
       return errorResponse(
         'Booking is not awaiting partner acceptance or was already decided.',
         409,
@@ -416,6 +475,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       bookingId: data.bookingId,
       stationId: targetStationId,
       partnerStatus: 'ACCEPTED',
+      status: existingBooking.platform_fee_inr > 0 ? 'PENDING' : 'CONFIRMED',
+      paymentState: existingBooking.platform_fee_inr > 0 ? 'PENDING' : 'NOT_REQUIRED',
     });
   }
 
@@ -424,16 +485,22 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const declineRes = await db
       .prepare(
         `UPDATE station_bookings
-         SET partner_status = 'DECLINED',
+         SET          partner_status = 'DECLINED',
+         partner_commitment_state = 'MANUAL_DECLINED',
              status = 'CANCELLED',
+             payment_state = CASE
+               WHEN payment_state = 'PENDING' THEN 'FAILED'
+               WHEN payment_state = 'VERIFIED' THEN 'REFUND_PENDING'
+               ELSE payment_state
+             END,
              partner_decision_at = datetime('now'),
              partner_decline_reason = ?,
              cancellation_reason = COALESCE(cancellation_reason, ?),
              updated_at = datetime('now')
          WHERE id = ?
            AND station_id = ?
-           AND partner_status != 'DECLINED'
-           AND status NOT IN ('CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED')`
+           AND partner_commitment_state = 'MANUAL_PENDING'
+           AND status = 'PENDING'`
       )
       .bind(declineReason, declineReason, data.bookingId, targetStationId)
       .run();
@@ -445,22 +512,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
         'ALREADY_FINALIZED'
       );
     }
-
-    await db
-      .prepare(
-        `UPDATE station_slot_allocations
-         SET booked_vehicles = MAX(0, booked_vehicles - 1),
-             booked_cylinders = MAX(0, booked_cylinders - ?),
-             updated_at = datetime('now')
-         WHERE station_id = ? AND slot_date = ? AND slot_code = ?`
-      )
-      .bind(
-        existingBooking.booked_cylinder_count,
-        targetStationId,
-        existingBooking.slot_date,
-        existingBooking.slot_code
-      )
-      .run();
 
     return jsonResponse({
       updated: true,
@@ -475,10 +526,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const res = await db
     .prepare(
       `UPDATE station_bookings
-       SET status = ?, updated_at = datetime('now')
+       SET status = ?,
+           payment_state = CASE
+             WHEN ? = 'CANCELLED' AND payment_state = 'PENDING' THEN 'FAILED'
+             WHEN ? = 'CANCELLED' AND payment_state = 'VERIFIED' THEN 'REFUND_PENDING'
+             ELSE payment_state
+           END,
+           updated_at = datetime('now')
        WHERE id = ? AND station_id = ? AND status NOT IN ('CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED')`
     )
-    .bind(data.status, data.bookingId, targetStationId)
+    .bind(data.status, data.status, data.status, data.bookingId, targetStationId)
     .run();
 
   if ((res.meta?.changes ?? 0) !== 1) {
@@ -487,28 +544,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
       409,
       'ALREADY_FINALIZED'
     );
-  }
-
-  // Only release slot capacity when exactly one row changed (atomic guard against concurrent Cancel/Decline)
-  if (
-    (data.status === 'CANCELLED') &&
-    (res.meta?.changes ?? 0) === 1
-  ) {
-    await db
-      .prepare(
-        `UPDATE station_slot_allocations
-         SET booked_vehicles = MAX(0, booked_vehicles - 1),
-             booked_cylinders = MAX(0, booked_cylinders - ?),
-             updated_at = datetime('now')
-         WHERE station_id = ? AND slot_date = ? AND slot_code = ?`
-      )
-      .bind(
-        existingBooking.booked_cylinder_count,
-        targetStationId,
-        existingBooking.slot_date,
-        existingBooking.slot_code
-      )
-      .run();
   }
 
   return jsonResponse({

@@ -2,9 +2,8 @@ import { expireDueHolds } from './booking-engine';
 import { generateDailyB2cConsolidation } from './zoho-books-free';
 
 /**
- * Atomically expires unpaid PENDING multi-station slot holds older than
- * `platform_settings.pending_slot_expiry_minutes` (default 15m), decrementing
- * `station_slot_allocations` only when the booking state transitions once.
+ * Expires marketplace holds at their snapshotted deadline. Database triggers
+ * release HSR quota exactly once when a booking transitions to EXPIRED.
  */
 export async function expirePendingStationSlots(db: D1Database): Promise<number> {
   let expiryMinutes = 15;
@@ -21,13 +20,20 @@ export async function expirePendingStationSlots(db: D1Database): Promise<number>
 
   const staleSlots = await db
     .prepare(
-      `SELECT id, station_id AS stationId, slot_date AS slotDate, slot_code AS slotCode, booked_cylinder_count AS cylCount
+      `SELECT id
        FROM station_bookings
        WHERE status = 'PENDING'
-         AND datetime(created_at) <= datetime('now', '-' || ? || ' minutes')`
+         AND (
+           (hold_expires_at IS NOT NULL AND datetime(hold_expires_at) <= datetime('now'))
+           OR (
+             hold_expires_at IS NULL
+             AND partner_commitment_state != 'MANUAL_PENDING'
+             AND datetime(created_at) <= datetime('now', '-' || ? || ' minutes')
+           )
+         )`
     )
     .bind(expiryMinutes)
-    .all<{ id: string; stationId: string; slotDate: string; slotCode: string; cylCount: number }>()
+    .all<{ id: string }>()
     .catch(() => ({ results: [] as any[] }));
 
   const rows = staleSlots.results || [];
@@ -38,31 +44,23 @@ export async function expirePendingStationSlots(db: D1Database): Promise<number>
     const transition = await db
       .prepare(
         `UPDATE station_bookings
-         SET status = 'EXPIRED', updated_at = datetime('now')
+         SET status = 'EXPIRED',
+             payment_state = CASE WHEN payment_state = 'PENDING' THEN 'FAILED' ELSE payment_state END,
+             updated_at = datetime('now')
          WHERE id = ? AND status = 'PENDING'`
       )
       .bind(row.id)
       .run();
 
     if ((transition.meta?.changes ?? 0) === 1) {
-      await db.batch([
-        db
-          .prepare(
-            `UPDATE station_slot_allocations
-             SET booked_vehicles = MAX(0, booked_vehicles - 1),
-                 booked_cylinders = MAX(0, booked_cylinders - ?),
-                 updated_at = datetime('now')
-             WHERE station_id = ? AND slot_date = ? AND slot_code = ?`
-          )
-          .bind(row.cylCount, row.stationId, row.slotDate, row.slotCode),
-        db
-          .prepare(
-            `UPDATE booking_platform_fees
-             SET payment_status = 'FAILED', updated_at = datetime('now')
-             WHERE booking_id = ? AND payment_status = 'PENDING'`
-          )
-          .bind(row.id),
-      ]);
+      await db
+        .prepare(
+          `UPDATE booking_platform_fees
+           SET payment_status = 'FAILED', updated_at = datetime('now')
+           WHERE booking_id = ? AND payment_status = 'PENDING'`
+        )
+        .bind(row.id)
+        .run();
       expiredCount++;
     }
   }
