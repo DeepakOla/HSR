@@ -17,3 +17,4 @@ gemini_share*
 payload_*.json
 step_*
 scratch/
+.audit-screenshots/

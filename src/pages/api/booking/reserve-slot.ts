@@ -168,13 +168,15 @@ export const GET: APIRoute = async ({ url, locals }) => {
     [stationId, dateParam]
   );
 
+  const bookingConsent = station.booking_consent || 'LISTED_ONLY';
   const dayClosedOverride = overrides.find((o) => o.slot_code === '__ALL__' && o.is_closed === 1);
   const allocByCode = new Map(allocs.map((a) => [a.slot_code, a]));
   const overrideByCode = new Map(overrides.map((o) => [o.slot_code, o]));
 
-  const slots = dayClosedOverride
-    ? []
-    : quotas
+  const slots =
+    dayClosedOverride || bookingConsent === 'LISTED_ONLY'
+      ? []
+      : quotas
         .map((q) => {
           const ov = overrideByCode.get(q.slot_code);
           if (ov?.is_closed === 1) return null;
@@ -217,6 +219,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       defaultCarPlatformFeeInr: station.default_car_platform_fee_inr,
       defaultTruckFlatPlatformFeeInr: station.default_truck_flat_platform_fee_inr,
       onboardingStatus: station.onboarding_status,
+      bookingConsent,
       isSponsored: Boolean(station.is_sponsored),
     },
     platform: {
@@ -340,6 +343,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
       'Station PESO Form GCT license is expired or pending verification. Online booking is blocked for safety compliance.',
       403,
       'PESO_LICENSE_EXPIRED'
+    );
+  }
+
+  if ((station.booking_consent || 'LISTED_ONLY') === 'LISTED_ONLY') {
+    return errWithCors(
+      'Station is listed only and has not enabled online bookings.',
+      403,
+      'BOOKING_CONSENT_REQUIRED'
     );
   }
 

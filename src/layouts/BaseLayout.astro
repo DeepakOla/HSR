@@ -72,9 +72,9 @@ const schema = buildLocalBusinessSchema({
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     {locale === 'hi' ? (
-      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
     ) : (
-      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
     )}
 
     <meta property="og:type" content="website" />
@@ -137,6 +137,7 @@ const schema = buildLocalBusinessSchema({
     <FeedbackModal locale={locale} />
 
     <FloatingWhatsApp
+      locale={locale}
       whatsappNumber={effectiveSettings.whatsapp_number}
       contactPhone={effectiveSettings.contact_phone}
       businessName={businessName}
@@ -144,3 +145,27 @@ const schema = buildLocalBusinessSchema({
     />
   </body>
 </html>
+
+<style is:global>
+  html:root {
+    scroll-padding-top: 5.5rem;
+  }
+
+  footer.app-footer {
+    padding-bottom: 5.5rem;
+  }
+
+  @media (max-width: 768px) {
+    footer.app-footer {
+      padding-bottom: 6.25rem;
+    }
+  }
+
+  footer.app-footer .feedback-floating-btn {
+    position: static;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    z-index: auto;
+  }
+</style>

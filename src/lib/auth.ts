@@ -411,12 +411,14 @@ export async function getStaffContext(request: Request, env: Env): Promise<Staff
     }
   }
 
+  const accountScope: AccountScope = (staff as any).account_scope === 'PARTNER' ? 'PARTNER' : 'INTERNAL';
   const hasSuperAdminRole = Object.values(stationRoles).includes('SUPER_ADMIN');
   const canAccessAllStations =
-    staff.role === 'OWNER' ||
-    staffRole === 'ADMIN_OWNER' ||
-    staff.can_access_all_stations === 1 ||
-    hasSuperAdminRole;
+    accountScope !== 'PARTNER' &&
+    (staff.role === 'OWNER' ||
+      staffRole === 'ADMIN_OWNER' ||
+      staff.can_access_all_stations === 1 ||
+      hasSuperAdminRole);
 
   const rawDefault = (staff.default_station_id || '').trim();
   let defaultStationId = '';
@@ -433,8 +435,6 @@ export async function getStaffContext(request: Request, env: Env): Promise<Staff
     allowedStationIds = merged;
     defaultStationId = rawDefault && !revokedStations.has(rawDefault) ? rawDefault : (activeStationIds[0] || '');
   }
-
-  const accountScope: AccountScope = (staff as any).account_scope === 'PARTNER' ? 'PARTNER' : 'INTERNAL';
 
   return {
     id: Number(staff.id),
@@ -482,7 +482,7 @@ export async function requireOwnerOnly(
     }
     return { ok: false, response: errorResponse('Authentication required', 401, 'UNAUTHORIZED') };
   }
-  if (staff.role !== 'OWNER') {
+  if (staff.accountScope === 'PARTNER' || staff.role !== 'OWNER') {
     return { ok: false, response: errorResponse('Forbidden: internal-only endpoint', 403, 'FORBIDDEN') };
   }
   return { ok: true, staff };
@@ -494,7 +494,11 @@ export async function requireRole(request: Request, env: Env, allowedRoles: Staf
     const accept = request.headers.get('accept') || '';
     if (accept.includes('text/html') && request.method === 'GET') {
       const url = new URL(request.url);
-      const roleParam = allowedRoles.length === 1 && allowedRoles[0] === 'OWNER' ? 'admin' : 'staff';
+      const roleParam = url.pathname.startsWith('/partner')
+        ? 'partner'
+        : allowedRoles.length === 1 && allowedRoles[0] === 'OWNER'
+          ? 'admin'
+          : 'staff';
       const redirectUrl = `/login/?role=${roleParam}&redirect=${encodeURIComponent(url.pathname + url.search)}`;
       return {
         ok: false as const,
@@ -533,7 +537,11 @@ export async function requireStationScope(
     const accept = request.headers.get('accept') || '';
     if (accept.includes('text/html') && request.method === 'GET') {
       const url = new URL(request.url);
-      const roleParam = allowedRoles && allowedRoles.length === 1 && allowedRoles[0] === 'OWNER' ? 'admin' : 'staff';
+      const roleParam = url.pathname.startsWith('/partner')
+        ? 'partner'
+        : allowedRoles && allowedRoles.length === 1 && allowedRoles[0] === 'OWNER'
+          ? 'admin'
+          : 'staff';
       const redirectUrl = `/login/?role=${roleParam}&redirect=${encodeURIComponent(url.pathname + url.search)}`;
       return new Response(null, {
         status: 302,

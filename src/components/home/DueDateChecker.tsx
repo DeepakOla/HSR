@@ -5,13 +5,16 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  ExternalLink,
   HelpCircle,
+  MessageSquare,
   Phone,
   RotateCcw,
   Search,
   Tag,
 } from 'lucide-react';
 import type { Locale } from '../../lib/constants';
+import { DEFAULT_CONTACT_WHATSAPP } from '../../lib/booking-wizard-helpers';
 
 const RetestDueModal = lazy(() => import('./RetestDueModal'));
 
@@ -37,7 +40,30 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
   const hindi = locale === 'hi';
   const [queryInput, setQueryInput] = useState<string>('');
   const [manualDate, setManualDate] = useState<string>('');
+  const [manufactureYear, setManufactureYear] = useState<string>('');
   const [showManualDateFallback, setShowManualDateFallback] = useState<boolean>(false);
+
+  const currentYear = new Date().getFullYear();
+  const parsedMfgYear = manufactureYear ? parseInt(manufactureYear, 10) : NaN;
+  const cylinderAgeYears =
+    Number.isFinite(parsedMfgYear) && parsedMfgYear >= 1985 && parsedMfgYear <= currentYear
+      ? currentYear - parsedMfgYear
+      : null;
+  const showMfgLifeWarning = cylinderAgeYears !== null && cylinderAgeYears >= 15;
+  const mfgYearOptions = Array.from({ length: 32 }, (_, idx) => currentYear - idx);
+
+  const rawWaDigits = (stationPhone || DEFAULT_CONTACT_WHATSAPP).replace(/\D/g, '');
+  const waDigits =
+    rawWaDigits.length === 10
+      ? `91${rawWaDigits}`
+      : rawWaDigits.length >= 11
+        ? rawWaDigits
+        : '919910055355';
+  const waPhotoHref = `https://wa.me/${waDigits}?text=${encodeURIComponent(
+    hindi
+      ? 'नमस्ते HSR, मुझे अपने CNG सिलेंडर की रीटेस्ट तारीख जाननी है। मैं सिलेंडर प्लेट / RC की फ़ोटो भेज रहा हूँ।'
+      : 'Hello HSR, I want to check my CNG cylinder retest due date. Sharing a photo of my cylinder plate / Vehicle RC.'
+  )}`;
 
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
@@ -199,7 +225,26 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
     setShowManualDateFallback(false);
     setQueryInput('');
     setManualDate('');
+    setManufactureYear('');
   };
+
+  const mfgLifeWarningNode = showMfgLifeWarning ? (
+    <div className="mfg-life-warning" role="status">
+      <AlertTriangle size={16} strokeWidth={2} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+      <div>
+        <strong>
+          {hindi
+            ? `सिलेंडर आयु सूचना (${cylinderAgeYears} वर्ष पुराना — ${parsedMfgYear})`
+            : `Service Life Advisory (${cylinderAgeYears} years old — Mfg ${parsedMfgYear})`}
+        </strong>
+        <p>
+          {hindi
+            ? 'सिलेंडर के प्रकार (Type 1–4) और PESO अनुमोदन के अनुसार CNG सिलेंडर की अधिकतम आयु सीमा 15–20 वर्ष होती है। आप अभी भी रीटेस्ट तारीख जाँच सकते हैं या स्लॉट बुक कर सकते हैं — स्टेशन पर इंजीनियर जाँच करेंगे।'
+            : 'The maximum CNG cylinder service life is 15–20 years depending on cylinder type and PESO approval. This is an advisory only — you can still check your retest date or book an inspection.'}
+        </p>
+      </div>
+    </div>
+  ) : null;
 
   return (
     <div className="due-date-checker-card">
@@ -221,7 +266,7 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
             </span>
           </div>
 
-          {/* Line 2: Single unified input row */}
+          {/* Line 2: Single unified input row + optional Manufacture Year selector */}
           <form onSubmit={handleLookup} className="checker-compact-form">
             <div className="checker-compact-input-row">
               <div className="checker-input-wrapper">
@@ -244,7 +289,28 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
                 {loading ? (hindi ? 'जाँच हो रही है...' : 'Checking...') : (hindi ? 'स्थिति जाँचें' : 'Check Status')}
               </button>
             </div>
+
+            <div className="checker-mfg-row">
+              <label htmlFor="checker-mfg-year" className="checker-mfg-label">
+                {hindi ? 'सिलेंडर निर्माण वर्ष (वैकल्पिक):' : 'Cylinder Manufacture Year (Optional):'}
+              </label>
+              <select
+                id="checker-mfg-year"
+                value={manufactureYear}
+                onChange={(e) => setManufactureYear(e.target.value)}
+                className="checker-mfg-select font-mono-num"
+              >
+                <option value="">{hindi ? 'वर्ष चुनें (वैकल्पिक)' : 'Select Year (Optional)'}</option>
+                {mfgYearOptions.map((yr) => (
+                  <option key={yr} value={String(yr)}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+            </div>
           </form>
+
+          {mfgLifeWarningNode}
 
           {/* Quick 2-path action chips for vehicle owners who don't know cylinder dates */}
           <div style={{ marginTop: '0.35rem', display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -272,6 +338,61 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
               <HelpCircle size={15} strokeWidth={2} aria-hidden="true" />
               <span>{hindi ? 'सिलेंडर प्लेट गाइड' : 'How to Read Cylinder Plate'}</span>
             </button>
+          </div>
+
+          {/* Official PESO Portal 3-Step Guide + 1-Tap WhatsApp Photo Check */}
+          <div className="peso-portal-box">
+            <div className="peso-portal-head">
+              <strong>
+                {hindi
+                  ? 'आधिकारिक PESO पोर्टल पर सर्टिफिकेट जाँचें (या WhatsApp पर फ़ोटो भेजें)'
+                  : 'Verify Official Certificate on PESO Portal (or Send Photo on WhatsApp)'}
+              </strong>
+              <details className="peso-steps-toggle">
+                <summary>{hindi ? 'PESO पोर्टल 3 चरण देखें' : 'View 3 PESO portal steps'}</summary>
+                <ol className="peso-steps-list">
+                  <li>
+                    {hindi
+                      ? 'PESO पोर्टल खोलें → Status → Gas Cylinders Rules, 2016 चुनें।'
+                      : 'Open PESO Portal → Status → Gas Cylinders Rules, 2016.'}
+                  </li>
+                  <li>
+                    {hindi
+                      ? 'Search CNG Certificate by Vehicle Number पर क्लिक करें।'
+                      : 'Select Search CNG Certificate by Vehicle Number.'}
+                  </li>
+                  <li>
+                    {hindi
+                      ? 'गाड़ी नंबर, मालिक का नाम, मोबाइल, कैप्चा और OTP दर्ज करें।'
+                      : 'Enter Vehicle No, Owner Name, Mobile, Captcha & OTP.'}
+                  </li>
+                </ol>
+              </details>
+            </div>
+            <div className="peso-actions-row">
+              <a
+                href="https://online.peso.gov.in/PublicDomain/SearchOption.aspx"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-outline peso-portal-btn"
+              >
+                <ExternalLink size={15} strokeWidth={2} aria-hidden="true" />
+                <span>{hindi ? 'आधिकारिक PESO पोर्टल खोलें' : 'Open Official PESO Portal'}</span>
+              </a>
+              <a
+                href={waPhotoHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary wa-photo-btn"
+              >
+                <MessageSquare size={15} strokeWidth={2} aria-hidden="true" style={{ flexShrink: 0 }} />
+                <span>
+                  {hindi
+                    ? 'पता नहीं? सिलेंडर प्लेट या RC की फ़ोटो WhatsApp करें — हम बता देंगे'
+                    : 'Not sure? Send a photo of your cylinder plate or RC on WhatsApp — we will check for you'}
+                </span>
+              </a>
+            </div>
           </div>
 
           {/* Error Message */}
@@ -331,6 +452,7 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
       ) : (
         /* RESULTS VIEW */
         <div className="checker-results-wrap">
+          {mfgLifeWarningNode}
           <div className="results-list">
             {results.map((rec, index) => {
               const isOverdue = rec.status === 'OVERDUE';
@@ -502,6 +624,115 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
           />
         </Suspense>
       )}
+
+      <style>{`
+        .checker-mfg-row {
+          display: flex;
+          align-items: center;
+          gap: 0.6rem;
+          flex-wrap: wrap;
+          margin-top: 0.6rem;
+        }
+        .checker-mfg-label {
+          font-size: 0.82rem;
+          font-weight: 600;
+          color: var(--color-slate-700, #334155);
+        }
+        .checker-mfg-select {
+          height: 38px;
+          padding: 0 0.7rem;
+          border: 1px solid var(--border-default, #cbd5e1);
+          border-radius: var(--radius-sm, 8px);
+          background: #ffffff;
+          color: var(--color-navy-900, #0a1128);
+          font-size: 0.85rem;
+          font-weight: 600;
+        }
+        .mfg-life-warning {
+          display: flex;
+          align-items: flex-start;
+          gap: 0.65rem;
+          padding: 0.85rem 1rem;
+          background: #fffbeb;
+          border: 1px solid #f59e0b;
+          border-radius: var(--radius-md, 10px);
+          color: #92400e;
+          font-size: 0.84rem;
+          line-height: 1.45;
+          margin: 0.5rem 0;
+        }
+        .mfg-life-warning strong {
+          display: block;
+          font-size: 0.88rem;
+          margin-bottom: 0.2rem;
+        }
+        .mfg-life-warning p {
+          margin: 0;
+          color: #78350f;
+        }
+        .peso-portal-box {
+          margin-top: 0.5rem;
+          padding: 0.9rem 1rem;
+          background: #f8fafc;
+          border: 1px solid var(--border-default, #e2e8f0);
+          border-radius: var(--radius-md, 10px);
+          display: flex;
+          flex-direction: column;
+          gap: 0.65rem;
+        }
+        .peso-portal-head strong {
+          display: block;
+          font-size: 0.86rem;
+          color: var(--color-navy-900, #0a1128);
+          margin-bottom: 0.35rem;
+        }
+        .peso-steps-list {
+          margin: 0;
+          padding-left: 1.2rem;
+          font-size: 0.8rem;
+          color: var(--color-slate-600, #475569);
+          line-height: 1.5;
+        }
+        .peso-actions-row {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 0.6rem;
+          align-items: stretch;
+        }
+        .peso-portal-btn,
+        .wa-photo-btn {
+          min-height: 42px;
+          padding: 0.5rem 0.9rem;
+          font-size: 0.84rem;
+          display: inline-flex;
+          align-items: center;
+          gap: 0.45rem;
+          white-space: normal;
+          text-align: left;
+          line-height: 1.35;
+          max-width: 100%;
+          box-sizing: border-box;
+        }
+        .wa-photo-btn {
+          background: #15803d !important;
+          border-color: #15803d !important;
+          color: #ffffff !important;
+        }
+        .wa-photo-btn:hover {
+          background: #166534 !important;
+          border-color: #166534 !important;
+        }
+        @media (max-width: 640px) {
+          .peso-actions-row {
+            flex-direction: column;
+          }
+          .peso-portal-btn,
+          .wa-photo-btn {
+            width: 100%;
+            justify-content: flex-start;
+          }
+        }
+      `}</style>
     </div>
   );
 }
