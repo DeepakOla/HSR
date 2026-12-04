@@ -23,6 +23,7 @@ export async function expirePendingStationSlots(db: D1Database): Promise<number>
       `SELECT id
        FROM station_bookings
        WHERE status = 'PENDING'
+         AND payment_submitted_at IS NULL
          AND (
            (hold_expires_at IS NOT NULL AND datetime(hold_expires_at) <= datetime('now'))
            OR (
@@ -47,7 +48,7 @@ export async function expirePendingStationSlots(db: D1Database): Promise<number>
          SET status = 'EXPIRED',
              payment_state = CASE WHEN payment_state = 'PENDING' THEN 'FAILED' ELSE payment_state END,
              updated_at = datetime('now')
-         WHERE id = ? AND status = 'PENDING'`
+         WHERE id = ? AND status = 'PENDING' AND payment_submitted_at IS NULL`
       )
       .bind(row.id)
       .run();

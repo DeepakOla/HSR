@@ -20,6 +20,21 @@ interface Slot {
   remainingCylinders: number;
 }
 
+interface PlatformMeta {
+  r2UploadAvailable?: boolean;
+  pendingSlotExpiryMinutes?: number;
+  truckNoshowStationShareInr?: number;
+  gstEnabled?: boolean;
+  gstRateBps?: number;
+  carFeeLabelEn?: string;
+  carFeeLabelHi?: string;
+  truckFeeLabelEn?: string;
+  truckFeeLabelHi?: string;
+  grievanceOfficerName?: string;
+  grievanceOfficerEmail?: string;
+  grievanceOfficerPhone?: string;
+}
+
 function sanitizeCylinderInput(value: number, vehicleClass: 'CAR' | 'TRUCK_BUS'): number {
   const min = vehicleClass === 'TRUCK_BUS' ? 4 : 1;
   if (!Number.isFinite(value)) return min;
@@ -45,10 +60,25 @@ export default function BookingBottomSheet({
   const [mobile, setMobile] = useState('');
   const [slotCode, setSlotCode] = useState('');
   const [slots, setSlots] = useState<Slot[]>([]);
+  const [platformMeta, setPlatformMeta] = useState<PlatformMeta | null>(null);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [acceptedDisclosures, setAcceptedDisclosures] = useState(false);
   const [confirmation, setConfirmation] = useState<any>(null);
+  const [idempotencyKey] = useState(() =>
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `hsr_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+  );
+
+  // Payment evidence state after reservation
+  const [utrInput, setUtrInput] = useState('');
+  const [evidenceBusy, setEvidenceBusy] = useState(false);
+  const [evidenceError, setEvidenceError] = useState('');
+  const [evidenceSubmitted, setEvidenceSubmitted] = useState(false);
+  const [submittedUtr, setSubmittedUtr] = useState('');
+  const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
 
   useEffect(() => {
     try {
@@ -97,6 +127,9 @@ export default function BookingBottomSheet({
           throw new Error(payload?.error?.message || 'Could not load slots');
         }
         setSlots(Array.isArray(data.slots) ? data.slots : []);
+        if (data.platform) {
+          setPlatformMeta(data.platform);
+        }
       })
       .catch((err) => {
         setSlots([]);
@@ -110,9 +143,20 @@ export default function BookingBottomSheet({
     : station.carTariffInr;
   const isCallForPrice = station.pricingDisplayMode === 'CALL_FOR_PRICE' || rawStationTariff == null;
   const stationTariff = rawStationTariff != null ? Number(rawStationTariff) : 0;
+  const gateTotalPayable = vehicleClass === 'TRUCK_BUS' ? stationTariff * cylinders : stationTariff;
   const slotPassFee = vehicleClass === 'TRUCK_BUS'
     ? Number(station.truckPlatformFeeInr ?? 0)
     : Number(station.carPlatformFeeInr ?? 0);
+
+  const feeLabel = vehicleClass === 'TRUCK_BUS'
+    ? (hi ? (platformMeta?.truckFeeLabelHi || 'ट्रक स्लॉट आरक्षण शुल्क') : (platformMeta?.truckFeeLabelEn || 'Truck Slot Reservation Fee'))
+    : (hi ? (platformMeta?.carFeeLabelHi || 'एक्सप्रेस स्लॉट पास') : (platformMeta?.carFeeLabelEn || 'Express Slot Pass'));
+
+  const configuredNoshow = Number(platformMeta?.truckNoshowStationShareInr ?? 0);
+  const dynamicNoshowPenalty =
+    slotPassFee > 0 && vehicleClass === 'TRUCK_BUS' && configuredNoshow > 0
+      ? Math.min(slotPassFee, configuredNoshow)
+      : 0;
 
   const availableSlots = useMemo(
     () =>
@@ -140,6 +184,14 @@ export default function BookingBottomSheet({
       );
       return;
     }
+    if (!acceptedDisclosures) {
+      setError(
+        hi
+          ? 'आगे बढ़ने के लिए कृपया विक्रेता पहचान, PESO, खाली-टैंक और रद्दीकरण प्रकटीकरण स्वीकार करें।'
+          : 'Please review and accept seller identity, PESO license, empty-tank, and cancellation disclosures before booking.'
+      );
+      return;
+    }
     setSubmitting(true);
     try {
       const response = await fetch('/api/booking/reserve-slot/', {
@@ -156,8 +208,9 @@ export default function BookingBottomSheet({
           ownerLegalName: ownerName,
           customerMobile: mobile,
           bookingSource: 'DIRECT_WEB',
-          acceptedDisclosures: true,
+          acceptedDisclosures,
           emptyTankConfirmed: true,
+          idempotencyKey,
         }),
       });
       const payload: any = await response.json();
@@ -173,6 +226,72 @@ export default function BookingBottomSheet({
     }
   }
 
+  async function submitUtrEvidence(event: React.FormEvent) {
+    event.preventDefault();
+    if (!confirmation?.bookingId || !confirmation?.statusToken) return;
+    const cleanUtr = utrInput.trim();
+    if (cleanUtr.length < 8) {
+      setEvidenceError(hi ? 'कृपया कम से कम 8 अंकों का वैध UTR दर्ज करें।' : 'Please enter a valid 12-digit UPI UTR / transaction reference.');
+      return;
+    }
+    setEvidenceError('');
+    setEvidenceBusy(true);
+    try {
+      const response = await fetch('/api/booking/submit-evidence/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bookingCode: confirmation.bookingId,
+          statusToken: confirmation.statusToken,
+          utr: cleanUtr,
+          source: 'WEB',
+        }),
+      });
+      const payload: any = await response.json().catch(() => ({}));
+      if (!response.ok || payload?.success === false) {
+        throw new Error(payload?.error?.message || 'Could not submit payment UTR');
+      }
+      setSubmittedUtr(cleanUtr);
+      setEvidenceSubmitted(true);
+    } catch (err) {
+      setEvidenceError(err instanceof Error ? err.message : 'Could not submit payment UTR');
+    } finally {
+      setEvidenceBusy(false);
+    }
+  }
+
+  async function submitScreenshotEvidence(event: React.FormEvent) {
+    event.preventDefault();
+    if (!confirmation?.bookingId || !confirmation?.statusToken || !screenshotFile) return;
+    setEvidenceError('');
+    setEvidenceBusy(true);
+    try {
+      const formData = new FormData();
+      formData.append('bookingCode', confirmation.bookingId);
+      formData.append('statusToken', confirmation.statusToken);
+      formData.append('file', screenshotFile);
+      const response = await fetch('/api/booking/upload-evidence/', {
+        method: 'POST',
+        body: formData,
+      });
+      const payload: any = await response.json().catch(() => ({}));
+      if (!response.ok || payload?.success === false) {
+        throw new Error(payload?.error?.message || 'Could not upload screenshot');
+      }
+      setEvidenceSubmitted(true);
+    } catch (err) {
+      setEvidenceError(err instanceof Error ? err.message : 'Could not upload screenshot');
+    } finally {
+      setEvidenceBusy(false);
+    }
+  }
+
+  const legalEntityDisplay = station.legalEntityName || station.name;
+  const gstinDisplay = station.gstin || station.msmeUdyamNo || (hi ? 'इनवॉइस के अनुसार' : 'As per station invoice');
+  const grievanceName = platformMeta?.grievanceOfficerName || 'Deepak Ola';
+  const grievanceEmail = platformMeta?.grievanceOfficerEmail || 'contact@hsrcng.app';
+  const grievancePhone = platformMeta?.grievanceOfficerPhone || '+919910055355';
+
   return (
     <div className="hsr-booking-sheet-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="hsr-booking-sheet" role="dialog" aria-modal="true" aria-label={hi ? 'स्लॉट बुक करें' : 'Book a testing slot'}>
@@ -184,28 +303,146 @@ export default function BookingBottomSheet({
                 ? hi
                   ? 'Gate Pass पुष्ट'
                   : 'Gate Pass Confirmed'
-                : hi
-                  ? `बुकिंग रोकी गई (${confirmation.status}) — शुल्क भुगतान बाकी`
-                  : `Slot Held (${confirmation.status}) — Pay Fee to Confirm`}
+                : evidenceSubmitted
+                  ? hi
+                    ? 'भुगतान प्रमाण जमा — सत्यापन लंबित'
+                    : 'Payment Evidence Submitted — Verification Pending'
+                  : hi
+                    ? `बुकिंग रोकी गई (${confirmation.status}) — शुल्क भुगतान बाकी`
+                    : `Slot Held (${confirmation.status}) — Pay Fee to Confirm`}
             </h3>
             <p><strong>{confirmation.bookingId}</strong></p>
-            <p>{confirmation.stationName} · {confirmation.slotTimeWindow}</p>
+            <p>{confirmation.stationName} · {confirmation.slotDate} ({confirmation.slotTimeWindow})</p>
             <p>{hi ? 'वाहन:' : 'Vehicle:'} {confirmation.vehicleRegistration}</p>
-            <a
-              className="hsr-btn-primary"
-              target="_blank"
-              rel="noreferrer"
-              href={`https://wa.me/?text=${encodeURIComponent(
-                `HSR ${hi ? 'Gate Pass' : 'Gate Pass'} ${confirmation.bookingId}: ${confirmation.stationName}, ${confirmation.slotDate}, ${confirmation.slotTimeWindow}`
-              )}`}
-            >
-              {hi ? 'WhatsApp पर साझा करें' : 'Share on WhatsApp'}
-            </a>
+            <div className="hsr-sheet-disclosure" style={{ textAlign: 'left' }}>
+              <div>
+                <strong>{hi ? 'स्टेशन गेट पर देय:' : 'Gate Payable:'}</strong>{' '}
+                &#8377;{confirmation.stationPayableInr} &bull;{' '}
+                <strong>{confirmation.platformFeeLabelSnapshot || (hi ? 'HSR शुल्क:' : 'HSR Fee:')}</strong>{' '}
+                &#8377;{confirmation.platformFeeInr}
+              </div>
+              <div style={{ marginTop: '0.3rem', fontSize: '0.78rem', color: '#475569' }}>
+                {confirmation.platformFeeInr === 0
+                  ? (hi
+                      ? '₹0 ऑनलाइन शुल्क — स्लॉट से 12 घंटे पहले तक निःशुल्क रद्दीकरण; कोई नो-शो शुल्क कटौती नहीं।'
+                      : '₹0 HSR online fee — 12-hour free cancellation; no online no-show fee deduction applies.')
+                  : Number(confirmation.truckNoshowStationShareInr ?? 0) > 0
+                    ? (hi
+                        ? `12 घंटे पहले निःशुल्क रद्दीकरण व स्टेशन त्रुटि पर 100% रिफंड (5–7 कार्यदिवस)। भारी ट्रक लेट नो-शो विभाजन: ₹${confirmation.truckNoshowStationShareInr}।`
+                        : `12-hour free cancellation & 100% refund on station fault (5–7 business days). Heavy-truck late no-show station split: ₹${confirmation.truckNoshowStationShareInr}.`)
+                    : (hi
+                        ? '12 घंटे पहले निःशुल्क रद्दीकरण व स्टेशन त्रुटि पर 100% रिफंड (5–7 कार्यदिवस)।'
+                        : '12-hour free cancellation & 100% refund on station fault (5–7 business days).')}
+              </div>
+            </div>
+
+            {confirmation.platformFeeInr > 0 && confirmation.status === 'PENDING' && !evidenceSubmitted && (
+              <div className="hsr-sheet-payment-box">
+                {confirmation.upiQrDataUrl && (
+                  <div className="hsr-sheet-qr-wrap">
+                    <div style={{ fontWeight: 700, fontSize: '0.84rem', marginBottom: '0.4rem' }}>
+                      {hi ? `UPI QR स्कैन करें (₹${confirmation.platformFeeInr})` : `Scan UPI QR (₹${confirmation.platformFeeInr})`}
+                    </div>
+                    <img src={confirmation.upiQrDataUrl} alt="UPI Payment QR" width="150" height="150" style={{ borderRadius: '8px', margin: '0 auto', display: 'block' }} />
+                    {confirmation.upiUri && (
+                      <a href={confirmation.upiUri} style={{ display: 'inline-block', marginTop: '0.4rem', color: '#ea580c', fontWeight: 700, fontSize: '0.82rem' }}>
+                        {hi ? 'UPI ऐप में खोलें →' : 'Open in UPI App →'}
+                      </a>
+                    )}
+                  </div>
+                )}
+
+                <form onSubmit={submitUtrEvidence} style={{ display: 'grid', gap: '0.45rem', textAlign: 'left', marginTop: '0.75rem' }}>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 700 }}>
+                    {hi ? '12-अंकों का UPI UTR / संदर्भ नंबर दर्ज करें *' : 'Enter 12-Digit UPI UTR / Reference Number *'}
+                    <input
+                      type="text"
+                      required
+                      minLength={8}
+                      maxLength={32}
+                      placeholder="432198765432"
+                      value={utrInput}
+                      onChange={(e) => setUtrInput(e.target.value)}
+                      style={{ marginTop: '0.25rem', width: '100%', padding: '0.5rem 0.65rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                    />
+                  </label>
+                  <button type="submit" className="hsr-btn-primary" disabled={evidenceBusy}>
+                    {evidenceBusy ? (hi ? 'जमा हो रहा है...' : 'Submitting...') : (hi ? 'UTR प्रमाण जमा करें' : 'Submit UPI UTR Reference')}
+                  </button>
+                </form>
+
+                {confirmation.r2UploadAvailable ? (
+                  <form onSubmit={submitScreenshotEvidence} style={{ display: 'grid', gap: '0.45rem', textAlign: 'left', marginTop: '0.65rem', paddingTop: '0.65rem', borderTop: '1px dashed #cbd5e1' }}>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 600 }}>
+                      {hi ? 'या भुगतान स्क्रीनशॉट अपलोड करें (PNG/JPG/WEBP)' : 'Or upload payment screenshot (PNG/JPG/WEBP)'}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        onChange={(e) => setScreenshotFile(e.target.files?.[0] || null)}
+                        style={{ display: 'block', marginTop: '0.25rem', fontSize: '0.78rem' }}
+                      />
+                    </label>
+                    <button type="submit" className="hsr-btn-secondary" disabled={evidenceBusy || !screenshotFile}>
+                      {hi ? 'स्क्रीनशॉट अपलोड करें' : 'Upload Payment Screenshot'}
+                    </button>
+                  </form>
+                ) : (
+                  <p style={{ fontSize: '0.76rem', color: '#475569', margin: '0.5rem 0 0' }}>
+                    {hi
+                      ? 'स्क्रीनशॉट अपलोड अभी बंद है — ऊपर अपना 12-अंकों का UTR दर्ज करें।'
+                      : 'Screenshot upload unavailable here — enter your 12-digit UTR above.'}
+                  </p>
+                )}
+
+                {evidenceError && <p className="hsr-assist-msg is-err" role="alert">{evidenceError}</p>}
+              </div>
+            )}
+
+            {evidenceSubmitted && (
+              <div className="hsr-assist-msg is-ok" role="status">
+                {hi
+                  ? `प्रमाण प्राप्त हुआ${submittedUtr ? ` (UTR: ${submittedUtr})` : ''}। सत्यापन के बाद बुकिंग पुष्ट होगी।`
+                  : `Payment proof received${submittedUtr ? ` (UTR: ${submittedUtr})` : ''}. Our desk/reconciler will confirm your slot shortly.`}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'center', flexWrap: 'wrap', marginTop: '0.35rem' }}>
+              {confirmation.statusToken && (
+                <a className="hsr-btn-dark" href={`/booking-status/${confirmation.statusToken}/`}>
+                  {hi ? 'लाइव स्टेटस ट्रैक करें' : 'Track Live Status'}
+                </a>
+              )}
+              <a
+                className="hsr-btn-primary"
+                target="_blank"
+                rel="noreferrer"
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  `HSR Gate Pass ${confirmation.bookingId}: ${confirmation.stationName}, ${confirmation.slotDate}, ${confirmation.slotTimeWindow}`
+                )}`}
+              >
+                {hi ? 'WhatsApp पर साझा करें' : 'Share on WhatsApp'}
+              </a>
+            </div>
           </div>
         ) : (
           <form onSubmit={submit}>
             <h3>{hi ? 'स्लॉट बुक करें' : 'Book a Testing Slot'}</h3>
             <p className="hsr-booking-station">{station.name}</p>
+
+            <div className="hsr-sheet-disclosure">
+              <div className="hsr-sheet-disclosure-title">
+                {hi ? 'विक्रेता एवं PESO लाइसेंस प्रकटीकरण (G.S.R. 789(E))' : 'Seller & PESO License Disclosure (G.S.R. 789(E))'}
+              </div>
+              <div className="hsr-sheet-disclosure-grid">
+                <div><span>{hi ? 'कानूनी नाम:' : 'Legal Entity:'}</span> <strong>{legalEntityDisplay}</strong></div>
+                <div><span>{hi ? 'PESO लाइसेंस:' : 'PESO License:'}</span> <strong className="hsr-mono">{station.pesoLicense || (hi ? 'असत्यापित' : 'Unverified')}</strong></div>
+                <div><span>{hi ? 'PESO वैधता:' : 'Valid Until:'}</span> <strong>{station.pesoValidUntil || (hi ? 'लंबित' : 'Pending')}</strong></div>
+                <div><span>{hi ? 'GSTIN / उद्यम:' : 'GSTIN / Udyam:'}</span> <strong className="hsr-mono">{gstinDisplay}</strong></div>
+                <div><span>{hi ? 'पता:' : 'Address:'}</span> <strong>{station.addressLine}, {station.district}</strong></div>
+                {station.contactPhone && <div><span>{hi ? 'संपर्क:' : 'Phone:'}</span> <strong>{station.contactPhone}</strong></div>}
+              </div>
+            </div>
+
             <div className="hsr-booking-fields">
               <label>{hi ? 'तारीख' : 'Date'}
                 <input type="date" required value={date} min={todayIst} onChange={(e) => setDate(e.target.value)} />
@@ -251,19 +488,70 @@ export default function BookingBottomSheet({
             </div>
             <div className="hsr-booking-fees">
               <span>
-                {hi ? 'गेट शुल्क' : 'Station Gate Tariff'}{' '}
+                {hi ? 'स्टेशन गेट पर देय:' : 'Paid at Station Gate:'}{' '}
                 <strong>
                   {isCallForPrice
                     ? hi
                       ? 'स्टेशन से पूछें'
                       : 'Call station for tariff'
                     : vehicleClass === 'TRUCK_BUS'
-                      ? `₹${stationTariff}/cyl`
-                      : `₹${stationTariff}`}
+                      ? `₹${gateTotalPayable} (₹${stationTariff}/cyl × ${cylinders})`
+                      : `₹${gateTotalPayable}`}
                 </strong>
               </span>
-              <span>{hi ? 'स्लॉट पास' : 'Slot Pass'} <strong>₹{slotPassFee}</strong></span>
+              <span>
+                {feeLabel}: <strong>₹{slotPassFee}</strong>{' '}
+                <small style={{ color: '#64748b' }}>
+                  ({platformMeta?.gstEnabled ? (hi ? '18% GST सहित' : 'incl. 18% GST') : (hi ? '0% GST' : '0% GST')})
+                </small>
+              </span>
             </div>
+
+            <div className="hsr-sheet-disclosure" style={{ marginBottom: '0.75rem' }}>
+              <div style={{ fontSize: '0.76rem', color: '#334155', lineHeight: 1.45 }}>
+                {slotPassFee === 0
+                  ? (hi
+                      ? '₹0 HSR ऑनलाइन शुल्क — स्लॉट समय से 12 घंटे पहले तक निःशुल्क रद्दीकरण; कोई ऑनलाइन नो-शो कटौती नहीं। स्टेशन गेट पर टेस्टिंग शुल्क दें।'
+                      : '₹0 HSR platform fee — 12-hour free cancellation & no online no-show fee deduction. Pay station gate tariff directly at the station.')
+                  : dynamicNoshowPenalty > 0
+                    ? (hi
+                        ? `12 घंटे पहले तक निःशुल्क रद्दीकरण और स्टेशन रद्द होने पर 100% रिफंड (5–7 कार्यदिवस)। पेड भारी ट्रक लेट नो-शो स्टेशन विभाजन: ₹${dynamicNoshowPenalty}।`
+                        : `12-hour free cancellation & reciprocal 100% refund on station fault (5–7 business days). Paid heavy-truck late no-show station split: ₹${dynamicNoshowPenalty}.`)
+                    : (hi
+                        ? '12 घंटे पहले तक निःशुल्क रद्दीकरण और स्टेशन रद्द होने पर 100% रिफंड (5–7 कार्यदिवस)।'
+                        : '12-hour free cancellation & reciprocal 100% refund on station fault (5–7 business days).')}
+                <div style={{ marginTop: '0.3rem', color: '#475569' }}>
+                  {hi ? 'शिकायत अधिकारी:' : 'Grievance Officer:'} {grievanceName} ({grievanceEmail}, {grievancePhone})
+                </div>
+              </div>
+            </div>
+
+            <label className="hsr-sheet-consent">
+              <input
+                type="checkbox"
+                required
+                checked={acceptedDisclosures}
+                onChange={(e) => setAcceptedDisclosures(e.target.checked)}
+              />
+              <span>
+                {hi ? (
+                  <>
+                    मैं पुष्टि करता हूँ कि वाहन खाली CNG टैंक (&lt;10% दबाव) और मूल RC के साथ पहुँचेगा, और मैं{' '}
+                    <a href="/hi/terms/" target="_blank" rel="noreferrer">नियम व शर्तें</a>,{' '}
+                    <a href="/hi/refund/" target="_blank" rel="noreferrer">रद्दीकरण व रिफंड नीति</a> और{' '}
+                    <a href="/hi/legal/grievance/" target="_blank" rel="noreferrer">शिकायत निवारण प्रकटीकरण</a> स्वीकार करता हूँ।
+                  </>
+                ) : (
+                  <>
+                    I confirm my vehicle will arrive with &lt;10% CNG pressure and original RC, and accept the{' '}
+                    <a href="/en/terms/" target="_blank" rel="noreferrer">Terms</a>,{' '}
+                    <a href="/en/refund/" target="_blank" rel="noreferrer">Refund Policy</a> &amp;{' '}
+                    <a href="/en/legal/grievance/" target="_blank" rel="noreferrer">Grievance Disclosure</a>.
+                  </>
+                )}
+              </span>
+            </label>
+
             {cylinders > 6 && (
               <p className="hsr-assist-msg" role="note">
                 {hi

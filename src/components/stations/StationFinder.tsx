@@ -966,8 +966,7 @@ export default function StationFinder({
             }
           >
             <option value="ALL">{hi ? 'सभी वाहन' : 'All Vehicles'}</option>
-            <option value="CAR">{hi ? '1 सिलेंडर (कार / ऑटो)' : '1 Cyl (Car / Auto)'}</option>
-            <option value="TWIN_CAR" disabled>{hi ? '2 सिलेंडर (ट्विन iCNG)' : '2 Cyl (Twin iCNG)'}</option>
+            <option value="CAR">{hi ? 'कार / ऑटो / ट्विन iCNG (1–2 सिलेंडर)' : 'Car / Auto / Twin iCNG (1–2 Cyl)'}</option>
             <option value="TRUCK">{hi ? '4+ सिलेंडर (ट्रक / बस)' : '4+ Cyl (Truck / Bus)'}</option>
           </select>
         </div>

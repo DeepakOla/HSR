@@ -57,14 +57,99 @@ export const POST: APIRoute = async ({ request, locals }) => {
     .first<{ budgetBytes: number }>();
   if (!settings) return errorResponse('Business settings are not initialized', 503);
 
-  const currentUsage = await db.prepare('SELECT COALESCE(SUM(byte_size), 0) AS total FROM payment_evidence')
-    .first<{ total: number }>();
+  const currentUsage = await db
+    .prepare(
+      `SELECT COALESCE((SELECT SUM(byte_size) FROM payment_evidence), 0)
+            + COALESCE((SELECT SUM(byte_size) FROM station_payment_evidence), 0) AS total`
+    )
+    .first<{ total: number }>()
+    .catch(async () =>
+      db
+        .prepare('SELECT COALESCE(SUM(byte_size), 0) AS total FROM payment_evidence')
+        .first<{ total: number }>()
+    );
   const totalUsed = currentUsage?.total ?? 0;
   if (totalUsed + file.size > settings.budgetBytes) {
     return errorResponse('Evidence storage budget reached. Use UTR and WhatsApp fallback.', 507, 'STORAGE_GUARDRAIL');
   }
 
   const submittedAt = nowIso();
+  const tokenHash = sha256(statusToken);
+  const digestHex = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+
+  if (bookingCode.startsWith('sb_')) {
+    const sb = await db
+      .prepare(
+        `SELECT id FROM station_bookings
+         WHERE id = ?
+           AND status_token_hash = ?
+           AND status = 'PENDING'
+           AND payment_state = 'PENDING'
+           AND partner_commitment_state != 'MANUAL_PENDING'
+           AND platform_fee_inr > 0
+           AND (hold_expires_at IS NULL OR hold_expires_at > ?)`
+      )
+      .bind(bookingCode, tokenHash, submittedAt)
+      .first<{ id: string }>();
+    if (!sb) return errorResponse('Booking not found, expired, or no longer accepting evidence', 404);
+
+    const key = `evidence/${submittedAt.slice(0, 10)}/${crypto.randomUUID()}-${bookingCode}`;
+    await env.EVIDENCE_BUCKET.put(key, bytes, {
+      httpMetadata: { contentType: detectedMime },
+      customMetadata: { bookingCode },
+    });
+
+    try {
+      const results = await db.batch([
+        db
+          .prepare(
+            `UPDATE station_bookings
+             SET payment_submitted_at = ?,
+                 updated_at = ?
+             WHERE id = ?
+               AND status_token_hash = ?
+               AND status = 'PENDING'
+               AND payment_state = 'PENDING'
+               AND partner_commitment_state != 'MANUAL_PENDING'
+               AND platform_fee_inr > 0
+               AND (hold_expires_at IS NULL OR hold_expires_at > ?)`
+          )
+          .bind(submittedAt, submittedAt, sb.id, tokenHash, submittedAt),
+        db
+          .prepare(
+            `INSERT INTO station_payment_evidence(booking_id, object_key, mime_type, byte_size, sha256, uploaded_at)
+             SELECT ?, ?, ?, ?, ?, ?
+             WHERE EXISTS (
+               SELECT 1 FROM station_bookings
+               WHERE id = ? AND status = 'PENDING' AND payment_submitted_at = ?
+             )`
+          )
+          .bind(sb.id, key, detectedMime, file.size, digestHex, submittedAt, sb.id, submittedAt),
+        db
+          .prepare(
+            `INSERT INTO station_booking_events(booking_id, event_type, actor_type, actor_id, event_payload_json)
+             SELECT ?, 'PAYMENT_SCREENSHOT_SUBMITTED', 'CUSTOMER', 'WEB', ?
+             WHERE EXISTS (
+               SELECT 1 FROM station_bookings
+               WHERE id = ? AND status = 'PENDING' AND payment_submitted_at = ?
+             )`
+          )
+          .bind(sb.id, JSON.stringify({ mimeType: detectedMime, byteSize: file.size }), sb.id, submittedAt),
+      ]);
+
+      if ((results[0]?.meta.changes ?? 0) !== 1) {
+        await env.EVIDENCE_BUCKET.delete(key);
+        return errorResponse('Booking changed or expired before evidence was submitted', 409, 'BOOKING_STATE_CHANGED');
+      }
+      return jsonResponse({ uploaded: true, paymentState: 'EVIDENCE_SUBMITTED', reservationState: 'PENDING_VERIFICATION' });
+    } catch {
+      await env.EVIDENCE_BUCKET.delete(key);
+      return errorResponse('Could not save payment evidence. Please try again or use WhatsApp.', 500, 'EVIDENCE_SAVE_FAILED');
+    }
+  }
+
   const booking = await db.prepare(
     `SELECT id FROM bookings
      WHERE booking_code = ?
@@ -72,7 +157,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
        AND reservation_state = 'HELD'
        AND payment_state = 'ADVANCE_PENDING'
        AND hold_expires_at > ?`
-  ).bind(bookingCode, sha256(statusToken), submittedAt).first<{ id: number }>();
+  ).bind(bookingCode, tokenHash, submittedAt).first<{ id: number }>();
   if (!booking) return errorResponse('Booking not found, expired, or no longer accepting evidence', 404);
 
   const key = `evidence/${submittedAt.slice(0, 10)}/${crypto.randomUUID()}-${bookingCode}`;
