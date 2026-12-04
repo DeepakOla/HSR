@@ -1,23 +1,17 @@
-import React, { useEffect, useState, lazy, Suspense } from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
-  Bell,
-  Calendar,
   CheckCircle2,
   Clock,
+  Copy,
   ExternalLink,
-  HelpCircle,
   MessageSquare,
-  Phone,
   RotateCcw,
   Search,
-  Tag,
 } from 'lucide-react';
 import type { Locale } from '../../lib/constants';
 import { localeHref } from '../../lib/i18n';
 import { DEFAULT_CONTACT_WHATSAPP } from '../../lib/booking-wizard-helpers';
-
-const RetestDueModal = lazy(() => import('./RetestDueModal'));
 
 interface DueDateRecord {
   registration: string;
@@ -34,24 +28,30 @@ interface DueDateCheckerProps {
   locale: Locale;
   bookUrl?: string;
   stationPhone?: string;
-  initialFlatAdvancePaise?: number | null;
 }
 
-export default function DueDateChecker({ locale, bookUrl = localeHref('/book/', locale), stationPhone, initialFlatAdvancePaise }: DueDateCheckerProps) {
+const OFFICIAL_PESO_URL = 'https://online.peso.gov.in/PublicDomain/SearchOption.aspx';
+
+export default function DueDateChecker({
+  locale,
+  bookUrl = localeHref('/stations/', locale),
+  stationPhone,
+}: DueDateCheckerProps) {
   const hindi = locale === 'hi';
   const [queryInput, setQueryInput] = useState<string>('');
-  const [manualDate, setManualDate] = useState<string>('');
-  const [manufactureYear, setManufactureYear] = useState<string>('');
-  const [showManualDateFallback, setShowManualDateFallback] = useState<boolean>(false);
+  const [lookupRc, setLookupRc] = useState<string>('');
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string>('');
+  const [results, setResults] = useState<DueDateRecord[] | null>(null);
+  const [notFoundMsg, setNotFoundMsg] = useState<string>('');
+  const [copiedRc, setCopiedRc] = useState<boolean>(false);
 
-  const currentYear = new Date().getFullYear();
-  const parsedMfgYear = manufactureYear ? parseInt(manufactureYear, 10) : NaN;
-  const cylinderAgeYears =
-    Number.isFinite(parsedMfgYear) && parsedMfgYear >= 1985 && parsedMfgYear <= currentYear
-      ? currentYear - parsedMfgYear
-      : null;
-  const showMfgLifeWarning = cylinderAgeYears !== null && cylinderAgeYears >= 15;
-  const mfgYearOptions = Array.from({ length: 32 }, (_, idx) => currentYear - idx);
+  // WhatsApp assisted lookup lead state
+  const [ownerName, setOwnerName] = useState<string>('');
+  const [waPhone, setWaPhone] = useState<string>('');
+  const [waSubmitting, setWaSubmitting] = useState<boolean>(false);
+  const [waError, setWaError] = useState<string>('');
+  const [waSentUrl, setWaSentUrl] = useState<string>('');
 
   const rawWaDigits = (stationPhone || DEFAULT_CONTACT_WHATSAPP).replace(/\D/g, '');
   const waDigits =
@@ -60,99 +60,45 @@ export default function DueDateChecker({ locale, bookUrl = localeHref('/book/', 
       : rawWaDigits.length >= 11
         ? rawWaDigits
         : '919910055355';
-  const waPhotoHref = `https://wa.me/${waDigits}?text=${encodeURIComponent(
-    hindi
-      ? 'नमस्ते HSR, मुझे अपने CNG सिलेंडर की रीटेस्ट तारीख जाननी है। मैं सिलेंडर प्लेट / RC की फ़ोटो भेज रहा हूँ।'
-      : 'Hello HSR, I want to check my CNG cylinder retest due date. Sharing a photo of my cylinder plate / Vehicle RC.'
-  )}`;
-
-  const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string>('');
-  const [results, setResults] = useState<DueDateRecord[] | null>(null);
-  const [notFoundMsg, setNotFoundMsg] = useState<string>('');
-  const [modalOpen, setModalOpen] = useState<boolean>(false);
-  const [modalInitialPath, setModalInitialPath] = useState<'assist' | 'calculate'>('assist');
-
-  // Option B: Retest Reminder Notification state
-  const [remindersEnabled, setRemindersEnabled] = useState<boolean>(true);
-  const [reminderMobile, setReminderMobile] = useState<string>('');
-  const [reminderChannel, setReminderChannel] = useState<'WHATSAPP' | 'SMS'>('WHATSAPP');
-  const [reminderSubmitting, setReminderSubmitting] = useState<boolean>(false);
-  const [reminderStatus, setReminderStatus] = useState<{ [reg: string]: { success?: boolean; message?: string } }>({});
-
-  useEffect(() => {
-    fetch('/api/public/config/')
-      .then((res) => res.json())
-      .then((data: any) => {
-        if (data?.data && typeof data.data.enablePublicReminders === 'boolean') {
-          setRemindersEnabled(data.data.enablePublicReminders);
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  const handleSetReminder = async (e: React.SyntheticEvent<HTMLFormElement>, reg: string, dueDate: string, lastDate?: string | null) => {
-    e.preventDefault();
-    const phone = reminderMobile.trim().replace(/\D/g, '');
-    if (phone.length !== 10) {
-      setReminderStatus((prev) => ({ ...prev, [reg]: { success: false, message: hindi ? 'कृपया 10-अंकों का मान्य मोबाइल नंबर दर्ज करें।' : 'Please enter a valid 10-digit mobile number.' } }));
-      return;
-    }
-
-    setReminderSubmitting(true);
-    try {
-      const res = await fetch('/api/public/retest-reminder/', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          vehicleRegistration: reg,
-          mobile: phone,
-          lastTestDate: lastDate || undefined,
-          dueDate,
-          reminderChannel,
-          locale,
-        }),
-      });
-      const data: any = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error?.message || (hindi ? 'रिमाइंडर सेट करने में त्रुटि' : 'Could not schedule reminder'));
-      }
-      setReminderStatus((prev) => ({ ...prev, [reg]: { success: true, message: data.message || (hindi ? 'रिमाइंडर सफलतापूर्वक दर्ज!' : 'Reminder registered!') } }));
-    } catch (err: any) {
-      setReminderStatus((prev) => ({ ...prev, [reg]: { success: false, message: err.message } }));
-    } finally {
-      setReminderSubmitting(false);
-    }
-  };
 
   const handleLookup = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
     setNotFoundMsg('');
     setResults(null);
+    setWaError('');
+    setWaSentUrl('');
+    setCopiedRc(false);
 
     const clean = queryInput.trim();
     if (!clean) {
-      setError(hindi ? 'कृपया गाड़ी नंबर (RC Number) या 10 अंकों का मोबाइल नंबर डालें।' : 'Please enter vehicle registration number or 10-digit mobile number.');
+      setError(
+        hindi
+          ? 'कृपया गाड़ी नंबर (RC Number) दर्ज करें।'
+          : 'Please enter your vehicle registration (RC) number.'
+      );
       return;
     }
 
     const digitsOnly = clean.replace(/\D/g, '');
     const isMobile = digitsOnly.length === 10 && !/[a-zA-Z]/.test(clean);
-
     const queryParams = new URLSearchParams({ locale });
+
     if (isMobile) {
       queryParams.set('mobile', digitsOnly);
+      setLookupRc(digitsOnly);
     } else {
       const cleanReg = clean.toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (cleanReg.length < 5) {
-        setError(hindi ? 'कृपया सही गाड़ी नंबर (RC) डालें (जैसे HR26AB1234)।' : 'Please enter a valid vehicle registration number (e.g. HR26AB1234).');
+        setError(
+          hindi
+            ? 'कृपया सही गाड़ी नंबर (RC) डालें (जैसे HR26AB1234)।'
+            : 'Please enter a valid RC number (e.g. HR26AB1234).'
+        );
         return;
       }
       queryParams.set('regNumber', cleanReg);
-      if (manualDate) {
-        queryParams.set('lastTestDate', manualDate);
-      }
+      setLookupRc(cleanReg);
     }
 
     setLoading(true);
@@ -161,15 +107,18 @@ export default function DueDateChecker({ locale, bookUrl = localeHref('/book/', 
       const raw: any = await res.json();
       const data = raw?.data ?? raw;
       if (!res.ok) {
-        throw new Error(raw?.error?.message || (hindi ? 'जाँच करने में त्रुटि' : 'Error checking status'));
+        throw new Error(raw?.error?.message || (hindi ? 'जाँच में त्रुटि हुई।' : 'Error checking RC status.'));
       }
 
       if (data.found && Array.isArray(data.records) && data.records.length > 0) {
         setResults(data.records);
-        setShowManualDateFallback(false);
       } else {
-        setNotFoundMsg(data.message || (hindi ? 'कोई रिकॉर्ड नहीं मिला।' : 'No records found.'));
-        setShowManualDateFallback(true);
+        setNotFoundMsg(
+          data.message ||
+            (hindi
+              ? 'इस RC नंबर का रिकॉर्ड अभी HSR में नहीं मिला। नीचे दिए दोनों तरीकों से जाँच करें।'
+              : 'No HSR record found for this RC yet. Use one of the two verified options below.')
+        );
       }
     } catch (err: any) {
       setError(err.message || (hindi ? 'सर्वर से संपर्क करने में समस्या हुई।' : 'Could not complete lookup. Please try again.'));
@@ -178,96 +127,93 @@ export default function DueDateChecker({ locale, bookUrl = localeHref('/book/', 
     }
   };
 
-  const handleManualDateCheck = async (e: React.SyntheticEvent<HTMLFormElement>) => {
+  const handleCopyRc = () => {
+    if (!lookupRc) return;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(lookupRc).catch(() => {});
+    }
+    setCopiedRc(true);
+  };
+
+  const handleWhatsAppHelp = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!manualDate) {
-      setError(hindi ? 'कृपया अंतिम टेस्ट की तारीख चुनें।' : 'Please select the last test date.');
+    setWaError('');
+
+    const cleanName = ownerName.trim();
+    const cleanPhone = waPhone.replace(/\D/g, '');
+    if (cleanName.length < 2) {
+      setWaError(hindi ? 'कृपया RC के अनुसार नाम लिखें।' : 'Please enter the owner name as on RC.');
       return;
     }
-    setError('');
-    setLoading(true);
+    if (cleanPhone.length !== 10 || !/^[6-9]\d{9}$/.test(cleanPhone)) {
+      setWaError(
+        hindi
+          ? 'कृपया 10-अंकों का मान्य भारतीय WhatsApp नंबर दर्ज करें।'
+          : 'Please enter a valid 10-digit Indian WhatsApp number.'
+      );
+      return;
+    }
 
+    setWaSubmitting(true);
     try {
-      const queryParams = new URLSearchParams({
-        locale,
-        lastTestDate: manualDate,
+      const res = await fetch('/api/public/due-date-assistance/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          vehicleRegistration: lookupRc,
+          mobile: cleanPhone,
+          cylinderInfo: `RC Owner: ${cleanName}`,
+          locale,
+        }),
       });
-
-      const clean = queryInput.trim();
-      const digitsOnly = clean.replace(/\D/g, '');
-      const isMobile = digitsOnly.length === 10 && !/[a-zA-Z]/.test(clean);
-      if (clean && !isMobile) {
-        queryParams.set('regNumber', clean.toUpperCase().replace(/[^A-Z0-9]/g, ''));
-      }
-
-      const res = await fetch(`/api/public/due-date-lookup/?${queryParams.toString()}`);
-      const raw: any = await res.json();
-      const data = raw?.data ?? raw;
+      const raw: any = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(raw?.error?.message || (hindi ? 'तारीख गणना में त्रुटि' : 'Date calculation error'));
+        throw new Error(raw?.error?.message || (hindi ? 'डेटा सहेजने में त्रुटि हुई।' : 'Could not save WhatsApp request.'));
       }
 
-      if (data.found && Array.isArray(data.records)) {
-        setResults(data.records);
-        setNotFoundMsg('');
-        setShowManualDateFallback(false);
-      }
+      const waText = hindi
+        ? `नमस्ते HSR, मुझे अपनी CNG Cylinder Due Date पता करनी है। RC No: ${lookupRc}, नाम (RC पर): ${cleanName}, WhatsApp: ${cleanPhone}`
+        : `Hi HSR, please help check my CNG cylinder due date. RC No: ${lookupRc}, Name on RC: ${cleanName}, WhatsApp: ${cleanPhone}`;
+      const href = `https://wa.me/${waDigits}?text=${encodeURIComponent(waText)}`;
+      setWaSentUrl(href);
+      window.open(href, '_blank', 'noopener,noreferrer');
     } catch (err: any) {
-      setError(err.message || (hindi ? 'गणना में त्रुटि' : 'Calculation error'));
+      setWaError(err.message || (hindi ? 'अनुरोध सहेजा नहीं जा सका।' : 'Could not submit request. Please try again.'));
     } finally {
-      setLoading(false);
+      setWaSubmitting(false);
     }
   };
 
   const resetForm = () => {
-    setResults(null);
-    setNotFoundMsg('');
-    setError('');
-    setShowManualDateFallback(false);
     setQueryInput('');
-    setManualDate('');
-    setManufactureYear('');
+    setLookupRc('');
+    setError('');
+    setNotFoundMsg('');
+    setResults(null);
+    setWaError('');
+    setWaSentUrl('');
+    setCopiedRc(false);
   };
-
-  const mfgLifeWarningNode = showMfgLifeWarning ? (
-    <div className="mfg-life-warning" role="status">
-      <AlertTriangle size={16} strokeWidth={2} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
-      <div>
-        <strong>
-          {hindi
-            ? `सिलेंडर आयु सूचना (${cylinderAgeYears} वर्ष पुराना — ${parsedMfgYear})`
-            : `Service Life Advisory (${cylinderAgeYears} years old — Mfg ${parsedMfgYear})`}
-        </strong>
-        <p>
-          {hindi
-            ? 'सिलेंडर के प्रकार (Type 1–4) और PESO अनुमोदन के अनुसार CNG सिलेंडर की अधिकतम आयु सीमा 15–20 वर्ष होती है। आप अभी भी रीटेस्ट तारीख जाँच सकते हैं या स्लॉट बुक कर सकते हैं — स्टेशन पर इंजीनियर जाँच करेंगे।'
-            : 'The maximum CNG cylinder service life is 15–20 years depending on cylinder type and PESO approval. This is an advisory only — you can still check your retest date or book an inspection.'}
-        </p>
-      </div>
-    </div>
-  ) : null;
 
   return (
     <div className="due-date-checker-card">
       {!results ? (
         <div className="checker-compact-box">
-          {/* Line 1: Header / Title */}
           <div className="checker-compact-header">
             <div className="checker-title-inline">
               <span className="metric-chip metric-cyan">
                 <Search size={13} strokeWidth={2.2} aria-hidden="true" />
-                <span>{hindi ? 'वैधता जाँच' : 'Retest Due Checker'}</span>
+                <span>{hindi ? 'Due Date जाँच' : 'Due Date Check'}</span>
               </span>
-              <h3 className="checker-title-compact">
-                {hindi ? 'CNG Cylinder Retest Due Date चेक करें' : 'Check CNG Cylinder Retest Due Date'}
-              </h3>
+              <h2 className="checker-title-compact">
+                {hindi ? 'अपना CNG Cylinder Due Date चेक करें' : 'Check CNG Cylinder Retest Due Date'}
+              </h2>
             </div>
             <span className="checker-subtext-inline">
-              {hindi ? '3 वर्ष वैधानिक वैधता जाँच' : 'Statutory 3-Year Retest Verification'}
+              {hindi ? '3-Year PESO Rule 35 वैधता' : 'Mandatory 3-Year Rule 35 Check'}
             </span>
           </div>
 
-          {/* Line 2: Single unified input row + optional Manufacture Year selector */}
           <form onSubmit={handleLookup} className="checker-compact-form">
             <div className="checker-compact-input-row">
               <div className="checker-input-wrapper">
@@ -277,8 +223,8 @@ export default function DueDateChecker({ locale, bookUrl = localeHref('/book/', 
                   required
                   placeholder={
                     hindi
-                      ? 'गाड़ी नंबर (RC) या मोबाइल नंबर (Multi-Vehicle)'
-                      : 'Vehicle Registration Number or Phone number (Multi-Vehicle)'
+                      ? 'गाड़ी का RC नंबर डालें (जैसे HR26AB1234)'
+                      : 'Enter Vehicle RC Number (e.g. HR26AB1234)'
                   }
                   value={queryInput}
                   onChange={(e) => setQueryInput(e.target.value)}
@@ -287,116 +233,11 @@ export default function DueDateChecker({ locale, bookUrl = localeHref('/book/', 
                 />
               </div>
               <button type="submit" className="btn btn-primary checker-compact-btn" disabled={loading}>
-                {loading ? (hindi ? 'जाँच हो रही है...' : 'Checking...') : (hindi ? 'स्थिति जाँचें' : 'Check Status')}
+                {loading ? (hindi ? 'जाँच जारी...' : 'Checking...') : hindi ? 'स्थिति जाँचें' : 'Check Status'}
               </button>
-            </div>
-
-            <div className="checker-mfg-row">
-              <label htmlFor="checker-mfg-year" className="checker-mfg-label">
-                {hindi ? 'सिलेंडर निर्माण वर्ष (वैकल्पिक):' : 'Cylinder Manufacture Year (Optional):'}
-              </label>
-              <select
-                id="checker-mfg-year"
-                value={manufactureYear}
-                onChange={(e) => setManufactureYear(e.target.value)}
-                className="checker-mfg-select font-mono-num"
-              >
-                <option value="">{hindi ? 'वर्ष चुनें (वैकल्पिक)' : 'Select Year (Optional)'}</option>
-                {mfgYearOptions.map((yr) => (
-                  <option key={yr} value={String(yr)}>
-                    {yr}
-                  </option>
-                ))}
-              </select>
             </div>
           </form>
 
-          {mfgLifeWarningNode}
-
-          {/* Quick 2-path action chips for vehicle owners who don't know cylinder dates */}
-          <div style={{ marginTop: '0.35rem', display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
-            <button
-              type="button"
-              onClick={() => {
-                setModalInitialPath('assist');
-                setModalOpen(true);
-              }}
-              className="btn btn-outline"
-              style={{ minHeight: '40px', padding: '0.4rem 0.85rem', fontSize: '0.84rem', borderColor: 'var(--color-action)', color: 'var(--color-action-active)' }}
-            >
-              <Tag size={15} strokeWidth={2} aria-hidden="true" />
-              <span>{hindi ? 'तारीख नहीं पता? सहायता लें व ₹200 वाउचर पाएँ' : "Don't know test date? Get Help & ₹200 Voucher"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setModalInitialPath('calculate');
-                setModalOpen(true);
-              }}
-              className="btn btn-secondary"
-              style={{ minHeight: '40px', padding: '0.4rem 0.85rem', fontSize: '0.84rem' }}
-            >
-              <HelpCircle size={15} strokeWidth={2} aria-hidden="true" />
-              <span>{hindi ? 'सिलेंडर प्लेट गाइड' : 'How to Read Cylinder Plate'}</span>
-            </button>
-          </div>
-
-          {/* Official PESO Portal 3-Step Guide + 1-Tap WhatsApp Photo Check */}
-          <div className="peso-portal-box">
-            <div className="peso-portal-head">
-              <strong>
-                {hindi
-                  ? 'आधिकारिक PESO पोर्टल पर सर्टिफिकेट जाँचें (या WhatsApp पर फ़ोटो भेजें)'
-                  : 'Verify Official Certificate on PESO Portal (or Send Photo on WhatsApp)'}
-              </strong>
-              <details className="peso-steps-toggle">
-                <summary>{hindi ? 'PESO पोर्टल 3 चरण देखें' : 'View 3 PESO portal steps'}</summary>
-                <ol className="peso-steps-list">
-                  <li>
-                    {hindi
-                      ? 'PESO पोर्टल खोलें → Status → Gas Cylinders Rules, 2016 चुनें।'
-                      : 'Open PESO Portal → Status → Gas Cylinders Rules, 2016.'}
-                  </li>
-                  <li>
-                    {hindi
-                      ? 'Search CNG Certificate by Vehicle Number पर क्लिक करें।'
-                      : 'Select Search CNG Certificate by Vehicle Number.'}
-                  </li>
-                  <li>
-                    {hindi
-                      ? 'गाड़ी नंबर, मालिक का नाम, मोबाइल, कैप्चा और OTP दर्ज करें।'
-                      : 'Enter Vehicle No, Owner Name, Mobile, Captcha & OTP.'}
-                  </li>
-                </ol>
-              </details>
-            </div>
-            <div className="peso-actions-row">
-              <a
-                href="https://online.peso.gov.in/PublicDomain/SearchOption.aspx"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-outline peso-portal-btn"
-              >
-                <ExternalLink size={15} strokeWidth={2} aria-hidden="true" />
-                <span>{hindi ? 'आधिकारिक PESO पोर्टल खोलें' : 'Open Official PESO Portal'}</span>
-              </a>
-              <a
-                href={waPhotoHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-secondary wa-photo-btn"
-              >
-                <MessageSquare size={15} strokeWidth={2} aria-hidden="true" style={{ flexShrink: 0 }} />
-                <span>
-                  {hindi
-                    ? 'पता नहीं? सिलेंडर प्लेट या RC की फ़ोटो WhatsApp करें — हम बता देंगे'
-                    : 'Not sure? Send a photo of your cylinder plate or RC on WhatsApp — we will check for you'}
-                </span>
-              </a>
-            </div>
-          </div>
-
-          {/* Error Message */}
           {error && (
             <div className="checker-error-alert" role="alert" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
               <AlertTriangle size={16} strokeWidth={2} aria-hidden="true" />
@@ -404,70 +245,140 @@ export default function DueDateChecker({ locale, bookUrl = localeHref('/book/', 
             </div>
           )}
 
-          {/* Not Found / Manual Fallback */}
-          {notFoundMsg && showManualDateFallback && (
+          {notFoundMsg && (
             <div className="checker-fallback-box">
               <div className="fallback-header">
-                <strong>{hindi ? 'पिछला रिकॉर्ड उपलब्ध नहीं' : 'No Past HSR Record Found'}</strong>
+                <strong>
+                  {hindi
+                    ? `RC ${lookupRc} का रिकॉर्ड HSR में नहीं मिला`
+                    : `No HSR Record Found for ${lookupRc}`}
+                </strong>
                 <p>{notFoundMsg}</p>
               </div>
 
-              <form onSubmit={handleManualDateCheck} className="fallback-date-form">
-                <label htmlFor="fallback-test-date" className="fallback-label">
-                  {hindi ? 'सिलेंडर पर अंकित अंतिम टेस्ट की तारीख (DD-MM-YYYY):' : 'Enter last test date stamped on cylinder collar / brass plate:'}
-                </label>
-                <div className="fallback-input-row">
-                  <input
-                    id="fallback-test-date"
-                    type="date"
-                    required
-                    value={manualDate}
-                    onChange={(e) => setManualDate(e.target.value)}
-                    className="fallback-date-input"
-                  />
-                  <button type="submit" className="btn btn-secondary fallback-btn" disabled={loading}>
-                    {hindi ? 'वैधता निकालें' : 'Calculate Expiry'}
-                  </button>
+              <div className="not-found-options-grid">
+                {/* Option 1: Copy RC No. & Open Official PESO Website */}
+                <div className="not-found-option-card">
+                  <span className="option-tag">{hindi ? 'विकल्प 1 · आधिकारिक वेबसाइट' : 'Option 1 · Official PESO Site'}</span>
+                  <h3 className="option-heading">
+                    {hindi ? 'RC कॉपी करें और PESO पोर्टल पर देखें' : 'Copy RC No. & Open Official PESO Website'}
+                  </h3>
+                  <ol className="peso-steps-list">
+                    <li>{hindi ? 'Status → Gas Cylinders Rules चुनें' : 'Open Status → Gas Cylinders Rules'}</li>
+                    <li>{hindi ? 'Search CNG Certificate by Vehicle Number खोलें' : 'Click Search CNG Certificate by Vehicle Number'}</li>
+                    <li>{hindi ? 'RC No., Owner Name, Mobile और Captcha भरें' : 'Enter RC No., Owner Name, Mobile & Captcha'}</li>
+                    <li>{hindi ? 'OTP डालकर Report देखें' : 'Enter OTP on PESO site to View Report'}</li>
+                  </ol>
+                  <div className="option-btn-row">
+                    <a
+                      href={OFFICIAL_PESO_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={handleCopyRc}
+                      className="btn btn-outline peso-portal-btn"
+                    >
+                      <Copy size={15} strokeWidth={2} aria-hidden="true" />
+                      <span>
+                        {copiedRc
+                          ? hindi
+                            ? `${lookupRc} कॉपी हुआ — PESO खोलें`
+                            : `Copied ${lookupRc} — Opening PESO`
+                          : hindi
+                            ? 'RC कॉपी करें और PESO वेबसाइट खोलें'
+                            : 'Copy RC No. & Open Official PESO Website'}
+                      </span>
+                      <ExternalLink size={14} strokeWidth={2} aria-hidden="true" />
+                    </a>
+                  </div>
                 </div>
-              </form>
 
-              <div className="fallback-cta-row" style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginTop: '1rem', alignItems: 'center' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    setModalInitialPath('assist');
-                    setModalOpen(true);
-                  }}
-                >
-                  <Tag size={15} strokeWidth={2} aria-hidden="true" />
-                  <span>{hindi ? 'तारीख खोजने में सहायता लें (₹200 वाउचर)' : 'Help me find my due date (₹200 Voucher)'}</span>
-                </button>
-                <a href={bookUrl} className="btn btn-primary">
-                  {hindi ? 'नया Slot बुक करें' : 'Book Appointment Slot'}
-                </a>
+                {/* Option 2: Get Help on WhatsApp */}
+                <div className="not-found-option-card">
+                  <span className="option-tag option-tag-wa">{hindi ? 'विकल्प 2 · WhatsApp सहायता' : 'Option 2 · HSR Desk Help'}</span>
+                  <h3 className="option-heading">
+                    {hindi ? 'WhatsApp पर Due Date पूछें' : 'Get Help on WhatsApp'}
+                  </h3>
+                  <form onSubmit={handleWhatsAppHelp} className="wa-help-form">
+                    <div className="wa-rc-pill">
+                      <span>RC:</span>
+                      <strong className="font-mono-num">{lookupRc}</strong>
+                    </div>
+                    <input
+                      id="due-wa-name"
+                      type="text"
+                      required
+                      value={ownerName}
+                      onChange={(e) => setOwnerName(e.target.value)}
+                      placeholder={hindi ? 'RC के अनुसार नाम (Name as on RC)' : 'Name as on RC *'}
+                      className="wa-help-input"
+                    />
+                    <input
+                      id="due-wa-phone"
+                      type="tel"
+                      required
+                      maxLength={10}
+                      value={waPhone}
+                      onChange={(e) => setWaPhone(e.target.value.replace(/\D/g, ''))}
+                      placeholder={hindi ? '10-अंकों का WhatsApp नंबर *' : '10-digit WhatsApp Number *'}
+                      className="wa-help-input font-mono-num"
+                    />
+                    {waError && (
+                      <div className="wa-help-error" role="alert">
+                        {waError}
+                      </div>
+                    )}
+                    <button type="submit" className="btn wa-photo-btn" disabled={waSubmitting}>
+                      <MessageSquare size={15} strokeWidth={2} aria-hidden="true" />
+                      <span>
+                        {waSubmitting
+                          ? hindi
+                            ? 'भेजा जा रहा है...'
+                            : 'Saving...'
+                          : hindi
+                            ? 'WhatsApp पर सहायता पाएँ'
+                            : 'Get Help on WhatsApp'}
+                      </span>
+                    </button>
+                    {waSentUrl && (
+                      <div className="wa-help-success" role="status">
+                        <span>{hindi ? 'अनुरोध दर्ज हो गया। ' : 'Request saved. '}</span>
+                        <a href={waSentUrl} target="_blank" rel="noopener noreferrer">
+                          {hindi ? 'WhatsApp चैट खोलें →' : 'Open WhatsApp chat →'}
+                        </a>
+                      </div>
+                    )}
+                  </form>
+                </div>
               </div>
             </div>
           )}
         </div>
       ) : (
-        /* RESULTS VIEW */
         <div className="checker-results-wrap">
-          {mfgLifeWarningNode}
           <div className="results-list">
             {results.map((rec, index) => {
               const isOverdue = rec.status === 'OVERDUE';
               const isExpiringSoon = rec.status === 'EXPIRING_SOON';
+              const daysAbs = Math.abs(Number(rec.daysRemaining || 0));
 
               return (
-                <div key={index} className={`result-card ${isOverdue ? 'result-overdue' : isExpiringSoon ? 'result-expiring' : 'result-valid'}`}>
+                <div
+                  key={index}
+                  className={`result-card ${
+                    isOverdue ? 'result-overdue' : isExpiringSoon ? 'result-expiring' : 'result-valid'
+                  }`}
+                >
                   <div className="result-card-header">
                     <div className="result-vehicle-id">
-                      <span className="vehicle-tag">{hindi ? 'वाहन नंबर' : 'Vehicle'}</span>
+                      <span className="vehicle-tag">{hindi ? 'वाहन RC' : 'Vehicle RC'}</span>
                       <strong className="vehicle-num font-mono-num">{rec.registration}</strong>
                     </div>
                     <div className="result-status-badge">
-                      <span className={`metric-chip ${isOverdue ? 'metric-fail' : isExpiringSoon ? 'metric-amber' : 'metric-pass'}`}>
+                      <span
+                        className={`metric-chip ${
+                          isOverdue ? 'metric-fail' : isExpiringSoon ? 'metric-amber' : 'metric-pass'
+                        }`}
+                      >
                         {isOverdue ? (
                           <AlertTriangle size={13} strokeWidth={2.2} aria-hidden="true" />
                         ) : isExpiringSoon ? (
@@ -483,108 +394,41 @@ export default function DueDateChecker({ locale, bookUrl = localeHref('/book/', 
                   <div className="result-details-grid">
                     {rec.lastTestDate && (
                       <div className="detail-item">
-                        <span className="detail-label">{hindi ? 'अंतिम टेस्ट की तारीख' : 'Last Tested Date'}</span>
+                        <span className="detail-label">{hindi ? 'पिछली टेस्ट तारीख' : 'Last Tested Date'}</span>
                         <strong className="detail-val font-mono-num">{rec.lastTestDate}</strong>
                       </div>
                     )}
                     <div className="detail-item">
-                      <span className="detail-label">{hindi ? 'अगली देय तारीख (रीटेस्ट)' : 'Next Retest Due Date'}</span>
+                      <span className="detail-label">{hindi ? 'अगली Due Date' : 'Next Due Date'}</span>
                       <strong className="detail-val font-mono-num highlight-due">{rec.nextDueDate}</strong>
                     </div>
                     <div className="detail-item time-item">
-                      <span className="detail-label">{hindi ? 'शेष समय / स्थिति' : 'Time Remaining'}</span>
+                      <span className="detail-label">
+                        {isOverdue
+                          ? hindi
+                            ? 'ओवरड्यू अवधि'
+                            : 'Days Overdue'
+                          : hindi
+                            ? 'शेष समय'
+                            : 'Days Remaining'}
+                      </span>
                       <strong className={`detail-val ${isOverdue ? 'text-overdue' : 'text-remaining'}`}>
-                        {rec.timeRemainingFormatted}
+                        {rec.timeRemainingFormatted || (isOverdue ? `${daysAbs} days overdue` : `${daysAbs} days remaining`)}
                       </strong>
                     </div>
                     {rec.certificateReference && (
                       <div className="detail-item">
-                        <span className="detail-label">{hindi ? 'Certificate नंबर' : 'Certificate Ref'}</span>
+                        <span className="detail-label">{hindi ? 'Certificate रेफ' : 'Certificate Ref'}</span>
                         <span className="detail-val font-mono-num">{rec.certificateReference}</span>
                       </div>
                     )}
                   </div>
 
                   <div className="result-action-bar">
-                    {isOverdue || isExpiringSoon ? (
-                      <div className="urgent-refill-alert">
-                        <span>
-                          {isOverdue
-                            ? (hindi ? 'आपका Cylinder Hydro Test Overdue है। CNG Pump पर गैस भरने से मना किया जा सकता है।' : 'Your cylinder testing is overdue. CNG fuel stations may refuse refilling.')
-                            : (hindi ? 'आपका परीक्षण जल्द ही देय है। पंप पर असुविधा से बचने के लिए समय पूर्व बुक करें।' : 'Testing is due shortly. Book in advance to avoid refilling disruption.')}
-                        </span>
-                        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.5rem', alignItems: 'center' }}>
-                          <a href={bookUrl} className="btn btn-primary result-book-btn">
-                            {hindi ? 'तुरंत Slot बुक करें' : 'Book Testing Appointment'}
-                          </a>
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            onClick={() => (window as any).openComplianceModal?.()}
-                            style={{ fontSize: '0.84rem', padding: '0.45rem 0.85rem', minHeight: '42px' }}
-                          >
-                            {hindi ? 'नियम 35 नोटिस देखें' : 'View Rule 35 Notice'}
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="valid-safe-bar">
-                        <span>{hindi ? 'आपका CNG Cylinder अभी नियमों के अनुसार वैलिड और सेफ है।' : 'Your CNG cylinder is currently certified and compliant with safety norms.'}</span>
-                        <a href={bookUrl} className="btn btn-outline" style={{ background: '#ffffff' }}>
-                          <Calendar size={16} strokeWidth={2} aria-hidden="true" />
-                          <span>{hindi ? 'एडवांस में Slot बुक करें' : 'Schedule Future Test'}</span>
-                        </a>
-                      </div>
-                    )}
+                    <a href={bookUrl} className="btn btn-primary result-book-btn">
+                      {hindi ? 'नज़दीकी Hydrotesting Centre खोजें' : 'Find Hydrotesting Centre'}
+                    </a>
                   </div>
-
-                  {/* Option B: Retest Reminder Alert Sign-up */}
-                  {remindersEnabled && (
-                    <div className="retest-reminder-box">
-                      <div className="reminder-header">
-                        <Bell size={18} strokeWidth={2} aria-hidden="true" style={{ color: 'var(--color-steel-600)', flexShrink: 0, marginTop: '2px' }} />
-                        <div className="reminder-text">
-                          <strong>{hindi ? 'रीटेस्ट रिमाइंडर अलर्ट प्राप्त करें' : 'Get Free Expiry & Retest Reminder Alert'}</strong>
-                          <p>{hindi ? 'अंतिम तारीख से 30 दिन पहले WhatsApp या SMS द्वारा सूचना प्राप्त करें।' : 'Receive timely WhatsApp / SMS alerts 30 days before statutory expiry to prevent pump refusal.'}</p>
-                        </div>
-                      </div>
-
-                      {reminderStatus[rec.registration]?.success ? (
-                        <div className="reminder-success-msg" role="status" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <CheckCircle2 size={15} strokeWidth={2} aria-hidden="true" />
-                          <span>{reminderStatus[rec.registration].message}</span>
-                        </div>
-                      ) : (
-                        <form onSubmit={(e) => handleSetReminder(e, rec.registration, rec.nextDueDate, rec.lastTestDate)} className="reminder-inline-form">
-                          <input
-                            type="tel"
-                            placeholder={hindi ? '10-अंकों का मोबाइल नंबर' : '10-digit mobile number'}
-                            maxLength={10}
-                            value={reminderMobile}
-                            onChange={(e) => setReminderMobile(e.target.value.replace(/\D/g, ''))}
-                            required
-                            className="reminder-input"
-                          />
-                          <select
-                            value={reminderChannel}
-                            onChange={(e) => setReminderChannel(e.target.value as any)}
-                            className="reminder-channel-select"
-                          >
-                            <option value="WHATSAPP">WhatsApp</option>
-                            <option value="SMS">SMS</option>
-                          </select>
-                          <button type="submit" className="btn btn-secondary reminder-submit-btn" disabled={reminderSubmitting}>
-                            {reminderSubmitting ? '...' : (hindi ? 'रिमाइंडर सेट करें' : 'Set Retest Alert')}
-                          </button>
-                        </form>
-                      )}
-                      {reminderStatus[rec.registration]?.success === false && (
-                        <div className="reminder-error-msg" role="alert">
-                          {reminderStatus[rec.registration].message}
-                        </div>
-                      )}
-                    </div>
-                  )}
                 </div>
               );
             })}
@@ -593,144 +437,132 @@ export default function DueDateChecker({ locale, bookUrl = localeHref('/book/', 
           <div className="results-footer-row">
             <button type="button" onClick={resetForm} className="btn btn-secondary">
               <RotateCcw size={15} strokeWidth={2} aria-hidden="true" />
-              <span>{hindi ? 'अन्य वाहन की जाँच करें' : 'Check Another Vehicle'}</span>
+              <span>{hindi ? 'दूसरी गाड़ी चेक करें' : 'Check Another Vehicle'}</span>
             </button>
-            {stationPhone && (
-              <a href={`tel:${stationPhone}`} className="contact-help-link" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-                <Phone size={15} strokeWidth={2} aria-hidden="true" />
-                <span>{hindi ? 'मदद चाहिए? कॉल करें: ' : 'Need assistance? Call: '} {stationPhone}</span>
-              </a>
-            )}
           </div>
         </div>
       )}
 
-      <div className="checker-disclaimer">
-        <p>
-          {hindi
-            ? 'सूचनात्मक अनुस्मारक मात्र। आधिकारिक सिलेंडर मार्किंग, पीतल की प्लेट, टेस्टिंग प्रमाणपत्र एवं लागू गैस सिलेंडर नियम 2016 अंतिम वैधता निर्धारित करते हैं।'
-            : 'Informational reminder only. Official cylinder collar markings, stamped brass plate, test certificate, and Gas Cylinders Rules 2016 govern final legal validity.'}
-        </p>
-      </div>
-
-      {modalOpen && (
-        <Suspense fallback={null}>
-          <RetestDueModal
-            locale={locale}
-            isOpen={modalOpen}
-            onClose={() => setModalOpen(false)}
-            bookUrl={bookUrl}
-            initialPath={modalInitialPath}
-            initialFlatAdvancePaise={initialFlatAdvancePaise}
-          />
-        </Suspense>
-      )}
-
       <style>{`
-        .checker-mfg-row {
-          display: flex;
-          align-items: center;
-          gap: 0.6rem;
-          flex-wrap: wrap;
-          margin-top: 0.6rem;
+        .not-found-options-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 1rem;
+          margin-top: 0.9rem;
         }
-        .checker-mfg-label {
-          font-size: 0.82rem;
-          font-weight: 600;
-          color: var(--color-slate-700, #334155);
-        }
-        .checker-mfg-select {
-          height: 38px;
-          padding: 0 0.7rem;
-          border: 1px solid var(--border-default, #cbd5e1);
-          border-radius: var(--radius-sm, 8px);
+        .not-found-option-card {
           background: #ffffff;
-          color: var(--color-navy-900, #0a1128);
-          font-size: 0.85rem;
-          font-weight: 600;
-        }
-        .mfg-life-warning {
-          display: flex;
-          align-items: flex-start;
-          gap: 0.65rem;
-          padding: 0.85rem 1rem;
-          background: #fffbeb;
-          border: 1px solid #f59e0b;
-          border-radius: var(--radius-md, 10px);
-          color: #92400e;
-          font-size: 0.84rem;
-          line-height: 1.45;
-          margin: 0.5rem 0;
-        }
-        .mfg-life-warning strong {
-          display: block;
-          font-size: 0.88rem;
-          margin-bottom: 0.2rem;
-        }
-        .mfg-life-warning p {
-          margin: 0;
-          color: #78350f;
-        }
-        .peso-portal-box {
-          margin-top: 0.5rem;
-          padding: 0.9rem 1rem;
-          background: #f8fafc;
-          border: 1px solid var(--border-default, #e2e8f0);
-          border-radius: var(--radius-md, 10px);
+          border: 1px solid var(--border-default, #cbd5e1);
+          border-radius: 12px;
+          padding: 1rem;
           display: flex;
           flex-direction: column;
-          gap: 0.65rem;
+          gap: 0.55rem;
         }
-        .peso-portal-head strong {
-          display: block;
-          font-size: 0.86rem;
+        .option-tag {
+          display: inline-block;
+          align-self: flex-start;
+          font-size: 0.72rem;
+          font-weight: 800;
+          text-transform: uppercase;
+          letter-spacing: 0.04em;
+          padding: 0.18rem 0.55rem;
+          border-radius: 999px;
+          background: #e0f2fe;
+          color: #0369a1;
+        }
+        .option-tag-wa {
+          background: #dcfce7;
+          color: #166534;
+        }
+        .option-heading {
+          margin: 0;
+          font-size: 0.98rem;
           color: var(--color-navy-900, #0a1128);
-          margin-bottom: 0.35rem;
         }
         .peso-steps-list {
           margin: 0;
-          padding-left: 1.2rem;
-          font-size: 0.8rem;
+          padding-left: 1.15rem;
+          font-size: 0.82rem;
           color: var(--color-slate-600, #475569);
           line-height: 1.5;
         }
-        .peso-actions-row {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 0.6rem;
-          align-items: stretch;
+        .option-btn-row {
+          margin-top: auto;
+          padding-top: 0.35rem;
         }
         .peso-portal-btn,
         .wa-photo-btn {
-          min-height: 42px;
-          padding: 0.5rem 0.9rem;
-          font-size: 0.84rem;
+          width: 100%;
+          min-height: 44px;
+          padding: 0.55rem 0.85rem;
+          font-size: 0.85rem;
+          font-weight: 700;
           display: inline-flex;
           align-items: center;
+          justify-content: center;
           gap: 0.45rem;
-          white-space: normal;
-          text-align: left;
-          line-height: 1.35;
-          max-width: 100%;
-          box-sizing: border-box;
+          text-align: center;
+          line-height: 1.3;
         }
         .wa-photo-btn {
           background: #15803d !important;
           border-color: #15803d !important;
           color: #ffffff !important;
+          border-radius: 8px;
+          cursor: pointer;
         }
         .wa-photo-btn:hover {
           background: #166534 !important;
           border-color: #166534 !important;
         }
-        @media (max-width: 640px) {
-          .peso-actions-row {
-            flex-direction: column;
-          }
-          .peso-portal-btn,
-          .wa-photo-btn {
-            width: 100%;
-            justify-content: flex-start;
+        .wa-help-form {
+          display: flex;
+          flex-direction: column;
+          gap: 0.55rem;
+        }
+        .wa-rc-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.4rem;
+          font-size: 0.82rem;
+          color: var(--color-slate-700, #334155);
+          background: var(--color-slate-100, #f1f5f9);
+          padding: 0.3rem 0.65rem;
+          border-radius: 6px;
+          align-self: flex-start;
+        }
+        .wa-help-input {
+          width: 100%;
+          height: 40px;
+          padding: 0.45rem 0.75rem;
+          border: 1px solid var(--border-default, #cbd5e1);
+          border-radius: 8px;
+          font-size: 0.88rem;
+          background: #ffffff;
+          color: var(--color-navy-900, #0a1128);
+        }
+        .wa-help-error {
+          font-size: 0.8rem;
+          color: #b91c1c;
+          background: #fef2f2;
+          padding: 0.4rem 0.6rem;
+          border-radius: 6px;
+        }
+        .wa-help-success {
+          font-size: 0.82rem;
+          color: #166534;
+          background: #f0fdf4;
+          padding: 0.45rem 0.65rem;
+          border-radius: 6px;
+        }
+        .wa-help-success a {
+          color: #15803d;
+          font-weight: 700;
+        }
+        @media (max-width: 720px) {
+          .not-found-options-grid {
+            grid-template-columns: 1fr;
           }
         }
       `}</style>

@@ -28,7 +28,7 @@ test.describe('Customer Booking & Demo Preview Journeys (E2E)', () => {
     await feedbackPill.click();
     const modal = page.locator('.feedback-modal-dialog');
     await expect(modal).toBeVisible({ timeout: 10_000 });
-    await expect(page.locator('#feedback-title')).toContainText('Preview Experience Feedback');
+    await expect(page.locator('#feedback-title')).toContainText('Share Feedback');
 
     // Close modal
     await page.locator('.feedback-close-btn').click();
@@ -81,10 +81,10 @@ test.describe('Customer Booking & Demo Preview Journeys (E2E)', () => {
     // Check Due Date Checker is rendered directly on homepage
     const dueDateCard = page.locator('.due-date-checker-card');
     await expect(dueDateCard).toBeVisible();
-    await expect(page.locator('#check-due-date')).toBeVisible();
-    await expect(page.locator('#process')).toBeVisible();
-    await expect(page.locator('#standards')).toBeVisible();
-    await expect(page.locator('#location')).toBeVisible();
+    await expect(page.locator('#due-check')).toBeVisible();
+    await expect(page.locator('#how-hydrotesting')).toBeVisible();
+    await expect(page.locator('#why-3-years')).toBeVisible();
+    await expect(page.locator('#fleets')).toBeVisible();
 
     // Navigate to dedicated booking page
     await page.goto('/book/');

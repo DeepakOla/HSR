@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="HSR">
+  <circle cx="32" cy="32" r="32" fill="#00875A" />
+  <!-- White valve -->
+  <g fill="#FFFFFF">
+    <rect x="9.5" y="25" width="5" height="1.8" rx="0.7" />
+    <rect x="11.3" y="26.5" width="1.5" height="2" />
+    <rect x="7.8" y="28.3" width="1.8" height="4.4" rx="0.7" />
+    <rect x="9.5" y="29.4" width="7" height="2.2" rx="0.7" />
+    <rect x="11" y="27.8" width="2.2" height="5.4" rx="0.7" />
+  </g>
+  <!-- White cylinder capsule -->
+  <rect x="15.5" y="22.5" width="41" height="16.5" rx="8.25" fill="#FFFFFF" />
+  <!-- Green collar bands -->
+  <rect x="22" y="23.5" width="1.5" height="14.5" rx="0.75" fill="#00875A" />
+  <rect x="49.5" y="23.5" width="1.5" height="14.5" rx="0.75" fill="#00875A" />
+  <!-- Green HSR text -->
+  <text
+    x="36"
+    y="34.2"
+    text-anchor="middle"
+    fill="#00875A"
+    font-family="'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif"
+    font-size="10.5"
+    font-weight="800"
+    letter-spacing="0.4"
+  >HSR</text>
+</svg>

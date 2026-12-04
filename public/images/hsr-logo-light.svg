@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 58" role="img" aria-label="HSR — CNG Testing Network">
+  <!-- Cross-wheel valve -->
+  <g fill="#0F172A">
+    <rect x="18" y="13" width="14" height="4" rx="1.5" />
+    <rect x="23" y="16" width="4" height="5" />
+    <rect x="13" y="20" width="4" height="10" rx="1.5" />
+    <rect x="17" y="22.5" width="20" height="5" rx="1.5" />
+    <rect x="22" y="19" width="6" height="12" rx="1.5" />
+    <rect x="33" y="20" width="6" height="10" rx="1.5" />
+  </g>
+  <!-- Cylinder capsule -->
+  <rect x="39" y="8" width="163" height="34" rx="17" fill="#00875A" />
+  <!-- Collar divider bands -->
+  <rect x="65" y="10" width="3.5" height="30" rx="1.5" fill="#FFFFFF" />
+  <rect x="171" y="10" width="3.5" height="30" rx="1.5" fill="#FFFFFF" />
+  <!-- HSR mark -->
+  <text
+    x="119"
+    y="32.5"
+    text-anchor="middle"
+    fill="#FFFFFF"
+    font-family="'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif"
+    font-size="23"
+    font-weight="800"
+    letter-spacing="1.5"
+  >HSR</text>
+  <!-- Tagline -->
+  <text
+    x="115"
+    y="53.5"
+    text-anchor="middle"
+    fill="#0F172A"
+    font-family="'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif"
+    font-size="10.2"
+    font-weight="800"
+    letter-spacing="1.35"
+  >CNG TESTING NETWORK</text>
+</svg>

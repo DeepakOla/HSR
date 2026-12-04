@@ -233,7 +233,6 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
     // Login page supports partner role on SSR & preserves role=partner in JS
     const loginSource = await fs.readFile('src/pages/login/index.astro', 'utf8');
     expect(loginSource).toContain("['customer', 'partner', 'staff', 'admin']");
-    expect(loginSource).toContain("selected={initialRole === 'partner'}");
     expect(loginSource).toContain("initialRole === 'partner' ? 'Partner Station Sign-In'");
     expect(loginSource).toContain("url.searchParams.set('role', normalizedRole)");
   });

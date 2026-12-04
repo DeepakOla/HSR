@@ -15,82 +15,113 @@ interface Props {
 const { locale, settings, stations = [] } = Astro.props;
 const phoneReady = settings.contact_phone !== 'SETUP_REQUIRED';
 const whatsappReady = Boolean(settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED');
-const whatsappDigits = whatsappReady ? settings.whatsapp_number.replace(/\D/g, '') : '';
+const whatsappDigits = whatsappReady ? settings.whatsapp_number.replace(/\D/g, '') : '919910055355';
+const helplineNumber = phoneReady ? settings.contact_phone : '+919910055355';
 
 const heading = locale === 'en'
-  ? 'Authorized PESO CNG Hydrotesting Stations'
-  : 'Verified PESO CNG Hydro Test Stations';
+  ? 'Book Verified CNG Cylinder Hydrotesting'
+  : 'Verified CNG Hydro Test Centre चुनें और Slot Book करें';
 const subHeading = locale === 'en'
-  ? 'Compare PESO-authorized testing stations by location, vehicle suitability, confirmed price, and appointment availability. Valid across all CNG pumps in India.'
-  : 'स्थान, वाहन श्रेणी, पक्की दर और उपलब्ध स्लॉट के अनुसार प्रमाणित PESO टेस्टिंग केंद्र चुनें। पूरे भारत के सभी सीएनजी पंपों पर मान्य।';
+  ? 'Compare PESO-authorized testing centres near NH-48 by town, vehicle suitability, confirmed gate tariff, and slot availability.'
+  : 'NH-48 और दिल्ली-NCR में Verified PESO Testing Centres देखें — लोकेशन, गाड़ी का टाइप, पक्का रेट और Mon–Fri Slot की तुलना करें।';
 
 const heroWaText = locale === 'en'
-  ? 'Hi HSR, I want to book a CNG cylinder hydro test.'
-  : 'नमस्ते HSR, मुझे अपने वाहन की सीएनजी सिलेंडर हाइड्रो टेस्टिंग बुक करनी है।';
-const heroCallWaHref = whatsappReady
-  ? `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(heroWaText)}`
-  : phoneReady
-    ? `tel:${settings.contact_phone}`
-    : `https://wa.me/919910055355?text=${encodeURIComponent(heroWaText)}`;
-const heroCallWaExternal = whatsappReady || !phoneReady;
+  ? 'Hi HSR, I want to book a CNG cylinder hydro test slot.'
+  : 'नमस्ते HSR, मुझे अपने वाहन के CNG Cylinder का Hydro Test Slot Book करना है।';
+const heroWaHref = `https://wa.me/${whatsappDigits || '919910055355'}?text=${encodeURIComponent(heroWaText)}`;
+
 const fleetWaText = locale === 'en'
   ? 'Hi HSR, I want to enquire about CNG cylinder hydrotesting for a commercial fleet.'
-  : 'नमस्ते HSR, मुझे कमर्शियल फ्लीट के सीएनजी सिलेंडर हाइड्रो टेस्टिंग की जानकारी चाहिए।';
+  : 'नमस्ते HSR, मुझे कमर्शियल फ्लीट के CNG Cylinder Hydro Test की जानकारी चाहिए।';
+const fleetWaHref = `https://wa.me/${whatsappDigits || '919910055355'}?text=${encodeURIComponent(fleetWaText)}`;
+
+const partnerWaText = locale === 'en'
+  ? 'Hi HSR, I operate a PESO-licensed CNG hydrotesting plant and want to partner with HSR.'
+  : 'नमस्ते HSR, मेरा PESO Form GCT CNG Hydro Testing स्टेशन है और मैं HSR नेटवर्क से जुड़ना चाहता हूँ।';
+const partnerWaHref = `https://wa.me/${whatsappDigits || '919910055355'}?text=${encodeURIComponent(partnerWaText)}`;
+
+const blogLinks = locale === 'en'
+  ? [
+      {
+        tag: 'Rule 35 · MoRTH',
+        title: 'Mandatory 3-Year Rule',
+        summary: 'Why every CNG tank requires 300-bar testing every 36 months under Gas Cylinders Rules 2016 and IS 15975.',
+        href: '/blog/cng-cylinder-testing-rules-frequency-peso/',
+      },
+      {
+        tag: 'Tank Safety',
+        title: 'Water & Rust Inside CNG Tanks',
+        summary: 'Moisture condensation and oil residue corrode internal walls unseen. Hydrotesting inspects, flushes, and heat-dries the tank.',
+        href: '/blog/cng-cylinder-moisture-rust-danger/',
+      },
+      {
+        tag: 'Digital Checks',
+        title: 'Fake Plates Fail Digital Pump Checks',
+        summary: 'In the Oct 21, 2026 IGL and PESO ANPR pilot at Shantipath CNG Station, New Delhi, cameras cross-check VAHAN and PESO records.',
+        href: '/blog/fake-cng-plates-digital-anpr-checks/',
+      },
+      {
+        tag: 'Legal & Claims',
+        title: 'Fines & Insurance Risk',
+        summary: 'Expired plates risk MV Act Sec. 190(2) penalties (₹2,000–₹10,000 depending on state/offence) and insurance claim disputes.',
+        href: '/blog/cng-expired-plate-fines-insurance-risk/',
+      },
+    ]
+  : [
+      {
+        tag: 'Rule 35 · MoRTH',
+        title: 'हर 3 साल का Mandatory Rule',
+        summary: 'Gas Cylinders Rules 2016 और IS 15975 के तहत हर CNG Cylinder की 3 साल में Hydro Testing अनिवार्य है।',
+        href: '/hi/blog/cng-cylinder-hydro-testing-niyam-samay-seemaye/',
+      },
+      {
+        tag: 'Tank Safety',
+        title: 'CNG Tank के अंदर पानी और जंग',
+        summary: 'नमी और तेल से सिलेंडर अंदर से कमजोर होता है। Hydro Test में अंदर की सफाई, 300-Bar जांच और Heat Dry होती है।',
+        href: '/hi/blog/cng-cylinder-pani-jung-suraksha/',
+      },
+      {
+        tag: 'Digital Check',
+        title: 'Fake Plate पकड़ी जाती हैं',
+        summary: '21 अक्टूबर 2026 से नई दिल्ली के Shantipath IGL पंप पर PESO-IGL ANPR पायलट में RC से टेस्टिंग रिकॉर्ड जांचा जा रहा है।',
+        href: '/hi/blog/nakli-cng-plate-digital-anpr-jaanch/',
+      },
+      {
+        tag: 'Challan & Claim',
+        title: 'जुर्माना और Insurance जोखिम',
+        summary: 'एक्सपायर्ड Plate पर MV Act Sec. 190(2) में ₹2,000–₹10,000 चालान और एक्सीडेंट क्लेम अटकने का खतरा रहता है।',
+        href: '/hi/blog/cng-expired-plate-jurmana-insurance-risk/',
+      },
+    ];
 ---
 
-<!-- SECTION 1: HERO & MARKETPLACE ENTRY -->
+<!-- SECTION 1: HERO (2-COL DESKTOP / CLEAN PHOTO RIGHT) -->
 <section class="section hero-section" id="hero">
   <div class="container hero-grid">
     <div class="hero-content">
       <p class="hero-eyebrow">
         {locale === 'en'
-          ? 'Authorized Testing Station Network · Verified Marketplace'
-          : 'Verified Testing Stations नेटवर्क · PESO Directory'}
+          ? 'HSR — CNG Testing Network · Authorized PESO Centres'
+          : 'HSR — CNG Testing Network · Verified PESO केंद्र'}
       </p>
       <h1 class="hero-title">{heading}</h1>
-      <p class="hero-subtitle-trust">
-        {subHeading}
-      </p>
-
-      <!-- Key Statutory Pillars (inline spec strip, zero pill clutter) -->
-      <ul class="hero-pillars">
-        <li>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-          <span>{locale === 'en' ? 'Rule 35 Statutory Standard' : 'नियम 35 वैधानिक मानक'}</span>
-        </li>
-        <li>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-          <span>{locale === 'en' ? 'Stamped Brass Plate & Form C' : 'पीतल प्लेट एवं फॉर्म C प्रमाणपत्र'}</span>
-        </li>
-        <li>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-          <span>{locale === 'en' ? 'Verified PESO Form GCT Centres' : 'प्रमाणित PESO फॉर्म GCT केंद्र'}</span>
-        </li>
-      </ul>
+      <p class="hero-subtitle-trust">{subHeading}</p>
 
       <div class="hero-actions">
-        <a class="btn btn-primary hero-btn-main" href={localeHref('/book/', locale)}>
-          {locale === 'en' ? 'Book Now' : 'अभी बुक करें'}
+        <a class="btn btn-primary hero-btn-main" href="#station-finder">
+          {locale === 'en' ? 'Book Slot' : 'Slot Book करें'}
         </a>
         <a
           class="btn btn-wa-hero hero-btn-main"
-          href={heroCallWaHref}
-          target={heroCallWaExternal ? '_blank' : undefined}
-          rel={heroCallWaExternal ? 'noopener noreferrer' : undefined}
+          href={heroWaHref}
+          target="_blank"
+          rel="noopener noreferrer"
         >
-          {locale === 'en' ? 'Book on Call / WhatsApp' : 'कॉल / WhatsApp पर बुक करें'}
+          {locale === 'en' ? 'Book on WhatsApp' : 'WhatsApp पर Book करें'}
         </a>
-      </div>
-      <div class="hero-secondary-actions">
-        <a class="btn btn-secondary hero-btn-sub" href={localeHref('/stations/', locale)}>
-          {locale === 'en' ? 'Find Testing Centres' : 'टेस्टिंग केंद्र खोजें'}
+        <a class="btn btn-secondary hero-btn-phone" href={`tel:${helplineNumber}`}>
+          {locale === 'en' ? `Call ${helplineNumber}` : `कॉल करें ${helplineNumber}`}
         </a>
-        <a class="btn btn-secondary hero-btn-sub" href="#check-due-date">
-          {locale === 'en' ? 'Check Retest Due Date' : 'रीटेस्ट तिथि जाँचें'}
-        </a>
-        <button type="button" class="btn btn-secondary hero-btn-notice hero-btn-sub" id="open-compliance-notice-btn">
-          {locale === 'en' ? 'Rule 35 Notice' : 'नियम 35 सूचना'}
-        </button>
       </div>
     </div>
 
@@ -98,7 +129,7 @@ const fleetWaText = locale === 'en'
       <div class="hero-visual-card">
         <img
           src="/images/hydro-test-rig.webp"
-          alt={locale === 'en' ? 'High-pressure hydrostatic testing water jacket apparatus' : 'हाई-प्रेशर हाइड्रोस्टेटिक टेस्टिंग वाटर जैकेट उपकरण'}
+          alt={locale === 'en' ? 'High-pressure 300-bar CNG cylinder hydrostatic testing rig' : '300-बार CNG सिलेंडर हाइड्रोस्टेटिक टेस्टिंग उपकरण'}
           class="hero-img"
           loading="eager"
           width="600"
@@ -110,7 +141,27 @@ const fleetWaText = locale === 'en'
   </div>
 </section>
 
-<!-- SECTION 2: NH-48 STATION FINDER -->
+<!-- SECTION 2: COMPACT 2-LINE QUICK STRIP -->
+<nav class="quick-strip-bar" id="quick-strip" aria-label={locale === 'en' ? 'Quick actions' : 'त्वरित लिंक'}>
+  <div class="container">
+    <div class="quick-strip-list">
+      <a href="#due-check" class="quick-strip-chip">
+        {locale === 'en' ? 'Check Due Date' : 'Due Date चेक करें'}
+      </a>
+      <a href="#why-3-years" class="quick-strip-chip">
+        {locale === 'en' ? 'Why Test Every 3 Years?' : 'हर 3 साल टेस्ट क्यों?'}
+      </a>
+      <a href="#why-3-years" class="quick-strip-chip">
+        {locale === 'en' ? 'What Happens With Fake Plates?' : 'Fake Plate से क्या होता है?'}
+      </a>
+      <a href="#how-hydrotesting" class="quick-strip-chip">
+        {locale === 'en' ? 'How Hydrotesting Works?' : 'Hydrotesting कैसे होती है?'}
+      </a>
+    </div>
+  </div>
+</nav>
+
+<!-- SECTION 3: STATION FINDER -->
 <section class="section booking-section" id="station-finder">
   <div class="container">
     <div class="section-title-wrap">
@@ -133,289 +184,178 @@ const fleetWaText = locale === 'en'
   </div>
 </section>
 
-<!-- SECTION 2: INTELLIGENT CNG DUE-DATE CHECKER -->
-<section class="section due-date-section" id="check-due-date">
+<!-- SECTION 4: SIMPLE DUE-DATE CHECK -->
+<section class="section due-date-section" id="due-check">
   <div class="container">
     <DueDateChecker
       client:visible
       locale={locale}
-      bookUrl="/stations/"
+      bookUrl={localeHref('/stations/', locale)}
       stationPhone={phoneReady ? settings.contact_phone : undefined}
-      initialFlatAdvancePaise={null}
     />
   </div>
 </section>
 
-<!-- SECTION: REFUSED AT CNG PUMP -->
-<section class="section refused-cng-section" id="refused-cng">
-  <div class="container">
-    <div class="refused-inner">
-      <span class="status-tag-danger">
-        {locale === 'en' ? 'Refused CNG at the Pump?' : 'सीएनजी पंप पर गैस भरने से इंकार?'}
-      </span>
-      <h2 class="section-heading refused-heading">
-        {locale === 'en' ? 'Why Fuel Stations Check Your Brass Compliance Plate' : 'CNG पंप पर आपकी Brass Plate क्यों चेक की जाती है?'}
-      </h2>
-      <p class="section-subtext refused-lead">
-        {locale === 'en'
-          ? 'Under Rule 35 of the Gas Cylinders Rules 2016 and Section 190(2) of the Motor Vehicles Act, fuel attendants are legally prohibited from refilling any vehicle whose cylinder hydrotest validity has lapsed past 36 months. A missing, unreadable, or expired brass plate means an immediate refusal at all city gas distribution (CGD) pumps across India.'
-          : 'गैस सिलेंडर नियम 2016 के नियम 35 और मोटर वाहन अधिनियम की धारा 190(2) के तहत, यदि किसी वाहन के सिलेंडर की 3-वर्षीय हाइड्रो टेस्टिंग वैधता समाप्त हो चुकी है, तो पंप कर्मी गैस भरने से तुरंत इंकार करने के लिए कानूनी रूप से बाध्य हैं। बिना वैध प्लेट के गैस भरवाना गैरकानूनी व असुरक्षित है।'}
-      </p>
-
-      <div class="deliverables-grid">
-        <div class="deliverable-card">
-          <div class="deliverable-icon" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="7" y1="10" x2="17" y2="10"/><line x1="7" y1="14" x2="13" y2="14"/></svg>
-          </div>
-          <h3>{locale === 'en' ? 'Official Stamped Brass Plate' : 'मोहरबंद पीतल की प्लेट'}</h3>
-          <p>
-            {locale === 'en'
-              ? 'Certified testing station technicians rivet a permanent stamped brass plate near your filler valve showing the new 3-year expiry date.'
-              : 'प्रमाणित टेस्टिंग केंद्र के तकनीशियन फिलर वाल्व के पास एक आधिकारिक पीतल की प्लेट लगाते हैं जिस पर अगली 3-वर्षीय देय तारीख अंकित होती है।'}
-          </p>
-        </div>
-
-        <div class="deliverable-card">
-          <div class="deliverable-icon" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-          </div>
-          <h3>{locale === 'en' ? 'PESO Form C Test Certificate' : 'PESO फॉर्म सी प्रमाणपत्र'}</h3>
-          <p>
-            {locale === 'en'
-              ? 'Receive your official hydrotest report traceable to an active PESO Form GCT plant license, accepted across RTOs and insurance providers.'
-              : 'सक्रिय PESO फॉर्म GCT लाइसेंस से प्रमाणित टेस्ट रिपोर्ट प्राप्त करें, जो आरटीओ और बीमा कंपनियों में पूर्णतः मान्य है।'}
-          </p>
-        </div>
-      </div>
-
-      <div class="refused-actions">
-        <a href={localeHref('/stations/', locale)} class="btn btn-primary">
-          {locale === 'en' ? 'Find Testing Centres' : 'टेस्टिंग केंद्र खोजें'}
-        </a>
-        <a href="#process" class="btn btn-secondary">
-          {locale === 'en' ? 'See 5-Step Testing Standard' : '5-चरणीय परीक्षण विधि देखें'}
-        </a>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- SECTION 3: 5-STEP TESTING STANDARDS -->
-<section class="section process-section" id="process">
+<!-- SECTION 5: VISIBLE 5-STEP HYDROTESTING STANDARD (NEVER COLLAPSED) -->
+<section class="section process-section" id="how-hydrotesting">
   <div class="container">
     <div class="section-title-wrap">
-      <span class="section-kicker">{locale === 'en' ? 'Testing Methodology' : 'परीक्षण कार्यप्रणाली'}</span>
       <h2 class="section-heading">
-        {locale === 'en' ? 'Certified 5-Step Hydrostatic Testing Standard' : 'प्रमाणित 5-चरणीय हाइड्रोस्टेटिक टेस्टिंग मानक'}
+        {locale === 'en' ? '5-Step Hydrostatic Testing Process' : '5-Step CNG Hydro Testing प्रक्रिया'}
       </h2>
       <p class="section-subtext">
         {locale === 'en'
-          ? 'Every automotive CNG cylinder is tested to 1.5 times working pressure in accordance with statutory Gas Cylinders Rules and MoRTH safety guidelines.'
-          : 'प्रत्येक सीएनजी सिलेंडर को वैधानिक गैस सिलेंडर नियमों और सुरक्षा दिशानिर्देशों के अनुसार 1.5 गुना कार्यशील दबाव पर परखा जाता है।'}
+          ? 'Every CNG cylinder goes through a 300-bar safety check before receiving its stamped brass plate and Form C certificate.'
+          : 'हर CNG Cylinder को Brass Plate और PESO Form C Certificate से पहले इन 5 ज़रूरी स्टेप्स से गुजरना होता है।'}
       </p>
     </div>
 
-    <details class="process-accordion">
-      <summary>{locale === 'en' ? 'View 5-Step Hydrostatic Testing Standard' : '5-चरणीय हाइड्रोस्टेटिक टेस्टिंग मानक देखें'}</summary>
-      <ol class="standards-grid">
-        <li class="card standard-card"><span class="step-num">01</span><h3>{locale === 'en' ? 'Degas & Empty' : 'गैस खाली करना'}</h3></li>
-        <li class="card standard-card"><span class="step-num">02</span><h3>{locale === 'en' ? 'Visual & Ultrasonic Check' : 'विजुअल व अल्ट्रासोनिक जांच'}</h3></li>
-        <li class="card standard-card"><span class="step-num">03</span><h3>{locale === 'en' ? '300-Bar Pressure Test' : '300-बार प्रेशर टेस्ट'}</h3></li>
-        <li class="card standard-card"><span class="step-num">04</span><h3>{locale === 'en' ? 'Heat Dry' : 'गर्म हवा से सुखाना'}</h3></li>
-        <li class="card standard-card"><span class="step-num">05</span><h3>{locale === 'en' ? 'Plate & Certificate' : 'प्लेट व प्रमाणपत्र'}</h3></li>
-      </ol>
-    </details>
+    <ol class="standards-grid">
+      <li class="card standard-card">
+        <span class="step-num">01</span>
+        <h3>{locale === 'en' ? 'Degas & Empty' : 'Degas और गैस खाली'}</h3>
+      </li>
+      <li class="card standard-card">
+        <span class="step-num">02</span>
+        <h3>{locale === 'en' ? 'Visual & Ultrasonic Check' : 'Visual और Ultrasonic जांच'}</h3>
+      </li>
+      <li class="card standard-card">
+        <span class="step-num">03</span>
+        <h3>{locale === 'en' ? '300-Bar Water Test' : '300-Bar वाटर टेस्ट'}</h3>
+      </li>
+      <li class="card standard-card">
+        <span class="step-num">04</span>
+        <h3>{locale === 'en' ? 'Controlled Heat Dry' : 'Heat से सुखाना'}</h3>
+      </li>
+      <li class="card standard-card">
+        <span class="step-num">05</span>
+        <h3>{locale === 'en' ? 'Brass Plate & PESO Certificate' : 'Brass Plate व PESO Certificate'}</h3>
+      </li>
+    </ol>
   </div>
 </section>
 
-<!-- SECTION 4: WHY FAKE PLATES GET CAUGHT -->
-<section class="section fake-plate-section" id="fake-plate-check">
+<!-- SECTION 6: WHY 3-YEAR COMPLIANCE MATTERS (4 BLOG TILES) -->
+<section class="section why-compliance-section" id="why-3-years">
   <div class="container">
     <div class="section-title-wrap">
       <h2 class="section-heading">
-        {locale === 'en' ? 'Why Fake Plates Get Caught' : 'नकली प्लेटें क्यों पकड़ी जाती हैं'}
+        {locale === 'en' ? 'Why 3-Year Hydrotesting & Genuine Plates Matter' : 'हर 3 साल में Hydro Test और असली Plate क्यों ज़रूरी है'}
       </h2>
     </div>
-    <div class="deliverables-grid fake-plate-grid">
-      <article class="deliverable-card">
-        <h3>{locale === 'en' ? 'AI Cameras Scan Your Plate' : 'AI कैमरे प्लेट स्कैन करते हैं'}</h3>
-      </article>
-      <article class="deliverable-card">
-        <h3>{locale === 'en' ? 'Fake Plates Fail Online' : 'नकली प्लेट ऑनलाइन असफल होती हैं'}</h3>
-      </article>
-      <article class="deliverable-card">
-        <h3>{locale === 'en' ? 'Fines & Insurance Risk' : 'जुर्माना और बीमा जोखिम'}</h3>
-      </article>
-      <article class="deliverable-card">
-        <h3>{locale === 'en' ? '300-Bar Safety Test' : '300-बार सुरक्षा टेस्ट'}</h3>
-      </article>
+
+    <div class="why-blog-grid">
+      {blogLinks.map((item) => (
+        <a href={item.href} class="why-blog-tile">
+          <span class="why-blog-tag">{item.tag}</span>
+          <h3>{item.title}</h3>
+          <p>{item.summary}</p>
+          <span class="why-blog-cta">{locale === 'en' ? 'Read guide →' : 'पूरी जानकारी पढ़ें →'}</span>
+        </a>
+      ))}
     </div>
   </div>
 </section>
 
-<!-- SECTION 6: STATUTORY COMPLIANCE & TRUST -->
-<section class="section compliance-section" id="standards">
+<!-- SECTION 7: FLEETS, PARTNER CTA & 4 ACCORDION FAQS -->
+<section class="section location-faq-section" id="fleets">
   <div class="container">
-    <div class="compliance-box">
-      <div class="compliance-content">
-        <span class="metric-chip metric-cyan">{locale === 'en' ? 'Statutory Regulations' : 'वैधानिक सुरक्षा नियम'}</span>
-        <h2 style="font-size: 1.85rem; margin-top: 0.5rem; margin-bottom: 0.75rem; color: var(--color-navy-900);">
-          {locale === 'en' ? 'Mandatory Testing Every 3 Years Under Gas Cylinders Rules' : 'गैस सिलेंडर नियमों के तहत हर 3 साल में अनिवार्य टेस्टिंग'}
-        </h2>
-        <p style="color: var(--color-slate-600); line-height: 1.6; margin-bottom: 1.25rem;">
+    <div class="fleet-partner-row">
+      <div class="facility-info-card">
+        <span class="trust-badge">{locale === 'en' ? 'For Fleets' : 'फ्लीट सेवा'}</span>
+        <h3 class="facility-card-title">
+          {locale === 'en' ? 'Cabs, Autos, Buses & Transport Fleets' : 'टैक्सी, ऑटो, बस और ट्रांसपोर्ट फ्लीट के लिए'}
+        </h3>
+        <p class="fleet-partner-desc">
           {locale === 'en'
-            ? 'Under Rule 35 of the Gas Cylinders Rules 2016 and Ministry of Road Transport and Highways (MoRTH) automotive safety directives, all on-board CNG fuel containers must undergo comprehensive hydrostatic stretch testing every three years. Operating without a valid test plate violates Motor Vehicles Act Section 190(2).'
-            : 'Gas Cylinders Rules 2016 के Rule 35 और सड़क परिवहन सुरक्षा नियमों के तहत हर CNG Cylinder का हर 3 साल में Hydro Test कराना जरूरी है। वैलिड Brass Plate के बिना गाड़ी चलाना Motor Vehicles Act Section 190(2) का उल्लंघन है।'}
+            ? 'Schedule multiple vehicles or multi-cylinder commercial trucks across verified PESO stations with one call.'
+            : 'एक साथ कई गाड़ियों या कमर्शियल बस/ट्रक के सिलेंडर टेस्टिंग के लिए सीधे HSR Fleet Desk से स्लॉट तय करें।'}
         </p>
-
-        <div class="compliance-bullets">
-          <div class="bullet-item">
-            <span class="check-mark">✓</span>
-            <div>
-              <strong>{locale === 'en' ? 'IS 15490 / ISO 11439 Standard:' : 'IS 15490 / ISO 11439 मानक:'}</strong>
-              <span>{locale === 'en' ? 'Rigorous water-jacket volumetric expansion testing standard.' : 'सख्त वाटर-जैकेट वॉल्यूमेट्रिक विस्तार परीक्षण मानक।'}</span>
-            </div>
-          </div>
-          <div class="bullet-item">
-            <span class="check-mark">✓</span>
-            <div>
-              <strong>{locale === 'en' ? 'All CGD Stations Acceptance:' : 'सभी सीजीडी पंपों पर मान्य:'}</strong>
-              <span>{locale === 'en' ? 'Official brass compliance plate recognized at all pumps across India.' : 'पूरे भारत के सभी सीएनजी पंपों पर आधिकारिक पीतल की प्लेट मान्य।'}</span>
-            </div>
-          </div>
-          <div class="bullet-item">
-            <span class="check-mark">✓</span>
-            <div>
-              <strong>{locale === 'en' ? 'Digital Compliance Certificate:' : 'डिजिटल PESO Certificate:'}</strong>
-              <span>{locale === 'en' ? 'Downloadable PDF certificate showing hydrostatic expansion logs.' : 'विस्तार परीक्षण लॉग विवरण सहित डिजिटल पीडीएफ प्रमाणपत्र।'}</span>
-            </div>
-          </div>
+        <div class="fleet-partner-actions">
+          <a href={`tel:${helplineNumber}`} class="btn btn-secondary">
+            {locale === 'en' ? 'Call Fleet Desk' : 'फ्लीट डेस्क को कॉल करें'}
+          </a>
+          <a href={fleetWaHref} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+            {locale === 'en' ? 'WhatsApp Fleet Desk' : 'WhatsApp फ्लीट डेस्क'}
+          </a>
         </div>
       </div>
 
-      <div class="compliance-sidebar">
-        <div class="plate-spec-card">
-          <div class="plate-header">
-            <strong>{locale === 'en' ? 'Official Compliance Plate Details' : 'आधिकारिक कंप्लायंस प्लेट विवरण'}</strong>
-          </div>
-          <div class="plate-body">
-            <div class="plate-line">
-              <span>{locale === 'en' ? 'Plate Material:' : 'प्लेट की धातु:'}</span>
-              <strong>{locale === 'en' ? 'Stamped Solid Brass' : 'मोहरबंद ठोस पीतल'}</strong>
-            </div>
-            <div class="plate-line">
-              <span>{locale === 'en' ? 'Mounting Location:' : 'लगाने का स्थान:'}</span>
-              <strong>{locale === 'en' ? 'Near CNG Filling Valve' : 'सीएनजी फिलिंग वाल्व के पास'}</strong>
-            </div>
-            <div class="plate-line">
-              <span>{locale === 'en' ? 'Test Pressure:' : 'परीक्षण दबाव:'}</span>
-              <strong>{locale === 'en' ? '300 Bar (Hydraulic)' : '300 बार (हाइड्रोलिक)'}</strong>
-            </div>
-            <div class="plate-line">
-              <span>{locale === 'en' ? 'Testing Interval:' : 'परीक्षण अंतराल:'}</span>
-              <strong>{locale === 'en' ? '36 Months (3 Years)' : '36 महीने (3 वर्ष)'}</strong>
-            </div>
-            <div class="plate-line">
-              <span>{locale === 'en' ? 'Permissible Stretch:' : 'अनुमत फैलाव:'}</span>
-              <strong>{locale === 'en' ? '≤ 10% Permanent Expansion' : '≤ 10% स्थायी फैलाव'}</strong>
-            </div>
-          </div>
+      <div class="facility-info-card" id="partner-cta">
+        <span class="trust-badge trust-badge-amber">{locale === 'en' ? 'Partner With Us' : 'पार्टनर बनें'}</span>
+        <h3 class="facility-card-title">
+          {locale === 'en' ? 'Operate a PESO Form GCT Testing Plant?' : 'क्या आपका PESO Form GCT Hydro Testing स्टेशन है?'}
+        </h3>
+        <p class="fleet-partner-desc">
+          {locale === 'en'
+            ? 'Receive verified customer appointments, publish your independent station rates, and manage Mon–Fri slots.'
+            : 'Verified कस्टमर Booking पाएँ, अपनी स्वतंत्र टेस्टिंग दर दिखाएँ और Mon–Fri स्लॉट आसानी से मैनेज करें।'}
+        </p>
+        <div class="fleet-partner-actions">
+          <a href={partnerWaHref} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+            {locale === 'en' ? 'WhatsApp Partner Desk' : 'पार्टनर डेस्क WhatsApp'}
+          </a>
+          <a href="/login/?role=partner" class="btn btn-secondary">
+            {locale === 'en' ? 'Partner Sign In' : 'पार्टनर साइन इन'}
+          </a>
         </div>
       </div>
     </div>
-  </div>
-</section>
 
-<!-- SECTION 7: FLEETS, DEMAND CAPTURE & ESSENTIAL FAQS -->
-<section class="section location-faq-section" id="location">
-  <div class="container">
-    <div class="section-title-wrap">
-      <span class="trust-badge">{locale === 'en' ? 'Fleets, Demand & FAQs' : 'फ्लीट, मांग और प्रश्न'}</span>
-      <h2 class="section-heading">
-        {locale === 'en' ? 'For Fleets, Regional Coverage & Common Questions' : 'फ्लीट पूछताछ, क्षेत्रीय मांग और अक्सर पूछे जाने वाले प्रश्न'}
+    <div class="faqs-block" id="faqs">
+      <h2 class="section-heading faq-block-title">
+        {locale === 'en' ? 'Common Questions' : 'अक्सर पूछे जाने वाले सवाल'}
       </h2>
-    </div>
-
-    <div class="location-grid">
-      <div style="display: flex; flex-direction: column; gap: 1.25rem;">
-        <div class="facility-info-card">
-          <h3 class="facility-card-title">{locale === 'en' ? 'For Fleets & Transport Unions' : 'फ्लीट और ट्रांसपोर्ट यूनियनों के लिए'}</h3>
-          <p style="font-size: 0.9rem; color: var(--color-slate-600); line-height: 1.55; margin-bottom: 1rem;">
-            {locale === 'en'
-              ? 'Managing multiple CNG trucks, buses, or commercial vans? Coordinate bulk testing schedules and jumbo-cylinder station capacity with the HSR fleet desk.'
-              : 'क्या आपके पास कई सीएनजी ट्रक, बस या कमर्शियल वैन हैं? बल्क टेस्टिंग शेड्यूल और जंबो सिलेंडर क्षमता के लिए HSR फ्लीट डेस्क से संपर्क करें।'}
-          </p>
-          <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
-            {phoneReady && (
-              <a href={`tel:${settings.contact_phone}`} class="btn btn-secondary">
-                {locale === 'en' ? 'Call Fleet Desk' : 'फ्लीट डेस्क को कॉल करें'}
-              </a>
-            )}
-            {whatsappReady && (
-              <a
-                href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(fleetWaText)}`}
-                target="_blank"
-                rel="noreferrer"
-                class="btn btn-primary"
-              >
-                {locale === 'en' ? 'WhatsApp Fleet Desk' : 'व्हाट्सएप फ्लीट डेस्क'}
-              </a>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <!-- FAQs Column -->
-      <div class="faqs-list" id="faqs">
+      <div class="faqs-list">
         <details class="faq-item">
           <summary class="faq-question">
             {locale === 'en'
-              ? 'Why is CNG cylinder hydro-testing mandatory every 3 years?'
-              : 'सीएनजी सिलेंडर की हाइड्रो टेस्टिंग हर 3 साल में क्यों अनिवार्य है?'}
+              ? 'Why is CNG cylinder hydrotesting required every 3 years?'
+              : 'हर 3 साल में CNG Cylinder Hydro Test क्यों ज़रूरी है?'}
           </summary>
           <p class="faq-answer">
             {locale === 'en'
-              ? 'CNG cylinders operate under 200 bar working pressure. Over time, repeated filling cycles, road vibration, and moisture induce metal fatigue. Testing at 300 bar (1.5x working pressure) verifies that cylinder wall expansion remains within safe elastic limits.'
-              : 'सीएनजी सिलेंडर 200 बार के भारी दबाव पर कार्य करते हैं। लगातार गैस भरने, झटकों और नमी से सिलेंडर की धातु में खिंचाव आ सकता है। 300 बार पर परीक्षण यह सुनिश्चित करता है कि सिलेंडर सुरक्षित है और फटने का कोई खतरा नहीं है।'}
+              ? 'CNG tanks operate at 200 bar pressure. Testing at 300 bar every 3 years removes hidden moisture or rust risks and keeps your vehicle compliant under Rule 35.'
+              : 'CNG टैंक 200-bar दबाव पर चलते हैं। हर 3 साल में 300-bar टेस्ट से अंदर की नमी व जंग की जांच होती है और Rule 35 के तहत गाड़ी वैध रहती है।'}
           </p>
         </details>
 
         <details class="faq-item">
           <summary class="faq-question">
             {locale === 'en'
-              ? 'Can I refill CNG immediately after the test is completed?'
-              : 'क्या टेस्टिंग के तुरंत बाद सीएनजी भरवाई जा सकती है?'}
+              ? 'Can I refill CNG immediately after testing?'
+              : 'क्या टेस्टिंग के तुरंत बाद CNG भरी जा सकती है?'}
           </summary>
           <p class="faq-answer">
             {locale === 'en'
-              ? 'Yes. Upon passing the hydrostatic test, the testing station mounts an official stamped brass compliance plate near your filling valve and issues a Form C certificate. Pump operators will verify this plate and refill immediately.'
-              : 'हाँ, परीक्षण सफल होने पर टेस्टिंग केंद्र द्वारा फिलर वाल्व के पास आधिकारिक पीतल की प्लेट लगा दी जाती है और फॉर्म सी प्रमाणपत्र जारी होता है। पंप कर्मी इस प्लेट को देखकर तुरंत गैस भर देंगे।'}
+              ? 'Yes. After passing the 300-bar test, the centre fits an official stamped brass plate near the filling valve and issues a PESO Form C certificate accepted at CNG pumps.'
+              : 'हाँ। 300-bar टेस्ट पास होने पर सेंटर फिलिंग वाल्व के पास नई Brass Plate और PESO Form C Certificate देता है, जो सभी CNG पंप पर मान्य है।'}
           </p>
         </details>
 
         <details class="faq-item">
           <summary class="faq-question">
             {locale === 'en'
-              ? 'How do online bookings vs phone enquiries work on HSR?'
-              : 'HSR पर ऑनलाइन बुकिंग और फ़ोन पूछताछ कैसे काम करती है?'}
+              ? 'How do station prices and online slot bookings work?'
+              : 'स्टेशन फीस और ऑनलाइन Slot Booking कैसे काम करती है?'}
           </summary>
           <p class="faq-answer">
             {locale === 'en'
-              ? 'Stations that enable online slot booking allow you to reserve an appointment window directly; confirmed slots carry a 12-hour free cancellation window and 100% refund if the station cancels. Other verified stations can be contacted directly by phone or WhatsApp.'
-              : 'जो केंद्र ऑनलाइन स्लॉट बुकिंग स्वीकार करते हैं, वहां आप सीधे समय बुक कर सकते हैं; अन्य प्रमाणित केंद्रों पर आप सीधे फ़ोन या व्हाट्सएप के माध्यम से संपर्क कर सकते हैं।'}
+              ? 'Each station sets its own testing tariff paid directly at the centre gate. For online-bookable centres, confirmed slots include 12-hour free cancellation and 100% refund if cancelled by the station.'
+              : 'हर स्टेशन अपनी टेस्टिंग फीस खुद तय करता है जो स्टेशन पर ही देनी होती है। ऑनलाइन Slot Booking वाले केंद्रों पर 12 घंटे पहले फ्री कैंसिलेशन मिलता है।'}
           </p>
         </details>
 
         <details class="faq-item">
           <summary class="faq-question">
             {locale === 'en'
-              ? 'What happens if my vehicle cylinder fails the hydro test?'
-              : 'यदि सिलेंडर हाइड्रो टेस्ट में फेल हो जाए तो क्या होता है?'}
+              ? 'What happens if a cylinder fails the 300-bar test?'
+              : 'अगर कोई सिलेंडर 300-Bar टेस्ट में फेल हो जाए तो क्या होता है?'}
           </summary>
           <p class="faq-answer">
             {locale === 'en'
-              ? 'Under statutory Gas Cylinders Rules, if permanent volumetric stretch exceeds 10%, the cylinder cannot safely hold high pressure and must be safely decommissioned to prevent catastrophic ruptures.'
-              : 'यदि सिलेंडर में 10% से अधिक स्थाई खिंचाव पाया जाता है, तो वैधानिक नियमों के अनुसार उसे असुरक्षित घोषित कर नष्ट किया जाता है ताकि जान-माल का नुकसान न हो।'}
+              ? 'Under Gas Cylinders Rules, any cylinder whose permanent expansion exceeds safe limits cannot be returned to service and must be safely condemned to prevent rupture.'
+              : 'नियमों के अनुसार तय सीमा से ज़्यादा खिंचाव या कमजोरी पाए जाने पर असुरक्षित सिलेंडर को दोबारा उपयोग की अनुमति नहीं मिलती और सुरक्षित रूप से नष्ट किया जाता है।'}
           </p>
         </details>
       </div>
@@ -424,121 +364,83 @@ const fleetWaText = locale === 'en'
 </section>
 
 <style>
-  /* Common Section Title Utilities */
   .section-title-wrap {
     text-align: center;
-    max-width: 680px;
-    margin: 0 auto 2.25rem;
+    max-width: 720px;
+    margin: 0 auto 1.75rem;
   }
   .section-kicker {
     display: inline-block;
     font-size: 0.78rem;
-    font-weight: 700;
-    color: var(--color-action);
-    letter-spacing: 0.03em;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-steel-600);
     margin-bottom: 0.35rem;
   }
   .section-heading {
-    font-size: clamp(1.75rem, 3.2vw, 2.25rem);
+    margin: 0 0 0.5rem;
+    font-size: clamp(1.5rem, 2.8vw, 2.05rem);
     color: var(--color-navy-900);
-    margin: 0 0 0.65rem;
-    line-height: 1.2;
     letter-spacing: -0.02em;
   }
   .section-subtext {
-    font-size: 1rem;
+    margin: 0;
     color: var(--color-slate-600);
-    margin: 0 auto;
-    line-height: 1.6;
+    font-size: 0.96rem;
+    line-height: 1.55;
   }
 
-  /* Section 1: Hero Styles */
+  /* Hero */
   .hero-section {
-    padding-top: 2.75rem;
-    padding-bottom: 3rem;
+    padding-top: 2.25rem;
+    padding-bottom: 1.75rem;
   }
   .hero-grid {
     display: grid;
-    grid-template-columns: 1.2fr 1fr;
-    gap: 2.75rem;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 2.25rem;
     align-items: center;
   }
   .hero-eyebrow {
     font-size: 0.84rem;
     font-weight: 700;
-    color: var(--color-steel-600);
-    margin: 0 0 0.65rem;
+    color: #00875A;
+    margin: 0 0 0.55rem;
   }
   .hero-title {
-    font-size: clamp(2rem, 3.8vw, 2.8rem);
-    line-height: 1.14;
-    margin-bottom: 1rem;
+    font-size: clamp(1.9rem, 3.6vw, 2.7rem);
+    line-height: 1.15;
+    margin: 0 0 0.85rem;
     letter-spacing: -0.025em;
     color: var(--color-navy-900);
   }
   .hero-subtitle-trust {
-    font-size: 1.05rem;
+    font-size: 1.02rem;
     line-height: 1.6;
     color: var(--color-slate-600);
-    margin-bottom: 1.25rem;
-  }
-  .hero-pillars {
-    list-style: none;
-    padding: 0;
-    margin: 0 0 1.65rem;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.65rem 1.25rem;
-  }
-  .hero-pillars li {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.88rem;
-    font-weight: 600;
-    color: var(--color-slate-800);
-  }
-  .hero-pillars svg {
-    color: var(--color-success);
-    flex-shrink: 0;
+    margin: 0 0 1.4rem;
   }
   .hero-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-bottom: 0.75rem;
+    gap: 0.65rem;
   }
-  .hero-btn-main {
-    min-height: 50px;
-    padding: 0.75rem 1.55rem;
-    font-size: 1.02rem;
+  .hero-btn-main,
+  .hero-btn-phone {
+    min-height: 48px;
+    padding: 0.7rem 1.25rem;
+    font-size: 0.96rem;
   }
   .btn-wa-hero {
     background-color: #15803d;
     color: #ffffff !important;
-    border-color: #15803d;
-    box-shadow: 0 1px 2px rgba(10, 17, 40, 0.12);
+    border: 1px solid #15803d;
   }
   .btn-wa-hero:hover {
     background-color: #166534;
     border-color: #166534;
     text-decoration: none;
-  }
-  .hero-secondary-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.6rem;
-    margin-bottom: 0.35rem;
-  }
-  .hero-btn-sub {
-    min-height: 44px;
-    padding: 0.5rem 1rem;
-    font-size: 0.88rem;
-  }
-  @media (max-width: 520px) {
-    .hero-actions .hero-btn-main {
-      flex: 1 1 100%;
-    }
   }
   .hero-visual-card {
     border-radius: var(--radius-lg);
@@ -555,658 +457,282 @@ const fleetWaText = locale === 'en'
     object-fit: cover;
   }
 
-  /* Section 2: Due Date Checker */
-  .due-date-section {
-    background: var(--color-slate-100);
-    padding: 2rem 0;
-    border-top: 1px solid var(--border-subtle);
+  /* Quick Strip */
+  .quick-strip-bar {
+    padding: 0.65rem 0 1rem;
     border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
   }
-
-  /* Section: Refused at CNG Pump */
-  .refused-cng-section {
-    background: #ffffff;
-    padding: 3.25rem 0;
-    border-bottom: 1px solid var(--border-subtle);
+  .quick-strip-list {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
   }
-  .refused-inner {
-    max-width: 880px;
-    margin: 0 auto;
-  }
-  .status-tag-danger {
-    display: inline-block;
-    background: var(--color-danger-bg);
-    color: var(--color-danger);
-    border: 1px solid #fecaca;
-    padding: 0.25rem 0.75rem;
-    border-radius: var(--radius-full);
-    font-size: 0.8rem;
-    font-weight: 700;
-    margin-bottom: 0.75rem;
-  }
-  .refused-heading {
-    margin-bottom: 0.75rem;
-  }
-  .refused-lead {
-    margin: 0 0 1.5rem;
-    max-width: 72ch;
-  }
-  .deliverables-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 1rem;
-    margin-bottom: 1.5rem;
-  }
-  .deliverable-card {
-    background: var(--color-slate-50);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    padding: 1.25rem;
-  }
-  .deliverable-icon {
-    width: 36px;
-    height: 36px;
-    border-radius: var(--radius-md);
-    background: #ffffff;
-    border: 1px solid var(--border-subtle);
-    color: var(--color-navy-900);
+  .quick-strip-chip {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    margin-bottom: 0.75rem;
-  }
-  .deliverable-card h3 {
-    color: var(--color-navy-900);
-    font-size: 1rem;
-    margin: 0 0 0.35rem;
-  }
-  .deliverable-card p {
-    font-size: 0.88rem;
-    color: var(--color-slate-600);
-    margin: 0;
-    line-height: 1.5;
-  }
-  .refused-actions {
-    display: flex;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-  }
-
-  /* Section: Pricing Tariffs */
-  .pricing-section {
+    padding: 0.38rem 0.8rem;
+    border-radius: 9999px;
+    border: 1px solid var(--border-default);
     background: var(--color-slate-50);
-    padding: 3.5rem 0;
-  }
-  .tariff-cards-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 1.25rem;
-    max-width: 1080px;
-    margin: 0 auto 1.75rem;
-  }
-  .tariff-card {
-    background: #ffffff;
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-lg);
-    padding: 1.5rem;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-  }
-  .tariff-card:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-md);
-  }
-  .tariff-cap {
-    display: inline-block;
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: var(--color-steel-600);
-    background: var(--color-steel-50);
-    padding: 0.2rem 0.55rem;
-    border-radius: var(--radius-sm);
-    margin-bottom: 0.65rem;
-  }
-  .tariff-card h3 {
-    font-size: 1.12rem;
     color: var(--color-navy-900);
-    margin: 0 0 0.25rem;
-  }
-  .tariff-desc {
-    font-size: 0.84rem;
-    color: var(--color-slate-600);
-    margin: 0 0 1rem;
-  }
-  .tariff-price-block {
-    margin-bottom: 1rem;
-  }
-  .tariff-price {
-    font-size: 1.75rem;
-    font-weight: 800;
-    color: var(--color-navy-900);
-    line-height: 1.15;
-  }
-  .tariff-tax {
-    font-size: 0.78rem;
-    color: var(--color-slate-600);
-  }
-  .tariff-split {
-    font-size: 0.84rem;
-    color: var(--color-slate-700);
-    line-height: 1.55;
-    border-top: 1px solid var(--border-subtle);
-    padding-top: 0.75rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-  .tariff-cta {
-    margin-top: 1.25rem;
-    width: 100%;
-    font-size: 0.9rem;
-  }
-  .pricing-policy-note {
-    text-align: center;
-    max-width: 680px;
-    margin: 0 auto;
-    font-size: 0.84rem;
-    color: var(--color-slate-600);
-    line-height: 1.5;
-  }
-
-  /* Section: Booking Wizard */
-  .booking-section {
-    background: #ffffff;
-    padding: 3.5rem 0;
-    border-top: 1px solid var(--border-subtle);
-    border-bottom: 1px solid var(--border-subtle);
-  }
-
-  .facility-phone-link {
-    color: var(--color-steel-600);
-    font-weight: 700;
-  }
-  .facility-wa-link {
-    color: var(--color-success);
-    font-weight: 700;
-  }
-  .facility-map-btn {
-    width: 100%;
-    margin-top: 1.25rem;
-  }
-
-  /* Section 2: Pump Refusal Styles */
-  .pump-refusal-section {
-    padding-top: 1rem;
-    padding-bottom: 2rem;
-  }
-  .refusal-card {
-    background: linear-gradient(135deg, #fff7ed 0%, #ffffff 100%);
-    border: 2px solid #fed7aa;
-    border-radius: var(--radius-lg);
-    padding: 2.25rem;
-    box-shadow: var(--shadow-sm);
-  }
-  .refusal-title {
-    font-size: clamp(1.4rem, 2.5vw, 1.85rem);
-    color: #9a3412;
-    margin: 0.5rem 0 0.5rem;
-    line-height: 1.25;
-  }
-  .refusal-sub {
-    color: var(--color-slate-700);
-    font-size: 0.95rem;
-    margin: 0 0 1.5rem;
-    max-width: 70ch;
-  }
-  .refusal-steps-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 1.25rem;
-    margin-bottom: 1.75rem;
-  }
-  .refusal-step-box {
-    background: #ffffff;
-    border: 1px solid #fed7aa;
-    border-radius: var(--radius-md);
-    padding: 1.25rem;
-  }
-  .refusal-step-num {
-    font-family: var(--font-mono);
-    font-size: 1.15rem;
-    font-weight: 800;
-    color: var(--color-action);
-    margin-bottom: 0.35rem;
-  }
-  .refusal-step-box h3 {
-    font-size: 1.05rem;
-    color: var(--color-navy-900);
-    margin-bottom: 0.35rem;
-  }
-  .refusal-step-box p {
-    font-size: 0.88rem;
-    color: var(--color-slate-600);
-    margin: 0;
-    line-height: 1.5;
-  }
-  .refusal-cta-row {
-    display: flex;
-    gap: 1rem;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-
-  /* Section 4: Pricing Table */
-  .pricing-section {
-    background: var(--color-slate-50);
-    padding: 4rem 0;
-  }
-  .pricing-table-wrap {
-    overflow-x: auto;
-    background: #ffffff;
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--border-default);
-    box-shadow: var(--shadow-sm);
-    margin-bottom: 1.75rem;
-  }
-  .industrial-pricing-table {
-    width: 100%;
-    border-collapse: collapse;
-    text-align: left;
-    font-size: 0.92rem;
-  }
-  .industrial-pricing-table th {
-    background: var(--color-navy-900);
-    color: #ffffff;
-    padding: 1rem 1.25rem;
-    font-weight: 700;
-    font-size: 0.85rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-  .industrial-pricing-table td {
-    padding: 1rem 1.25rem;
-    border-bottom: 1px solid var(--border-subtle);
-    color: var(--color-slate-800);
-  }
-  .industrial-pricing-table tr:last-child td {
-    border-bottom: none;
-  }
-  .industrial-pricing-table tr:hover td {
-    background-color: var(--color-steel-50);
-  }
-  .highlight-cost {
-    color: var(--color-steel-600);
-    font-size: 1.05rem;
-  }
-  .pricing-disclaimer-card {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1.5rem;
-  }
-  .disclaimer-item {
-    background: #ffffff;
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
-    padding: 1.25rem;
-  }
-  .disclaimer-item strong {
-    display: block;
-    margin-bottom: 0.4rem;
-    color: var(--color-navy-900);
-    font-size: 0.95rem;
-  }
-  .disclaimer-item p {
-    font-size: 0.88rem;
-    color: var(--color-slate-600);
-    line-height: 1.55;
-    margin: 0;
-  }
-
-  /* Section 5: Standards Grid */
-  .process-swipe-hint {
-    display: none;
     font-size: 0.82rem;
     font-weight: 600;
-    color: var(--color-steel-600);
-    margin: 0 0 0.65rem;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
   }
-  .standards-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 1.25rem;
-  }
-  @media (max-width: 768px) {
-    .process-swipe-hint {
-      display: block;
-    }
-    .standards-grid {
-      display: flex;
-      flex-direction: row;
-      gap: 0.9rem;
-      overflow-x: auto;
-      scroll-snap-type: x mandatory;
-      -webkit-overflow-scrolling: touch;
-      scrollbar-width: none;
-      -ms-overflow-style: none;
-      padding-bottom: 0.35rem;
-    }
-    .standards-grid::-webkit-scrollbar {
-      display: none;
-    }
-    .standards-grid .standard-card {
-      flex: 0 0 82%;
-      max-width: 300px;
-      scroll-snap-align: start;
-    }
+  .quick-strip-chip:hover {
+    border-color: #00875A;
+    background: #ecfdf5;
+    color: #065f46;
   }
 
-  /* CGD AI Camera Clearance & How to Spot Genuine Test Strip */
-  .cgd-genuine-strip {
-    margin-top: 2rem;
-    background: var(--color-slate-50);
-    border: 1px solid var(--border-default);
-    border-left: 4px solid var(--color-success);
-    border-radius: var(--radius-lg);
-    padding: 1.5rem;
-  }
-  .cgd-strip-header {
-    margin-bottom: 1rem;
-  }
-  .cgd-clearance-badge {
-    display: inline-block;
-    background: #dcfce7;
-    color: #166534;
-    border: 1px solid #bbf7d0;
-    border-radius: var(--radius-sm);
-    padding: 0.25rem 0.65rem;
-    font-size: 0.82rem;
-    font-weight: 700;
-    margin-bottom: 0.5rem;
-  }
-  .cgd-strip-title {
-    margin: 0;
-    font-size: 1.15rem;
-    color: var(--color-navy-900);
-  }
-  .cgd-bullets-list {
+  /* 5-Step Standards */
+  .standards-grid {
     list-style: none;
     padding: 0;
     margin: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-    gap: 0.9rem;
-  }
-  .cgd-bullets-list li {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.65rem;
-    background: #ffffff;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: 0.9rem;
-  }
-  .cgd-bullet-check {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: #dcfce7;
-    color: #166534;
-    font-weight: 800;
-    font-size: 0.8rem;
-    flex-shrink: 0;
-    margin-top: 2px;
-  }
-  .cgd-bullets-list li strong {
-    display: block;
-    font-size: 0.9rem;
-    color: var(--color-navy-900);
-    margin-bottom: 0.2rem;
-  }
-  .cgd-bullets-list li span {
-    font-size: 0.83rem;
-    color: var(--color-slate-600);
-    line-height: 1.45;
-    display: block;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 1rem;
   }
   .standard-card {
-    position: relative;
-    padding: 1.75rem 1.25rem;
-    border-top: 4px solid var(--color-navy-800);
-    transition: transform 0.15s ease;
-  }
-  .standard-card:hover {
-    transform: translateY(-2px);
-    border-top-color: var(--color-action);
-  }
-  .step-num {
-    display: inline-block;
-    font-family: var(--font-mono);
-    font-size: 1.25rem;
-    font-weight: 800;
-    color: var(--color-steel-600);
-    margin-bottom: 0.5rem;
-  }
-  .standard-card h3 {
-    font-size: 1.15rem;
-    margin-bottom: 0.5rem;
-    color: var(--color-navy-900);
-  }
-  .standard-card p {
-    font-size: 0.88rem;
-    color: var(--color-slate-600);
-    line-height: 1.5;
-    margin: 0;
-  }
-
-  /* Section 6: Compliance Box */
-  .compliance-section {
-    padding-top: 1rem;
-    padding-bottom: 3.5rem;
-  }
-  .compliance-box {
-    display: grid;
-    grid-template-columns: 1.35fr 1fr;
-    gap: 2.5rem;
-    background: #ffffff;
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-lg);
-    padding: 2.5rem;
-    box-shadow: var(--shadow-sm);
-  }
-  .compliance-bullets {
+    padding: 1.15rem 1rem;
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    gap: 0.55rem;
   }
-  .bullet-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-  }
-  .check-mark {
+  .step-num {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: #dcfce7;
-    color: #166534;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: #ecfdf5;
+    color: #00875A;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
     font-weight: 800;
-    font-size: 0.8rem;
-    flex-shrink: 0;
-    margin-top: 2px;
   }
-  .bullet-item div strong {
-    display: block;
-    font-size: 0.92rem;
-    color: var(--color-navy-900);
-  }
-  .bullet-item div span {
-    font-size: 0.85rem;
-    color: var(--color-slate-600);
-  }
-  .plate-spec-card {
-    background: var(--color-slate-50);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
-    overflow: hidden;
-  }
-  .plate-header {
-    background: var(--color-navy-900);
-    color: #ffffff;
-    padding: 0.85rem 1.25rem;
-    font-size: 0.9rem;
-    font-weight: 700;
-  }
-  .plate-body {
-    padding: 1.25rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
-  }
-  .plate-line {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.85rem;
-    border-bottom: 1px dashed var(--border-subtle);
-    padding-bottom: 0.4rem;
-  }
-  .plate-line:last-child {
-    border-bottom: none;
-    padding-bottom: 0;
-  }
-  .plate-line span {
-    color: var(--color-slate-600);
-  }
-  .plate-line strong {
+  .standard-card h3 {
+    margin: 0;
+    font-size: 0.98rem;
+    line-height: 1.35;
     color: var(--color-navy-900);
   }
 
-  /* Section 7: Location & FAQ */
-  .location-faq-section {
-    background: var(--color-slate-50);
-    padding: 4rem 0;
-  }
-  .location-grid {
+  /* 4 Blog Tiles */
+  .why-blog-grid {
     display: grid;
-    grid-template-columns: 1fr 1.35fr;
-    gap: 2.5rem;
-    align-items: flex-start;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .why-blog-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    background: #ffffff;
+    border: 1px solid var(--border-default);
+    border-radius: 12px;
+    padding: 1.15rem;
+    text-decoration: none;
+    color: inherit;
+    box-shadow: var(--shadow-sm);
+    transition: border-color 0.15s ease, transform 0.15s ease;
+  }
+  .why-blog-tile:hover {
+    border-color: var(--color-steel-600);
+    transform: translateY(-2px);
+  }
+  .why-blog-tag {
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #00875A;
+  }
+  .why-blog-tile h3 {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.35;
+    color: var(--color-navy-900);
+  }
+  .why-blog-tile p {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: var(--color-slate-600);
+    flex: 1;
+  }
+  .why-blog-cta {
+    margin-top: 0.35rem;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--color-steel-600);
+  }
+
+  /* Fleets + Partner + FAQs */
+  .fleet-partner-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.25rem;
+    margin-bottom: 2.5rem;
   }
   .facility-info-card {
     background: #ffffff;
     border: 1px solid var(--border-default);
-    border-radius: var(--radius-lg);
-    padding: 1.75rem;
+    border-radius: 14px;
+    padding: 1.35rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
     box-shadow: var(--shadow-sm);
   }
   .facility-card-title {
-    font-size: 1.25rem;
+    margin: 0;
+    font-size: 1.18rem;
     color: var(--color-navy-900);
-    margin-top: 0;
-    margin-bottom: 0.75rem;
   }
-  .facility-address {
-    font-size: 0.95rem;
-    color: var(--color-slate-700);
-    margin-bottom: 1.25rem;
-    padding-bottom: 1rem;
-    border-bottom: 1px solid var(--border-subtle);
-  }
-  .facility-meta-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-  .facility-meta-item {
-    display: flex;
-    flex-direction: column;
-    font-size: 0.85rem;
+  .fleet-partner-desc {
+    margin: 0 0 0.5rem;
+    font-size: 0.9rem;
+    line-height: 1.55;
     color: var(--color-slate-600);
+    flex: 1;
   }
-  .facility-meta-item strong {
-    font-size: 0.95rem;
-    color: var(--color-navy-900);
-    margin-top: 0.15rem;
+  .fleet-partner-actions {
+    display: flex;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+  }
+
+  .faqs-block {
+    max-width: 860px;
+    margin: 0 auto;
+  }
+  .faq-block-title {
+    text-align: center;
+    margin-bottom: 1.25rem;
   }
   .faqs-list {
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    gap: 0.75rem;
   }
   .faq-item {
     background: #ffffff;
     border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
-    padding: 1.15rem 1.35rem;
-    box-shadow: var(--shadow-sm);
-    transition: all 0.15s ease;
-  }
-  .faq-item[open] {
-    border-color: var(--color-steel-600);
+    border-radius: 10px;
+    padding: 0.95rem 1.15rem;
   }
   .faq-question {
     font-weight: 700;
-    font-size: 1rem;
     color: var(--color-navy-900);
     cursor: pointer;
     list-style: none;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 1rem;
   }
   .faq-question::-webkit-details-marker {
     display: none;
   }
   .faq-question::after {
     content: '+';
-    font-size: 1.25rem;
-    color: var(--color-action);
-    font-weight: 800;
+    font-size: 1.2rem;
+    color: var(--color-steel-600);
+    flex-shrink: 0;
   }
   .faq-item[open] .faq-question::after {
     content: '−';
   }
   .faq-answer {
-    margin-top: 0.75rem;
-    margin-bottom: 0;
+    margin: 0.65rem 0 0;
     font-size: 0.9rem;
-    color: var(--color-slate-600);
     line-height: 1.6;
-    border-top: 1px solid var(--border-subtle);
-    padding-top: 0.75rem;
+    color: var(--color-slate-600);
+  }
+
+  :global(html.dark) .quick-strip-bar {
+    background: #0f172a;
+    border-color: #1e293b;
+  }
+  :global(html.dark) .quick-strip-chip {
+    background: #1e293b;
+    border-color: #334155;
+    color: #f8fafc;
+  }
+  :global(html.dark) .why-blog-tile {
+    background: #131b2e;
+    border-color: #1e293b;
+  }
+  :global(html.dark) .why-blog-tile h3,
+  :global(html.dark) .facility-card-title {
+    color: #f8fafc;
+  }
+  :global(html.dark) .why-blog-tile p,
+  :global(html.dark) .fleet-partner-desc,
+  :global(html.dark) .faq-answer,
+  :global(html.dark) .hero-subtitle-trust {
+    color: #cbd5e1;
   }
 
   @media (max-width: 960px) {
-    .hero-grid {
-      grid-template-columns: 1fr;
-      gap: 2rem;
-    }
-    .compliance-box {
+    .hero-grid,
+    .fleet-partner-row {
       grid-template-columns: 1fr;
     }
-    .location-grid {
-      grid-template-columns: 1fr;
-    }
-    .pricing-disclaimer-card {
-      grid-template-columns: 1fr;
+    .why-blog-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 
-  .hero-btn-notice {
-    background: #ffffff;
-    color: var(--color-navy-900);
-    border: 1px solid var(--border-default);
-    font-weight: 600;
+  @media (max-width: 768px) {
+    .standards-grid {
+      display: flex;
+      flex-direction: row;
+      gap: 0.8rem;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+      padding-bottom: 0.35rem;
+    }
+    .standards-grid::-webkit-scrollbar {
+      display: none;
+    }
+    .standards-grid .standard-card {
+      flex: 0 0 72%;
+      max-width: 240px;
+      scroll-snap-align: start;
+    }
   }
-  .hero-btn-notice:hover {
-    background: var(--color-slate-100);
+
+  @media (max-width: 640px) {
+    .quick-strip-bar {
+      padding: 0.45rem 0 0.55rem;
+    }
+    .quick-strip-list {
+      display: grid;
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+      gap: 0.32rem;
+    }
+    .quick-strip-chip {
+      font-size: 0.66rem;
+      letter-spacing: -0.01em;
+      padding: 0.34rem 0.38rem;
+      justify-content: center;
+      text-align: center;
+    }
+    .why-blog-grid {
+      grid-template-columns: 1fr;
+    }
+    .hero-actions .hero-btn-main,
+    .hero-actions .hero-btn-phone {
+      flex: 1 1 100%;
+    }
   }
 </style>
