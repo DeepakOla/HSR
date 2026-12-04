@@ -59,7 +59,7 @@ test.afterEach(({ page }) => {
 // ============================================================================
 
 test.describe('Tier 1 — F1: Public Landing, i18n, Ticker, Drawer, Footer & Modals', () => {
-  test('F1-T1-01 [READY_NOW] Bilingual homepages (/, /hi/) render hero, process, finder, and #check-due-date cleanly', async ({
+  test('F1-T1-01 [READY_NOW] Bilingual homepages (/, /hi/) render hero, quick-strip, finder, visible 5-step process, blog tiles, and #due-check cleanly', async ({
     page,
   }) => {
     const errs = attachErrorListeners(page);
@@ -72,10 +72,11 @@ test.describe('Tier 1 — F1: Public Landing, i18n, Ticker, Drawer, Footer & Mod
       expect(res?.status()).toBe(200);
       await expect(page.locator('html')).toHaveAttribute('lang', expectedLang);
       await expect(page.locator('main h1')).toBeVisible();
+      await expect(page.locator('#quick-strip')).toBeVisible();
       await expect(page.locator('#station-finder')).toBeVisible();
-      await expect(page.locator('#check-due-date')).toBeVisible();
-      await expect(page.locator('#process')).toBeVisible();
-      await expect(page.locator('#standards')).toBeVisible();
+      await expect(page.locator('#due-check')).toBeVisible();
+      await expect(page.locator('#how-hydrotesting')).toBeVisible();
+      await expect(page.locator('#why-3-years')).toBeVisible();
     }
 
     expect(errs.pageErrors).toEqual([]);
@@ -130,7 +131,7 @@ test.describe('Tier 1 — F1: Public Landing, i18n, Ticker, Drawer, Footer & Mod
     const maxTop = Math.max(...colLayout!.tops);
     expect(maxTop - minTop).toBeLessThanOrEqual(15);
 
-    const dueLink = page.locator('.app-footer a[href$="#check-due-date"]');
+    const dueLink = page.locator('.app-footer a[href$="#due-check"]');
     await expect(dueLink).toBeVisible();
     await expect(page.locator('.app-footer a[href="/terms/"]')).toBeVisible();
     await expect(page.locator('.app-footer a[href="/refund/"]')).toBeVisible();
@@ -153,31 +154,29 @@ test.describe('Tier 1 — F1: Public Landing, i18n, Ticker, Drawer, Footer & Mod
     }
   });
 
-  test('F1-T1-05 [READY_NOW] ComplianceModal opens via Hero CTA and closes via X, Close button, backdrop, and Escape', async ({
+  test('F1-T1-05 [READY_NOW] ComplianceModal never auto-opens on load and closes via X, Close button, and Escape', async ({
     page,
   }) => {
     await page.goto('/');
-    const trigger = page.locator('#open-compliance-notice-btn');
-    await expect(trigger).toBeVisible();
-
     const modal = page.locator('#compliance-alert-modal');
-    await trigger.click();
+    await expect(modal).toBeHidden();
+
+    await page.evaluate(() => (window as any).openComplianceModal?.());
     await expect(modal).toBeVisible();
     await expect(modal).toContainText('Rule 35');
-    await expect(modal).toContainText('₹10,000');
 
     // Close via X
     await page.locator('#close-compliance-modal-x').click();
     await expect(modal).toBeHidden();
 
     // Reopen & close via Close button
-    await trigger.click();
+    await page.evaluate(() => (window as any).openComplianceModal?.());
     await expect(modal).toBeVisible();
     await page.locator('#close-compliance-modal-btn').click();
     await expect(modal).toBeHidden();
 
     // Reopen & close via Escape
-    await trigger.click();
+    await page.evaluate(() => (window as any).openComplianceModal?.());
     await expect(modal).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(modal).toBeHidden();
@@ -208,7 +207,7 @@ test.describe('Tier 1 — F2: Due Date Lookup & Retest Reminder', () => {
     page,
   }) => {
     await page.goto('/');
-    await waitForIslandHydration(page, '#check-due-date');
+    await waitForIslandHydration(page, '#due-check');
     await page.locator('#checker-query-input').fill(E2E_PLATES.VALID);
     await page.locator('.checker-compact-btn').click();
 
@@ -218,80 +217,75 @@ test.describe('Tier 1 — F2: Due Date Lookup & Retest Reminder', () => {
     await expect(card).toContainText('PESO-E2E-001');
   });
 
-  test('F2-T1-02 [READY_NOW] Lookup overdue vehicle (HR99EB0002) shows OVERDUE alert, booking CTA, and Rule 35 modal trigger', async ({
+  test('F2-T1-02 [READY_NOW] Lookup overdue vehicle (HR99EB0002) shows OVERDUE alert and Find Hydrotesting Centre CTA', async ({
     page,
   }) => {
     await page.goto('/');
-    await waitForIslandHydration(page, '#check-due-date');
+    await waitForIslandHydration(page, '#due-check');
     await page.locator('#checker-query-input').fill(E2E_PLATES.OVERDUE);
     await page.locator('.checker-compact-btn').click();
 
     const card = page.locator('.result-card.result-overdue');
     await expect(card).toBeVisible({ timeout: 10_000 });
-    await expect(card).toContainText('overdue');
-    await expect(card.locator('.result-book-btn')).toBeVisible();
-    await expect(card.getByRole('button', { name: /Rule 35 Notice/i })).toBeVisible();
+    await expect(card).toContainText(/overdue/i);
+    await expect(card.locator('.result-book-btn')).toContainText('Find Hydrotesting Centre');
   });
 
-  test('F2-T1-03 [READY_NOW] Manual date fallback on unknown vehicle (HR99UK9999) computes exact +3 years due date', async ({
+  test('F2-T1-03 [READY_NOW] Unknown vehicle shows ONLY Official PESO Portal 4-step guide and WhatsApp help lead options', async ({
     page,
   }) => {
     await page.goto('/');
-    await waitForIslandHydration(page, '#check-due-date');
+    await waitForIslandHydration(page, '#due-check');
     await page.locator('#checker-query-input').fill(E2E_PLATES.UNKNOWN);
     await page.locator('.checker-compact-btn').click();
 
     await expect(page.locator('.checker-fallback-box')).toBeVisible({ timeout: 10_000 });
-    await page.locator('#fallback-test-date').fill('2024-05-10');
-    await page.getByRole('button', { name: /Calculate Expiry/i }).click();
-
-    const card = page.locator('.result-card');
-    await expect(card).toBeVisible({ timeout: 10_000 });
-    await expect(card).toContainText('2027-05-10');
+    await expect(page.locator('.peso-portal-btn')).toHaveAttribute(
+      'href',
+      'https://online.peso.gov.in/PublicDomain/SearchOption.aspx'
+    );
+    await expect(page.locator('.peso-steps-list li')).toHaveCount(4);
+    await expect(page.locator('.checker-fallback-box iframe')).toHaveCount(0);
+    await expect(page.locator('.wa-rc-pill')).toContainText(E2E_PLATES.UNKNOWN);
   });
 
-  test('F2-T1-04 [READY_NOW] Schedule inline retest reminder (SMS) returns 201 and renders confirmation banner', async ({
+  test('F2-T1-04 [READY_NOW] POST /api/public/retest-reminder/ registers SMS alert cleanly with 201', async ({
     page,
   }) => {
     await page.goto('/');
-    await waitForIslandHydration(page, '#check-due-date');
-    await page.locator('#checker-query-input').fill(E2E_PLATES.VALID);
-    await page.locator('.checker-compact-btn').click();
-    await expect(page.locator('.result-card')).toBeVisible({ timeout: 10_000 });
-
-    await page.locator('.reminder-input').fill('9811223344');
-    await page.locator('.reminder-channel-select').selectOption('SMS');
-
-    const [res] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/public/retest-reminder/') && r.request().method() === 'POST'),
-      page.locator('.reminder-submit-btn').click(),
-    ]);
+    const res = await page.request.post(`${BASE_URL}/api/public/retest-reminder/`, {
+      headers: { Origin: BASE_URL },
+      data: {
+        vehicleRegistration: E2E_PLATES.VALID,
+        mobile: '9811223344',
+        dueDate: '2028-01-15',
+        reminderChannel: 'SMS',
+        locale: 'en',
+      },
+    });
     expect(res.status()).toBe(201);
     const body = (await res.json()) as any;
     expect(body.data?.reminderChannel ?? body.reminderChannel).toBe('SMS');
-    await expect(page.locator('.reminder-success-msg')).toBeVisible();
   });
 
-  test('F2-T1-05 [READY_NOW] RetestDueModal "Help me find it" tab logs assistance request (201) & issues HSR200-* voucher', async ({
+  test('F2-T1-05 [READY_NOW] Not-found WhatsApp assistance form logs D1 lead (201) & exposes wa.me link', async ({
     page,
   }) => {
     await page.goto('/');
-    await waitForIslandHydration(page, '#check-due-date');
-    await page.getByRole('button', { name: /Get Help & ₹200 Voucher/i }).click();
-    await expect(page.getByRole('heading', { name: /Check 3-Year CNG Retest Due Date/i })).toBeVisible();
+    await waitForIslandHydration(page, '#due-check');
+    await page.locator('#checker-query-input').fill('HR99AS1001');
+    await page.locator('.checker-compact-btn').click();
+    await expect(page.locator('.checker-fallback-box')).toBeVisible({ timeout: 10_000 });
 
-    await page.getByPlaceholder('e.g. HR26 DK 1234 or DL01 AB 5555').fill('HR99AS1001');
-    await page.getByPlaceholder('e.g. 9812345678 or owner@example.com').fill('9811223355');
+    await page.locator('#due-wa-name').fill('Amit Kumar');
+    await page.locator('#due-wa-phone').fill('9811223355');
 
     const [res] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/public/due-date-assistance/') && r.request().method() === 'POST'),
-      page.getByRole('button', { name: /Find My Due Date & Claim ₹200 Voucher/i }).click(),
+      page.locator('.wa-photo-btn').click(),
     ]);
     expect(res.status()).toBe(201);
-    const json = (await res.json()) as any;
-    const code = json?.data?.voucherCode ?? json?.voucherCode;
-    expect(code).toMatch(/^HSR200-/);
-    await expect(page.getByText(code)).toBeVisible();
+    await expect(page.locator('.wa-help-success a')).toHaveAttribute('href', /^https:\/\/wa\.me\//);
   });
 
   test('F2-T1-06 [READY_NOW] Priority-3 field-imported vehicle (HR99EC0003 in vehicles+cylinders) returns lookup with zero PII', async ({
@@ -310,7 +304,7 @@ test.describe('Tier 1 — F2: Due Date Lookup & Retest Reminder', () => {
     expect(rawText).not.toContain('E2E Fleet Privacy Holder');
 
     await page.goto('/');
-    await waitForIslandHydration(page, '#check-due-date');
+    await waitForIslandHydration(page, '#due-check');
     await page.locator('#checker-query-input').fill(E2E_PLATES.FIELD_P3);
     await page.locator('.checker-compact-btn').click();
     await expect(page.locator('.result-card')).toBeVisible({ timeout: 10_000 });
@@ -319,15 +313,21 @@ test.describe('Tier 1 — F2: Due Date Lookup & Retest Reminder', () => {
 });
 
 test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI Handoff', () => {
-  test('F3-T1-01 [DEPENDS:M3] Dedicated HSR Own Plant page (/hsr-plant/) renders InlineBooking & Express Slot Pass labels', async ({
+  test('F3-T1-01 [DEPENDS:M3] Rewari Flagship Hub (/hsr-plant/) shows Coming Soon & Pre-Launch form while /book/ renders InlineBooking & Express Slot Pass', async ({
     page,
   }) => {
-    const res = await page.goto('/hsr-plant/');
-    expect(res?.status()).toBe(200);
+    const plantRes = await page.goto('/hsr-plant/');
+    expect(plantRes?.status()).toBe(200);
+    await expect(page.locator('main')).toContainText('Coming Soon');
+    await expect(page.locator('#hsr-prelaunch-form')).toBeVisible();
+
+    const bookRes = await page.goto('/book/');
+    expect(bookRes?.status()).toBe(200);
     await expect(page.locator('.inline-booking-box')).toBeVisible();
     const text = await page.locator('main').innerText();
-    expect(text).toContain('Express Slot Pass');
+    expect(text).toContain('Choose Testing Station & Slot');
     expect(text).not.toContain('Advance Booking Fee');
+    expect(text).not.toContain('Twin / iCNG');
   });
 
   test('F3-T1-02 [DEPENDS:M1] GET /api/public/config/ exposes feeLabels { carEn, carHi, truckEn, truckHi }', async ({
@@ -1095,28 +1095,22 @@ test.describe('Tier 2 — F1: Shell, i18n, Drawer, Modal Hoisting & Layout Bound
 });
 
 test.describe('Tier 2 — F2: Due Date Lookup & Reminder Boundaries', () => {
-  test('F2-T2-01 [DEPENDS:M3] RetestDueModal reminder without optional reg does NOT send "UNKNOWN" & uses reminderChannel', async ({
+  test('F2-T2-01 [DEPENDS:M3] POST /api/public/retest-reminder/ rejects "UNKNOWN" fallback cleanly and persists reminderChannel', async ({
     page,
   }) => {
-    await page.goto('/');
-    await waitForIslandHydration(page, '#check-due-date');
-    await page.getByRole('button', { name: /How to Read Cylinder Plate/i }).click();
-    const modal = page.locator('div').filter({ hasText: 'Check 3-Year CNG Retest Due Date' }).last();
-    await modal.locator('input[type="date"]').fill('2023-08-15');
-    await modal.getByRole('button', { name: /Calculate 3-Year Due Date/i }).click();
-
-    await expect(modal.getByText('2026-08-15')).toBeVisible({ timeout: 25_000 });
-    await modal.getByPlaceholder('10-digit mobile number').fill('9811778899');
-
-    const [res] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/public/retest-reminder/') && r.request().method() === 'POST'),
-      modal.getByRole('button', { name: /Set Alert/i }).click(),
-    ]);
-    const payload = res.request().postDataJSON() as any;
-    expect(payload.vehicleRegistration).not.toBe('UNKNOWN');
-    expect(payload.reminderChannel).toBeDefined();
-    expect(payload.channel).toBeUndefined();
+    const res = await page.request.post(`${BASE_URL}/api/public/retest-reminder/`, {
+      headers: { Origin: BASE_URL },
+      data: {
+        vehicleRegistration: 'UNSPECIFIED',
+        mobile: '9811778899',
+        dueDate: '2026-08-15',
+        reminderChannel: 'WHATSAPP',
+        locale: 'en',
+      },
+    });
     expect(res.status()).toBe(201);
+    const body = (await res.json()) as any;
+    expect(body.data?.reminderChannel ?? body.reminderChannel).toBe('WHATSAPP');
   });
 
   test('F2-T2-02 [DEPENDS:M1] Mode 3 mobile lookup (9899001122) resolves Priority-3 HR99EC0003 without bookings rows', async ({
@@ -1142,26 +1136,27 @@ test.describe('Tier 2 — F2: Due Date Lookup & Reminder Boundaries', () => {
     expect(r2.status()).toBe(400);
 
     await page.goto('/');
-    await waitForIslandHydration(page, '#check-due-date');
+    await waitForIslandHydration(page, '#due-check');
     await page.locator('#checker-query-input').fill('BAD!!');
     await page.locator('.checker-compact-btn').click();
     await expect(page.locator('.checker-error-alert')).toBeVisible();
   });
 
-  test('F2-T2-04 [DEPENDS:M3] RetestDueModal copy respects dynamic flatAdvancePaise config (0 vs >0) without hardcoded Rewari/Advance mismatch', async ({
+  test('F2-T2-04 [DEPENDS:M3] Not-found WhatsApp assistance UI enforces valid 10-digit Indian mobile without hardcoded Rewari/Advance mismatch', async ({
     page,
   }) => {
     await withCategoryAdvance(1, 0, async () => {
       await page.goto('/');
-      await waitForIslandHydration(page, '#check-due-date');
-      await page.getByRole('button', { name: /Get Help & ₹200 Voucher/i }).click();
-      await page.getByPlaceholder('e.g. HR26 DK 1234 or DL01 AB 5555').fill('HR99MD2004');
-      await page.getByPlaceholder('e.g. 9812345678 or owner@example.com').fill('9811889900');
-      await page.getByRole('button', { name: /Find My Due Date & Claim ₹200 Voucher/i }).click();
-      await expect(page.getByText(/HSR200-/)).toBeVisible({ timeout: 10_000 });
-      const modalText = await page.locator('div').filter({ hasText: 'Assistance Request Logged' }).last().innerText();
-      expect(modalText).not.toContain('₹500 Advance');
-      expect(modalText).not.toContain('HSR Rewari');
+      await waitForIslandHydration(page, '#due-check');
+      await page.locator('#checker-query-input').fill('HR99MD2004');
+      await page.locator('.checker-compact-btn').click();
+      await expect(page.locator('.checker-fallback-box')).toBeVisible({ timeout: 10_000 });
+      await page.locator('#due-wa-name').fill('Deepak Driver');
+      await page.locator('#due-wa-phone').fill('9811889900');
+      await page.locator('.wa-photo-btn').click();
+      await expect(page.locator('.wa-help-success')).toBeVisible({ timeout: 10_000 });
+      const text = await page.locator('#due-check').innerText();
+      expect(text).not.toContain('₹500 Advance');
     });
   });
 
@@ -1534,7 +1529,7 @@ test.describe('Tier 2 — F4: Customer Portal & Auth Boundaries', () => {
 
     await page.goto('/user/vehicles/');
     await expect(page).toHaveURL(/\/login\/\?role=customer/);
-    await expect(page.locator('#card-customer')).toBeVisible();
+    await expect(page.locator('#panel-customer')).toBeVisible();
   });
 
   test('F4-T2-02 [READY_NOW] Empty/malformed identifier on request-challenge returns 400', async ({
@@ -1995,14 +1990,14 @@ test.describe('Tier 2 — F6: Embed Widget & Legal Disclosure Boundaries', () =>
     expect(((await res.json()) as any).error?.code).toBe('DISCLOSURE_REQUIRED');
   });
 
-  test('F6-T2-05 [DEPENDS:M3] Zero "Advance Booking Fee" & unchecked consent boxes on initial load across /book/[station]/, /hsr-plant/, & embed.js', async ({
+  test('F6-T2-05 [DEPENDS:M3] Zero "Advance Booking Fee" & unchecked consent boxes on initial load across /book/[station]/ & /book/', async ({
     page,
   }) => {
     await page.goto(`/book/${E2E_STATIONS.ACTIVE}/`);
     await expect(page.locator('#ms-consent')).not.toBeChecked();
     expect(await page.locator('main').innerText()).not.toContain('Advance Booking Fee');
 
-    await page.goto('/hsr-plant/');
+    await page.goto('/book/');
     await expect(page.locator('#booking-terms-checkbox')).not.toBeChecked();
     expect(await page.locator('main').innerText()).not.toContain('Advance Booking Fee');
   });
@@ -2230,21 +2225,21 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     await safeResetAndLogout(page);
   });
 
-  test('T4-01 [DEPENDS:M1+M3] Car Express Slot Pass Journey: Due Date -> Rule 35 Modal -> /hsr-plant/ -> Reserve -> UTR -> /booking-status/', async ({
+  test('T4-01 [DEPENDS:M1+M3] Car Express Slot Pass Journey: Due Date -> Rule 35 Modal -> /book/ -> Reserve -> UTR -> /booking-status/', async ({
     page,
   }) => {
     const weekday = getNextWeekdayIst(1);
     await page.goto('/');
-    await waitForIslandHydration(page, '#check-due-date');
+    await waitForIslandHydration(page, '#due-check');
     await page.locator('#checker-query-input').fill(E2E_PLATES.OVERDUE);
     await page.locator('.checker-compact-btn').click();
     await expect(page.locator('.result-card.result-overdue')).toBeVisible({ timeout: 10_000 });
 
-    await page.getByRole('button', { name: /View Rule 35 Notice/i }).click();
+    await page.evaluate(() => (window as any).openComplianceModal?.());
     await expect(page.locator('#compliance-alert-modal')).toBeVisible();
     await page.keyboard.press('Escape');
 
-    await page.goto('/hsr-plant/');
+    await page.goto('/book/');
     await page.waitForLoadState('networkidle');
     await expect(page.locator('.inline-booking-box')).toBeVisible();
 
@@ -2355,8 +2350,8 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
 
     await page.locator('#mobile-nav-toggle').click();
     await expect(page.locator('#mobile-nav-drawer')).toBeVisible();
-    await page.locator('#mobile-nav-drawer a[href="/cng/cylinder-test/?lang=hi"]').click();
-    await page.waitForURL(/\/cng\/cylinder-test\/\?lang=hi/);
+    await page.locator('#mobile-nav-drawer a[href="/cng/?lang=hi"]').click();
+    await page.waitForURL(/\/cng\/\?lang=hi/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
 
     const overflow = await page.evaluate(

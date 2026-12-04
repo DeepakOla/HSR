@@ -1,6 +1,7 @@
 ---
 import type { Locale } from '../lib/constants';
 import type { BusinessSettings } from '../lib/types';
+import type { PublicStationItem } from '../lib/stations-public';
 import { localeHref, localizePath, otherLocale, t } from '../lib/i18n';
 
 interface Props {
@@ -9,53 +10,266 @@ interface Props {
   settings?: Partial<BusinessSettings>;
   currentPath?: string;
   isMarketplace?: boolean;
+  stations?: PublicStationItem[];
 }
 
 const {
   locale,
-  businessName = 'HSR Green Energy',
-  settings,
+  businessName = 'HSR — CNG Testing Network',
+  settings: _settings,
   currentPath = Astro.url.pathname,
-  isMarketplace = false,
+  isMarketplace: _isMarketplace = false,
+  stations = [],
 } = Astro.props;
 
 const copy = t(locale);
 const alternate = otherLocale(locale);
 const alternateHref = localizePath(currentPath, alternate);
 
-const brandLogo = settings?.brand_logo_url || '/images/hsr-gauge-logo.jpg';
-const homeHref = isMarketplace ? localeHref('/stations/', locale) : localeHref('/', locale);
+const homeHref = localeHref('/', locale);
 const primaryBookHref = localeHref('/stations/', locale);
+
+interface SearchEntry {
+  kind: 'station' | 'guide';
+  title: string;
+  subtitle: string;
+  town: string;
+  corridor: string;
+  pesoDoc: string;
+  tags: string;
+  href: string;
+}
+
+const stationSearchEntries: SearchEntry[] = stations.map((s) => ({
+  kind: 'station',
+  title: s.name,
+  subtitle: [s.cityOrHub, s.district, s.corridorZone].filter(Boolean).join(' · '),
+  town: `${s.cityOrHub} ${s.district} ${s.tradeAliases || ''}`,
+  corridor: s.corridorZone || '',
+  pesoDoc: [s.pesoDocNo, s.pesoLicense].filter(Boolean).join(' '),
+  tags: [s.highwayLandmark, s.addressLine].filter(Boolean).join(' '),
+  href: s.canBookOnline
+    ? localeHref(`/book/${s.id}/`, locale)
+    : localeHref(`/stations/?q=${encodeURIComponent(s.name)}`, locale),
+}));
+
+const guideSearchEntries: SearchEntry[] =
+  locale === 'hi'
+    ? [
+        {
+          kind: 'guide',
+          title: 'CNG Hydro Testing क्यों और कब (3-Year Rule 35)',
+          subtitle: 'गाइड · हर 3 साल में अनिवार्य रीटेस्ट नियम',
+          town: 'Rule 35 MoRTH',
+          corridor: '',
+          pesoDoc: 'IS 15975 Gas Cylinders Rules',
+          tags: '3 year rule peso hydrotest due date',
+          href: '/hi/blog/cng-cylinder-hydro-testing-niyam-samay-seemaye/',
+        },
+        {
+          kind: 'guide',
+          title: 'नकली प्लेट और डिजिटल ANPR पंप जाँच',
+          subtitle: 'गाइड · दिल्ली-NCR IGL पायलट एवं प्लेट वैधता',
+          town: 'Delhi NCR IGL',
+          corridor: 'NH-48 Delhi NCR',
+          pesoDoc: 'ANPR Nawgati Aaveg',
+          tags: 'fake plate anpr camera shantipath pump check',
+          href: '/hi/blog/nakli-cng-plate-digital-anpr-jaanch/',
+        },
+        {
+          kind: 'guide',
+          title: 'सिलेंडर के अंदर पानी और जंग (Rust)',
+          subtitle: 'गाइड · नमी से नुकसान व 300-Bar सफाई प्रक्रिया',
+          town: 'Haryana NCR',
+          corridor: '',
+          pesoDoc: 'IS 15975',
+          tags: 'rust water moisture tank corrosion',
+          href: '/hi/blog/cng-cylinder-pani-jung-suraksha/',
+        },
+        {
+          kind: 'guide',
+          title: 'Expired Plate पर चालान, जुर्माना व Insurance जोखिम',
+          subtitle: 'गाइड · Sec 190(2) चालान व क्लेम सुरक्षा',
+          town: 'Haryana NCR',
+          corridor: '',
+          pesoDoc: 'Section 190(2) MV Act',
+          tags: 'fine challan insurance risk section 190',
+          href: '/hi/blog/cng-expired-plate-jurmana-insurance-risk/',
+        },
+        {
+          kind: 'guide',
+          title: '5-Step Hydrostatic Testing प्रक्रिया कैसे होती है',
+          subtitle: 'गाइड · Degassing, 300-Bar Test, Brass Plate',
+          town: '',
+          corridor: '',
+          pesoDoc: '300 Bar PESO Form C',
+          tags: 'how hydrotesting works 5 steps water test heat dry',
+          href: '/hi/blog/cng-hydro-testing-prakriya-jankari/',
+        },
+        {
+          kind: 'guide',
+          title: 'CNG Pump पर गैस भरने से मना क्यों करते हैं?',
+          subtitle: 'गाइड · Expired Plate व तुरंत समाधान',
+          town: '',
+          corridor: '',
+          pesoDoc: 'Form C',
+          tags: 'refused at pump brass plate compliance',
+          href: '/hi/blog/cng-pump-par-gas-bharne-se-mana-kyon-karte-hain/',
+        },
+        {
+          kind: 'guide',
+          title: 'सभी Verified Hydrotesting Centres देखें',
+          subtitle: 'डायरेक्टरी · गुरुग्राम, मानेसर, धारूहेड़ा, रेवाड़ी',
+          town: 'Gurugram Manesar Dharuhera Rewari Bhiwadi Bawal',
+          corridor: 'NH-48 Delhi NCR Haryana',
+          pesoDoc: 'Form GCT',
+          tags: 'stations centre finder price booking',
+          href: localeHref('/stations/', locale),
+        },
+        {
+          kind: 'guide',
+          title: 'RC से Due Date चेक करें',
+          subtitle: 'टूल · वैधता और PESO रिकॉर्ड देखें',
+          town: '',
+          corridor: '',
+          pesoDoc: 'PESO RC',
+          tags: 'check due date rc lookup expiry',
+          href: localeHref('/#due-check', locale),
+        },
+      ]
+    : [
+        {
+          kind: 'guide',
+          title: 'Mandatory 3-Year CNG Hydro Testing Rule (Rule 35)',
+          subtitle: 'Guide · Statutory frequency under MoRTH & PESO',
+          town: 'Rule 35 MoRTH',
+          corridor: '',
+          pesoDoc: 'IS 15975 Gas Cylinders Rules',
+          tags: '3 year rule peso hydrotest due date',
+          href: '/blog/cng-cylinder-testing-rules-frequency-peso/',
+        },
+        {
+          kind: 'guide',
+          title: 'Fake CNG Plates & Digital ANPR Pump Checks',
+          subtitle: 'Guide · Why tampered brass plates fail audit & ANPR pilots',
+          town: 'Delhi NCR IGL Shantipath',
+          corridor: 'NH-48 Delhi NCR',
+          pesoDoc: 'ANPR Nawgati Aaveg',
+          tags: 'fake plate anpr camera pump check igl',
+          href: '/blog/fake-cng-plates-digital-anpr-checks/',
+        },
+        {
+          kind: 'guide',
+          title: 'Water, Rust Inside Tanks, Fines & Insurance Risk',
+          subtitle: 'Guide · MV Act Sec. 190(2) penalties & internal corrosion',
+          town: 'Haryana NCR',
+          corridor: '',
+          pesoDoc: 'Section 190(2) MV Act',
+          tags: 'rust water moisture fine challan insurance risk',
+          href: '/blog/cng-cylinder-moisture-rust-danger/',
+        },
+        {
+          kind: 'guide',
+          title: 'Expired CNG Plate Fines, Challans & Insurance Risk',
+          subtitle: 'Guide · MV Act Sec. 190(2) penalties & coverage risks',
+          town: 'Haryana NCR',
+          corridor: '',
+          pesoDoc: 'Section 190(2) MV Act',
+          tags: 'fine challan insurance claim rejection section 190',
+          href: '/blog/cng-expired-plate-fines-insurance-risk/',
+        },
+        {
+          kind: 'guide',
+          title: 'What Happens During 5-Step Hydrostatic Testing?',
+          subtitle: 'Guide · Degas, ultrasonic check, 300-bar test & heat dry',
+          town: '',
+          corridor: '',
+          pesoDoc: '300 Bar PESO Form C',
+          tags: 'how hydrotesting works 5 steps water test heat dry',
+          href: '/blog/what-happens-during-cng-hydro-testing/',
+        },
+        {
+          kind: 'guide',
+          title: 'Why Was My CNG Vehicle Refused at the Pump?',
+          subtitle: 'Guide · Expired compliance plate & what to do next',
+          town: '',
+          corridor: '',
+          pesoDoc: 'Form C',
+          tags: 'refused at pump brass plate compliance',
+          href: '/blog/why-was-my-cng-vehicle-refused-at-the-pump/',
+        },
+        {
+          kind: 'guide',
+          title: 'Browse All Verified Hydrotesting Centres',
+          subtitle: 'Directory · Gurugram, Manesar, Dharuhera, Rewari, NH-48',
+          town: 'Gurugram Manesar Dharuhera Rewari Bhiwadi Bawal',
+          corridor: 'NH-48 Delhi NCR Haryana',
+          pesoDoc: 'Form GCT',
+          tags: 'stations centre finder price booking',
+          href: '/stations/',
+        },
+        {
+          kind: 'guide',
+          title: 'Check Cylinder Retest Due Date by RC',
+          subtitle: 'Tool · Lookup expiry & official PESO instructions',
+          town: '',
+          corridor: '',
+          pesoDoc: 'PESO RC',
+          tags: 'check due date rc lookup expiry',
+          href: '/#due-check',
+        },
+      ];
+
+const searchEntries: SearchEntry[] = [...stationSearchEntries, ...guideSearchEntries];
 ---
 
 <header class="app-header">
   <div class="container topbar">
-    <a href={homeHref} class="brand-link">
-      <img src={brandLogo} alt={businessName} class="brand-logo-img" />
-      <div class="brand-text-col">
-        <span class="brand-logo-text">{isMarketplace ? 'HSR Network' : businessName}</span>
-        <span class="brand-subtext">
-          {isMarketplace
-            ? locale === 'en'
-              ? 'PESO Station Marketplace'
-              : 'PESO स्टेशन मार्केटप्लेस'
-            : locale === 'en'
-              ? 'CNG Hydro Testing'
-              : 'सीएनजी हाइड्रो टेस्टिंग'}
-        </span>
-      </div>
+    <a href={homeHref} class="brand-link" aria-label={businessName}>
+      <img
+        src="/images/hsr-logo-light.svg"
+        alt="HSR — CNG Testing Network"
+        class="brand-logo-svg brand-logo-light"
+        width="168"
+        height="44"
+        decoding="async"
+      />
+      <img
+        src="/images/hsr-logo-dark.svg"
+        alt="HSR — CNG Testing Network"
+        class="brand-logo-svg brand-logo-dark"
+        width="168"
+        height="44"
+        decoding="async"
+      />
     </a>
+
+    <div class="header-search-wrap" role="search">
+      <label class="sr-only" for="header-search-input">
+        {locale === 'en' ? 'Search stations, towns, or guides' : 'केंद्र, शहर या गाइड खोजें'}
+      </label>
+      <span class="header-search-icon" aria-hidden="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      </span>
+      <input
+        id="header-search-input"
+        type="search"
+        class="header-search-input"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder={locale === 'en' ? 'Search centre, town, Form GCT…' : 'केंद्र, शहर या Form GCT खोजें…'}
+        aria-expanded="false"
+        aria-controls="header-search-results"
+        aria-autocomplete="list"
+      />
+      <div id="header-search-results" class="header-search-results" role="listbox" hidden></div>
+    </div>
 
     <nav aria-label={locale === 'en' ? 'Primary navigation' : 'मुख्य नेविगेशन'} class="primary-nav">
       <ul class="nav-list">
-        <li><a href={localeHref('/#check-due-date', locale)}>{locale === 'en' ? 'Check Due Date' : 'तिथि जाँचें'}</a></li>
-        <li><a href={localeHref('/cng/cylinder-test/', locale)}>{copy.nav.findCng}</a></li>
-        <li><a href={localeHref('/contact/', locale)}>{locale === 'en' ? 'Fleet Enquiry' : 'फ्लीट पूछताछ'}</a></li>
-        <li>
-          <a href="/login/" class="nav-login-btn" style="color: var(--color-steel-600); font-weight: 700;">
-            {copy.nav.customerPortal}
-          </a>
-        </li>
+        <li><a href={primaryBookHref}>{locale === 'en' ? 'Hydrotesting Centres' : 'हाइड्रोटेस्टिंग केंद्र'}</a></li>
+        <li><a href={localeHref('/#fleets', locale)}>{locale === 'en' ? 'For Fleets' : 'फ्लीट सेवा'}</a></li>
+        <li><a href={localeHref('/#partner-cta', locale)}>{locale === 'en' ? 'Partner With Us' : 'पार्टनर बनें'}</a></li>
       </ul>
     </nav>
 
@@ -73,8 +287,8 @@ const primaryBookHref = localeHref('/stations/', locale);
       >
         🌙
       </button>
-      <a href={primaryBookHref} class="btn btn-primary nav-book-btn">
-        {locale === 'en' ? 'Find Testing Centres' : 'केंद्र खोजें'}
+      <a href="/login/?role=customer" class="btn btn-primary nav-book-btn">
+        {copy.nav.customerPortal}
       </a>
     </div>
 
@@ -102,21 +316,17 @@ const primaryBookHref = localeHref('/stations/', locale);
   </div>
 </header>
 
+<script type="application/json" id="hsr-header-search-index" set:html={JSON.stringify(searchEntries)} />
+
 <!-- Mobile Navigation Drawer Mounted Outside Sticky Header Stacking Context -->
 <div class="mobile-nav-drawer" id="mobile-nav-drawer" hidden>
   <div class="mobile-nav-backdrop" id="mobile-nav-backdrop"></div>
   <div class="mobile-nav-panel">
     <div class="mobile-nav-header">
       <div>
-        <strong class="mobile-brand-title">{isMarketplace ? 'HSR Network' : businessName}</strong>
+        <strong class="mobile-brand-title">HSR — CNG Testing Network</strong>
         <span class="mobile-brand-sub">
-          {isMarketplace
-            ? locale === 'en'
-              ? 'PESO Marketplace'
-              : 'PESO मार्केटप्लेस'
-            : locale === 'en'
-              ? 'Testing Station'
-              : 'टेस्टिंग केंद्र'}
+          {locale === 'en' ? 'Verified PESO Centres' : 'प्रमाणित PESO केंद्र'}
         </span>
       </div>
       <button
@@ -127,33 +337,48 @@ const primaryBookHref = localeHref('/stations/', locale);
       >✕</button>
     </div>
 
+    <div class="mobile-drawer-search">
+      <label class="sr-only" for="mobile-header-search-input">
+        {locale === 'en' ? 'Search stations or guides' : 'केंद्र या गाइड खोजें'}
+      </label>
+      <input
+        id="mobile-header-search-input"
+        type="search"
+        class="header-search-input"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder={locale === 'en' ? 'Search centre, town, Form GCT…' : 'केंद्र, शहर या Form GCT खोजें…'}
+        aria-expanded="false"
+        aria-controls="mobile-header-search-results"
+        aria-autocomplete="list"
+      />
+      <div id="mobile-header-search-results" class="header-search-results mobile-search-results" role="listbox" hidden></div>
+    </div>
+
     <nav aria-label={locale === 'en' ? 'Mobile navigation' : 'मोबाइल नेविगेशन'} class="mobile-nav-links">
       <a href={primaryBookHref} class="mobile-nav-item mobile-book-cta">
-        {locale === 'en' ? 'Find Testing Centres' : 'टेस्टिंग केंद्र खोजें'}
+        {locale === 'en' ? 'Hydrotesting Centres' : 'हाइड्रोटेस्टिंग केंद्र'}
       </a>
-      <a href={localeHref('/#check-due-date', locale)} class="mobile-nav-item">
-        {locale === 'en' ? 'Check Retest Due Date' : 'रीटेस्ट तिथि जाँचें'}
+      <a href={localeHref('/#due-check', locale)} class="mobile-nav-item">
+        {locale === 'en' ? 'Check Due Date' : 'Due Date चेक करें'}
       </a>
-      <a href={localeHref('/cng/cylinder-test/', locale)} class="mobile-nav-item">
-        {locale === 'en' ? 'Find Nearby CNG' : 'निकटतम सीएनजी केंद्र'}
+      <a href={localeHref('/#how-hydrotesting', locale)} class="mobile-nav-item">
+        {locale === 'en' ? '5-Step Hydrotesting Process' : '5-Step टेस्टिंग प्रक्रिया'}
       </a>
-      <a href={localeHref('/stations/', locale)} class="mobile-nav-item">
-        {locale === 'en' ? 'Verified PESO Stations' : 'प्रमाणित PESO स्टेशन'}
+      <a href={localeHref('/#fleets', locale)} class="mobile-nav-item">
+        {locale === 'en' ? 'For Fleets' : 'फ्लीट सेवा'}
       </a>
-      <a href={localeHref('/#process', locale)} class="mobile-nav-item">
-        {locale === 'en' ? 'How Testing Works' : 'टेस्टिंग कैसे होती है'}
+      <a href={localeHref('/#partner-cta', locale)} class="mobile-nav-item">
+        {locale === 'en' ? 'Partner With Us' : 'पार्टनर बनें'}
       </a>
       <a href={localeHref('/cng/', locale)} class="mobile-nav-item">
-        {locale === 'en' ? 'CNG Testing Guides' : 'सीएनजी टेस्टिंग गाइड'}
+        {locale === 'en' ? 'CNG Testing Guides' : 'CNG Testing गाइड'}
       </a>
       <a href={localeHref('/blog/', locale)} class="mobile-nav-item">
         {copy.nav.blog}
       </a>
-      <a href={localeHref('/contact/', locale)} class="mobile-nav-item">
-        {locale === 'en' ? 'Fleet Enquiry & Contact' : 'फ्लीट पूछताछ व संपर्क'}
-      </a>
       <a
-        href="/user/"
+        href="/login/?role=customer"
         class="mobile-nav-item"
         style="border-top: 1px solid var(--border-subtle); margin-top: 0.5rem; padding-top: 1rem; color: var(--color-steel-600); font-weight: 700;"
       >
@@ -166,11 +391,145 @@ const primaryBookHref = localeHref('/stations/', locale);
         {alternate === 'hi' ? 'हिंदी में बदलें' : 'Switch to English'}
       </a>
       <a href="/login/?role=staff" class="staff-login-link mobile-staff-link">
-        {locale === 'en' ? 'Staff Login' : 'कर्मचारी लॉगिन'}
+        {locale === 'en' ? 'Staff / Partner Login' : 'कर्मचारी / पार्टनर लॉगिन'}
       </a>
     </div>
   </div>
 </div>
+
+<script>
+  import Fuse from 'fuse.js';
+
+  interface SearchItem {
+    kind: 'station' | 'guide';
+    title: string;
+    subtitle: string;
+    town: string;
+    corridor: string;
+    pesoDoc: string;
+    tags: string;
+    href: string;
+  }
+
+  function initHeaderSearch() {
+    const dataEl = document.getElementById('hsr-header-search-index');
+    if (!dataEl) return;
+    let items: SearchItem[] = [];
+    try {
+      items = JSON.parse(dataEl.textContent || '[]');
+    } catch {
+      return;
+    }
+
+    const fuse = new Fuse(items, {
+      keys: [
+        { name: 'title', weight: 0.4 },
+        { name: 'town', weight: 0.25 },
+        { name: 'corridor', weight: 0.15 },
+        { name: 'pesoDoc', weight: 0.1 },
+        { name: 'tags', weight: 0.1 },
+      ],
+      threshold: 0.38,
+      ignoreLocation: true,
+      minMatchCharLength: 2,
+    });
+
+    const pairs = [
+      {
+        input: document.getElementById('header-search-input') as HTMLInputElement | null,
+        results: document.getElementById('header-search-results') as HTMLElement | null,
+      },
+      {
+        input: document.getElementById('mobile-header-search-input') as HTMLInputElement | null,
+        results: document.getElementById('mobile-header-search-results') as HTMLElement | null,
+      },
+    ];
+
+    pairs.forEach(({ input, results }) => {
+      if (!input || !results || input.dataset.fuseBound === '1') return;
+      input.dataset.fuseBound = '1';
+
+      const closeList = () => {
+        results.hidden = true;
+        results.innerHTML = '';
+        input.setAttribute('aria-expanded', 'false');
+      };
+
+      const renderMatches = (query: string) => {
+        const clean = query.trim();
+        if (clean.length < 2) {
+          closeList();
+          return;
+        }
+        const matches = fuse.search(clean, { limit: 6 }).map((m) => m.item);
+        results.innerHTML = '';
+        if (matches.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'header-search-empty';
+          empty.textContent = document.documentElement.lang === 'hi'
+            ? 'कोई केंद्र या गाइड नहीं मिला — /stations/ देखें।'
+            : 'No centre or guide matched. Try Hydrotesting Centres.';
+          results.appendChild(empty);
+        } else {
+          matches.forEach((item) => {
+            const link = document.createElement('a');
+            link.href = item.href;
+            link.className = 'header-search-item';
+            link.setAttribute('role', 'option');
+
+            const badge = document.createElement('span');
+            badge.className = `header-search-kind header-search-kind-${item.kind}`;
+            badge.textContent = item.kind === 'station' ? 'Centre' : 'Guide';
+
+            const body = document.createElement('span');
+            body.className = 'header-search-body';
+
+            const title = document.createElement('strong');
+            title.textContent = item.title;
+
+            const sub = document.createElement('small');
+            sub.textContent = item.subtitle;
+
+            body.appendChild(title);
+            if (item.subtitle) body.appendChild(sub);
+            link.appendChild(badge);
+            link.appendChild(body);
+            link.addEventListener('click', () => closeList());
+            results.appendChild(link);
+          });
+        }
+        results.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+      };
+
+      input.addEventListener('input', () => renderMatches(input.value));
+      input.addEventListener('focus', () => {
+        if (input.value.trim().length >= 2) renderMatches(input.value);
+      });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeList();
+          input.blur();
+        } else if (e.key === 'Enter') {
+          const first = results.querySelector<HTMLAnchorElement>('a.header-search-item');
+          if (first && !results.hidden) {
+            e.preventDefault();
+            window.location.assign(first.href);
+          }
+        }
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!results.contains(e.target as Node) && e.target !== input) {
+          closeList();
+        }
+      });
+    });
+  }
+
+  initHeaderSearch();
+  document.addEventListener('astro:page-load', initHeaderSearch);
+</script>
 
 <script is:inline>
   (function () {
@@ -201,7 +560,7 @@ const primaryBookHref = localeHref('/stations/', locale);
     if (backdrop) backdrop.addEventListener('click', closeDrawer);
     if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
 
-    drawer.querySelectorAll('a').forEach(function (link) {
+    drawer.querySelectorAll('.mobile-nav-links a, .mobile-nav-footer a').forEach(function (link) {
       link.addEventListener('click', closeDrawer);
     });
 
@@ -230,6 +589,194 @@ const primaryBookHref = localeHref('/stations/', locale);
 </script>
 
 <style>
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .brand-logo-svg {
+    height: 40px;
+    width: auto;
+    display: block;
+  }
+
+  .brand-logo-dark {
+    display: none;
+  }
+
+  :global(html.dark) .brand-logo-light {
+    display: none;
+  }
+
+  :global(html.dark) .brand-logo-dark {
+    display: block;
+  }
+
+  .header-search-wrap {
+    position: relative;
+    flex: 0 1 260px;
+    min-width: 185px;
+  }
+
+  .header-search-icon {
+    position: absolute;
+    left: 0.7rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--color-slate-500);
+    pointer-events: none;
+    display: inline-flex;
+  }
+
+  .header-search-input {
+    width: 100%;
+    height: 38px;
+    padding: 0.35rem 0.75rem 0.35rem 2.1rem;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-default);
+    background: var(--color-slate-100);
+    color: var(--text-main);
+    font-size: 0.84rem;
+    font-family: var(--font-sans);
+    outline: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .header-search-input:focus {
+    background: #ffffff;
+    border-color: var(--color-steel-600);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  }
+
+  :global(html.dark) .header-search-input {
+    background: #1e293b;
+    border-color: #334155;
+    color: #f8fafc;
+  }
+
+  :global(html.dark) .header-search-input::placeholder {
+    color: #94a3b8;
+  }
+
+  .header-search-results {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    width: min(380px, 90vw);
+    max-height: 360px;
+    overflow-y: auto;
+    background: #ffffff;
+    border: 1px solid var(--border-default);
+    border-radius: 12px;
+    box-shadow: var(--shadow-lg);
+    padding: 0.35rem;
+    z-index: 90;
+  }
+
+  .header-search-results[hidden] {
+    display: none;
+  }
+
+  :global(html.dark) .header-search-results {
+    background: #0f172a;
+    border-color: #334155;
+  }
+
+  .header-search-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.55rem 0.65rem;
+    border-radius: 8px;
+    text-decoration: none;
+    color: var(--color-navy-900);
+  }
+
+  .header-search-item:hover,
+  .header-search-item:focus-visible {
+    background: var(--color-steel-50);
+    outline: none;
+  }
+
+  :global(html.dark) .header-search-item {
+    color: #f8fafc;
+  }
+
+  :global(html.dark) .header-search-item:hover {
+    background: #1e293b;
+  }
+
+  .header-search-kind {
+    flex-shrink: 0;
+    font-size: 0.68rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    margin-top: 2px;
+  }
+
+  .header-search-kind-station {
+    background: #dcfce7;
+    color: #166534;
+  }
+
+  .header-search-kind-guide {
+    background: #e0f2fe;
+    color: #0369a1;
+  }
+
+  .header-search-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .header-search-body strong {
+    font-size: 0.86rem;
+    line-height: 1.25;
+  }
+
+  .header-search-body small {
+    font-size: 0.75rem;
+    color: var(--color-slate-600);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  :global(html.dark) .header-search-body small {
+    color: #cbd5e1;
+  }
+
+  .header-search-empty {
+    padding: 0.7rem;
+    font-size: 0.82rem;
+    color: var(--color-slate-600);
+  }
+
+  .mobile-drawer-search {
+    position: relative;
+    padding: 0.85rem 1.25rem 0.25rem;
+  }
+
+  .mobile-drawer-search .header-search-input {
+    padding-left: 0.85rem;
+  }
+
+  .mobile-search-results {
+    width: calc(100% - 2.5rem);
+    left: 1.25rem;
+  }
+
   .mobile-topbar-controls {
     display: none;
     align-items: center;
@@ -244,17 +791,14 @@ const primaryBookHref = localeHref('/stations/', locale);
   }
 
   @media (max-width: 1120px) {
+    .header-search-wrap {
+      display: none;
+    }
     .mobile-topbar-controls {
       display: flex;
     }
-  }
-
-  @media (max-width: 420px) {
-    .brand-logo-text {
-      font-size: 1.08rem;
-    }
-    .brand-subtext {
-      font-size: 0.62rem;
+    .brand-logo-svg {
+      height: 36px;
     }
   }
 </style>

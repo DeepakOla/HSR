@@ -1,145 +1,213 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import InlineBooking from '../../components/booking/InlineBooking';
 import { getDb, getBusinessSettings } from '../../lib/db';
-import { fetchVehicleCategories } from '../../lib/booking-engine';
-import { inr } from '../../lib/booking-wizard-helpers';
-import { resolveRequestLocale } from '../../lib/i18n';
+import { resolveRequestLocale, localeHref } from '../../lib/i18n';
 
 const locale = resolveRequestLocale(Astro.url, Astro.cookies);
 const hi = locale === 'hi';
 const db = getDb(Astro);
-const [settings, categories, platformRow] = await Promise.all([
-  getBusinessSettings(db),
-  fetchVehicleCategories(db, locale).catch(() => []),
-  db
-    .prepare(
-      `SELECT car_fee_label_en, truck_fee_label_en
-       FROM platform_settings WHERE id = 1`
-    )
-    .first<{ car_fee_label_en?: string | null; truck_fee_label_en?: string | null }>()
-    .catch(() => null),
-]);
+const settings = await getBusinessSettings(db);
 
-const publicAdvances = categories
-  .filter((c) => c.cylinderCount <= 6 && c.advancePaise !== null && c.advancePaise !== undefined)
-  .map((c) => c.advancePaise as number);
-const minAdvancePaise = publicAdvances.length > 0 ? Math.min(...publicAdvances) : null;
-
-const businessName = hi ? (settings.business_name_hi || 'HSR Green Energy') : (settings.business_name_en || 'HSR Green Energy');
+const phoneReady = settings.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED';
+const waReady = settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED';
+const helpline = phoneReady ? settings.contact_phone : '+919910055355';
+const waDigits = waReady ? settings.whatsapp_number.replace(/\D/g, '') : '919910055355';
 const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.city : 'Rewari';
-const carFeeLabel = platformRow?.car_fee_label_en?.trim() || 'Express Slot Pass';
-const truckFeeLabel =
-  platformRow?.truck_fee_label_en?.trim() || 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee';
-const passDisplay =
-  minAdvancePaise === null
-    ? 'Phone / WhatsApp Desk'
-    : minAdvancePaise === 0
-      ? `₹0 (${carFeeLabel})`
-      : `${inr(minAdvancePaise)} (${carFeeLabel})`;
 ---
 
 <BaseLayout
   locale={locale}
-  title={`${businessName} Plant — CNG Cylinder Hydro Testing Station | ${cityName}`}
-  description={`Direct 20-minute arrival slot reservations at ${businessName} (${cityName}, Haryana). PESO Rule 35 300-bar hydrostatic stretch testing, brass compliance plate, and digital Form C certificate.`}
+  title={hi ? 'रेवाड़ी फ्लैगशिप हब — जल्द आ रहा है | HSR' : 'Rewari Flagship Hub — Coming Soon | HSR — CNG Testing Network'}
+  description={hi
+    ? 'रेवाड़ी (NH-48) में HSR का फ्लैगशिप CNG Hydrotesting Hub जल्द शुरू होगा। प्री-लॉन्च अलर्ट के लिए अपना WhatsApp नंबर दर्ज करें।'
+    : 'HSR Rewari Flagship CNG Hydrotesting Hub is coming soon. Register your pre-launch WhatsApp alert or book today at an active verified partner station.'}
   canonicalPath="/hsr-plant/"
-  businessName={businessName}
+  businessName="HSR — CNG Testing Network"
   settings={settings}
+  isMarketplace={true}
 >
-  <section class="section" style="padding: 2.5rem 0 4rem;">
-    <div class="container">
-      <div class="plant-hero">
-        <span class="trust-badge trust-badge-amber">Flagship Plant • PESO Rule 35 &amp; IS 8451 Facility</span>
-        <h1>{businessName} Testing Station — {cityName}</h1>
-        <p class="lead">
-          Dedicated 20-minute arrival windows with 2 to 3 hour express turnaround, live AC customer lounge telemetry, stamped brass compliance plates, and instant digital Form C certification.
+  <section class="section" style="padding: 3rem 0 4rem;">
+    <div class="container" style="max-width: 780px;">
+      <div class="coming-card">
+        <span class="trust-badge trust-badge-amber">
+          {hi ? 'Coming Soon · प्री-लॉन्च सूचना' : 'Coming Soon · Pre-Launch Interest'}
+        </span>
+        <h1 class="coming-title">
+          {hi
+            ? `${cityName} Flagship Hub — जल्द शुरू हो रहा है`
+            : `${cityName} Flagship Hub — Coming Soon`}
+        </h1>
+        <p class="coming-lead">
+          {hi
+            ? 'रेवाड़ी (NH-48) पर हमारा खुद का HSR फ्लैगशिप CNG Hydrotesting सेंटर अभी तैयारी में है। तब तक आप पास के Verified PESO पार्टनर केंद्र पर Slot Book कर सकते हैं या लॉन्च अलर्ट पा सकते हैं।'
+            : 'Our dedicated HSR Rewari Flagship Hydrotesting Hub is currently in setup and licensing review. Until launch, book at any verified PESO partner station nearby or leave your WhatsApp number for launch updates.'}
         </p>
 
-        <div class="plant-highlights">
-          <div class="ph-card">
-            <span>Passenger Cars &amp; Taxis</span>
-            <strong>{passDisplay}</strong>
-            <small>12-hour free cancellation &amp; rescheduling included</small>
-          </div>
-          <div class="ph-card">
-            <span>Heavy Trucks &amp; Fleet Buses</span>
-            <strong>{truckFeeLabel}</strong>
-            <small>Up to 6 cylinders self-service; 7–12 cylinders via Reception Desk</small>
-          </div>
-          <div class="ph-card">
-            <span>Multi-Station Directory</span>
-            <strong><a href="/stations/" style="color: var(--color-orange-600);">Compare Nearby PESO Plants</a></strong>
-            <small>Transparent independent gate tariffs across Haryana &amp; NCR</small>
-          </div>
+        <div class="coming-cta-row">
+          <a href={localeHref('/stations/', locale)} class="btn btn-primary">
+            {hi ? 'पास के Verified केंद्र देखें' : 'Browse Active Verified Centres'}
+          </a>
+          <a href={`tel:${helpline}`} class="btn btn-secondary">
+            {hi ? `HSR को कॉल करें (${helpline})` : `Call HSR Desk (${helpline})`}
+          </a>
+          <a
+            href={`https://wa.me/${waDigits}?text=${encodeURIComponent(
+              hi
+                ? 'नमस्ते HSR, मुझे रेवाड़ी फ्लैगशिप हब खुलने पर जानकारी चाहिए।'
+                : 'Hi HSR, please notify me when the Rewari Flagship Hub opens.'
+            )}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-secondary"
+          >
+            {hi ? 'WhatsApp सहायता' : 'WhatsApp HSR'}
+          </a>
         </div>
-      </div>
 
-      <div class="plant-booking-wrap">
-        <InlineBooking
-          client:load
-          locale={locale}
-          stationPhone={settings.contact_phone}
-          stationCity={cityName}
-          initialFlatAdvancePaise={minAdvancePaise}
-        />
+        <div class="prelaunch-box">
+          <h2>{hi ? 'रेवाड़ी हब खुलते ही WhatsApp पर सूचना पाएँ' : 'Get Notified When Rewari Hub Opens'}</h2>
+          <form id="hsr-prelaunch-form" class="prelaunch-form">
+            <select id="prelaunch-vehicle" class="prelaunch-input">
+              <option value="CAR">{hi ? 'कार / टैक्सी / वैन' : 'Car / Taxi / Van'}</option>
+              <option value="TRUCK_BUS">{hi ? 'ट्रक / बस (कमर्शियल)' : 'Truck / Bus (Commercial)'}</option>
+            </select>
+            <input
+              id="prelaunch-wa"
+              type="tel"
+              required
+              maxlength="10"
+              placeholder={hi ? '10-अंकों का WhatsApp नंबर' : '10-digit WhatsApp number'}
+              class="prelaunch-input"
+            />
+            <button type="submit" id="prelaunch-submit" class="btn btn-primary">
+              {hi ? 'मुझे सूचित करें' : 'Notify Me'}
+            </button>
+          </form>
+          <div id="prelaunch-msg" class="prelaunch-msg" hidden></div>
+        </div>
       </div>
     </div>
   </section>
 
+  <script>
+    const form = document.getElementById('hsr-prelaunch-form') as HTMLFormElement | null;
+    const vehicleEl = document.getElementById('prelaunch-vehicle') as HTMLSelectElement | null;
+    const waEl = document.getElementById('prelaunch-wa') as HTMLInputElement | null;
+    const msgEl = document.getElementById('prelaunch-msg') as HTMLElement | null;
+    const btnEl = document.getElementById('prelaunch-submit') as HTMLButtonElement | null;
+
+    form?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!msgEl || !waEl || !vehicleEl) return;
+      msgEl.hidden = true;
+      const phone = waEl.value.replace(/\D/g, '');
+      if (phone.length !== 10) {
+        msgEl.textContent = 'Please enter a valid 10-digit WhatsApp number.';
+        msgEl.className = 'prelaunch-msg error';
+        msgEl.hidden = false;
+        return;
+      }
+      if (btnEl) btnEl.disabled = true;
+      try {
+        const res = await fetch('/api/public/station-demand/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            requestedArea: 'Rewari Flagship Hub (Pre-Launch)',
+            vehicleClass: vehicleEl.value,
+            whatsappPhone: phone,
+            locale: document.documentElement.lang === 'hi' ? 'hi' : 'en',
+          }),
+        });
+        const raw: any = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(raw?.error?.message || 'Could not save request.');
+        msgEl.textContent = 'Saved! We will message you on WhatsApp as soon as Rewari Flagship Hub opens.';
+        msgEl.className = 'prelaunch-msg success';
+        msgEl.hidden = false;
+        form.reset();
+      } catch (err: any) {
+        msgEl.textContent = err.message || 'Could not submit request.';
+        msgEl.className = 'prelaunch-msg error';
+        msgEl.hidden = false;
+      } finally {
+        if (btnEl) btnEl.disabled = false;
+      }
+    });
+  </script>
+
   <style>
-    .plant-hero {
-      max-width: 960px;
-      margin: 0 auto 2rem;
+    .coming-card {
+      background: #ffffff;
+      border: 1px solid var(--border-default);
+      border-radius: 16px;
+      padding: 2rem;
+      box-shadow: var(--shadow-md);
       text-align: center;
     }
-    .plant-hero h1 {
-      font-size: clamp(1.85rem, 3.6vw, 2.5rem);
+    .coming-title {
+      font-size: clamp(1.7rem, 3.4vw, 2.3rem);
       color: var(--color-navy-900);
-      margin: 0.7rem 0 0.6rem;
-      letter-spacing: -0.02em;
+      margin: 0.75rem 0 0.65rem;
     }
-    .lead {
+    .coming-lead {
       color: var(--color-slate-600);
-      font-size: 1.05rem;
-      max-width: 720px;
-      margin: 0 auto 1.5rem;
+      font-size: 1rem;
       line-height: 1.6;
+      max-width: 64ch;
+      margin: 0 auto 1.5rem;
     }
-    .plant-highlights {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 0.9rem;
+    .coming-cta-row {
+      display: flex;
+      gap: 0.7rem;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-bottom: 1.75rem;
+    }
+    .prelaunch-box {
+      background: var(--color-slate-50);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 1.25rem;
       text-align: left;
     }
-    .ph-card {
-      background: #ffffff;
-      border: 1px solid var(--border-subtle);
-      border-radius: 14px;
-      padding: 1rem 1.15rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.25rem;
-      box-shadow: var(--shadow-sm);
-    }
-    .ph-card span {
-      font-size: 0.74rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      color: var(--color-slate-500);
-      letter-spacing: 0.04em;
-    }
-    .ph-card strong {
-      font-size: 1rem;
+    .prelaunch-box h2 {
+      margin: 0 0 0.85rem;
+      font-size: 1.05rem;
       color: var(--color-navy-900);
     }
-    .ph-card small {
-      font-size: 0.78rem;
-      color: var(--color-slate-600);
+    .prelaunch-form {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 0.65rem;
     }
-    .plant-booking-wrap {
-      max-width: 960px;
-      margin: 0 auto;
+    .prelaunch-input {
+      height: 44px;
+      padding: 0 0.8rem;
+      border: 1px solid var(--border-default);
+      border-radius: 8px;
+      background: #ffffff;
+      color: var(--color-navy-900);
+      font-size: 0.9rem;
+    }
+    .prelaunch-msg {
+      margin-top: 0.75rem;
+      padding: 0.6rem 0.8rem;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 600;
+    }
+    .prelaunch-msg.success {
+      background: #f0fdf4;
+      color: #166534;
+    }
+    .prelaunch-msg.error {
+      background: #fef2f2;
+      color: #991b1b;
+    }
+    @media (max-width: 680px) {
+      .prelaunch-form {
+        grid-template-columns: 1fr;
+      }
     }
   </style>
 </BaseLayout>

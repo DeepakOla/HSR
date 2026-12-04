@@ -340,9 +340,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
           setCylinderCount(parsedCyl);
           if (parsedCyl <= 2) {
             setSelectedTier('PASSENGER_CAR');
-            setVehicleClass(
-              parsedCyl === 2 ? 'Car — Twin Cylinder / iCNG (2 Cyl)' : 'Passenger Cars & Taxis'
-            );
+            setVehicleClass('Passenger Cars & Taxis');
           } else if (parsedCyl <= 4) {
             setSelectedTier('COMMERCIAL_VAN_LCV');
             setVehicleClass('Commercial Vans, Tempos & LCVs');
@@ -1092,7 +1090,6 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                     <div className="cylinder-pills-row">
                       {[1, 2, 3, 4, 5, 6].map((num) => {
                         const isSelected = cylinderCount === num;
-                        const isTwinCar = num === 2 && selectedTier === 'PASSENGER_CAR';
                         return (
                           <button
                             type="button"
@@ -1101,17 +1098,13 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                             onClick={() => {
                               setCylinderCount(num);
                               setSelectedPartnerSlotCode('');
-                              if (num <= 2 && selectedTier !== 'PASSENGER_CAR' && selectedTier !== 'COMMERCIAL_VAN_LCV') {
+                              if (num <= 2) {
                                 setSelectedTier('PASSENGER_CAR');
-                                setVehicleClass(num === 2 ? 'Car — Twin Cylinder / iCNG (2 Cyl)' : 'Passenger Cars & Taxis');
-                              } else if (num === 2 && selectedTier === 'PASSENGER_CAR') {
-                                setVehicleClass('Car — Twin Cylinder / iCNG (2 Cyl)');
-                              } else if (num === 1 && selectedTier === 'PASSENGER_CAR') {
                                 setVehicleClass('Passenger Cars & Taxis');
-                              } else if ((num === 3 || num === 4) && selectedTier === 'PASSENGER_CAR') {
+                              } else if (num <= 4) {
                                 setSelectedTier('COMMERCIAL_VAN_LCV');
                                 setVehicleClass('Commercial Vans, Tempos & LCVs');
-                              } else if (num >= 5) {
+                              } else {
                                 setSelectedTier('HEAVY_TRUCK_BUS');
                                 setVehicleClass('Heavy Commercial Trucks & Buses');
                               }
@@ -1119,29 +1112,13 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                           >
                             <span className="cyl-num font-mono-num">{num}</span>
                             <span className="cyl-label">
-                              {isTwinCar
-                                ? (hindi ? 'ट्विन / iCNG' : 'Twin / iCNG')
-                                : num === 1
-                                  ? (hindi ? 'सिलेंडर' : 'Cyl')
-                                  : (hindi ? 'सिलेंडर' : 'Cyls')}
+                              {num === 1
+                                ? (hindi ? 'सिलेंडर' : 'Cyl')
+                                : (hindi ? 'सिलेंडर' : 'Cyls')}
                             </span>
                           </button>
                         );
                       })}
-                    </div>
-                    <div className="twin-icng-chip-row">
-                      <button
-                        type="button"
-                        className={`twin-icng-chip ${selectedTier === 'PASSENGER_CAR' && cylinderCount === 2 ? 'selected' : ''}`}
-                        onClick={() => {
-                          setSelectedTier('PASSENGER_CAR');
-                          setCylinderCount(2);
-                          setVehicleClass('Car — Twin Cylinder / iCNG (2 Cyl)');
-                          setSelectedPartnerSlotCode('');
-                        }}
-                      >
-                        {hindi ? 'कार — ट्विन सिलेंडर / iCNG (2 सिलेंडर)' : 'Car — Twin Cylinder / iCNG (2 Cyl)'}
-                      </button>
                     </div>
                   </div>
                   <a
@@ -3432,36 +3409,6 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
         .date-pill,
         .hour-btn {
           scroll-snap-align: start;
-        }
-
-        .twin-icng-chip-row {
-          margin-top: 0.65rem;
-          display: flex;
-          flex-wrap: wrap;
-          gap: 0.5rem;
-        }
-
-        .twin-icng-chip {
-          background: #f8fafc;
-          border: 1.5px solid #cbd5e1;
-          border-radius: 999px;
-          padding: 0.4rem 0.9rem;
-          font-size: 0.82rem;
-          font-weight: 700;
-          color: var(--color-navy-900);
-          cursor: pointer;
-          transition: all 0.15s ease;
-        }
-
-        .twin-icng-chip:hover {
-          border-color: var(--color-steel-600);
-        }
-
-        .twin-icng-chip.selected {
-          background: #fff7ed;
-          border-color: var(--color-action);
-          color: var(--color-action-active);
-          box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.16);
         }
 
         .extra-cyl-notice {

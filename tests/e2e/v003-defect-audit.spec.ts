@@ -76,7 +76,7 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'cng_guide_drawer_open.png') });
 
     // Verify Customer Workspace destination inside drawer
-    const customerWorkspaceLink = drawer.locator('a[href="/user/"]');
+    const customerWorkspaceLink = drawer.locator('a[href="/login/?role=customer"]');
     await expect(customerWorkspaceLink).toBeVisible();
     await expect(customerWorkspaceLink).toContainText('Sign In');
 
@@ -108,7 +108,7 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'cng_cylinder_test_drawer_open.png') });
 
     // Verify Customer Workspace link
-    const customerWorkspaceLink = drawer.locator('a[href="/user/"]');
+    const customerWorkspaceLink = drawer.locator('a[href="/login/?role=customer"]');
     await expect(customerWorkspaceLink).toBeVisible();
     await expect(customerWorkspaceLink).toContainText('Sign In');
 
@@ -150,7 +150,7 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
     await expect(footer.locator('a[href="/book/"]')).toBeVisible();
     await expect(footer.locator('a[href="/contact/"]')).toBeVisible();
 
-    // Standardized labels: Blog (not Guides), Guides (/cng/), Find Nearby CNG (/cng/cylinder-test/), Customer Workspace (/user/)
+    // Standardized labels: Blog (/blog/), Guides (/cng/), Sign In (/user/), Check Due Date (/#due-check)
     const blogLink = footer.locator('a[href="/blog/"]');
     await expect(blogLink).toBeVisible();
     await expect(blogLink).toContainText('Blog');
@@ -159,9 +159,8 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
     await expect(guidesLink).toBeVisible();
     await expect(guidesLink).toContainText('Guides');
 
-    const findCngLink = footer.locator('a[href="/cng/cylinder-test/"]');
-    await expect(findCngLink).toBeVisible();
-    await expect(findCngLink).toContainText('Find Nearby CNG');
+    await expect(footer.locator('a[href="/cng/cylinder-test/"]')).toHaveCount(0);
+    await expect(footer.locator('a[href="/#due-check"]')).toBeVisible();
 
     const userLink = footer.locator('a[href="/user/"]');
     await expect(userLink).toBeVisible();

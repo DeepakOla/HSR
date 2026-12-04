@@ -12,16 +12,12 @@ interface Props {
 
 const {
   locale,
-  businessName = 'HSR Green Energy',
+  businessName: _businessName = 'HSR — CNG Testing Network',
   settings,
-  isMarketplace = false,
+  isMarketplace: _isMarketplace = false,
 } = Astro.props;
 
 const copy = t(locale);
-const cityReady = settings?.city && settings.city !== 'SETUP_REQUIRED';
-const rawCity = cityReady ? settings!.city! : 'Rewari';
-const cityDisplay = locale === 'hi' && rawCity === 'Rewari' ? 'रेवाड़ी' : rawCity;
-const pincodeDisplay = settings?.facility_pincode || '123401';
 const phoneDisplay = settings?.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED' ? settings.contact_phone : '+919910055355';
 const whatsappDisplay = settings?.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED' ? settings.whatsapp_number : '+919910055355';
 const grievanceName = settings?.grievance_officer_name || 'Deepak Ola';
@@ -33,24 +29,16 @@ const isHi = locale === 'hi';
   <div class="container footer-content">
     <div class="footer-top">
       <div class="footer-brand-col">
-        <strong class="footer-brand-title">{isMarketplace ? 'HSR CNG Network' : businessName}</strong>
+        <strong class="footer-brand-title">HSR — CNG Testing Network</strong>
         <span class="footer-badge-tag">
-          {isMarketplace
-            ? locale === 'en'
-              ? 'Authorized PESO Marketplace'
-              : 'Verified PESO नेटवर्क'
-            : locale === 'en'
-              ? 'Precision Hydro Test Station'
-              : 'प्रमाणित हाइड्रो टेस्टिंग स्टेशन'}
+          {locale === 'en'
+            ? 'Verified PESO Testing Network'
+            : 'Verified PESO टेस्टिंग नेटवर्क'}
         </span>
         <p class="footer-brand-desc">
-          {isMarketplace
-            ? locale === 'en'
-              ? 'Compare verified PESO Form GCT CNG hydrotesting stations, transparent gate tariffs, and Mon–Fri booking windows.'
-              : 'प्रमाणित PESO फॉर्म GCT सीएनजी टेस्टिंग स्टेशन, पारदर्शी शुल्क और सोम–शुक्र स्लॉट की तुलना करें।'
-            : locale === 'en'
-              ? 'Certified 300-bar CNG cylinder hydrostatic stretch testing, brass compliance plate stamping, and instant PESO certification.'
-              : 'Verified 300-Bar CNG Cylinder Hydro Test, Brass Plate और डिजिटल Certificate।'}
+          {locale === 'en'
+            ? 'Compare verified PESO Form GCT CNG hydrotesting centres, gate tariffs, and Mon–Fri booking slots across Haryana & Delhi-NCR.'
+            : 'हरियाणा और दिल्ली-NCR में Verified PESO Form GCT CNG Testing स्टेशन, रेट और सोम–शुक्र स्लॉट की तुलना करें।'}
         </p>
       </div>
 
@@ -58,7 +46,7 @@ const isHi = locale === 'hi';
         <strong class="footer-heading">{locale === 'en' ? 'Pages & Services' : 'पेज व सेवाएँ'}</strong>
         <ul class="footer-nav-list">
           <li><a href={localeHref('/', locale)}>{copy.nav.home}</a></li>
-          <li><a href={localeHref('/hsr-plant/', locale)}>{locale === 'en' ? 'HSR Own Plant' : 'एचएसआर प्लांट'}</a></li>
+          <li><a href={localeHref('/hsr-plant/', locale)}>{locale === 'en' ? 'Rewari Flagship Hub' : 'रेवाड़ी फ्लैगशिप हब'}</a></li>
           <li><a href={localeHref('/services/', locale)}>{copy.nav.services}</a></li>
           <li><a href={localeHref('/how-it-works/', locale)}>{copy.nav.how}</a></li>
           <li><a href={localeHref('/contact/', locale)}>{copy.nav.contact}</a></li>
@@ -69,12 +57,11 @@ const isHi = locale === 'hi';
       <div class="footer-links-col">
         <strong class="footer-heading">{locale === 'en' ? 'Resources & Portals' : 'संसाधन व पोर्टल'}</strong>
         <ul class="footer-nav-list">
-          <li><a href={localeHref('/stations/', locale)}>{locale === 'en' ? 'Verified PESO Stations' : 'Verified PESO स्टेशन'}</a></li>
-          <li><a href={localeHref('/cng/cylinder-test/', locale)}>{copy.nav.findCng}</a></li>
+          <li><a href={localeHref('/stations/', locale)}>{locale === 'en' ? 'Hydrotesting Centres' : 'हाइड्रोटेस्टिंग केंद्र'}</a></li>
           <li><a href={localeHref('/cng/', locale)}>{locale === 'en' ? 'CNG Testing Guides' : 'CNG Testing गाइड'}</a></li>
           <li><a href={localeHref('/blog/', locale)}>{copy.nav.blog}</a></li>
           <li><a href="/user/">{copy.nav.customerPortal}</a></li>
-          <li><a href={localeHref('/#check-due-date', locale)}>{locale === 'en' ? 'Retest Due Checker' : 'Due Date चेक'}</a></li>
+          <li><a href={localeHref('/#due-check', locale)}>{locale === 'en' ? 'Check Due Date' : 'Due Date चेक करें'}</a></li>
         </ul>
       </div>
 
@@ -91,47 +78,19 @@ const isHi = locale === 'hi';
 
       <div class="footer-links-col">
         <strong class="footer-heading">
-          {isMarketplace
-            ? locale === 'en'
-              ? 'Platform & Grievance Desk'
-              : 'प्लेटफ़ॉर्म व शिकायत डेस्क'
-            : locale === 'en'
-              ? 'Station Details'
-              : 'स्टेशन विवरण'}
+          {locale === 'en'
+            ? 'Network & Grievance Desk'
+            : 'नेटवर्क व शिकायत डेस्क'}
         </strong>
-        {isMarketplace ? (
-          <>
-            <p class="footer-contact-item">
-              <strong>{locale === 'en' ? 'Grievance Officer:' : 'शिकायत अधिकारी:'}</strong> {grievanceName}
-            </p>
-            <p class="footer-contact-item">
-              <strong>{isHi ? 'ईमेल:' : 'Email:'}</strong> <a href={`mailto:${grievanceEmail}`}>{grievanceEmail}</a>
-            </p>
-          </>
-        ) : (
-          <>
-            <p class="footer-contact-item">
-              <strong>{isHi ? 'स्थान:' : 'Facility:'}</strong> {cityDisplay}, {isHi ? 'हरियाणा' : 'Haryana'} {pincodeDisplay}
-            </p>
-            <p class="footer-contact-item">
-              <strong>{isHi ? 'कार्य समय:' : 'Hours:'}</strong> {isHi ? 'सोम–शुक्र 09:00–18:00' : 'Mon–Fri 09:00–18:00'}
-            </p>
-          </>
-        )}
-        {settings?.google_maps_url && settings.google_maps_url !== 'SETUP_REQUIRED' && settings.google_maps_url.startsWith('https://') && !isMarketplace && (
-          <p class="footer-contact-item">
-            <a href={settings.google_maps_url} target="_blank" rel="noopener noreferrer">
-              {locale === 'en' ? 'Get Directions (Google Maps)' : 'रास्ता देखें (Google Maps)'}
-            </a>
-          </p>
-        )}
-        {settings?.google_review_url && settings.google_review_url !== 'SETUP_REQUIRED' && settings.google_review_url.startsWith('https://') && !isMarketplace && (
-          <p class="footer-contact-item">
-            <a href={settings.google_review_url} target="_blank" rel="noopener noreferrer">
-              {locale === 'en' ? 'Review Us on Google' : 'Google पर समीक्षा दें'}
-            </a>
-          </p>
-        )}
+        <p class="footer-contact-item">
+          <strong>{locale === 'en' ? 'Coverage:' : 'कवरेज:'}</strong> {locale === 'en' ? 'Haryana & Delhi-NCR (NH-48)' : 'हरियाणा और दिल्ली-NCR (NH-48)'}
+        </p>
+        <p class="footer-contact-item">
+          <strong>{locale === 'en' ? 'Grievance Officer:' : 'शिकायत अधिकारी:'}</strong> {grievanceName}
+        </p>
+        <p class="footer-contact-item">
+          <strong>{isHi ? 'ईमेल:' : 'Email:'}</strong> <a href={`mailto:${grievanceEmail}`}>{grievanceEmail}</a>
+        </p>
         <p class="footer-contact-item">
           <strong>{locale === 'en' ? 'Phone:' : 'फ़ोन:'}</strong> <a href={`tel:${phoneDisplay}`}>{phoneDisplay}</a>
         </p>

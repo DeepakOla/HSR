@@ -20,12 +20,12 @@ describe('Website Redesign & Inline Booking Verification', () => {
   it('verifies HomePage.astro implements the simplified trust architecture with DueDateChecker', async () => {
     const homeContent = await fs.readFile('src/components/HomePage.astro', 'utf-8');
     expect(homeContent).toContain('id="hero"');
-    expect(homeContent).toContain('Authorized Testing Station Network');
-    expect(homeContent).toContain('id="check-due-date"');
+    expect(homeContent).toContain('HSR — CNG Testing Network');
+    expect(homeContent).toContain('id="due-check"');
     expect(homeContent).toContain('DueDateChecker');
-    expect(homeContent).toContain('id="process"');
-    expect(homeContent).toContain('id="standards"');
-    expect(homeContent).toContain('id="location"');
+    expect(homeContent).toContain('id="how-hydrotesting"');
+    expect(homeContent).toContain('id="why-3-years"');
+    expect(homeContent).toContain('id="fleets"');
 
     // Dedicated booking page embeds InlineBooking
     const bookContent = await fs.readFile('src/pages/book.astro', 'utf-8');
