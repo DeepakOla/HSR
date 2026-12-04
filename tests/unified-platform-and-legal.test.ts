@@ -310,6 +310,55 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
     } as any);
     expect(createStRes.status).toBe(201);
 
+    const manualModeBeforeTimeout = await stationsPatch({
+      request: new Request('https://hsr.example/api/admin/stations/', {
+        method: 'PATCH',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          action: 'UPDATE_CAPACITY_MODE',
+          stationId: 'vsm-bilaspur',
+          bookingCapacityMode: 'MANUAL_APPROVAL',
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(manualModeBeforeTimeout.status).toBe(409);
+
+    const timeoutRes = await platformControlsPost({
+      request: new Request('https://hsr.example/api/admin/platform-controls/', {
+        method: 'POST',
+        headers: ownerHeaders,
+        body: JSON.stringify({ partner_approval_timeout_minutes: 45 }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(timeoutRes.status).toBe(200);
+    const manualModeWithTimeout = await stationsPatch({
+      request: new Request('https://hsr.example/api/admin/stations/', {
+        method: 'PATCH',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          action: 'UPDATE_CAPACITY_MODE',
+          stationId: 'vsm-bilaspur',
+          bookingCapacityMode: 'MANUAL_APPROVAL',
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(manualModeWithTimeout.status).toBe(200);
+    await stationsPatch({
+      request: new Request('https://hsr.example/api/admin/stations/', {
+        method: 'PATCH',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          action: 'UPDATE_CAPACITY_MODE',
+          stationId: 'vsm-bilaspur',
+          bookingCapacityMode: 'PREALLOCATED_HSR_QUOTA',
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+
     const listRes = await stationsGet({
       request: new Request('https://hsr.example/api/admin/stations/', { headers: ownerHeaders }),
       locals: makeLocals(db, activeServer),
@@ -426,7 +475,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
     } as any);
     expect(del2.status).toBe(409);
 
-    // Re-book freed slot, then backdate created_at by 30m and verify cron releases it + sets fee FAILED
+    // Re-book freed slot, then move its snapshotted deadline into the past.
     const thirdRes = await reserveSlotPost({
       request: new Request('https://hsr.example/api/booking/reserve-slot/', {
         method: 'POST',
@@ -446,7 +495,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
     expect(thirdRes.status).toBe(201);
     const thirdJson = (await thirdRes.json()) as any;
     await db
-      .prepare(`UPDATE station_bookings SET created_at = datetime('now', '-30 minutes') WHERE id = ?`)
+      .prepare(`UPDATE station_bookings SET hold_expires_at = datetime('now', '-1 minute') WHERE id = ?`)
       .bind(thirdJson.data.bookingId)
       .run();
 

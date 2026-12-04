@@ -159,6 +159,15 @@ const stations = await queryAll<any>(
               <input id="st-truck-fee" type="number" min="0" placeholder="Leave blank if not agreed" class="input" />
             </label>
           </div>
+          <label class="field">
+            <span>Booking Capacity Mode</span>
+            <select id="st-capacity-mode" class="input">
+              <option value="PREALLOCATED_HSR_QUOTA">Preallocated HSR quota (confirm within HSR allocation)</option>
+              <option value="LIVE_INVENTORY">Partner-maintained live availability</option>
+              <option value="MANUAL_APPROVAL">Manual approval (timeout must be configured)</option>
+            </select>
+            <small class="hint">HSR quotas are a separate committed allocation, not the station's full daily capacity. Walk-ins and direct station calls remain outside HSR allocation.</small>
+          </label>
           <div class="grid-3">
             <label class="field">
               <span>Actual Daily Capacity (Cylinders)</span>
@@ -209,7 +218,7 @@ const stations = await queryAll<any>(
                 <input id="st-slot-end" type="time" value="17:00" class="input" />
               </label>
               <label class="field">
-                <span>Max Vehicles / Day</span>
+                <span>Max HSR Vehicles / Slot</span>
                 <input id="st-slot-max-veh" type="number" min="1" placeholder="e.g. 5" class="input" />
               </label>
             </div>
@@ -422,6 +431,7 @@ const stations = await queryAll<any>(
         setVal('st-car-tariff', s.pricing_display_mode === 'CALL_FOR_PRICE' && s.car_station_tariff_inr === 0 ? '' : s.car_station_tariff_inr);
         setVal('st-truck-tariff', s.truck_station_tariff_per_cyl_inr);
         setVal('st-booking-consent', s.booking_consent || 'LISTED_ONLY');
+        setVal('st-capacity-mode', s.booking_capacity_mode || 'PREALLOCATED_HSR_QUOTA');
         setVal('st-car-fee', s.default_car_platform_fee_inr || '');
         setVal('st-truck-fee', s.default_truck_flat_platform_fee_inr || '');
         setVal('st-cap', s.daily_peso_cap_confirmed ? s.daily_peso_cap_cylinders : '');
@@ -493,6 +503,7 @@ const stations = await queryAll<any>(
         truckStationTariffPerCylInr: numOrNull('st-truck-tariff'),
         pricingDisplayMode: (document.getElementById('st-pricing-mode') as HTMLSelectElement | null)?.value || 'CALL_FOR_PRICE',
         bookingConsent: (document.getElementById('st-booking-consent') as HTMLSelectElement | null)?.value || 'LISTED_ONLY',
+        bookingCapacityMode: (document.getElementById('st-capacity-mode') as HTMLSelectElement | null)?.value || 'PREALLOCATED_HSR_QUOTA',
         defaultCarPlatformFeeInr: numOrNull('st-car-fee'),
         defaultTruckFlatPlatformFeeInr: numOrNull('st-truck-fee'),
         operatingHoursNotes: val('st-hours-notes') || null,

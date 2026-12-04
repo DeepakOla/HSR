@@ -66,6 +66,7 @@ const stationUpsertSchema = z
     verificationNotes: z.string().trim().max(500).nullable().optional(),
     pesoVerified: z.boolean().default(false),
     feeModel: z.enum(['CUSTOMER_PLATFORM_FEE', 'WHOLESALE_SPREAD', 'SAAS_SUBSCRIPTION']).default('CUSTOMER_PLATFORM_FEE'),
+    bookingCapacityMode: z.enum(['PREALLOCATED_HSR_QUOTA', 'LIVE_INVENTORY', 'MANUAL_APPROVAL']).optional(),
     defaultCarPlatformFeeInr: z.number().int().min(0).max(5000).nullable().optional(),
     defaultTruckPlatformFeePerCylInr: z.number().int().min(0).max(5000).nullable().optional(),
     defaultTruckFlatPlatformFeeInr: z.number().int().min(0).max(10000).nullable().optional(),
@@ -83,6 +84,7 @@ const patchSchema = z
     action: z.enum([
       'UPDATE_STATUS',
       'UPDATE_TARIFF',
+      'UPDATE_CAPACITY_MODE',
       'UPSERT_QUOTAS',
       'UPSERT_OVERRIDE',
       'ASSIGN_STAFF',
@@ -92,6 +94,7 @@ const patchSchema = z
     ]),
     stationId: z.string().trim().min(2).max(64).optional(),
     onboardingStatus: z.enum(['DRAFT', 'LISTED_UNCLAIMED', 'PARTNER_ACTIVE', 'PAUSED', 'SUSPENDED']).optional(),
+    bookingCapacityMode: z.enum(['PREALLOCATED_HSR_QUOTA', 'LIVE_INVENTORY', 'MANUAL_APPROVAL']).optional(),
     pesoLicenseNo: z.string().trim().max(80).nullable().optional(),
     pesoValidUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
     carStationTariffInr: z.number().int().min(0).max(100_000).optional(),
@@ -177,6 +180,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   const s = parsed.data;
+  if (s.bookingCapacityMode === 'MANUAL_APPROVAL') {
+    const approvalTimeout = await getDb({ locals } as any)
+      .prepare('SELECT partner_approval_timeout_minutes FROM platform_settings WHERE id = 1')
+      .first<{ partner_approval_timeout_minutes: number }>();
+    if (!approvalTimeout || approvalTimeout.partner_approval_timeout_minutes <= 0) {
+      return errorResponse(
+        'Configure a positive manual-approval response timeout before enabling this mode.',
+        409,
+        'MANUAL_APPROVAL_NOT_CONFIGURED'
+      );
+    }
+  }
   const todayIst = todayInIndia();
   if (s.onboardingStatus === 'PARTNER_ACTIVE') {
     if (!s.pesoLicenseNo || !s.pesoValidUntil || s.pesoValidUntil < todayIst) {
@@ -210,8 +225,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         car_station_tariff_inr, truck_station_tariff_per_cyl_inr, pricing_display_mode,
         booking_consent, google_maps_url, operating_hours_notes, verification_notes, peso_verified,
         fee_model, default_car_platform_fee_inr, default_truck_platform_fee_per_cyl_inr, default_truck_flat_platform_fee_inr,
-        is_sponsored, embed_allowed_origins, onboarding_status, is_owned_by_hsr, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        is_sponsored, embed_allowed_origins, onboarding_status, is_owned_by_hsr, booking_capacity_mode, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         legal_entity_name = excluded.legal_entity_name,
@@ -251,6 +266,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         embed_allowed_origins = excluded.embed_allowed_origins,
         onboarding_status = excluded.onboarding_status,
         is_owned_by_hsr = excluded.is_owned_by_hsr,
+        booking_capacity_mode = COALESCE(?, booking_capacity_mode),
         updated_at = datetime('now')`
     )
     .bind(
@@ -292,7 +308,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
       s.isSponsored ? 1 : 0,
       s.embedAllowedOrigins ?? null,
       s.onboardingStatus,
-      s.isOwnedByHsr ? 1 : 0
+      s.isOwnedByHsr ? 1 : 0,
+      s.bookingCapacityMode ?? 'PREALLOCATED_HSR_QUOTA',
+      s.bookingCapacityMode ?? null
     )
     .run();
 
@@ -502,6 +520,26 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
 
   const current = await db.prepare('SELECT * FROM stations WHERE id = ?').bind(p.stationId).first<any>();
   if (!current) return errorResponse('Station not found', 404, 'STATION_NOT_FOUND');
+
+  if (p.action === 'UPDATE_CAPACITY_MODE' && p.bookingCapacityMode) {
+    if (p.bookingCapacityMode === 'MANUAL_APPROVAL') {
+      const settings = await db
+        .prepare('SELECT partner_approval_timeout_minutes FROM platform_settings WHERE id = 1')
+        .first<{ partner_approval_timeout_minutes: number }>();
+      if (!settings || settings.partner_approval_timeout_minutes <= 0) {
+        return errorResponse(
+          'Configure a positive manual-approval response timeout before enabling this mode.',
+          409,
+          'MANUAL_APPROVAL_NOT_CONFIGURED'
+        );
+      }
+    }
+    await db
+      .prepare("UPDATE stations SET booking_capacity_mode = ?, updated_at = datetime('now') WHERE id = ?")
+      .bind(p.bookingCapacityMode, p.stationId)
+      .run();
+    return jsonResponse({ updated: true, stationId: p.stationId, bookingCapacityMode: p.bookingCapacityMode });
+  }
 
   if (p.action === 'UPDATE_STATUS' && p.onboardingStatus) {
     const licNo = p.pesoLicenseNo !== undefined ? p.pesoLicenseNo : current.peso_license_no;

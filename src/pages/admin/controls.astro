@@ -40,7 +40,7 @@ const fees = await queryAll<any>(
 
     <section class="card">
       <form id="controls-form" class="stack">
-        <div class="grid-3">
+        <div class="grid-4">
           <label class="field">
             <span>Global Marketplace Booking Switch</span>
             <select id="pc-enabled" class="input">
@@ -58,6 +58,11 @@ const fees = await queryAll<any>(
           <label class="field">
             <span>Unpaid Slot Hold Expiry (Minutes)</span>
             <input id="pc-expiry" type="number" min="5" max="120" value={settings?.pending_slot_expiry_minutes ?? 15} class="input" />
+          </label>
+          <label class="field">
+            <span>Manual Partner Response Timeout (Minutes)</span>
+            <input id="pc-partner-timeout" type="number" min="0" max="10080" value={settings?.partner_approval_timeout_minutes ?? 0} class="input" />
+            <small class="sub">0 disables manual-approval mode. Preallocated bookings never wait for partner approval.</small>
           </label>
         </div>
 
@@ -174,6 +179,7 @@ const fees = await queryAll<any>(
         booking_enabled: Number((document.getElementById('pc-enabled') as unknown as HTMLSelectElement | null)?.value ?? 1),
         gst_enabled: Number((document.getElementById('pc-gst') as unknown as HTMLSelectElement | null)?.value ?? 0),
         pending_slot_expiry_minutes: Number((document.getElementById('pc-expiry') as HTMLInputElement).value),
+        partner_approval_timeout_minutes: Number((document.getElementById('pc-partner-timeout') as HTMLInputElement).value),
         car_platform_fee_min_inr: Number((document.getElementById('pc-car-min') as HTMLInputElement).value),
         car_platform_fee_max_inr: Number((document.getElementById('pc-car-max') as HTMLInputElement).value),
         truck_flat_fee_inr: Number((document.getElementById('pc-truck-fee') as HTMLInputElement).value),
