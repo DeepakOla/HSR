@@ -1,6 +1,6 @@
 ---
-import LegalPolicyPage from '../../components/LegalPolicyPage.astro';
-import type { PolicySection } from '../../components/LegalPolicyPage.astro';
+import LegalPolicyPage from '../components/LegalPolicyPage.astro';
+import type { PolicySection } from '../components/LegalPolicyPage.astro';
 
 const sections: PolicySection[] = [
   {
@@ -46,7 +46,7 @@ const sections: PolicySection[] = [
   pageType="terms"
   title="Terms & Conditions"
   description="Terms and conditions governing PESO Rule 35 CNG cylinder hydrostatic testing appointments, vehicle preparation, cylinder condemnation rules, and booking usage."
-  canonicalPath="/en/terms/"
+  canonicalPath="/terms/"
   eyebrow="STATUTORY TERMS & CONDITIONS"
   intro="By booking a CNG cylinder hydrotesting appointment or using our compliance tools, you agree to the statutory testing protocol, safety preparation requirements, and transparent payment rules below."
   sections={sections}

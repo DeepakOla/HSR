@@ -83,7 +83,7 @@ import StaffLayout from '../../layouts/StaffLayout.astro';
                 <div style="padding: 0.5rem 0; border-bottom: 1px solid #cbd5e1;">
                   <div style="font-family: 'JetBrains Mono', monospace; font-weight: 700;">${v.display_reg_no || v.normalized_reg_no}</div>
                   <div style="font-size: 0.78rem; color: #64748b;">${v.vehicle_category} • Due: ${v.next_test_due_date || 'N/A'}</div>
-                  <a href="/en/book/?reg=${v.display_reg_no}" style="font-size: 0.75rem; color: #0284c7; font-weight: 700; text-decoration: none;">Book Retest →</a>
+                  <a href="/book/?reg=${v.display_reg_no}" style="font-size: 0.75rem; color: #0284c7; font-weight: 700; text-decoration: none;">Book Retest →</a>
                 </div>
               `).join('');
             } else {

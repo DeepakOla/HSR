@@ -1,6 +1,6 @@
 ---
-import LegalPolicyPage from '../../components/LegalPolicyPage.astro';
-import type { PolicySection } from '../../components/LegalPolicyPage.astro';
+import LegalPolicyPage from '../components/LegalPolicyPage.astro';
+import type { PolicySection } from '../components/LegalPolicyPage.astro';
 
 const sections: PolicySection[] = [
   {
@@ -37,7 +37,7 @@ const sections: PolicySection[] = [
   pageType="refund"
   title="Cancellation & Refund Policy"
   description="Clear refund timeline (5-7 business days), 12-hour free cancellation window, reciprocal station-fault 100% refund, and heavy truck slot no-show disclosures."
-  canonicalPath="/en/refund/"
+  canonicalPath="/refund/"
   eyebrow="CANCELLATION & REFUND SLA"
   intro="HSR separates platform fees cleanly from station testing charges and guarantees transparent cancellation windows, reciprocal station-side refunds, and 5-7 business day UPI reversal."
   sections={sections}

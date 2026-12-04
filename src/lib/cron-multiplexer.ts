@@ -53,7 +53,7 @@ export async function expirePendingStationSlots(db: D1Database): Promise<number>
       .bind(row.id)
       .run();
 
-    if ((transition.meta?.changes ?? 0) === 1) {
+    if ((transition.meta?.changes ?? 0) >= 1) {
       await db
         .prepare(
           `UPDATE booking_platform_fees

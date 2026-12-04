@@ -140,11 +140,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       category: 'METADATA',
       severity: 'LOW',
       rule: 'BILINGUAL_ALTERNATES',
-      issue: 'Hreflang tags correctly link English (/en/) and Hindi (/hi/) counterparts.',
+      issue: 'Hreflang tags correctly link English (/) and Hindi (/hi/) counterparts.',
       recommendation: 'Keep canonical self-references synchronized with current locale.',
       status: 'RESOLVED',
       type: 'AUTOMATED',
-      evidence: 'hreflang="en" and hreflang="hi" verified.',
+      evidence: 'hreflang="en-IN", hreflang="hi-IN", and x-default verified.',
       resolvedAt: new Date().toISOString(),
     });
   }

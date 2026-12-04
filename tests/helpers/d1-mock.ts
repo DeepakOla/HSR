@@ -1,5 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 export interface CreateMockD1Options {
@@ -163,28 +165,88 @@ export class MockD1Database implements D1Database {
   }
 }
 
+const SNAPSHOT_CACHE_SYMBOL = Symbol.for('hsr.d1.migrationSnapshotCache');
+const processStore = process as unknown as Record<symbol, unknown>;
+const MIGRATION_SNAPSHOT_CACHE: Map<string, Uint8Array> =
+  (processStore[SNAPSHOT_CACHE_SYMBOL] as Map<string, Uint8Array>) ??
+  ((processStore[SNAPSHOT_CACHE_SYMBOL] = new Map<string, Uint8Array>()) as Map<string, Uint8Array>);
+
+function getMigratedSnapshot(migrationsDir: string): Uint8Array | null {
+  if (!fs.existsSync(migrationsDir)) {
+    return null;
+  }
+
+  const resolvedDir = path.resolve(migrationsDir);
+  const files = fs
+    .readdirSync(resolvedDir)
+    .filter((file) => file.endsWith('.sql'))
+    .sort();
+
+  const fingerprint = files
+    .map((file) => {
+      const stat = fs.statSync(path.join(resolvedDir, file));
+      return `${file}:${stat.size}:${stat.mtimeMs}`;
+    })
+    .join('|');
+  const cacheKey = `${resolvedDir}::${fingerprint}`;
+
+  const cached = MIGRATION_SNAPSHOT_CACHE.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const cacheHash = crypto.createHash('sha256').update(cacheKey).digest('hex').slice(0, 24);
+  const diskCachePath = path.join(os.tmpdir(), `hsr-d1-snapshot-${cacheHash}.bin`);
+  try {
+    if (fs.existsSync(diskCachePath)) {
+      const diskBytes = fs.readFileSync(diskCachePath);
+      if (diskBytes.byteLength > 0) {
+        const snapshot = Uint8Array.from(diskBytes);
+        MIGRATION_SNAPSHOT_CACHE.set(cacheKey, snapshot);
+        return snapshot;
+      }
+    }
+  } catch {
+    // Ignore disk cache read errors and build snapshot in memory
+  }
+
+  const templateDb = new DatabaseSync(':memory:');
+  templateDb.exec('PRAGMA foreign_keys = ON;');
+  for (const file of files) {
+    const sql = fs.readFileSync(path.join(resolvedDir, file), 'utf8');
+    templateDb.exec(sql);
+  }
+
+  const snapshot = Uint8Array.from(templateDb.serialize());
+  templateDb.close();
+  MIGRATION_SNAPSHOT_CACHE.set(cacheKey, snapshot);
+
+  try {
+    const tmpWritePath = `${diskCachePath}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpWritePath, snapshot);
+    fs.renameSync(tmpWritePath, diskCachePath);
+  } catch {
+    // Non-fatal: in-process snapshot cache still holds the serialized DB
+  }
+
+  return snapshot;
+}
+
 /**
  * Creates a fresh, isolated in-memory D1 database with all migrations applied.
  */
 export function createMockD1(options: CreateMockD1Options = {}): MockD1Database {
   const rawDb = new DatabaseSync(':memory:');
-  rawDb.exec('PRAGMA foreign_keys = ON;');
 
   const applyMigrations = options.applyMigrations ?? true;
   if (applyMigrations) {
     const migrationsDir = options.migrationsDir ?? path.resolve(process.cwd(), 'migrations');
-    if (fs.existsSync(migrationsDir)) {
-      const files = fs
-        .readdirSync(migrationsDir)
-        .filter((file) => file.endsWith('.sql'))
-        .sort();
-
-      for (const file of files) {
-        const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
-        rawDb.exec(sql);
-      }
+    const snapshot = getMigratedSnapshot(migrationsDir);
+    if (snapshot) {
+      rawDb.deserialize(Uint8Array.from(snapshot));
     }
   }
 
+  rawDb.exec('PRAGMA foreign_keys = ON;');
   return new MockD1Database(rawDb);
 }

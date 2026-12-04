@@ -1,7 +1,7 @@
 ---
 import type { Locale } from '../lib/constants';
 import type { BusinessSettings } from '../lib/types';
-import { t } from '../lib/i18n';
+import { localeHref, t } from '../lib/i18n';
 
 interface Props {
   locale: Locale;
@@ -38,7 +38,7 @@ const isHi = locale === 'hi';
           {isMarketplace
             ? locale === 'en'
               ? 'Authorized PESO Marketplace'
-              : 'अधिकृत PESO मार्केटप्लेस'
+              : 'Verified PESO नेटवर्क'
             : locale === 'en'
               ? 'Precision Hydro Test Station'
               : 'प्रमाणित हाइड्रो टेस्टिंग स्टेशन'}
@@ -50,42 +50,42 @@ const isHi = locale === 'hi';
               : 'प्रमाणित PESO फॉर्म GCT सीएनजी टेस्टिंग स्टेशन, पारदर्शी शुल्क और सोम–शुक्र स्लॉट की तुलना करें।'
             : locale === 'en'
               ? 'Certified 300-bar CNG cylinder hydrostatic stretch testing, brass compliance plate stamping, and instant PESO certification.'
-              : 'प्रमाणित 300-बार सीएनजी सिलेंडर हाइड्रोस्टैटिक टेस्टिंग, पीतल अनुपालन प्लेट और डिजिटल प्रमाणपत्र।'}
+              : 'Verified 300-Bar CNG Cylinder Hydro Test, Brass Plate और डिजिटल Certificate।'}
         </p>
       </div>
 
       <div class="footer-links-col">
         <strong class="footer-heading">{locale === 'en' ? 'Pages & Services' : 'पेज व सेवाएँ'}</strong>
         <ul class="footer-nav-list">
-          <li><a href={`/${locale}/`}>{copy.nav.home}</a></li>
-          <li><a href="/hsr-plant/">{locale === 'en' ? 'HSR Own Plant' : 'एचएसआर प्लांट'}</a></li>
-          <li><a href={`/${locale}/services/`}>{copy.nav.services}</a></li>
-          <li><a href={`/${locale}/how-it-works/`}>{copy.nav.how}</a></li>
-          <li><a href={`/${locale}/contact/`}>{copy.nav.contact}</a></li>
-          <li><a href={`/${locale}/book/`}>{copy.actions.book}</a></li>
+          <li><a href={localeHref('/', locale)}>{copy.nav.home}</a></li>
+          <li><a href={localeHref('/hsr-plant/', locale)}>{locale === 'en' ? 'HSR Own Plant' : 'एचएसआर प्लांट'}</a></li>
+          <li><a href={localeHref('/services/', locale)}>{copy.nav.services}</a></li>
+          <li><a href={localeHref('/how-it-works/', locale)}>{copy.nav.how}</a></li>
+          <li><a href={localeHref('/contact/', locale)}>{copy.nav.contact}</a></li>
+          <li><a href={localeHref('/book/', locale)}>{copy.actions.book}</a></li>
         </ul>
       </div>
 
       <div class="footer-links-col">
         <strong class="footer-heading">{locale === 'en' ? 'Resources & Portals' : 'संसाधन व पोर्टल'}</strong>
         <ul class="footer-nav-list">
-          <li><a href="/stations/">{locale === 'en' ? 'Verified PESO Stations' : 'प्रमाणित PESO स्टेशन'}</a></li>
-          <li><a href="/cng/cylinder-test/">{copy.nav.findCng}</a></li>
-          <li><a href="/cng/">{locale === 'en' ? 'CNG Testing Guides' : 'सीएनजी टेस्टिंग गाइड'}</a></li>
-          <li><a href={`/${locale}/blog/`}>{copy.nav.blog}</a></li>
+          <li><a href={localeHref('/stations/', locale)}>{locale === 'en' ? 'Verified PESO Stations' : 'Verified PESO स्टेशन'}</a></li>
+          <li><a href={localeHref('/cng/cylinder-test/', locale)}>{copy.nav.findCng}</a></li>
+          <li><a href={localeHref('/cng/', locale)}>{locale === 'en' ? 'CNG Testing Guides' : 'CNG Testing गाइड'}</a></li>
+          <li><a href={localeHref('/blog/', locale)}>{copy.nav.blog}</a></li>
           <li><a href="/user/">{copy.nav.customerPortal}</a></li>
-          <li><a href={`/${locale}/#check-due-date`}>{locale === 'en' ? 'Retest Due Checker' : 'वैधता जाँच'}</a></li>
+          <li><a href={localeHref('/#check-due-date', locale)}>{locale === 'en' ? 'Retest Due Checker' : 'Due Date चेक'}</a></li>
         </ul>
       </div>
 
       <div class="footer-links-col">
-        <strong class="footer-heading">{locale === 'en' ? 'Policies & Compliance' : 'नीतियाँ एवं अनुपालन'}</strong>
+        <strong class="footer-heading">{locale === 'en' ? 'Policies & Compliance' : 'नियम और पॉलिसी'}</strong>
         <ul class="footer-nav-list">
-          <li><a href={`/${locale}/terms/`}>{locale === 'en' ? 'Terms & Conditions' : 'नियम व शर्तें'}</a></li>
-          <li><a href={`/${locale}/privacy/`}>{locale === 'en' ? 'Privacy Policy (DPDP)' : 'गोपनीयता नीति'}</a></li>
-          <li><a href={`/${locale}/refund/`}>{locale === 'en' ? 'Cancellation & Refund' : 'रद्दीकरण व रिफंड नीति'}</a></li>
-          <li><a href={`/${locale}/disclaimer/`}>{locale === 'en' ? 'Safety & Legal Disclaimer' : 'सुरक्षा अस्वीकरण'}</a></li>
-          <li><a href={`/${locale}/legal/grievance/`}>{locale === 'en' ? 'Grievance Officer (2026 Rules)' : 'शिकायत अधिकारी'}</a></li>
+          <li><a href={localeHref('/terms/', locale)}>{locale === 'en' ? 'Terms & Conditions' : 'नियम व शर्तें (Terms)'}</a></li>
+          <li><a href={localeHref('/privacy/', locale)}>{locale === 'en' ? 'Privacy Policy (DPDP)' : 'प्राइवेसी पॉलिसी (DPDP)'}</a></li>
+          <li><a href={localeHref('/refund/', locale)}>{locale === 'en' ? 'Cancellation & Refund' : 'कैंसिलेशन व रिफंड पॉलिसी'}</a></li>
+          <li><a href={localeHref('/disclaimer/', locale)}>{locale === 'en' ? 'Safety & Legal Disclaimer' : 'सेफ्टी व कानूनी डिस्क्लेमर'}</a></li>
+          <li><a href={localeHref('/legal/grievance/', locale)}>{locale === 'en' ? 'Grievance Officer (2026 Rules)' : 'शिकायत अधिकारी (Grievance Officer)'}</a></li>
         </ul>
       </div>
 
@@ -169,7 +169,7 @@ const isHi = locale === 'hi';
       <p class="footer-disclaimer">
         {locale === 'en'
           ? 'Gate testing charges are set independently by each authorized testing plant and paid directly at the station. Pre-booking fees are separate.'
-          : 'टेस्टिंग शुल्क प्रत्येक अधिकृत केंद्र द्वारा स्वतंत्र रूप से तय व वहीं देय होता है। ऑनलाइन स्लॉट पास शुल्क अलग है।'}
+          : 'टेस्टिंग फीस हर PESO स्टेशन खुद तय करता है और वहीं देय होती है। ऑनलाइन Slot Pass फीस अलग है।'}
       </p>
       <div class="footer-bottom-actions">
         <button

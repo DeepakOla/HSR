@@ -1,7 +1,7 @@
 ---
 import { getCollection, render } from 'astro:content';
-import BaseLayout from '../../../layouts/BaseLayout.astro';
-import { calculateReadingTime } from '../../../lib/reading-time';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { calculateReadingTime } from '../../lib/reading-time';
 
 export const prerender = true;
 
@@ -30,7 +30,7 @@ const formattedDate = post.data.pubDate.toLocaleDateString('en-IN', {
   locale="en"
   title={`${post.data.title} | HSR`}
   description={post.data.description}
-  canonicalPath={`/en/blog/${slug}/`}
+  canonicalPath={`/blog/${slug}/`}
   businessName="HSR"
 >
   <article class="section">
@@ -53,12 +53,12 @@ const formattedDate = post.data.pubDate.toLocaleDateString('en-IN', {
         },
         "mainEntityOfPage": {
           "@type": "WebPage",
-          "@id": `https://hsrcng.app/en/blog/${slug}/`
+          "@id": `https://hsrcng.app/blog/${slug}/`
         }
       })} />
 
       <div style="margin-bottom: 2rem;">
-        <a href="/en/blog/" style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; color: var(--color-steel-600); margin-bottom: 1rem; text-decoration: none; font-weight: 600;">
+        <a href="/blog/" style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; color: var(--color-steel-600); margin-bottom: 1rem; text-decoration: none; font-weight: 600;">
           ← Back to All Articles
         </a>
         <h1 style="font-size: clamp(1.8rem, 4vw, 2.75rem); line-height: 1.25; margin-bottom: 1rem;">
@@ -91,7 +91,7 @@ const formattedDate = post.data.pubDate.toLocaleDateString('en-IN', {
         <div style="display: flex; gap: 0.5rem; align-items: center;">
           <span style="font-weight: 600; font-size: 0.85rem; color: var(--color-slate-600);">Share:</span>
           <a
-            href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`${post.data.title} - https://hsrcng.app/en/blog/${slug}/`)}`}
+            href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`${post.data.title} - https://hsrcng.app/blog/${slug}/`)}`}
             target="_blank"
             rel="noopener noreferrer"
             class="btn btn-outline"
@@ -100,7 +100,7 @@ const formattedDate = post.data.pubDate.toLocaleDateString('en-IN', {
             WhatsApp
           </a>
           <a
-            href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(post.data.title)}&url=${encodeURIComponent(`https://hsrcng.app/en/blog/${slug}/`)}`}
+            href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(post.data.title)}&url=${encodeURIComponent(`https://hsrcng.app/blog/${slug}/`)}`}
             target="_blank"
             rel="noopener noreferrer"
             class="btn btn-outline"
@@ -132,7 +132,7 @@ const formattedDate = post.data.pubDate.toLocaleDateString('en-IN', {
         <p style="color: var(--color-slate-600); margin-bottom: 1.5rem;">
           Book your slot online to ensure safety compliance and prevent refueling refusal.
         </p>
-        <a href="/en/book/" class="btn btn-primary">
+        <a href="/book/" class="btn btn-primary">
           Book Testing Appointment
         </a>
       </div>

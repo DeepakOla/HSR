@@ -11,24 +11,31 @@ import FeedbackModal from '../../components/FeedbackModal.astro';
 import RetestDueLauncher from '../../components/home/RetestDueLauncher';
 import StationFinder from '../../components/stations/StationFinder';
 import FloatingWhatsApp from '../../components/FloatingWhatsApp.astro';
+import { localeHref, resolveRequestLocale } from '../../lib/i18n';
 import '../../styles/design-tokens.css';
 
+const locale = resolveRequestLocale(Astro.url, Astro.cookies);
+const hi = locale === 'hi';
 const db = getDb(Astro);
 const settings = await getBusinessSettings(db);
 const stations = await fetchPublicStations(db, settings);
 
-const businessName = settings.business_name_en || 'HSR Green Energy';
+const businessName = hi ? (settings.business_name_hi || 'HSR Green Energy') : (settings.business_name_en || 'HSR Green Energy');
 const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.city : 'Rewari';
 const contactPhone = settings.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED' ? settings.contact_phone : '';
 const whatsappNumber = settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED' ? settings.whatsapp_number : '';
 const brandLogo = settings.brand_logo_url || '/images/hsr-gauge-logo.jpg';
 
-const pageTitle = "Find Verified CNG Cylinder Hydro Testing Centres | Haryana & NCR | HSR";
-const pageDescription = "Compare PESO Form GCT authorized CNG cylinder hydrostatic testing centres across Haryana and NCR. Check 3-year retest due dates and avoid CNG pump refusals.";
+const pageTitle = hi
+  ? 'Verified CNG Cylinder Hydro Test सेंटर खोजें | हरियाणा व NCR | HSR'
+  : 'Find Verified CNG Cylinder Hydro Testing Centres | Haryana & NCR | HSR';
+const pageDescription = hi
+  ? 'हरियाणा और NCR में PESO Form GCT Verified CNG Cylinder Hydro Test सेंटर तुलना करें। 3-साल की Due Date चेक करें और CNG Pump पर गैस बंद होने से बचें।'
+  : 'Compare PESO Form GCT authorized CNG cylinder hydrostatic testing centres across Haryana and NCR. Check 3-year retest due dates and avoid CNG pump refusals.';
 const canonicalUrl = "https://hsrcng.app/cng/cylinder-test/";
 
 // Preload blog articles
-const allPosts = await getCollection('blog', ({ data }) => !data.draft && data.locale === 'en');
+const allPosts = await getCollection('blog', ({ data }) => !data.draft && data.locale === locale);
 allPosts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
 const articles = allPosts.slice(0, 3);
 
@@ -81,7 +88,7 @@ const structuredData = {
 };
 ---
 <!DOCTYPE html>
-<html lang="en">
+<html lang={locale}>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -285,41 +292,45 @@ const structuredData = {
   </style>
 </head>
 <body>
-  <SiteHeader locale="en" businessName={businessName} settings={settings} currentPath={Astro.url.pathname} isMarketplace={true} />
+  <SiteHeader locale={locale} businessName={businessName} settings={settings} currentPath={Astro.url.pathname} isMarketplace={true} />
 
   <!-- 2. HERO SECTION -->
   <section class="hero-section">
     <div class="hero-container">
-      <span class="hero-kicker">Rule 35 Statutory Hydrostatic Testing · {cityName} &amp; Haryana NCR</span>
+      <span class="hero-kicker">
+        {hi ? `Rule 35 CNG Hydro Test · ${cityName} व हरियाणा NCR` : `Rule 35 Statutory Hydrostatic Testing · ${cityName} & Haryana NCR`}
+      </span>
 
       <h1 class="hero-title">
-        <span class="hero-title-alert">Avoid CNG Pump Refusals</span>
-        <span class="hero-title-main">Find a Verified CNG Cylinder Testing Centre</span>
+        <span class="hero-title-alert">{hi ? 'CNG Pump पर गैस बंद होने से बचें' : 'Avoid CNG Pump Refusals'}</span>
+        <span class="hero-title-main">{hi ? 'Verified CNG Cylinder Hydro Test सेंटर खोजें' : 'Find a Verified CNG Cylinder Testing Centre'}</span>
       </h1>
 
       <p class="hero-subtitle">
-        Every CNG vehicle in India requires mandatory hydrostatic retesting every 3 years. Without an active compliance plate, CNG pumps will reject refueling. Compare PESO Form GCT authorized testing stations by vehicle suitability, confirmed tariff, and location.
+        {hi
+          ? 'हर CNG गाड़ी के लिए 3 साल में Hydro Test जरूरी है। वैलिड Brass Plate न होने पर CNG Pump गैस भरने से मना कर सकते हैं। अपनी गाड़ी, रेट और एरिया के हिसाब से Verified PESO Form GCT सेंटर चुनें।'
+          : 'Every CNG vehicle in India requires mandatory hydrostatic retesting every 3 years. Without an active compliance plate, CNG pumps will reject refueling. Compare PESO Form GCT authorized testing stations by vehicle suitability, confirmed tariff, and location.'}
       </p>
 
       <!-- PROMINENT ACTIONS -->
       <div class="hero-cta-group">
-        <a href="/stations/" class="btn btn-primary">
-          Browse Verified Testing Stations
+        <a href={localeHref('/stations/', locale)} class="btn btn-primary">
+          {hi ? 'Verified सेंटर देखें' : 'Browse Verified Testing Stations'}
         </a>
 
         <a href="#nearby-stations" class="btn btn-secondary">
-          Search Nearby Stations
+          {hi ? 'नज़दीकी सेंटर खोजें' : 'Search Nearby Stations'}
         </a>
 
         <div id="retest-checker">
-          <RetestDueLauncher client:idle locale="en" initialFlatAdvancePaise={null} />
+          <RetestDueLauncher client:idle locale={locale} initialFlatAdvancePaise={null} />
         </div>
       </div>
 
       <div>
         <a href="#demand-section" class="hero-ranked-strip">
-          <strong>Need a testing centre near you or managing a fleet?</strong>
-          <span>Tell us your town or WhatsApp our fleet desk</span>
+          <strong>{hi ? 'पास में कोई सेंटर नहीं दिख रहा या Fleet चलाते हैं?' : 'Need a testing centre near you or managing a fleet?'}</strong>
+          <span>{hi ? 'अपना शहर बताएं या Fleet डेस्क पर WhatsApp करें' : 'Tell us your town or WhatsApp our fleet desk'}</span>
         </a>
       </div>
     </div>
@@ -328,16 +339,18 @@ const structuredData = {
   <main>
     <!-- 3. NEARBY TESTING STATIONS DISCOVERY -->
     <section class="page-section" id="nearby-stations">
-      <span class="section-eyebrow">Verified PESO Form GCT Directory</span>
-      <h2 class="section-heading">Find a Verified Testing Centre Near You</h2>
+      <span class="section-eyebrow">{hi ? 'Verified PESO Form GCT डायरेक्टरी' : 'Verified PESO Form GCT Directory'}</span>
+      <h2 class="section-heading">{hi ? 'अपने पास Verified Hydro Test सेंटर खोजें' : 'Find a Verified Testing Centre Near You'}</h2>
       <p class="section-lead">
-        Compare verified PESO Form GCT testing facilities across Rewari, Manesar, Dharuhera, and Gurugram corridors. Distances shown are approximate estimates.
+        {hi
+          ? 'रेवाड़ी, मानेसर, धारूहेड़ा और गुरुग्राम कॉरिडोर के Verified PESO Form GCT सेंटर तुलना करें।'
+          : 'Compare verified PESO Form GCT testing facilities across Rewari, Manesar, Dharuhera, and Gurugram corridors. Distances shown are approximate estimates.'}
       </p>
 
       <StationFinder
         client:visible
         stations={stations}
-        locale="en"
+        locale={locale}
         showSearch={true}
         showGpsSort={true}
         deskPhone={contactPhone}
@@ -375,10 +388,12 @@ const structuredData = {
 
     <!-- 5. STARTING 8 POINTS: VISUAL SYSTEM ARCHITECTURE -->
     <section class="page-section" id="guide-steps">
-      <span class="section-eyebrow">8-Step Testing Workflow</span>
-      <h2 class="section-heading">How Testing Works from Arrival to Certificate</h2>
+      <span class="section-eyebrow">{hi ? '8-स्टेप Hydro Test प्रक्रिया' : '8-Step Testing Workflow'}</span>
+      <h2 class="section-heading">{hi ? 'गाड़ी आने से Certificate मिलने तक की प्रक्रिया' : 'How Testing Works from Arrival to Certificate'}</h2>
       <p class="section-lead">
-        4 customer booking steps followed by the certified 4-step testing laboratory workflow.
+        {hi
+          ? 'Booking के 4 आसान स्टेप्स और स्टेशन पर Verified 4-स्टेप Hydro Test प्रक्रिया।'
+          : '4 customer booking steps followed by the certified 4-step testing laboratory workflow.'}
       </p>
 
       <div class="guide-steps-grid">
@@ -450,34 +465,38 @@ const structuredData = {
 
     <!-- 6. INDEPENDENT STATION PRICING NOTE -->
     <section class="page-section" id="pricing-section">
-      <span class="section-eyebrow">Station Tariffs</span>
-      <h2 class="section-heading">How Hydrotesting Tariffs Work</h2>
+      <span class="section-eyebrow">{hi ? 'स्टेशन गेट रेट' : 'Station Tariffs'}</span>
+      <h2 class="section-heading">{hi ? 'Hydro Test फीस कैसे काम करती है' : 'How Hydrotesting Tariffs Work'}</h2>
       <p class="section-lead">
-        Each PESO Form GCT testing centre sets its own testing rate based on vehicle type and number of cylinders. Browse verified listings in the directory to see confirmed tariffs or call the station directly.
+        {hi
+          ? 'हर PESO Form GCT सेंटर गाड़ी के टाइप और सिलेंडर गिनती के हिसाब से अपना गेट रेट तय करता है। पक्के रेट देखने के लिए डायरेक्टरी देखें या स्टेशन पर कॉल करें।'
+          : 'Each PESO Form GCT testing centre sets its own testing rate based on vehicle type and number of cylinders. Browse verified listings in the directory to see confirmed tariffs or call the station directly.'}
       </p>
-      <a href="/stations/" class="btn btn-secondary">Compare Verified Stations</a>
+      <a href={localeHref('/stations/', locale)} class="btn btn-secondary">{hi ? 'Verified स्टेशन देखें' : 'Compare Verified Stations'}</a>
     </section>
 
     <!-- 7. EDUCATIONAL ARTICLES PREVIEWS -->
     <section class="page-section" id="articles-section">
-      <span class="section-eyebrow">Safety Knowledge & Compliance Guides</span>
-      <h2 class="section-heading">Essential CNG Cylinder Safety Articles</h2>
+      <span class="section-eyebrow">{hi ? 'सेफ्टी जानकारी व गाइड' : 'Safety Knowledge & Compliance Guides'}</span>
+      <h2 class="section-heading">{hi ? 'जरूरी CNG Cylinder सेफ्टी आर्टिकल्स' : 'Essential CNG Cylinder Safety Articles'}</h2>
       <p class="section-lead">
-        Learn why CNG pumps refuse fuel, when retesting is mandatory by law, and what happens during the 300 Bar water jacket stretch test.
+        {hi
+          ? 'जानें CNG Pump पर गैस क्यों रोकी जाती है, 3-साल वाला Hydro Test कब जरूरी है और 300 Bar टेस्ट में क्या होता है।'
+          : 'Learn why CNG pumps refuse fuel, when retesting is mandatory by law, and what happens during the 300 Bar water jacket stretch test.'}
       </p>
 
       <div class="articles-grid">
         {articles.map((post) => {
-          const cleanSlug = post.id.replace(/^en\//, '').replace(/\.(md|mdx)$/, '');
+          const cleanSlug = post.id.replace(/^(en|hi)\//, '').replace(/\.(md|mdx)$/, '');
           return (
             <article class="article-preview-card">
               <div>
-                <span style="font-size: 0.78rem; font-weight: 700; color: #ea580c;">Technical Guide</span>
+                <span style="font-size: 0.78rem; font-weight: 700; color: #ea580c;">{hi ? 'गाइड' : 'Technical Guide'}</span>
                 <h3>{post.data.title}</h3>
                 <p>{post.data.description}</p>
               </div>
-              <a href={`/en/blog/${cleanSlug}/`} class="article-link">
-                Read Full Guide
+              <a href={`${hi ? '/hi/blog/' : '/blog/'}${cleanSlug}/`} class="article-link">
+                {hi ? 'पूरी गाइड पढ़ें →' : 'Read Full Guide'}
               </a>
             </article>
           );
@@ -487,10 +506,12 @@ const structuredData = {
 
     <!-- 8. FREQUENTLY ASKED QUESTIONS -->
     <section class="page-section" id="faqs-section">
-      <span class="section-eyebrow">Consumer Knowledge Base</span>
-      <h2 class="section-heading">Frequently Asked Questions</h2>
+      <span class="section-eyebrow">{hi ? 'आम सवाल-जवाब' : 'Consumer Knowledge Base'}</span>
+      <h2 class="section-heading">{hi ? 'अक्सर पूछे जाने वाले सवाल (FAQs)' : 'Frequently Asked Questions'}</h2>
       <p class="section-lead">
-        Important regulatory and procedural information regarding automotive CNG cylinder hydro testing.
+        {hi
+          ? 'CNG Cylinder Hydro Test और PESO नियमों से जुड़ी जरूरी जानकारी।'
+          : 'Important regulatory and procedural information regarding automotive CNG cylinder hydro testing.'}
       </p>
 
       <div style="display: flex; flex-direction: column; gap: 1rem; max-width: 860px; margin: 0 auto;">
@@ -526,7 +547,7 @@ const structuredData = {
             How do online bookings and phone enquiries work?
           </h3>
           <p style="font-size: 0.88rem; color: #475569; line-height: 1.5;">
-            Partner stations that enable online slot booking allow you to reserve an arrival window directly (with a 12-hour free cancellation window and 100% refund on station-side cancellation per our <a href="/en/refund/" style="color: #ea580c; font-weight: 600;">Refund Policy</a>). Other verified directory stations can be called or messaged on WhatsApp directly.
+            Partner stations that enable online slot booking allow you to reserve an arrival window directly (with a 12-hour free cancellation window and 100% refund on station-side cancellation per our <a href={localeHref('/refund/', locale)} style="color: #ea580c; font-weight: 600;">Refund Policy</a>). Other verified directory stations can be called or messaged on WhatsApp directly.
           </p>
         </div>
 
@@ -542,14 +563,15 @@ const structuredData = {
     </section>
   </main>
 
-  <SiteFooter locale="en" businessName={businessName} settings={settings} isMarketplace={true} />
-  <ComplianceModal locale="en" bookUrl="/stations/" />
-  <FeedbackModal locale="en" />
+  <SiteFooter locale={locale} businessName={businessName} settings={settings} isMarketplace={true} />
+  <ComplianceModal locale={locale} bookUrl={localeHref('/stations/', locale)} />
+  <FeedbackModal locale={locale} />
 
   <FloatingWhatsApp
     whatsappNumber={whatsappNumber}
     contactPhone={contactPhone}
     businessName={businessName}
+    locale={locale}
     showFloating={settings.show_floating_whatsapp ?? 1}
   />
 

@@ -827,7 +827,7 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
       .bind(bookingId),
   ]);
 
-  if ((cancelResults[0]?.meta?.changes ?? 0) !== 1) {
+  if ((cancelResults[0]?.meta?.changes ?? 0) < 1) {
     return errorResponse('Booking was concurrently modified and already finalized.', 409, 'ALREADY_FINALIZED');
   }
 

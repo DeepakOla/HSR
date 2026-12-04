@@ -14,6 +14,7 @@ import {
   Tag,
 } from 'lucide-react';
 import type { Locale } from '../../lib/constants';
+import { localeHref } from '../../lib/i18n';
 import { DEFAULT_CONTACT_WHATSAPP } from '../../lib/booking-wizard-helpers';
 
 const RetestDueModal = lazy(() => import('./RetestDueModal'));
@@ -36,7 +37,7 @@ interface DueDateCheckerProps {
   initialFlatAdvancePaise?: number | null;
 }
 
-export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, stationPhone, initialFlatAdvancePaise }: DueDateCheckerProps) {
+export default function DueDateChecker({ locale, bookUrl = localeHref('/book/', locale), stationPhone, initialFlatAdvancePaise }: DueDateCheckerProps) {
   const hindi = locale === 'hi';
   const [queryInput, setQueryInput] = useState<string>('');
   const [manualDate, setManualDate] = useState<string>('');
@@ -132,7 +133,7 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
 
     const clean = queryInput.trim();
     if (!clean) {
-      setError(hindi ? 'कृपया वाहन पंजीकरण संख्या या 10-अंकों का मोबाइल नंबर दर्ज करें।' : 'Please enter vehicle registration number or 10-digit mobile number.');
+      setError(hindi ? 'कृपया गाड़ी नंबर (RC Number) या 10 अंकों का मोबाइल नंबर डालें।' : 'Please enter vehicle registration number or 10-digit mobile number.');
       return;
     }
 
@@ -145,7 +146,7 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
     } else {
       const cleanReg = clean.toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (cleanReg.length < 5) {
-        setError(hindi ? 'कृपया मान्य वाहन पंजीकरण संख्या दर्ज करें (उदा. HR26AB1234)।' : 'Please enter a valid vehicle registration number (e.g. HR26AB1234).');
+        setError(hindi ? 'कृपया सही गाड़ी नंबर (RC) डालें (जैसे HR26AB1234)।' : 'Please enter a valid vehicle registration number (e.g. HR26AB1234).');
         return;
       }
       queryParams.set('regNumber', cleanReg);
@@ -258,7 +259,7 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
                 <span>{hindi ? 'वैधता जाँच' : 'Retest Due Checker'}</span>
               </span>
               <h3 className="checker-title-compact">
-                {hindi ? 'सीएनजी सिलेंडर रीटेस्ट ड्यू-डेट' : 'Check CNG Cylinder Retest Due Date'}
+                {hindi ? 'CNG Cylinder Retest Due Date चेक करें' : 'Check CNG Cylinder Retest Due Date'}
               </h3>
             </div>
             <span className="checker-subtext-inline">
@@ -276,7 +277,7 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
                   required
                   placeholder={
                     hindi
-                      ? 'वाहन पंजीकरण संख्या या फोन नंबर (Multi-Vehicle)'
+                      ? 'गाड़ी नंबर (RC) या मोबाइल नंबर (Multi-Vehicle)'
                       : 'Vehicle Registration Number or Phone number (Multi-Vehicle)'
                   }
                   value={queryInput}
@@ -443,7 +444,7 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
                   <span>{hindi ? 'तारीख खोजने में सहायता लें (₹200 वाउचर)' : 'Help me find my due date (₹200 Voucher)'}</span>
                 </button>
                 <a href={bookUrl} className="btn btn-primary">
-                  {hindi ? 'नया स्लॉट बुक करें' : 'Book Appointment Slot'}
+                  {hindi ? 'नया Slot बुक करें' : 'Book Appointment Slot'}
                 </a>
               </div>
             </div>
@@ -498,7 +499,7 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
                     </div>
                     {rec.certificateReference && (
                       <div className="detail-item">
-                        <span className="detail-label">{hindi ? 'प्रमाणपत्र संदर्भ' : 'Certificate Ref'}</span>
+                        <span className="detail-label">{hindi ? 'Certificate नंबर' : 'Certificate Ref'}</span>
                         <span className="detail-val font-mono-num">{rec.certificateReference}</span>
                       </div>
                     )}
@@ -509,12 +510,12 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
                       <div className="urgent-refill-alert">
                         <span>
                           {isOverdue
-                            ? (hindi ? 'आपका सिलेंडर रीटेस्ट ओवरड्यू है। सीएनजी पंप पर गैस भरने से इंकार किया जा सकता है।' : 'Your cylinder testing is overdue. CNG fuel stations may refuse refilling.')
+                            ? (hindi ? 'आपका Cylinder Hydro Test Overdue है। CNG Pump पर गैस भरने से मना किया जा सकता है।' : 'Your cylinder testing is overdue. CNG fuel stations may refuse refilling.')
                             : (hindi ? 'आपका परीक्षण जल्द ही देय है। पंप पर असुविधा से बचने के लिए समय पूर्व बुक करें।' : 'Testing is due shortly. Book in advance to avoid refilling disruption.')}
                         </span>
                         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.5rem', alignItems: 'center' }}>
                           <a href={bookUrl} className="btn btn-primary result-book-btn">
-                            {hindi ? 'तुरंत स्लॉट बुक करें' : 'Book Testing Appointment'}
+                            {hindi ? 'तुरंत Slot बुक करें' : 'Book Testing Appointment'}
                           </a>
                           <button
                             type="button"
@@ -528,10 +529,10 @@ export default function DueDateChecker({ locale, bookUrl = `/${locale}/book/`, s
                       </div>
                     ) : (
                       <div className="valid-safe-bar">
-                        <span>{hindi ? 'आपका सीएनजी सिलेंडर वर्तमान में वैधानिक मानकों के अनुसार प्रमाणित है।' : 'Your CNG cylinder is currently certified and compliant with safety norms.'}</span>
+                        <span>{hindi ? 'आपका CNG Cylinder अभी नियमों के अनुसार वैलिड और सेफ है।' : 'Your CNG cylinder is currently certified and compliant with safety norms.'}</span>
                         <a href={bookUrl} className="btn btn-outline" style={{ background: '#ffffff' }}>
                           <Calendar size={16} strokeWidth={2} aria-hidden="true" />
-                          <span>{hindi ? 'अग्रिम में स्लॉट बुक करें' : 'Schedule Future Test'}</span>
+                          <span>{hindi ? 'एडवांस में Slot बुक करें' : 'Schedule Future Test'}</span>
                         </a>
                       </div>
                     )}

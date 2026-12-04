@@ -1,8 +1,10 @@
 ---
-import BaseLayout from '../../../layouts/BaseLayout.astro';
-import CustomerStatusView from '../../../components/status/CustomerStatusView';
-import { getDb, getBusinessSettings } from '../../../lib/db';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import CustomerStatusView from '../../components/status/CustomerStatusView';
+import { getDb, getBusinessSettings } from '../../lib/db';
+import { resolveRequestLocale } from '../../lib/i18n';
 
+const locale = resolveRequestLocale(Astro.url, Astro.cookies);
 const db = getDb(Astro);
 const settings = await getBusinessSettings(db);
 const booking = Astro.url.searchParams.get('booking') ?? '';
@@ -17,13 +19,25 @@ if (booking && token) {
   }
 }
 const cityName = settings.city !== 'SETUP_REQUIRED' ? settings.city : 'Rewari';
+const businessName = locale === 'hi' ? settings.business_name_hi : settings.business_name_en;
 ---
 
-<BaseLayout locale="en" title="Booking & Cylinder Status" description="Track your CNG cylinder hydro testing appointment, testing progress, and compliance certificate." canonicalPath="/en/status/" businessName={settings.business_name_en} settings={settings}>
+<BaseLayout
+  locale={locale}
+  title={locale === 'hi' ? 'Booking aur Cylinder Status' : 'Booking & Cylinder Status'}
+  description={
+    locale === 'hi'
+      ? 'Apni CNG cylinder Hydro Test booking, station progress aur Certificate status check karein.'
+      : 'Track your CNG cylinder hydro testing appointment, testing progress, and compliance certificate.'
+  }
+  canonicalPath="/status/"
+  businessName={businessName}
+  settings={settings}
+>
   <section class="section" style="padding-top: 1.5rem;">
     <CustomerStatusView
       client:load
-      locale="en"
+      locale={locale}
       initialBooking={booking}
       initialToken={token}
       initialData={data}

@@ -1,6 +1,9 @@
 ---
 import CustomerLayout from '../../layouts/CustomerLayout.astro';
 import InlineBooking from '../../components/booking/InlineBooking';
+import { resolveRequestLocale } from '../../lib/i18n';
+
+const locale = resolveRequestLocale(Astro.url, Astro.cookies);
 ---
 
 <CustomerLayout title="Book Testing Appointment | HSR Technical Services" activeNav="overview" breadcrumb="Book test">
@@ -14,6 +17,6 @@ import InlineBooking from '../../components/booking/InlineBooking';
   </div>
 
   <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 2rem;">
-    <InlineBooking client:load locale="en" />
+    <InlineBooking client:load locale={locale} />
   </div>
 </CustomerLayout>

@@ -1,6 +1,6 @@
 ---
-import LegalPolicyPage from '../../components/LegalPolicyPage.astro';
-import type { PolicySection } from '../../components/LegalPolicyPage.astro';
+import LegalPolicyPage from '../components/LegalPolicyPage.astro';
+import type { PolicySection } from '../components/LegalPolicyPage.astro';
 
 const sections: PolicySection[] = [
   {
@@ -35,7 +35,7 @@ const sections: PolicySection[] = [
   pageType="disclaimer"
   title="Statutory & Technical Safety Disclaimer"
   description="Technical limitations of 300-bar CNG cylinder hydrostatic testing, PESO Form GCT portal verification, and marketplace intermediary disclosures."
-  canonicalPath="/en/disclaimer/"
+  canonicalPath="/disclaimer/"
   eyebrow="TECHNICAL & STATUTORY DISCLAIMER"
   intro="Important statutory safety disclosures regarding 300-bar hydrostatic testing limits, pre-existing cylinder fatigue, and independent partner station operations."
   sections={sections}

@@ -1,6 +1,6 @@
 ---
-import LegalPolicyPage from '../../components/LegalPolicyPage.astro';
-import type { PolicySection } from '../../components/LegalPolicyPage.astro';
+import LegalPolicyPage from '../components/LegalPolicyPage.astro';
+import type { PolicySection } from '../components/LegalPolicyPage.astro';
 
 const sections: PolicySection[] = [
   {
@@ -41,7 +41,7 @@ const sections: PolicySection[] = [
   pageType="privacy"
   title="Privacy Policy (DPDP Act 2023)"
   description="How HSR collects, secures, limits, and retains vehicle registration, phone numbers, and PESO Form GCT hydrostatic test data under India's DPDP Act 2023."
-  canonicalPath="/en/privacy/"
+  canonicalPath="/privacy/"
   eyebrow="DATA PRIVACY & DPDP COMPLIANCE"
   intro="We respect your personal and fleet data. Information collected for CNG cylinder hydrotesting appointments is handled strictly under India's Digital Personal Data Protection Act, 2023 and statutory PESO safety retention mandates."
   sections={sections}

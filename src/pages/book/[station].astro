@@ -75,7 +75,7 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
     <div class="container checkout-shell">
       <div class="disclosure-card">
         <span class="eyebrow">
-          {hi ? 'विक्रेता एवं PESO लाइसेंस प्रकटीकरण (ई-कॉमर्स नियम 2026)' : 'SELLER & PESO LICENSE DISCLOSURE (E-COMMERCE RULES 2026)'}
+          {hi ? 'स्टेशन और PESO लाइसेंस जानकारी (ई-कॉमर्स नियम 2026)' : 'SELLER & PESO LICENSE DISCLOSURE (E-COMMERCE RULES 2026)'}
         </span>
         <h1>{station.name}</h1>
         <p class="sub">{station.legal_entity_name || station.name} &bull; {station.address_line}, {station.district}</p>
@@ -144,12 +144,12 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
               </label>
               <label class="field">
                 <span>{hi ? 'सिलेंडर संख्या (1–6 सेल्फ-सर्विस) *' : 'Cylinders (1–6 Self-Service) *'}</span>
-                <input type="number" id="ms-cyls" min="1" max="12" value="1" required class="input" />
+                <input type="number" id="ms-cyls" min="1" max="6" value="1" required class="input" />
                 <small id="ms-cyl-concierge-note" hidden style="color: #b45309; font-weight: 600;">
                   {hi ? (
                     <>7–12 सिलेंडर के लिए <a href="/hi/#book-cng">फ्लीट/फोन सहायता</a> या कॉल का उपयोग करें।</>
                   ) : (
-                    <>7–12 cylinders require <a href="/en/#book-cng">HSR Fleet / Phone Concierge</a> assistance.</>
+                    <>7–12 cylinders require <a href="/#book-cng">HSR Fleet / Phone Concierge</a> assistance.</>
                   )}
                 </small>
               </label>
@@ -197,7 +197,7 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
             </div>
             <div class="grid-3">
               <label class="field">
-                <span>{hi ? 'वाहन पंजीकरण संख्या *' : 'Vehicle Reg No. *'}</span>
+                <span>{hi ? 'गाड़ी नंबर (RC) *' : 'Vehicle Reg No. *'}</span>
                 <input type="text" id="ms-reg" required placeholder="HR47X1234" class="input uppercase mono" />
               </label>
               <label class="field">
@@ -220,34 +220,34 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
               <span>
                 {hi ? (
                   <>
-                    मैं पुष्टि करता हूँ कि मेरा वाहन लगभग खाली CNG टैंक (&lt;10% दबाव — आखिरी 5 किमी पेट्रोल पर) और मूल RC के साथ पहुँचेगा, और मैं{' '}
+                    मैं कन्फर्म करता हूँ कि मेरी गाड़ी खाली CNG टैंक (&lt;10% प्रेशर — आखिरी 5 किमी पेट्रोल पर) और असली RC के साथ आएगी, और मैं{' '}
                     <a href="/hi/terms/">नियम व शर्तें</a>,{' '}
-                    <a href="/hi/refund/">12-घंटे निःशुल्क रद्दीकरण व स्टेशन त्रुटि पर 100% रिफंड नीति</a>{' '}
+                    <a href="/hi/refund/">12 घंटे पहले फ्री कैंसिलेशन और स्टेशन की गलती पर 100% रिफंड पॉलिसी</a>{' '}
                     {hasPaidTruckFee ? (
-                      <>(पेड भारी ट्रक स्लॉट पर लागू होने पर &#8377;{effectiveNoshowShare} लेट नो-शो स्टेशन विभाजन सहित)</>
+                      <>(पेड हेवी ट्रक Slot पर लागू होने पर &#8377;{effectiveNoshowShare} लेट नो-शो स्टेशन हिस्सा सहित)</>
                     ) : (
-                      <>(₹0 HSR ऑनलाइन शुल्क — कोई नो-शो शुल्क कटौती नहीं)</>
+                      <>(₹0 HSR ऑनलाइन फीस — कोई नो-शो कटौती नहीं)</>
                     )}
-                    , तथा <a href="/hi/legal/grievance/">शिकायत अधिकारी</a> विवरण स्वीकार करता हूँ।
+                    , और <a href="/hi/legal/grievance/">शिकायत अधिकारी</a> विवरण स्वीकार करता हूँ।
                   </>
                 ) : (
                   <>
                     I confirm my vehicle tank will arrive nearly empty (&lt;10% CNG pressure) with original RC, accept the{' '}
-                    <a href="/en/terms/">Terms</a>,{' '}
-                    <a href="/en/refund/">12-hour free cancellation &amp; reciprocal 100% station-fault refund policy</a>{' '}
+                    <a href="/terms/">Terms</a>,{' '}
+                    <a href="/refund/">12-hour free cancellation &amp; reciprocal 100% station-fault refund policy</a>{' '}
                     {hasPaidTruckFee ? (
                       <>(and &#8377;{effectiveNoshowShare} late heavy-truck no-show station split where applicable on paid truck slots)</>
                     ) : (
                       <>(₹0 HSR online fee — no online no-show fee deduction)</>
                     )}
-                    , and note the <a href="/en/legal/grievance/">Grievance Officer</a> contact.
+                    , and note the <a href="/legal/grievance/">Grievance Officer</a> contact.
                   </>
                 )}
               </span>
             </label>
 
             <button type="submit" class="btn-primary" style="margin-top: 0.75rem; width: 100%;">
-              {hi ? 'स्टेशन स्लॉट आरक्षण पक्का करें' : 'Confirm Multi-Station Slot Reservation'}
+              {hi ? 'Station Slot Booking पक्की करें' : 'Confirm Multi-Station Slot Reservation'}
             </button>
           </section>
 
@@ -300,16 +300,36 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
       if (elHsrLabel) elHsrLabel.textContent = isHi ? `अलग ${activeFeeLabel}:` : `Separate ${activeFeeLabel}:`;
     };
 
+    let slotFetchSeq = 0;
+    let slotFetchController: AbortController | null = null;
+
     const loadSlots = async () => {
       if (!form || !dateInput || !slotSel) return;
+      const mySeq = ++slotFetchSeq;
+      if (slotFetchController) {
+        slotFetchController.abort();
+      }
+      slotFetchController = new AbortController();
       const stId = form.dataset.station || '';
       const d = dateInput.value;
       const reqCyls = Math.min(12, Math.max(1, Math.round(Number(cylInput?.value || 1))));
       slotSel.innerHTML = `<option value="">${isHi ? 'कार्यदिवस स्लॉट लोड हो रहे हैं...' : 'Loading weekday quotas...'}</option>`;
-      const res = await fetch(
-        `/api/booking/reserve-slot/?stationId=${encodeURIComponent(stId)}&date=${encodeURIComponent(d)}&cylinderCount=${encodeURIComponent(String(reqCyls))}`
-      );
-      const json: any = await res.json();
+      let json: any;
+      try {
+        const res = await fetch(
+          `/api/booking/reserve-slot/?stationId=${encodeURIComponent(stId)}&date=${encodeURIComponent(d)}&cylinderCount=${encodeURIComponent(String(reqCyls))}`,
+          { signal: slotFetchController.signal }
+        );
+        if (mySeq !== slotFetchSeq) return;
+        json = await res.json();
+      } catch (err: any) {
+        if (err?.name === 'AbortError' || mySeq !== slotFetchSeq) return;
+        slotSel.innerHTML = `<option value="">${
+          isHi ? 'स्लॉट लोड करने में समस्या हुई' : 'Unable to load open slots right now'
+        }</option>`;
+        return;
+      }
+      if (mySeq !== slotFetchSeq) return;
       const slots: any[] = json?.data?.slots || [];
       const cls = classSel?.value || 'CAR';
       const matching = slots.filter(

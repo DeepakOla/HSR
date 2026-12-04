@@ -15,9 +15,9 @@ import { POST as createHoldPost } from '../src/pages/api/booking/create-hold';
 describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', () => {
   describe('Pillar 1: Security Headers & Middleware Isolation', () => {
     it('injects standard defensive security headers on all responses', async () => {
-      const request = new Request('https://hsr.example/en/');
+      const request = new Request('https://hsr.example/');
       const context: any = {
-        url: new URL('https://hsr.example/en/'),
+        url: new URL('https://hsr.example/'),
         request,
         cookies: {
           get: vi.fn(),
@@ -44,10 +44,10 @@ describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', 
 
     it('injects X-Robots-Tag: noindex, nofollow on preview and dev hostnames', async () => {
       const previewHosts = [
-        'https://hsr-preview.workers.dev/en/',
+        'https://hsr-preview.workers.dev/',
         'https://branch-preview.hsr.pages.dev/hi/',
-        'http://localhost:4321/en/',
-        'http://127.0.0.1:8787/en/',
+        'http://localhost:4321/',
+        'http://127.0.0.1:8787/',
       ];
 
       for (const urlStr of previewHosts) {
@@ -66,7 +66,7 @@ describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', 
     });
 
     it('does not inject X-Robots-Tag on production custom domain or configured workers.dev production host', async () => {
-      for (const prodUrl of ['https://hsrtesting.in/en/', 'https://hsr.kumardeepakola.workers.dev/en/']) {
+      for (const prodUrl of ['https://hsrtesting.in/', 'https://hsr.kumardeepakola.workers.dev/']) {
         const url = new URL(prodUrl);
         const context: any = {
           url,

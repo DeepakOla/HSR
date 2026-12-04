@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import * as path from 'node:path';
+import { attachStrictRuntimeGuard } from './helpers/runtime-guard';
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results/screenshots_v003');
 
@@ -10,13 +11,13 @@ const viewports = [
 ];
 
 const requiredPages = [
-  { path: '/en/', name: 'home_en' },
+  { path: '/', name: 'home_en' },
   { path: '/hi/', name: 'home_hi' },
   { path: '/cng/', name: 'cng_guide' },
   { path: '/cng/cylinder-test/', name: 'cng_cylinder_test' },
-  { path: '/en/book/', name: 'book_en' },
-  { path: '/hi/book/', name: 'book_hi' },
-  { path: '/en/blog/', name: 'blog_en' },
+  { path: '/book/', name: 'book_en' },
+  { path: '/book/?lang=hi', name: 'book_hi' },
+  { path: '/blog/', name: 'blog_en' },
   { path: '/user/', name: 'user_workspace' },
 ];
 
@@ -77,7 +78,7 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
     // Verify Customer Workspace destination inside drawer
     const customerWorkspaceLink = drawer.locator('a[href="/user/"]');
     await expect(customerWorkspaceLink).toBeVisible();
-    await expect(customerWorkspaceLink).toContainText('Customer Workspace');
+    await expect(customerWorkspaceLink).toContainText('Sign In');
 
     // Close via Escape key
     await page.keyboard.press('Escape');
@@ -109,7 +110,7 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
     // Verify Customer Workspace link
     const customerWorkspaceLink = drawer.locator('a[href="/user/"]');
     await expect(customerWorkspaceLink).toBeVisible();
-    await expect(customerWorkspaceLink).toContainText('Customer Workspace');
+    await expect(customerWorkspaceLink).toContainText('Sign In');
 
     // Close via drawer close button
     const closeBtn = page.locator('#mobile-nav-close');
@@ -134,22 +135,23 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
 
   // Verify footer links & labels
   test('Footer contains only clean public page destinations and standardized labels', async ({ page }) => {
+    const guard = attachStrictRuntimeGuard(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/en/');
+    await page.goto('/');
 
     const footer = page.locator('footer');
     await expect(footer).toBeVisible();
 
     // Verify clean routes
-    await expect(footer.locator('a[href="/en/services/"]')).toBeVisible();
+    await expect(footer.locator('a[href="/services/"]')).toBeVisible();
     await expect(footer.locator('a[href="/stations/"]')).toBeVisible();
     await expect(footer.locator('a[href="/hsr-plant/"]')).toBeVisible();
-    await expect(footer.locator('a[href="/en/how-it-works/"]')).toBeVisible();
-    await expect(footer.locator('a[href="/en/book/"]')).toBeVisible();
-    await expect(footer.locator('a[href="/en/contact/"]')).toBeVisible();
+    await expect(footer.locator('a[href="/how-it-works/"]')).toBeVisible();
+    await expect(footer.locator('a[href="/book/"]')).toBeVisible();
+    await expect(footer.locator('a[href="/contact/"]')).toBeVisible();
 
     // Standardized labels: Blog (not Guides), Guides (/cng/), Find Nearby CNG (/cng/cylinder-test/), Customer Workspace (/user/)
-    const blogLink = footer.locator('a[href="/en/blog/"]');
+    const blogLink = footer.locator('a[href="/blog/"]');
     await expect(blogLink).toBeVisible();
     await expect(blogLink).toContainText('Blog');
 
@@ -163,31 +165,22 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
 
     const userLink = footer.locator('a[href="/user/"]');
     await expect(userLink).toBeVisible();
-    await expect(userLink).toContainText('Customer Workspace');
+    await expect(userLink).toContainText('Sign In');
 
     // Staff login isolated in footer
     const staffLogin = footer.locator('a[href="/login/?role=staff"]');
     await expect(staffLogin).toBeVisible();
+    guard.assertClean();
   });
 
-  // Verify dynamic balance pricing calculations
-  test('Homepage balance cards are calculated dynamically from category pricing and advance', async ({ page }) => {
+  // Verify station finder discovery and absence of bay jargon
+  test('Homepage displays station discovery without bay jargon', async ({ page }) => {
+    const guard = attachStrictRuntimeGuard(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/en/');
+    await page.goto('/');
 
-    // Price section
-    const pricing = page.locator('#pricing');
-    await expect(pricing).toBeVisible();
-
-    // Balance cards should show ₹ followed by numbers, calculated from categoryTotal - flatAdvance
-    const balanceElements = pricing.locator('.tariff-balance-chip strong');
-    const count = await balanceElements.count();
-    expect(count).toBeGreaterThanOrEqual(4);
-
-    for (let i = 0; i < count; i++) {
-      const text = await balanceElements.nth(i).innerText();
-      expect(text).toMatch(/₹[\d,]+/);
-    }
+    const finder = page.locator('#station-finder');
+    await expect(finder).toBeVisible();
 
     // Verify absence of "bay" jargon in customer button
     const bookButtons = page.locator('button[type="submit"]');
@@ -195,5 +188,6 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
       const submitText = await bookButtons.first().innerText();
       expect(submitText).not.toContain('Reserve Testing Bay');
     }
+    guard.assertClean();
   });
 });

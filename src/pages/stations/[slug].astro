@@ -2,7 +2,10 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getBusinessSettings, getDb, queryAll } from '../../lib/db';
 import { todayInIndia } from '../../lib/expiry';
+import { localeHref, resolveRequestLocale } from '../../lib/i18n';
 
+const locale = resolveRequestLocale(Astro.url, Astro.cookies);
+const hi = locale === 'hi';
 const { slug } = Astro.params;
 const db = getDb(Astro);
 const settings = await getBusinessSettings(db);
@@ -51,16 +54,20 @@ const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 ---
 
 <BaseLayout
-  locale="en"
-  title={`${station.name} | PESO CNG Hydrotesting Station`}
-  description={`Verified details, PESO Form GCT license ${station.peso_license_no || 'pending'}, independent gate tariff ₹${station.car_station_tariff_inr}, and customer reviews for ${station.name} in ${station.district}.`}
+  locale={locale}
+  title={`${station.name} | ${hi ? 'PESO CNG Hydro Test स्टेशन' : 'PESO CNG Hydrotesting Station'}`}
+  description={
+    hi
+      ? `${station.district} में ${station.name} की PESO Form GCT डिटेल, ₹${station.car_station_tariff_inr} गेट फीस और Slot टाइम देखें।`
+      : `Verified details, PESO Form GCT license ${station.peso_license_no || 'pending'}, independent gate tariff ₹${station.car_station_tariff_inr}, and customer reviews for ${station.name} in ${station.district}.`
+  }
   canonicalPath={`/stations/${station.id}/`}
-  businessName={settings.business_name_en}
+  businessName={hi ? settings.business_name_hi : settings.business_name_en}
   settings={settings}
 >
   <section class="section" style="padding: 2.5rem 0 4rem;">
     <div class="container st-profile">
-      <nav class="crumbs"><a href="/stations/">Stations Directory</a> / <span>{station.name}</span></nav>
+      <nav class="crumbs"><a href={localeHref('/stations/', locale)}>{hi ? 'स्टेशन डायरेक्टरी' : 'Stations Directory'}</a> / <span>{station.name}</span></nav>
 
       <header class="hero-card">
         <div class="badges">
@@ -86,7 +93,7 @@ const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
         <div class="cta-bar">
           {canBook ? (
-            <a href={`/book/${station.id}/`} class="btn-primary">Book Verified Slot</a>
+            <a href={hi ? `/book/${station.id}/?lang=hi` : `/book/${station.id}/`} class="btn-primary">{hi ? 'Slot Book करें' : 'Book Verified Slot'}</a>
           ) : (
             <span class="blocked-note">
               {pesoValid && station.booking_consent === 'LISTED_ONLY'

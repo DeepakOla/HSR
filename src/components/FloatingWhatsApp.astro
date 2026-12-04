@@ -27,7 +27,7 @@ const cleanWa = whatsappNumber.replace(/[^0-9]/g, '');
 const cleanPhone = contactPhone.replace(/[^0-9+]/g, '');
 const waText = encodeURIComponent(
   isHi
-    ? `नमस्ते ${businessName}, मुझे सीएनजी सिलेंडर हाइड्रो टेस्टिंग की जानकारी चाहिए।`
+    ? `Namaste ${businessName}, mujhe CNG Cylinder Hydro Test Booking ke baare mein jankari chahiye.`
     : `Hello ${businessName}, I would like to inquire about CNG cylinder hydro testing.`
 );
 const waUrl = `https://wa.me/${cleanWa}?text=${waText}`;
@@ -40,8 +40,8 @@ const telUrl = `tel:${cleanPhone}`;
     <div class="popover-header">
       <div class="online-indicator"></div>
       <div>
-        <div class="popover-title">{isHi ? 'HSR सहायता डेस्क' : 'HSR Support Desk'}</div>
-        <div class="popover-subtitle">{isHi ? 'अधिकृत सीएनजी टेस्टिंग सहायता' : 'Authorized CNG Testing Support'}</div>
+        <div class="popover-title">{isHi ? 'HSR हेल्प डेस्क' : 'HSR Support Desk'}</div>
+        <div class="popover-subtitle">{isHi ? 'PESO Verified CNG Testing सपोर्ट' : 'Authorized CNG Testing Support'}</div>
       </div>
     </div>
     <div class="popover-body">

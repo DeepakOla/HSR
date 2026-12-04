@@ -1,7 +1,7 @@
 ---
 import type { Locale } from '../lib/constants';
 import type { BusinessSettings } from '../lib/types';
-import { localizePath, otherLocale } from '../lib/i18n';
+import { isStaticPairedPath, localeHref, localizePath } from '../lib/i18n';
 import { buildLocalBusinessSchema } from '../lib/seo';
 import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
@@ -30,10 +30,11 @@ const {
   isMarketplace = false,
 } = Astro.props;
 
-const alternate = otherLocale(locale);
 const path = canonicalPath.endsWith('/') ? canonicalPath : `${canonicalPath}/`;
 const canonical = new URL(path, Astro.url.origin);
-const alternateHref = new URL(localizePath(path, alternate), Astro.url.origin);
+const isPaired = isStaticPairedPath(path);
+const enAlternateHref = isPaired ? new URL(localizePath(path, 'en'), Astro.url.origin) : null;
+const hiAlternateHref = isPaired ? new URL(localizePath(path, 'hi'), Astro.url.origin) : null;
 
 const effectiveSettings = settings ?? ({
   business_name_en: businessName || 'HSR Green Energy',
@@ -66,8 +67,13 @@ const schema = buildLocalBusinessSchema({
     <meta name="description" content={description} />
     <link rel="icon" type="image/jpeg" href={effectiveSettings.brand_logo_url || '/images/hsr-gauge-logo.jpg'} />
     <link rel="canonical" href={canonical.toString()} />
-    <link rel="alternate" hreflang={alternate} href={alternateHref.toString()} />
-    <link rel="alternate" hreflang={locale} href={canonical.toString()} />
+    {isPaired && enAlternateHref && hiAlternateHref && (
+      <>
+        <link rel="alternate" hreflang="en-IN" href={enAlternateHref.toString()} />
+        <link rel="alternate" hreflang="hi-IN" href={hiAlternateHref.toString()} />
+        <link rel="alternate" hreflang="x-default" href={enAlternateHref.toString()} />
+      </>
+    )}
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -131,7 +137,7 @@ const schema = buildLocalBusinessSchema({
 
     <ComplianceModal
       locale={locale}
-      bookUrl={isMarketplace ? '/stations/' : `/${locale}/book/`}
+      bookUrl={isMarketplace ? localeHref('/stations/', locale) : localeHref('/book/', locale)}
     />
 
     <FeedbackModal locale={locale} />

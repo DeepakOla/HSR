@@ -2,6 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getBusinessSettings, getDb, queryAll } from '../../lib/db';
 import { todayInIndia } from '../../lib/expiry';
+import { resolveRequestLocale } from '../../lib/i18n';
 
 const CITY_CATALOG: Record<
   string,
@@ -75,15 +76,17 @@ const matchedStations = allStations.filter((s) => {
 });
 const displayStations = matchedStations.length > 0 ? matchedStations : allStations;
 
+const locale = resolveRequestLocale(Astro.url, Astro.cookies);
+const hi = locale === 'hi';
 const otherCities = Object.entries(CITY_CATALOG).filter(([slug]) => slug !== citySlug);
 ---
 
 <BaseLayout
-  locale="en"
-  title={`CNG Hydrotesting in ${hub.name} (${hub.corridor}) | Book Rule 35 Slot`}
+  locale={locale}
+  title={hi ? `${hub.name} में CNG Hydro Test (${hub.corridor}) | Slot Book करें` : `CNG Hydrotesting in ${hub.name} (${hub.corridor}) | Book Rule 35 Slot`}
   description={hub.summary}
   canonicalPath={`/cng-hydrotesting/${citySlug}/`}
-  businessName={settings.business_name_en}
+  businessName={hi ? settings.business_name_hi : settings.business_name_en}
   settings={settings}
 >
   <section class="section" style="padding: 2.5rem 0 4rem;">
@@ -94,7 +97,7 @@ const otherCities = Object.entries(CITY_CATALOG).filter(([slug]) => slug !== cit
         <p class="lead">{hub.summary}</p>
         <div class="cta-row">
           <a href="/stations/" class="btn-primary">Browse All Authorized Stations</a>
-          <a href="/en/#due-date-checker" class="btn-outline">Check 3-Year Cylinder Due Date</a>
+          <a href="/#due-date-checker" class="btn-outline">Check 3-Year Cylinder Due Date</a>
         </div>
       </header>
 
@@ -102,7 +105,7 @@ const otherCities = Object.entries(CITY_CATALOG).filter(([slug]) => slug !== cit
         <h2>Authorized Stations Serving {hub.name}</h2>
         {displayStations.length === 0 ? (
           <div class="card">
-            <p>Partner stations serving {hub.name} are onboarding and verifying PESO Form GCT credentials. <a href="/en/book/">Request priority fleet/car scheduling here</a>.</p>
+            <p>Partner stations serving {hub.name} are onboarding and verifying PESO Form GCT credentials. <a href="/book/">Request priority fleet/car scheduling here</a>.</p>
           </div>
         ) : (
           <div class="grid-cards">

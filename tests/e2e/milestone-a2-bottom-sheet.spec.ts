@@ -2,12 +2,12 @@ import { expect, test } from '@playwright/test';
 import {
   BASE_URL,
   E2E_STATIONS,
-  attachErrorListeners,
   cleanupMarketplaceFixtures,
   getNextWeekdayIst,
   seedMarketplaceFixtures,
   waitForIslandHydration,
 } from './helpers/marketplace-e2e';
+import { attachStrictRuntimeGuard } from './helpers/runtime-guard';
 
 test.beforeAll(() => {
   seedMarketplaceFixtures();
@@ -21,10 +21,10 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
   test('A2-01 Paid partner BookingBottomSheet shows G.S.R. 789(E) disclosures, creates PENDING hold, submits UTR, and tracks live at /booking-status/[token]/', async ({
     page,
   }) => {
-    const errs = attachErrorListeners(page);
+    const guard = attachStrictRuntimeGuard(page);
     const weekday = getNextWeekdayIst(1);
 
-    await page.goto('/en/');
+    await page.goto('/');
     await waitForIslandHydration(page, '#station-finder');
     const finder = page.locator('#station-finder');
 
@@ -42,9 +42,9 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     await expect(sheet).toContainText('A/G/NC/HN/E2E/01');
     await expect(sheet).toContainText('2028-12-31');
     await expect(sheet).toContainText('06AAACE1234F1Z5');
-    await expect(sheet.locator('a[href="/en/terms/"]')).toBeVisible();
-    await expect(sheet.locator('a[href="/en/refund/"]')).toBeVisible();
-    await expect(sheet.locator('a[href="/en/legal/grievance/"]')).toBeVisible();
+    await expect(sheet.locator('a[href="/terms/"]')).toBeVisible();
+    await expect(sheet.locator('a[href="/refund/"]')).toBeVisible();
+    await expect(sheet.locator('a[href="/legal/grievance/"]')).toBeVisible();
 
     const consentCheckbox = sheet.locator('.hsr-sheet-consent input[type="checkbox"]');
     await expect(consentCheckbox).not.toBeChecked();
@@ -100,18 +100,19 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     await expect(page.locator('main')).toContainText('PENDING_VERIFICATION');
     await expect(page.locator('main')).toContainText('432198760010');
 
-    expect(errs.pageErrors).toEqual([]);
+    guard.assertClean();
   });
 
   test('A2-02 Zero-fee station never shows hardcoded ₹250 penalty in BookingBottomSheet or /book/[station]/', async ({
     page,
   }) => {
+    const guard = attachStrictRuntimeGuard(page);
     const weekday = getNextWeekdayIst(1);
 
     await page.goto(`/book/${E2E_STATIONS.ZERO_FEE}/`);
     await expect(page.locator('#ms-book-form')).not.toContainText('₹250');
 
-    await page.goto('/en/');
+    await page.goto('/');
     await waitForIslandHydration(page, '#station-finder');
     const finder = page.locator('#station-finder');
 
@@ -147,5 +148,6 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     expect(bookingData.platformFeeInr).toBe(0);
     expect(bookingData.truckNoshowStationShareInr).toBe(0);
     expect(await sheet.innerText()).not.toContain('₹250');
+    guard.assertClean();
   });
 });

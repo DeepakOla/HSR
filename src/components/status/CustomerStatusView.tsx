@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { Locale } from '../../lib/constants';
+import { localeHref } from '../../lib/i18n';
 
 interface BookingStatusData {
   bookingCode: string;
@@ -102,7 +103,7 @@ export default function CustomerStatusView({
     e.preventDefault();
     const cleanReg = vehicleReg.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (cleanReg.length < 5) {
-      setError(hindi ? 'कृपया मान्य वाहन पंजीकरण संख्या दर्ज करें (उदा. HR26AB1234)।' : 'Please enter a valid vehicle registration number (e.g. HR26AB1234).');
+      setError(hindi ? 'कृपया सही गाड़ी नंबर (RC) डालें (जैसे HR26AB1234)।' : 'Please enter a valid vehicle registration number (e.g. HR26AB1234).');
       return;
     }
 
@@ -130,11 +131,11 @@ export default function CustomerStatusView({
   const currentStep = bookingData ? (statusStepMap[bookingData.reservationState] || 1) : 1;
 
   const steps = [
-    { num: 1, title: hindi ? 'स्लॉट आरक्षित' : 'Slot Reserved', desc: hindi ? 'अपॉइंटमेंट तय हुआ' : 'Hold / Scheduled' },
-    { num: 2, title: hindi ? 'भुगतान सत्यापित' : 'Payment Verified', desc: hindi ? 'वैधानिक शुल्क स्वीकृत' : 'Statutory Fee Confirmed' },
-    { num: 3, title: hindi ? 'वाहन चेक-इन' : 'Vehicle Check-In', desc: hindi ? 'केंद्र पर आगमन' : 'Arrived at Station' },
-    { num: 4, title: hindi ? 'हाइड्रो टेस्ट' : 'Hydrostatic Test', desc: hindi ? '300 बार दबाव परीक्षण' : '300 Bar Water Jacket Test' },
-    { num: 5, title: hindi ? 'प्रमाणपत्र जारी' : 'Certified', desc: hindi ? 'अनुपालन प्लेट व प्रमाण' : 'Official Certificate Issued' },
+    { num: 1, title: hindi ? 'Slot Book हुआ' : 'Slot Reserved', desc: hindi ? 'अपॉइंटमेंट कन्फर्म/होल्ड' : 'Hold / Scheduled' },
+    { num: 2, title: hindi ? 'पेमेंट वेरिफाई हुआ' : 'Payment Verified', desc: hindi ? 'ऑनलाइन फीस कन्फर्म' : 'Statutory Fee Confirmed' },
+    { num: 3, title: hindi ? 'गाड़ी Check-In' : 'Vehicle Check-In', desc: hindi ? 'स्टेशन पर पहुंच गए' : 'Arrived at Station' },
+    { num: 4, title: hindi ? 'Hydro Test' : 'Hydrostatic Test', desc: hindi ? '300 Bar वाटर जैकेट टेस्ट' : '300 Bar Water Jacket Test' },
+    { num: 5, title: hindi ? 'Certificate जारी' : 'Certified', desc: hindi ? 'Brass Plate व PESO Certificate' : 'Official Certificate Issued' },
   ];
 
   return (
@@ -227,7 +228,7 @@ export default function CustomerStatusView({
           <form onSubmit={handleVehicleSubmit} className="lookup-form">
             <div className="form-group">
               <label htmlFor="input-vehicle-reg" className="form-label">
-                {hindi ? 'वाहन पंजीकरण संख्या दर्ज करें *' : 'Enter Indian Vehicle Registration Number *'}
+                {hindi ? 'गाड़ी नंबर (RC Number) डालें *' : 'Enter Indian Vehicle Registration Number *'}
               </label>
               <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
                 <input
@@ -373,7 +374,7 @@ export default function CustomerStatusView({
             </div>
             {vehicleData.certificateReference && (
               <div className="detail-card">
-                <span className="detail-label">{hindi ? 'डिजिटल प्रमाणपत्र कोड' : 'Certificate Ref'}</span>
+                <span className="detail-label">{hindi ? 'डिजिटल Certificate नंबर' : 'Certificate Ref'}</span>
                 <strong className="detail-value font-mono-num">{vehicleData.certificateReference}</strong>
               </div>
             )}
@@ -381,11 +382,11 @@ export default function CustomerStatusView({
 
           <div className="station-info-banner" style={{ marginTop: '1.5rem' }}>
             <div>
-              <strong>{hindi ? 'रीटेस्ट अपॉइंटमेंट की आवश्यकता है?' : 'Need to Schedule Retesting?'}</strong>
-              <p>{hindi ? 'हमारे रेवाड़ी स्टेशन पर 2 से 3 घंटे में त्वरित प्रमाणित टेस्टिंग कराएँ।' : 'Express 2-3 hour turnaround with official compliance plate stamping.'}</p>
+              <strong>{hindi ? 'नया Hydro Test बुक करना है?' : 'Need to Schedule Retesting?'}</strong>
+              <p>{hindi ? 'हमारी Verified PESO सुविधा पर 2 से 3 घंटे में तेज Hydro Test कराएं।' : 'Express 2-3 hour turnaround with official compliance plate stamping.'}</p>
             </div>
-            <a href={`/${locale}/book/`} className="btn btn-primary">
-              {hindi ? 'नया स्लॉट बुक करें' : 'Book Testing Slot'}
+            <a href={localeHref('/book/', locale)} className="btn btn-primary">
+              {hindi ? 'नया Slot बुक करें' : 'Book Testing Slot'}
             </a>
           </div>
         </div>

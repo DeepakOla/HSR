@@ -3,22 +3,21 @@ import { getCollection } from 'astro:content';
 import { getDb, queryAll } from '../lib/db';
 
 const staticPaths = [
-  '/en/',
-  '/en/services/',
-  '/en/how-it-works/',
-  '/en/book/',
-  '/en/contact/',
-  '/en/about/',
-  '/en/blog/',
-  '/en/terms/',
-  '/en/privacy/',
-  '/en/refund/',
-  '/en/disclaimer/',
-  '/en/legal/grievance/',
+  '/',
+  '/services/',
+  '/how-it-works/',
+  '/book/',
+  '/contact/',
+  '/about/',
+  '/blog/',
+  '/terms/',
+  '/privacy/',
+  '/refund/',
+  '/disclaimer/',
+  '/legal/grievance/',
   '/hi/',
   '/hi/services/',
   '/hi/how-it-works/',
-  '/hi/book/',
   '/hi/contact/',
   '/hi/about/',
   '/hi/blog/',
@@ -45,7 +44,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
     blogPaths = posts.map((post) => {
       const isHi = post.data.locale === 'hi';
       const slug = post.id.replace(/^(en|hi)\//, '').replace(/\.(md|mdx)$/, '');
-      return isHi ? `/hi/blog/${slug}/` : `/en/blog/${slug}/`;
+      return isHi ? `/hi/blog/${slug}/` : `/blog/${slug}/`;
     });
   } catch {
     // fallback
@@ -71,7 +70,7 @@ ${allPaths
   .map((path) => {
     const loc = new URL(path, url.origin).toString();
     const isBook = path.includes('/book/') || path.includes('/cng/cylinder-test/') || path.startsWith('/stations/');
-    const isHome = path === '/en/' || path === '/hi/';
+    const isHome = path === '/' || path === '/hi/';
     const priority = isBook ? '1.0' : isHome ? '0.9' : '0.8';
     return `  <url>\n    <loc>${loc}</loc>\n    <changefreq>daily</changefreq>\n    <priority>${priority}</priority>\n  </url>`;
   })
