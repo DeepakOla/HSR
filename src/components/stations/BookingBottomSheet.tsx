@@ -444,11 +444,11 @@ export default function BookingBottomSheet({
             </div>
 
             <div className="hsr-booking-fields">
-              <label>{hi ? 'तारीख' : 'Date'}
-                <input type="date" required value={date} min={todayIst} onChange={(e) => setDate(e.target.value)} />
+              <label htmlFor="bs-date">{hi ? 'तारीख' : 'Date'}
+                <input id="bs-date" type="date" required value={date} min={todayIst} onChange={(e) => setDate(e.target.value)} />
               </label>
-              <label>{hi ? 'वाहन श्रेणी' : 'Vehicle class'}
-                <select value={vehicleClass} onChange={(e) => {
+              <label htmlFor="bs-class">{hi ? 'वाहन श्रेणी' : 'Vehicle class'}
+                <select id="bs-class" value={vehicleClass} onChange={(e) => {
                   const next = e.target.value as 'CAR' | 'TRUCK_BUS';
                   setVehicleClass(next);
                   setCylinders(next === 'TRUCK_BUS' ? 4 : 1);
@@ -457,8 +457,9 @@ export default function BookingBottomSheet({
                   <option value="TRUCK_BUS">{hi ? 'ट्रक / बस' : 'Truck / Bus'}</option>
                 </select>
               </label>
-              <label>{hi ? 'सिलेंडर (1–6 ऑनलाइन)' : 'Cylinders (1–6 online)'}
+              <label htmlFor="bs-cyls">{hi ? 'सिलेंडर (1–6 ऑनलाइन)' : 'Cylinders (1–6 online)'}
                 <input
+                  id="bs-cyls"
                   type="number"
                   min={1}
                   max={6}
@@ -466,17 +467,17 @@ export default function BookingBottomSheet({
                   onChange={(e) => setCylinders(sanitizeCylinderInput(Number(e.target.value), vehicleClass))}
                 />
               </label>
-              <label>{hi ? 'वाहन नंबर' : 'Vehicle No.'}
-                <input required value={vehicleRegistration} onChange={(e) => setVehicleRegistration(e.target.value.toUpperCase())} />
+              <label htmlFor="bs-reg">{hi ? 'वाहन नंबर' : 'Vehicle No.'}
+                <input id="bs-reg" required value={vehicleRegistration} onChange={(e) => setVehicleRegistration(e.target.value.toUpperCase())} />
               </label>
-              <label>{hi ? 'RC पर मालिक का नाम' : <>Owner Name (as on RC)</>}
-                <input required value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
+              <label htmlFor="bs-name">{hi ? 'RC पर मालिक का नाम' : <>Owner Name (as on RC)</>}
+                <input id="bs-name" required value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
               </label>
-              <label>{hi ? 'मोबाइल' : 'Mobile'}
-                <input required inputMode="tel" pattern="[0-9]{10}" value={mobile} onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))} />
+              <label htmlFor="bs-mobile">{hi ? 'मोबाइल' : 'Mobile'}
+                <input id="bs-mobile" required inputMode="tel" pattern="[0-9]{10}" value={mobile} onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))} />
               </label>
-              <label>{hi ? 'समय स्लॉट' : 'Time slot'}
-                <select required value={slotCode} onChange={(e) => setSlotCode(e.target.value)} disabled={loadingSlots}>
+              <label htmlFor="bs-slot">{hi ? 'समय स्लॉट' : 'Time slot'}
+                <select id="bs-slot" required value={slotCode} onChange={(e) => setSlotCode(e.target.value)} disabled={loadingSlots}>
                   <option value="">--</option>
                   {availableSlots.map((slot) => (
                     <option key={slot.slotCode} value={slot.slotCode}>
