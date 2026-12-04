@@ -9,7 +9,7 @@ export const ACTIVE_RESERVATION_STATES = [
 export type Locale = 'en' | 'hi';
 
 export const LANGUAGE_ROUTES = {
-  en: '/en/',
+  en: '/',
   hi: '/hi/',
 } as const;
 

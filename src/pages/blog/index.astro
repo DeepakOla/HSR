@@ -1,8 +1,8 @@
 ---
 import { getCollection } from 'astro:content';
-import BaseLayout from '../../../layouts/BaseLayout.astro';
-import { getDb, getBusinessSettings } from '../../../lib/db';
-import { calculateReadingTime } from '../../../lib/reading-time';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getDb, getBusinessSettings } from '../../lib/db';
+import { calculateReadingTime } from '../../lib/reading-time';
 
 const db = getDb(Astro);
 const settings = await getBusinessSettings(db);
@@ -15,7 +15,7 @@ posts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
   locale="en"
   title="CNG Hydro Testing Guides & Technical Articles | HSR"
   description="Expert guides on CNG cylinder hydro testing regulations, safety standards, re-testing frequency, and workshop technical procedures."
-  canonicalPath="/en/blog/"
+  canonicalPath="/blog/"
   businessName={settings.business_name_en}
 >
   <section class="section">
@@ -45,7 +45,7 @@ posts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
                   <span>{readingTime}</span>
                 </div>
                 <h2 style="font-size: 1.25rem; margin-bottom: 0.65rem;">
-                  <a href={`/en/blog/${cleanSlug}/`} style="color: var(--color-navy-900); text-decoration: none;">
+                  <a href={`/blog/${cleanSlug}/`} style="color: var(--color-navy-900); text-decoration: none;">
                     {post.data.title}
                   </a>
                 </h2>
@@ -55,7 +55,7 @@ posts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
               </div>
 
               <div>
-                <a href={`/en/blog/${cleanSlug}/`} class="btn btn-outline" style="min-height: 44px; padding: 0.45rem 1rem; font-size: 0.9rem; width: 100%;">
+                <a href={`/blog/${cleanSlug}/`} class="btn btn-outline" style="min-height: 44px; padding: 0.45rem 1rem; font-size: 0.9rem; width: 100%;">
                   Read Technical Guide
                 </a>
               </div>

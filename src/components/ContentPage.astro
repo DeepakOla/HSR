@@ -1,6 +1,7 @@
 ---
 import type { Locale } from '../lib/constants';
 import { parsePageContent } from '../lib/content';
+import { localeHref } from '../lib/i18n';
 
 interface ContactDetails {
   phone: string;
@@ -31,7 +32,7 @@ const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsap
 <section class="section" style="padding-top: 2.5rem;">
   <div class="container card content-page-card">
     <div class="content-header-badge">
-      <span class="trust-badge trust-badge-amber">{locale === 'en' ? 'Certified Testing Standard' : 'प्रमाणित टेस्टिंग मानक'}</span>
+      <span class="trust-badge trust-badge-amber">{locale === 'en' ? 'Certified Testing Standard' : 'PESO Certified Hydro Test'}</span>
     </div>
     <h1 class="page-title">{title}</h1>
 
@@ -66,55 +67,55 @@ const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsap
         <p class="lead-text">
           {locale === 'en'
             ? 'High-precision CNG cylinder hydrostatic stretch testing up to 300 bar pressure. Fully certified under statutory Gas Cylinders Rules 2016 and MoRTH automotive safety directives in Rewari, Haryana.'
-            : '300 बार दबाव तक उच्च-सटीक सीएनजी सिलेंडर हाइड्रोस्टेटिक स्ट्रेच टेस्टिंग। वैधानिक गैस सिलेंडर नियमों और सड़क परिवहन मंत्रालय सुरक्षा निर्देशों के तहत पूर्णतः प्रमाणित।'}
+            : '300 Bar प्रेशर पर सटीक CNG Cylinder Hydro Test। PESO और सड़क परिवहन सुरक्षा नियमों के तहत पूरी तरह Verified।'}
         </p>
 
         <div class="overview-grid">
           <div class="overview-box">
-            <h3>{locale === 'en' ? 'Passenger Cars & Taxis' : 'यात्री कारें एवं टैक्सियाँ'}</h3>
+            <h3>{locale === 'en' ? 'Passenger Cars & Taxis' : 'Cars और Taxis'}</h3>
             <p>
               {locale === 'en'
                 ? 'Certified hydrostatic testing for 1 and 2 cylinder cars (WagonR, Dzire, Aura, Ertiga, private cars and cabs). Fast 2-hour turnaround.'
-                : '1 और 2 सिलेंडर कारों के लिए प्रमाणित हाइड्रोस्टेटिक टेस्टिंग। 2 घंटे में त्वरित सेवा।'}
+                : '1 और 2 सिलेंडर Cars (WagonR, Dzire, Ertiga, cabs) के लिए Verified Hydro Test। 2 घंटे में तेज सर्विस।'}
             </p>
-            <a href={`/${locale}/book/`} class="btn btn-outline overview-btn">
-              {locale === 'en' ? 'Book Car Testing' : 'कार स्लॉट बुक करें'}
+            <a href={localeHref('/book/', locale)} class="btn btn-outline overview-btn">
+              {locale === 'en' ? 'Book Car Testing' : 'Car Slot बुक करें'}
             </a>
           </div>
 
           <div class="overview-box">
-            <h3>{locale === 'en' ? 'Commercial Vans & Tempos' : 'कमर्शियल वैन एवं टेम्पो'}</h3>
+            <h3>{locale === 'en' ? 'Commercial Vans & Tempos' : 'Commercial Vans और Tempo'}</h3>
             <p>
               {locale === 'en'
                 ? 'Dedicated testing for delivery tempos, logistics vans, and light commercial vehicles (1 to 4 cylinders). Complete transport compliance certificate.'
-                : 'डिलीवरी टेम्पो, वैन और छोटे कमर्शियल वाहनों (1 से 4 सिलेंडर) के लिए विशेष टेस्टिंग।'}
+                : 'डिलीवरी Tempo, Eeco Vans और लोडिंग गाड़ियों (1 से 4 सिलेंडर) के लिए आसान Hydro Test और Certificate।'}
             </p>
-            <a href={`/${locale}/book/`} class="btn btn-outline overview-btn">
-              {locale === 'en' ? 'Book Tempo Slot' : 'टेम्पो स्लॉट बुक करें'}
+            <a href={localeHref('/book/', locale)} class="btn btn-outline overview-btn">
+              {locale === 'en' ? 'Book Tempo Slot' : 'Tempo Slot बुक करें'}
             </a>
           </div>
 
           <div class="overview-box">
-            <h3>{locale === 'en' ? 'Heavy Commercial Trucks & Buses' : 'भारी कमर्शियल ट्रक एवं बसें'}</h3>
+            <h3>{locale === 'en' ? 'Heavy Commercial Trucks & Buses' : 'Heavy Trucks और Buses'}</h3>
             <p>
               {locale === 'en'
                 ? 'Multi-cylinder cascade testing for heavy transport haulers, chassis mounts, and city transport buses (4 to 6 cylinders).'
-                : 'भारी मालवाहक ट्रकों, 6-सिलेंडर चेसिस और बसों के लिए मल्टी-सिलेंडर कैस्केड टेस्टिंग।'}
+                : 'बड़े Trucks, 6-cylinder गाड़ियों और Buses के लिए एक साथ मल्टी-सिलेंडर Hydro Test।'}
             </p>
-            <a href={`/${locale}/book/`} class="btn btn-outline overview-btn">
-              {locale === 'en' ? 'Book Truck Slot' : 'ट्रक स्लॉट बुक करें'}
+            <a href={localeHref('/book/', locale)} class="btn btn-outline overview-btn">
+              {locale === 'en' ? 'Book Truck Slot' : 'Truck Slot बुक करें'}
             </a>
           </div>
 
           <div class="overview-box">
-            <h3>{locale === 'en' ? 'Valve Inspection & Plate Stamping' : 'वाल्व निरीक्षण एवं प्लेट स्टैम्पिंग'}</h3>
+            <h3>{locale === 'en' ? 'Valve Inspection & Plate Stamping' : 'Valve चेक और Brass Plate फिटिंग'}</h3>
             <p>
               {locale === 'en'
                 ? 'High-pressure valve overhaul, burst disc safety inspection, ultrasonic neck thread scan, and official stamped brass compliance plate mounting.'
-                : 'वाल्व ओवरहाल, बर्स्ट डिस्क सुरक्षा निरीक्षण, थ्रेड जांच और आधिकारिक पीतल की कंप्लायंस प्लेट फिटिंग।'}
+                : 'Valve चेक, सुरक्षा जांच, अल्ट्रासोनिक स्कैन और नई स्टैम्प्ड Brass Plate + PESO Certificate।'}
             </p>
-            <a href={`/${locale}/book/`} class="btn btn-outline overview-btn">
-              {locale === 'en' ? 'Book Inspection' : 'जाँच स्लॉट बुक करें'}
+            <a href={localeHref('/book/', locale)} class="btn btn-outline overview-btn">
+              {locale === 'en' ? 'Book Inspection' : 'Test Slot बुक करें'}
             </a>
           </div>
         </div>
@@ -124,11 +125,11 @@ const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsap
     <!-- Direct Quick Conversion Jump Banner -->
     <div class="content-action-banner">
       <div class="action-banner-text">
-        <strong>{locale === 'en' ? 'Need an urgent certified testing appointment?' : 'तुरंत टेस्टिंग अपॉइंटमेंट की आवश्यकता है?'}</strong>
-        <span>{locale === 'en' ? 'Book your slot online. Fast 2 to 3 hours express turnaround in Rewari.' : 'ऑनलाइन स्लॉट बुक करें। रेवाड़ी में 2 से 3 घंटे में त्वरित सेवा।'}</span>
+        <strong>{locale === 'en' ? 'Need an urgent certified testing appointment?' : 'जल्दी Hydro Test Booking करानी है?'}</strong>
+        <span>{locale === 'en' ? 'Book your slot online. Fast 2 to 3 hours express turnaround in Rewari.' : 'ऑनलाइन Slot बुक करें। रेवाड़ी में 2 से 3 घंटे में तेज सर्विस।'}</span>
       </div>
-      <a href={`/${locale}/book/`} class="btn btn-primary">
-        {locale === 'en' ? 'Book Testing Slot' : 'स्लॉट बुक करें'}
+      <a href={localeHref('/book/', locale)} class="btn btn-primary">
+        {locale === 'en' ? 'Book Testing Slot' : 'Slot Book करें'}
       </a>
     </div>
 

@@ -36,7 +36,7 @@
     '<div class="hsr-field"><span>Vehicle Reg No.</span><input type="text" id="hsr-reg" placeholder="HR47X1234" class="hsr-inp" required /></div>' +
     '<div class="hsr-field"><span>Owner Name (as per RC)</span><input type="text" id="hsr-name" placeholder="Owner Legal Name" class="hsr-inp" required /></div>' +
     '<div class="hsr-field"><span>10-Digit Mobile</span><input type="tel" id="hsr-mobile" placeholder="9811XXXXXX" class="hsr-inp" required /></div>' +
-    '<div class="hsr-field"><label><input type="checkbox" id="hsr-terms" required /> I accept empty-tank (&lt;10%) arrival, gate tariff vs fee split, and <a href="' + baseUrl + '/en/terms/" target="_blank" rel="noopener">Terms</a> &amp; <a href="' + baseUrl + '/en/refund/" target="_blank" rel="noopener">Refund Policy</a>.</label></div>' +
+    '<div class="hsr-field"><label><input type="checkbox" id="hsr-terms" required /> I accept empty-tank (&lt;10%) arrival, gate tariff vs fee split, and <a href="' + baseUrl + '/terms/" target="_blank" rel="noopener">Terms</a> &amp; <a href="' + baseUrl + '/refund/" target="_blank" rel="noopener">Refund Policy</a>.</label></div>' +
     '<button type="submit" class="hsr-btn">Reserve Verified Slot</button>' +
     '<div class="hsr-msg" id="hsr-msg" style="display:none"></div>' +
     '</form></div>';
@@ -123,7 +123,7 @@
         rawCylCount > 6
           ? 'Self-service embed supports 1–6 cylinders. For 7–12 cylinders, book via <a href="' +
             baseUrl +
-            '/en/#book-cng" target="_blank" rel="noopener">HSR Fleet Concierge</a> or phone.'
+            '/#book-cng" target="_blank" rel="noopener">HSR Fleet Concierge</a> or phone.'
           : 'Please choose between 1 and 6 cylinders.';
       return;
     }

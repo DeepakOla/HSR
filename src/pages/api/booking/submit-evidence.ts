@@ -80,7 +80,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           ),
       ]);
 
-      if ((results[0]?.meta.changes ?? 0) !== 1) {
+      if ((results[0]?.meta.changes ?? 0) < 1) {
         return errorResponse('Booking not found, expired, or no longer accepting payment evidence', 404, 'EVIDENCE_FAILED');
       }
       return jsonResponse({ paymentState: 'EVIDENCE_SUBMITTED', reservationState: 'PENDING_VERIFICATION' }, 200);

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   AlertTriangle,
   Bus,
   Calendar,
@@ -20,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Locale } from '../../lib/constants';
+import { localeHref } from '../../lib/i18n';
 import { readApiJson } from '../../lib/client-api';
 import { validateVehicleRegistration } from '../../lib/vehicle-registration';
 import {
@@ -275,6 +277,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
   const [partnerSlots, setPartnerSlots] = useState<PartnerSlot[]>([]);
   const [loadingPartnerSlots, setLoadingPartnerSlots] = useState<boolean>(false);
   const [partnerSlotsError, setPartnerSlotsError] = useState<string>('');
+  const lastSlotFetchKeyRef = React.useRef<string>('');
 
   // Honest Request Slot Assistance State (when 0 verified partners or no slots)
   const [assistanceArea, setAssistanceArea] = useState<string>('');
@@ -531,6 +534,9 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
     if (!stationModalOpen && !hasUserSelectedDate) return;
     if (!serviceDate) return;
 
+    const fetchKey = `${activeSlotStation.id}|${isFlagshipActive ? 'hsr' : 'partner'}|${serviceDate}|${cylinderCount}|${locale}`;
+    if (lastSlotFetchKeyRef.current === fetchKey) return;
+
     let cancelled = false;
     if (isFlagshipActive) {
       const loadFlagshipSlots = async () => {
@@ -548,11 +554,13 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
           }
           if (!cancelled) {
             setSlots(availData?.data?.slots || []);
+            lastSlotFetchKeyRef.current = fetchKey;
           }
         } catch (err: any) {
           if (!cancelled) {
             setLoadError(err.message || 'Error fetching testing slots');
             setSlots([]);
+            lastSlotFetchKeyRef.current = '';
           }
         } finally {
           if (!cancelled) setLoadingAvailability(false);
@@ -575,11 +583,13 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
           if (!cancelled) {
             const rawSlots: PartnerSlot[] = Array.isArray(json?.data?.slots) ? json.data.slots : [];
             setPartnerSlots(rawSlots);
+            lastSlotFetchKeyRef.current = fetchKey;
           }
         } catch (err: any) {
           if (!cancelled) {
             setPartnerSlotsError(err?.message || 'Could not load station slots');
             setPartnerSlots([]);
+            lastSlotFetchKeyRef.current = '';
           }
         } finally {
           if (!cancelled) setLoadingPartnerSlots(false);
@@ -833,7 +843,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
 
     const regValidation = validateVehicleRegistration(regNumber, locale);
     if (!regValidation.valid) {
-      setFormError(regValidation.error || (hindi ? 'अमान्य वाहन पंजीकरण संख्या' : 'Invalid vehicle registration number'));
+      setFormError(regValidation.error || (hindi ? 'सही गाड़ी नंबर (RC) डालें।' : 'Invalid vehicle registration number'));
       return;
     }
 
@@ -921,12 +931,14 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
     }
   };
 
-  // Handle UTR Evidence Submission (Flagship create-hold)
+  // Handle UTR Evidence Submission (create-hold OR partner reserve-slot)
   const handleSubmitUtr = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     setEvidenceError('');
-    if (!holdResult?.bookingCode || !utrNumber.trim()) {
-      setEvidenceError(hindi ? 'कृपया UPI लेनदेन संदर्भ संख्या (UTR) दर्ज करें।' : 'Please enter the 12-digit UPI UTR number.');
+    const activeBookingCode = holdResult?.bookingCode || partnerReserveResult?.bookingId;
+    const activeStatusToken = holdResult?.statusToken || partnerReserveResult?.statusToken;
+    if (!activeBookingCode || !activeStatusToken || !utrNumber.trim()) {
+      setEvidenceError(hindi ? 'कृपया 12-अंकों का UPI UTR नंबर डालें।' : 'Please enter the 12-digit UPI UTR number.');
       return;
     }
 
@@ -936,8 +948,8 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          bookingCode: holdResult.bookingCode,
-          statusToken: holdResult.statusToken,
+          bookingCode: activeBookingCode,
+          statusToken: activeStatusToken,
           utr: utrNumber.trim(),
           source: 'WEB',
         }),
@@ -1353,7 +1365,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                 <div className="form-grid-3">
                   <div className="input-field">
                     <label className="field-label" htmlFor="reg-input">
-                      {hindi ? 'वाहन पंजीकरण संख्या *' : 'Vehicle Registration *'}
+                      {hindi ? 'गाड़ी नंबर (RC Number) *' : 'Vehicle Registration *'}
                     </label>
                     <input
                       id="reg-input"
@@ -1571,7 +1583,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   publicConfig?.hidePricingUntilVehicleDetails && regNumber.trim().length < 5 ? (
                     <div style={{ padding: '1rem', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1', textAlign: 'center', margin: '1rem 0' }}>
                       <span style={{ fontSize: '0.88rem', color: '#64748b', fontWeight: 600 }}>
-                        {hindi ? 'सटीक हाइड्रो टेस्टिंग दरें देखने के लिए कृपया ऊपर वाहन पंजीकरण संख्या दर्ज करें।' : 'Enter vehicle registration number above to unlock certified testing rates.'}
+                        {hindi ? 'सही Hydro Test रेट देखने के लिए ऊपर गाड़ी नंबर (RC) डालें।' : 'Enter vehicle registration number above to unlock certified testing rates.'}
                       </span>
                     </div>
                   ) : selectedCategory && (
@@ -1579,7 +1591,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                       <div className="pricing-header-row">
                         <div>
                           <strong className="summary-title">{vehicleClass} — {cylinderCount} {hindi ? 'सिलेंडर' : 'Cylinder(s)'}</strong>
-                          <span className="summary-subtitle">{hindi ? '300 बार हाइड्रोस्टेटिक स्ट्रेच टेस्टिंग + प्लेट + प्रमाणन' : '300 Bar Hydrostatic Stretch Test + Plate + Certificate'}</span>
+                          <span className="summary-subtitle">{hindi ? '300 Bar Water Jacket Hydro Test + Brass Plate + Certificate' : '300 Bar Hydrostatic Stretch Test + Plate + Certificate'}</span>
                         </div>
                       </div>
 
@@ -1820,7 +1832,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   {hindi
                     ? 'स्लॉट से 12 घंटे पहले तक निःशुल्क रद्दीकरण/पुनर्निर्धारण एवं स्टेशन त्रुटि पर 100% रिफंड ('
                     : 'Includes a 12-hour free cancellation & rescheduling window and 100% reciprocal station-fault refund per our '}
-                  <a href={`/${locale}/refund/`} target="_blank" rel="noopener noreferrer" style={{ color: '#ea580c', fontWeight: 600 }}>
+                  <a href={localeHref('/refund/', locale)} target="_blank" rel="noopener noreferrer" style={{ color: '#ea580c', fontWeight: 600 }}>
                     {hindi ? 'रिफंड नीति देखें' : 'Refund Policy'}
                   </a>
                   {hindi ? ') लागू है।' : '.'}
@@ -1902,20 +1914,90 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                 </div>
               </div>
 
-              {partnerReserveResult.status === 'PENDING' && (partnerReserveResult.upiQrDataUrl || partnerReserveResult.upiUri) && (
-                <div className="upi-qr-box" style={{ margin: '0 auto 1.25rem', maxWidth: '280px' }}>
-                  {partnerReserveResult.upiQrDataUrl && (
-                    <div className="qr-img-wrap">
-                      <img src={partnerReserveResult.upiQrDataUrl} alt="UPI Payment QR" className="qr-img" width={180} height={180} />
+              {partnerReserveResult.status === 'PENDING' && (
+                <div className="upi-payment-grid">
+                  {(partnerReserveResult.upiQrDataUrl || partnerReserveResult.upiUri) && (
+                    <div className="upi-qr-box">
+                      {partnerReserveResult.upiQrDataUrl ? (
+                        <div className="qr-img-wrap">
+                          <img src={partnerReserveResult.upiQrDataUrl} alt="UPI Payment QR" className="qr-img" width={180} height={180} />
+                        </div>
+                      ) : partnerReserveResult.upiUri ? (
+                        <div className="qr-img-wrap">
+                          <img
+                            src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(partnerReserveResult.upiUri)}`}
+                            alt="UPI Payment QR"
+                            className="qr-img"
+                            width={180}
+                            height={180}
+                          />
+                        </div>
+                      ) : null}
+                      <span className="qr-caption">{hindi ? 'किसी भी UPI ऐप से स्कैन करें' : 'Scan with GPay, PhonePe, Paytm'}</span>
+                      {partnerReserveResult.upiUri && (
+                        <a href={partnerReserveResult.upiUri} className="btn btn-outline upi-intent-btn">
+                          <Smartphone size={16} strokeWidth={2} aria-hidden="true" />
+                          <span>{hindi ? 'UPI ऐप में खोलें' : 'Pay via UPI App'}</span>
+                        </a>
+                      )}
                     </div>
                   )}
-                  <span className="qr-caption">{hindi ? 'किसी भी UPI ऐप से स्कैन करें' : 'Scan with GPay, PhonePe, Paytm'}</span>
-                  {partnerReserveResult.upiUri && (
-                    <a href={partnerReserveResult.upiUri} className="btn btn-outline upi-intent-btn">
-                      <Smartphone size={16} strokeWidth={2} aria-hidden="true" />
-                      <span>{hindi ? 'UPI ऐप में खोलें' : 'Pay via UPI App'}</span>
-                    </a>
+
+                  {!evidenceSubmitted ? (
+                    <div className="utr-submission-pane">
+                      <form onSubmit={handleSubmitUtr}>
+                        <label className="field-label" htmlFor="utr-input">
+                          {hindi ? '12-अंक का UPI UTR / Ref नंबर डालें *' : 'Enter 12-digit UPI UTR / Ref Number *'}
+                        </label>
+                        <input
+                          id="utr-input"
+                          type="text"
+                          className="form-input font-mono-num"
+                          placeholder="e.g. 412345678901"
+                          maxLength={20}
+                          value={utrNumber}
+                          onChange={(e) => setUtrNumber(e.target.value)}
+                          required
+                        />
+                        {evidenceError && (
+                          <div className="error-alert" role="alert" style={{ marginTop: '0.5rem' }}>
+                            <AlertCircle size={14} strokeWidth={2} aria-hidden="true" />
+                            <span>{evidenceError}</span>
+                          </div>
+                        )}
+                        <button
+                          type="submit"
+                          className="btn btn-primary utr-submit-btn"
+                          style={{ marginTop: '0.65rem', width: '100%' }}
+                          disabled={isSubmitting}
+                        >
+                          {isSubmitting
+                            ? (hindi ? 'सबमिट हो रहा है...' : 'Submitting...')
+                            : (hindi ? 'UTR नंबर सबमिट करें' : 'Submit Payment Reference')}
+                        </button>
+                      </form>
+                    </div>
+                  ) : (
+                    <div className="evidence-submitted-banner" role="status">
+                      <CheckCircle2 size={18} strokeWidth={2} aria-hidden="true" />
+                      <span>
+                        {hindi
+                          ? 'UTR सबमिट हो गया — पेमेंट वेरिफाई होते ही Slot कन्फर्म हो जाएगा।'
+                          : 'Submitted — Pending Verification'}
+                      </span>
+                    </div>
                   )}
+                </div>
+              )}
+
+              {partnerReserveResult.statusToken && (
+                <div style={{ margin: '0.75rem 0 1rem' }}>
+                  <a
+                    href={partnerReserveResult.statusTrackerUrl || `/booking-status/${partnerReserveResult.statusToken}/`}
+                    className="btn btn-outline status-tracker-link"
+                  >
+                    {hindi ? 'लाइव Booking Status देखें' : 'Track Live Booking Status'}
+                  </a>
                 </div>
               )}
 

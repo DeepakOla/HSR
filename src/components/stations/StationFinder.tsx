@@ -1261,18 +1261,18 @@ export default function StationFinder({
                       </div>
 
                       <div className="hsr-meta-box">
-                        <span className="hsr-meta-label">{hi ? 'बुकिंग / स्लॉट' : 'Slot Availability'}</span>
+                        <span className="hsr-meta-label">{hi ? 'Booking / Slot' : 'Slot Availability'}</span>
                         <span className="hsr-meta-val hsr-slot-highlight">
                           {st.canBookOnline
-                            ? st.nextSlotLabel || (hi ? 'ऑनलाइन स्लॉट उपलब्ध' : 'Online Slots Open')
+                            ? st.nextSlotLabel || (hi ? 'ऑनलाइन Slot उपलब्ध' : 'Online Slots Open')
                             : hi
-                              ? 'सहायता / सीधा संपर्क'
+                              ? 'सीधा कॉल / हेल्प डेस्क'
                               : 'Direct Contact / Assistance'}
                         </span>
                         {st.canBookOnline && (
                           <span className="hsr-meta-sub">
                             {hi
-                              ? `स्टेशन गेट पर ₹${st.carTariffInr ?? '—'} · प्लेटफ़ॉर्म पास ₹${st.carPlatformFeeInr}`
+                              ? `स्टेशन गेट पर ₹${st.carTariffInr ?? '—'} · ऑनलाइन Slot Pass ₹${st.carPlatformFeeInr}`
                               : `Gate tariff ₹${st.carTariffInr ?? '—'} · Slot Pass ₹${st.carPlatformFeeInr}`}
                           </span>
                         )}
@@ -1335,7 +1335,7 @@ export default function StationFinder({
                     <div className="hsr-station-actions">
                       <p className="hsr-inclusion-note">
                         {hi
-                          ? 'इसमें 300-बार वाटर जैकेट टेस्ट, मोहरबंद पीतल की प्लेट और PESO नियम 35 प्रमाणपत्र शामिल हैं। 12 घंटे पहले तक निःशुल्क रद्दीकरण।'
+                          ? 'इसमें 300-Bar Water Jacket Hydro Test, स्टैम्प्ड Brass Plate और PESO Rule 35 Certificate शामिल हैं। 12 घंटे पहले तक फ्री कैंसिलेशन।'
                           : 'Includes 300-Bar Water Jacket Test, Stamped Brass Plate & PESO Rule 35 Certificate. 12-hr free cancellation on online slots.'}
                       </p>
 
@@ -1386,7 +1386,7 @@ export default function StationFinder({
                               className="hsr-btn-primary"
                               onClick={() => setBookingStation(st)}
                             >
-                              {hi ? 'स्लॉट बुक करें' : 'Select & Book Slot'}
+                              {hi ? 'Slot Book करें' : 'Select & Book Slot'}
                               <ArrowRight size={16} aria-hidden="true" />
                             </button>
                           ) : (
@@ -1399,7 +1399,7 @@ export default function StationFinder({
                                 }
                               }}
                             >
-                              {hi ? 'स्लॉट बुक करें' : 'Select & Book Slot'}
+                              {hi ? 'Slot Book करें' : 'Select & Book Slot'}
                               <ArrowRight size={16} aria-hidden="true" />
                             </a>
                           )
@@ -1413,7 +1413,7 @@ export default function StationFinder({
                               setAssistVehicle(st.supportsHeavyTrucks && !st.supportsCars ? 'TRUCK_BUS' : 'CAR');
                             }}
                           >
-                            {hi ? 'बुकिंग सहायता का अनुरोध करें' : 'Request Booking Assistance'}
+                            {hi ? 'Booking हेल्प पाएं' : 'Request Booking Assistance'}
                           </button>
                         )}
                       </div>
@@ -1423,7 +1423,7 @@ export default function StationFinder({
                       <div className="hsr-assist-box">
                         <p className="hsr-assist-note">
                           {hi
-                            ? `यह केंद्र अभी HSR पर सीधे ऑनलाइन स्लॉट स्वीकार नहीं कर रहा है। अपना WhatsApp नंबर दें — हमारी टीम ${st.name} पर बुकिंग समन्वय में मदद करेगी।`
+                            ? `यह सेंटर अभी HSR पर सीधे ऑनलाइन Slot Booking नहीं ले रहा है। अपना WhatsApp नंबर दें — हमारी टीम ${st.name} पर आपकी Booking में मदद करेगी।`
                             : `${st.name} is PESO-listed and not yet accepting instant online slots on HSR. Share your WhatsApp number and our desk will coordinate your booking.`}
                         </p>
                         <form className="hsr-assist-form" onSubmit={(e) => handleAssistanceSubmit(e, st)}>

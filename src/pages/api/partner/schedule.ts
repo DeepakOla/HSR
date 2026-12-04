@@ -538,7 +538,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           .bind(data.bookingId),
       ]);
 
-      if ((acceptRes[0]?.meta?.changes ?? 0) !== 1) {
+      if ((acceptRes[0]?.meta?.changes ?? 0) < 1) {
         return errorResponse(
           'Booking is not awaiting partner acceptance or was already decided.',
           409,
@@ -583,7 +583,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         cancelFeeStatement(data.bookingId),
       ]);
 
-      if ((declineRes[0]?.meta?.changes ?? 0) !== 1) {
+      if ((declineRes[0]?.meta?.changes ?? 0) < 1) {
         return errorResponse(
           'Booking was already declined or finalized; slot capacity unchanged.',
           409,
@@ -620,7 +620,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         ? (await db.batch([updateBookingStmt, cancelFeeStatement(data.bookingId)]))[0]
         : await updateBookingStmt.run();
 
-    if ((updateResult?.meta?.changes ?? 0) !== 1) {
+    if ((updateResult?.meta?.changes ?? 0) < 1) {
       return errorResponse(
         'Booking was already declined, expired, or finalized; slot capacity unchanged.',
         409,

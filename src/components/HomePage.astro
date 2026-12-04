@@ -1,5 +1,6 @@
 ---
 import type { Locale } from '../lib/constants';
+import { localeHref } from '../lib/i18n';
 import type { BusinessSettings } from '../lib/types';
 import type { PublicStationItem } from '../lib/stations-public';
 import DueDateChecker from './home/DueDateChecker';
@@ -18,7 +19,7 @@ const whatsappDigits = whatsappReady ? settings.whatsapp_number.replace(/\D/g, '
 
 const heading = locale === 'en'
   ? 'Authorized PESO CNG Hydrotesting Stations'
-  : 'अधिकृत PESO सीएनजी हाइड्रो-टेस्टिंग स्टेशन';
+  : 'Verified PESO CNG Hydro Test Stations';
 const subHeading = locale === 'en'
   ? 'Compare PESO-authorized testing stations by location, vehicle suitability, confirmed price, and appointment availability. Valid across all CNG pumps in India.'
   : 'स्थान, वाहन श्रेणी, पक्की दर और उपलब्ध स्लॉट के अनुसार प्रमाणित PESO टेस्टिंग केंद्र चुनें। पूरे भारत के सभी सीएनजी पंपों पर मान्य।';
@@ -44,7 +45,7 @@ const fleetWaText = locale === 'en'
       <p class="hero-eyebrow">
         {locale === 'en'
           ? 'Authorized Testing Station Network · Verified Marketplace'
-          : 'अधिकृत टेस्टिंग स्टेशन नेटवर्क · प्रमाणित मार्केटप्लेस'}
+          : 'Verified Testing Stations नेटवर्क · PESO Directory'}
       </p>
       <h1 class="hero-title">{heading}</h1>
       <p class="hero-subtitle-trust">
@@ -68,7 +69,7 @@ const fleetWaText = locale === 'en'
       </ul>
 
       <div class="hero-actions">
-        <a class="btn btn-primary hero-btn-main" href={`/${locale}/book/`}>
+        <a class="btn btn-primary hero-btn-main" href={localeHref('/book/', locale)}>
           {locale === 'en' ? 'Book Now' : 'अभी बुक करें'}
         </a>
         <a
@@ -81,7 +82,7 @@ const fleetWaText = locale === 'en'
         </a>
       </div>
       <div class="hero-secondary-actions">
-        <a class="btn btn-secondary hero-btn-sub" href="/stations/">
+        <a class="btn btn-secondary hero-btn-sub" href={localeHref('/stations/', locale)}>
           {locale === 'en' ? 'Find Testing Centres' : 'टेस्टिंग केंद्र खोजें'}
         </a>
         <a class="btn btn-secondary hero-btn-sub" href="#check-due-date">
@@ -153,7 +154,7 @@ const fleetWaText = locale === 'en'
         {locale === 'en' ? 'Refused CNG at the Pump?' : 'सीएनजी पंप पर गैस भरने से इंकार?'}
       </span>
       <h2 class="section-heading refused-heading">
-        {locale === 'en' ? 'Why Fuel Stations Check Your Brass Compliance Plate' : 'सीएनजी पंप आपकी अनुपालन प्लेट क्यों चेक करते हैं?'}
+        {locale === 'en' ? 'Why Fuel Stations Check Your Brass Compliance Plate' : 'CNG पंप पर आपकी Brass Plate क्यों चेक की जाती है?'}
       </h2>
       <p class="section-subtext refused-lead">
         {locale === 'en'
@@ -188,7 +189,7 @@ const fleetWaText = locale === 'en'
       </div>
 
       <div class="refused-actions">
-        <a href="/stations/" class="btn btn-primary">
+        <a href={localeHref('/stations/', locale)} class="btn btn-primary">
           {locale === 'en' ? 'Find Testing Centres' : 'टेस्टिंग केंद्र खोजें'}
         </a>
         <a href="#process" class="btn btn-secondary">
@@ -264,7 +265,7 @@ const fleetWaText = locale === 'en'
         <p style="color: var(--color-slate-600); line-height: 1.6; margin-bottom: 1.25rem;">
           {locale === 'en'
             ? 'Under Rule 35 of the Gas Cylinders Rules 2016 and Ministry of Road Transport and Highways (MoRTH) automotive safety directives, all on-board CNG fuel containers must undergo comprehensive hydrostatic stretch testing every three years. Operating without a valid test plate violates Motor Vehicles Act Section 190(2).'
-            : 'गैस सिलेंडर नियम 2016 के नियम 35 और सड़क परिवहन मंत्रालय (MoRTH) के सुरक्षा निर्देशों के अनुसार प्रत्येक वाहन में लगे सीएनजी सिलेंडर की हर 3 साल में हाइड्रोस्टेटिक स्ट्रेच टेस्टिंग अनिवार्य है। वैध प्लेट के बिना वाहन चलाना मोटर वाहन अधिनियम की धारा 190(2) का उल्लंघन है।'}
+            : 'Gas Cylinders Rules 2016 के Rule 35 और सड़क परिवहन सुरक्षा नियमों के तहत हर CNG Cylinder का हर 3 साल में Hydro Test कराना जरूरी है। वैलिड Brass Plate के बिना गाड़ी चलाना Motor Vehicles Act Section 190(2) का उल्लंघन है।'}
         </p>
 
         <div class="compliance-bullets">
@@ -285,7 +286,7 @@ const fleetWaText = locale === 'en'
           <div class="bullet-item">
             <span class="check-mark">✓</span>
             <div>
-              <strong>{locale === 'en' ? 'Digital Compliance Certificate:' : 'डिजिटल अनुपालन प्रमाणपत्र:'}</strong>
+              <strong>{locale === 'en' ? 'Digital Compliance Certificate:' : 'डिजिटल PESO Certificate:'}</strong>
               <span>{locale === 'en' ? 'Downloadable PDF certificate showing hydrostatic expansion logs.' : 'विस्तार परीक्षण लॉग विवरण सहित डिजिटल पीडीएफ प्रमाणपत्र।'}</span>
             </div>
           </div>

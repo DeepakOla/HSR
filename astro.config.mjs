@@ -13,6 +13,13 @@ export default defineConfig({
   session: false,
   output: 'server',
   integrations: [react()],
+  i18n: {
+    defaultLocale: 'en',
+    locales: ['en', 'hi'],
+    routing: {
+      prefixDefaultLocale: false,
+    },
+  },
   trailingSlash: 'always',
   redirects: {
     '/Searchcng': '/directory/',

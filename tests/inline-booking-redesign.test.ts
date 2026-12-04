@@ -28,7 +28,7 @@ describe('Website Redesign & Inline Booking Verification', () => {
     expect(homeContent).toContain('id="location"');
 
     // Dedicated booking page embeds InlineBooking
-    const bookContent = await fs.readFile('src/pages/en/book.astro', 'utf-8');
+    const bookContent = await fs.readFile('src/pages/book.astro', 'utf-8');
     expect(bookContent).toContain('InlineBooking');
   });
 

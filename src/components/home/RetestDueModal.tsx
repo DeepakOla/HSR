@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Bell, Calendar, CheckCircle2, Info, Search, Tag } from 'lucide-react';
 import type { Locale } from '../../lib/constants';
+import { localeHref } from '../../lib/i18n';
 import { inr } from '../../lib/booking-wizard-helpers';
 
 interface DueDateRecord {
@@ -27,7 +28,7 @@ export default function RetestDueModal({
   locale,
   isOpen,
   onClose,
-  bookUrl = `/${locale}/#booking-form`,
+  bookUrl = localeHref('/#booking-form', locale),
   initialPath = 'assist',
   initialFlatAdvancePaise,
 }: RetestDueModalProps) {
@@ -149,7 +150,7 @@ export default function RetestDueModal({
     if (!cleanReg || cleanReg.length < 5) {
       setAssistError(
         hindi
-          ? 'कृपया मान्य वाहन पंजीकरण संख्या दर्ज करें (उदा. HR26AB1234)।'
+          ? 'कृपया सही गाड़ी नंबर (RC) डालें (जैसे HR26AB1234)।'
           : 'Please enter a valid vehicle registration number (e.g. HR26AB1234).'
       );
       return;
@@ -346,7 +347,7 @@ export default function RetestDueModal({
               lineHeight: 1.25,
             }}
           >
-            {hindi ? 'सीएनजी सिलेंडर 3-वर्षीय रीटेस्ट तारीख जाँच' : 'Check 3-Year CNG Retest Due Date'}
+            {hindi ? 'CNG Cylinder 3-साल Hydro Test Due Date चेक करें' : 'Check 3-Year CNG Retest Due Date'}
           </h2>
           <p style={{ fontSize: '0.85rem', color: '#64748b', margin: 0 }}>
             {hindi
@@ -444,7 +445,7 @@ export default function RetestDueModal({
                       marginBottom: '0.35rem',
                     }}
                   >
-                    {hindi ? 'वाहन पंजीकरण संख्या *' : 'Vehicle Registration Number *'}
+                    {hindi ? 'गाड़ी नंबर (RC Number) *' : 'Vehicle Registration Number *'}
                   </label>
                   <input
                     type="text"
@@ -605,7 +606,7 @@ export default function RetestDueModal({
                   </strong>
                   <p style={{ fontSize: '0.75rem', color: '#78350f', margin: '0.25rem 0 0' }}>
                     {hindi
-                      ? 'यह वाउचर अधिकृत HSR केंद्र पर मान्य है। स्लॉट बुक करते समय इसे लागू करें।'
+                      ? 'यह वाउचर HSR के PESO पार्टनर सेंटर पर वैलिड है। Slot बुक करते समय इसे लगाएं।'
                       : `Redeemable across authorized HSR testing stations. Valid for 90 days.`}
                   </p>
                 </div>
@@ -749,7 +750,7 @@ export default function RetestDueModal({
 
               <div>
                 <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: '0.35rem' }}>
-                  {hindi ? 'अंतिम टेस्ट या सीएनजी फिटमेंट तारीख *' : 'Date of Last Hydro Test or Fitment *'}
+                  {hindi ? 'पिछला Hydro Test या CNG फिटमेंट तारीख *' : 'Date of Last Hydro Test or Fitment *'}
                 </label>
                 <input
                   type="date"

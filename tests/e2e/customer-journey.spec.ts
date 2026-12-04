@@ -1,22 +1,26 @@
 import { expect, test } from '@playwright/test';
+import { attachStrictRuntimeGuard } from './helpers/runtime-guard';
 
 test.describe('Customer Booking & Demo Preview Journeys (E2E)', () => {
-  test('displays demo preview banner in English and Hindi', async ({ page }) => {
-    // English Home
-    await page.goto('/en/');
-    const enBanner = page.locator('.announcement-ticker-bar');
-    await expect(enBanner).toBeVisible();
-    await expect(page.locator('.ticker-badge.demo-tag')).toContainText('RULE 35 STANDARD');
+  test('renders clean root and Hindi homepages with language toggle', async ({ page }) => {
+    const guard = attachStrictRuntimeGuard(page);
+
+    // English Home (clean root)
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('header .lang-pill').first()).toHaveAttribute('href', '/hi/');
+    await expect(page.locator('#station-finder')).toBeVisible();
 
     // Hindi Home
     await page.goto('/hi/');
-    const hiBanner = page.locator('.announcement-ticker-bar');
-    await expect(hiBanner).toBeVisible();
-    await expect(page.locator('.ticker-badge.demo-tag')).toContainText('नियम 35 मानक');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
+    await expect(page.locator('header .lang-pill').first()).toHaveAttribute('href', '/');
+    guard.assertClean();
   });
 
   test('floating feedback button opens interactive feedback dialog', async ({ page }) => {
-    await page.goto('/en/');
+    const guard = attachStrictRuntimeGuard(page);
+    await page.goto('/');
     await page.waitForLoadState('networkidle');
     const feedbackPill = page.locator('.feedback-floating-btn');
     await expect(feedbackPill).toBeVisible();
@@ -29,10 +33,12 @@ test.describe('Customer Booking & Demo Preview Journeys (E2E)', () => {
     // Close modal
     await page.locator('.feedback-close-btn').click();
     await expect(modal).not.toBeVisible();
+    guard.assertClean();
   });
 
-  test('booking page displays industrial booking wizard with flat advance breakdown', async ({ page }) => {
-    await page.goto('/en/book/');
+  test('booking page displays industrial booking wizard with staff portal link in footer', async ({ page }) => {
+    const guard = attachStrictRuntimeGuard(page);
+    await page.goto('/book/');
     // Check that booking heading is rendered
     await expect(page.locator('main h1')).toBeVisible();
 
@@ -40,11 +46,13 @@ test.describe('Customer Booking & Demo Preview Journeys (E2E)', () => {
     const staffLink = page.locator('.app-footer .staff-login-link');
     await expect(staffLink).toBeVisible();
     await expect(staffLink).toHaveAttribute('href', '/login/?role=staff');
+    guard.assertClean();
   });
 
   test('mobile navigation drawer opens and closes smoothly', async ({ page }) => {
+    const guard = attachStrictRuntimeGuard(page);
     await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto('/en/');
+    await page.goto('/');
 
     const toggle = page.locator('#mobile-nav-toggle');
     await expect(toggle).toBeVisible();
@@ -62,10 +70,12 @@ test.describe('Customer Booking & Demo Preview Journeys (E2E)', () => {
     await closeBtn.click();
     await expect(drawer).toBeHidden();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    guard.assertClean();
   });
 
   test('homepage renders Due-Date Checker and book page renders dedicated booking container with single and fleet tabs', async ({ page }) => {
-    await page.goto('/en/');
+    const guard = attachStrictRuntimeGuard(page);
+    await page.goto('/');
     await page.waitForLoadState('networkidle');
 
     // Check Due Date Checker is rendered directly on homepage
@@ -77,7 +87,7 @@ test.describe('Customer Booking & Demo Preview Journeys (E2E)', () => {
     await expect(page.locator('#location')).toBeVisible();
 
     // Navigate to dedicated booking page
-    await page.goto('/en/book/');
+    await page.goto('/book/');
     await page.waitForLoadState('networkidle');
 
     const bookingBox = page.locator('.inline-booking-box');
@@ -96,5 +106,6 @@ test.describe('Customer Booking & Demo Preview Journeys (E2E)', () => {
     // Switch back to single vehicle
     await singleTab.click();
     await expect(page.locator('.booking-pane')).toBeVisible();
+    guard.assertClean();
   });
 });

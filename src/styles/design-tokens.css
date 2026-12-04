@@ -1033,7 +1033,8 @@ html.dark h3,
 html.dark .faq-question {
   color: #f8fafc !important;
 }
-html.dark .lang-pill {
+html.dark .lang-pill,
+html.dark .theme-pill {
   background: #1e293b !important;
   border-color: #334155 !important;
   color: #f8fafc !important;
@@ -1444,7 +1445,8 @@ html.dark .lang-pill {
   flex-shrink: 0;
 }
 
-.lang-pill {
+.lang-pill,
+.theme-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1461,7 +1463,8 @@ html.dark .lang-pill {
   white-space: nowrap;
 }
 
-.lang-pill:hover {
+.lang-pill:hover,
+.theme-pill:hover {
   background: #ffffff;
   border-color: var(--color-steel-600);
   color: var(--color-steel-600);

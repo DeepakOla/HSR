@@ -4,11 +4,14 @@ import InlineBooking from '../../components/booking/InlineBooking';
 import { getDb, getBusinessSettings } from '../../lib/db';
 import { fetchVehicleCategories } from '../../lib/booking-engine';
 import { inr } from '../../lib/booking-wizard-helpers';
+import { resolveRequestLocale } from '../../lib/i18n';
 
+const locale = resolveRequestLocale(Astro.url, Astro.cookies);
+const hi = locale === 'hi';
 const db = getDb(Astro);
 const [settings, categories, platformRow] = await Promise.all([
   getBusinessSettings(db),
-  fetchVehicleCategories(db, 'en').catch(() => []),
+  fetchVehicleCategories(db, locale).catch(() => []),
   db
     .prepare(
       `SELECT car_fee_label_en, truck_fee_label_en
@@ -23,7 +26,7 @@ const publicAdvances = categories
   .map((c) => c.advancePaise as number);
 const minAdvancePaise = publicAdvances.length > 0 ? Math.min(...publicAdvances) : null;
 
-const businessName = settings.business_name_en || 'HSR Green Energy';
+const businessName = hi ? (settings.business_name_hi || 'HSR Green Energy') : (settings.business_name_en || 'HSR Green Energy');
 const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.city : 'Rewari';
 const carFeeLabel = platformRow?.car_fee_label_en?.trim() || 'Express Slot Pass';
 const truckFeeLabel =
@@ -37,7 +40,7 @@ const passDisplay =
 ---
 
 <BaseLayout
-  locale="en"
+  locale={locale}
   title={`${businessName} Plant — CNG Cylinder Hydro Testing Station | ${cityName}`}
   description={`Direct 20-minute arrival slot reservations at ${businessName} (${cityName}, Haryana). PESO Rule 35 300-bar hydrostatic stretch testing, brass compliance plate, and digital Form C certificate.`}
   canonicalPath="/hsr-plant/"
@@ -75,7 +78,7 @@ const passDisplay =
       <div class="plant-booking-wrap">
         <InlineBooking
           client:load
-          locale="en"
+          locale={locale}
           stationPhone={settings.contact_phone}
           stationCity={cityName}
           initialFlatAdvancePaise={minAdvancePaise}

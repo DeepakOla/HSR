@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { localeHref } from '../../lib/i18n';
 import { todayInIndia } from '../../lib/expiry';
 import type { PublicStationItem } from '../../lib/stations-public';
 
@@ -187,7 +188,7 @@ export default function BookingBottomSheet({
     if (!acceptedDisclosures) {
       setError(
         hi
-          ? 'आगे बढ़ने के लिए कृपया विक्रेता पहचान, PESO, खाली-टैंक और रद्दीकरण प्रकटीकरण स्वीकार करें।'
+          ? 'आगे बढ़ने के लिए कृपया स्टेशन की जानकारी, PESO डिटेल्स, खाली टैंक (<10%) और रिफंड नियम स्वीकार करें।'
           : 'Please review and accept seller identity, PESO license, empty-tank, and cancellation disclosures before booking.'
       );
       return;
@@ -431,7 +432,7 @@ export default function BookingBottomSheet({
 
             <div className="hsr-sheet-disclosure">
               <div className="hsr-sheet-disclosure-title">
-                {hi ? 'विक्रेता एवं PESO लाइसेंस प्रकटीकरण (G.S.R. 789(E))' : 'Seller & PESO License Disclosure (G.S.R. 789(E))'}
+                {hi ? 'स्टेशन और PESO लाइसेंस जानकारी (G.S.R. 789(E))' : 'Seller & PESO License Disclosure (G.S.R. 789(E))'}
               </div>
               <div className="hsr-sheet-disclosure-grid">
                 <div><span>{hi ? 'कानूनी नाम:' : 'Legal Entity:'}</span> <strong>{legalEntityDisplay}</strong></div>
@@ -537,17 +538,17 @@ export default function BookingBottomSheet({
               <span>
                 {hi ? (
                   <>
-                    मैं पुष्टि करता हूँ कि वाहन खाली CNG टैंक (&lt;10% दबाव) और मूल RC के साथ पहुँचेगा, और मैं{' '}
+                    मैं कन्फर्म करता हूँ कि गाड़ी खाली CNG टैंक (&lt;10% प्रेशर) और असली RC के साथ आएगी, और मैं{' '}
                     <a href="/hi/terms/" target="_blank" rel="noreferrer">नियम व शर्तें</a>,{' '}
-                    <a href="/hi/refund/" target="_blank" rel="noreferrer">रद्दीकरण व रिफंड नीति</a> और{' '}
-                    <a href="/hi/legal/grievance/" target="_blank" rel="noreferrer">शिकायत निवारण प्रकटीकरण</a> स्वीकार करता हूँ।
+                    <a href="/hi/refund/" target="_blank" rel="noreferrer">कैंसिलेशन व रिफंड पॉलिसी</a> और{' '}
+                    <a href="/hi/legal/grievance/" target="_blank" rel="noreferrer">शिकायत अधिकारी नियम</a> स्वीकार करता हूँ।
                   </>
                 ) : (
                   <>
                     I confirm my vehicle will arrive with &lt;10% CNG pressure and original RC, and accept the{' '}
-                    <a href="/en/terms/" target="_blank" rel="noreferrer">Terms</a>,{' '}
-                    <a href="/en/refund/" target="_blank" rel="noreferrer">Refund Policy</a> &amp;{' '}
-                    <a href="/en/legal/grievance/" target="_blank" rel="noreferrer">Grievance Disclosure</a>.
+                    <a href="/terms/" target="_blank" rel="noreferrer">Terms</a>,{' '}
+                    <a href="/refund/" target="_blank" rel="noreferrer">Refund Policy</a> &amp;{' '}
+                    <a href="/legal/grievance/" target="_blank" rel="noreferrer">Grievance Disclosure</a>.
                   </>
                 )}
               </span>
@@ -558,7 +559,7 @@ export default function BookingBottomSheet({
                 {hi
                   ? '7–12 सिलेंडर ऑनलाइन सेल्फ-सर्विस में उपलब्ध नहीं हैं — फ्लीट / फोन सहायता के लिए कॉल करें:'
                   : '7–12 cylinders require HSR Fleet / Phone Concierge instead of self-service:'}{' '}
-                <a href={`/${locale}/#book-cng`}>{hi ? 'फ्लीट सहायता खोलें' : 'Open Fleet Concierge'}</a>
+                <a href={localeHref('/#book-cng', locale)}>{hi ? 'Fleet / Phone Support kholein' : 'Open Fleet Concierge'}</a>
                 {station.contactPhone ? ` (${station.contactPhone})` : ''}
               </p>
             )}

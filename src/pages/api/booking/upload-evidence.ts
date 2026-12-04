@@ -139,7 +139,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           .bind(sb.id, JSON.stringify({ mimeType: detectedMime, byteSize: file.size }), sb.id, submittedAt),
       ]);
 
-      if ((results[0]?.meta.changes ?? 0) !== 1) {
+      if ((results[0]?.meta.changes ?? 0) < 1) {
         await env.EVIDENCE_BUCKET.delete(key);
         return errorResponse('Booking changed or expired before evidence was submitted', 409, 'BOOKING_STATE_CHANGED');
       }
@@ -200,7 +200,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       ).bind(booking.id, JSON.stringify({ mimeType: detectedMime, byteSize: file.size }), booking.id, submittedAt),
     ]);
 
-    if ((results[0]?.meta.changes ?? 0) !== 1) {
+    if ((results[0]?.meta.changes ?? 0) < 1) {
       await env.EVIDENCE_BUCKET.delete(key);
       return errorResponse('Booking changed or expired before evidence was submitted', 409, 'BOOKING_STATE_CHANGED');
     }

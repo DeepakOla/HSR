@@ -5,6 +5,7 @@ import { getCollection } from 'astro:content';
 import { getDb, getBusinessSettings } from '../../lib/db';
 import { fetchVehicleCategories } from '../../lib/booking-engine';
 import { inr } from '../../lib/booking-wizard-helpers';
+import { localeHref, resolveRequestLocale } from '../../lib/i18n';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
 import ComplianceModal from '../../components/ComplianceModal.astro';
@@ -12,31 +13,37 @@ import FeedbackModal from '../../components/FeedbackModal.astro';
 import FloatingWhatsApp from '../../components/FloatingWhatsApp.astro';
 import '../../styles/design-tokens.css';
 
+const locale = resolveRequestLocale(Astro.url, Astro.cookies);
+const hi = locale === 'hi';
 const db = getDb(Astro);
 const [settings, categories, platformRow] = await Promise.all([
   getBusinessSettings(db),
-  fetchVehicleCategories(db, 'en').catch(() => []),
-  db.prepare('SELECT car_fee_label_en FROM platform_settings WHERE id = 1').first<{ car_fee_label_en?: string }>().catch(() => null),
+  fetchVehicleCategories(db, locale).catch(() => []),
+  db.prepare('SELECT car_fee_label_en, car_fee_label_hi FROM platform_settings WHERE id = 1').first<{ car_fee_label_en?: string; car_fee_label_hi?: string }>().catch(() => null),
 ]);
-const carFeeLabel = platformRow?.car_fee_label_en || 'Express Slot Pass';
+const carFeeLabel = hi ? (platformRow?.car_fee_label_hi || 'Express Slot Pass') : (platformRow?.car_fee_label_en || 'Express Slot Pass');
 const configuredAdvances = categories
   .filter((c) => c.cylinderCount <= 6 && c.advancePaise !== null && c.advancePaise !== undefined)
   .map((c) => c.advancePaise as number);
 const minAdvancePaise = configuredAdvances.length > 0 ? Math.min(...configuredAdvances) : null;
 
-const businessName = settings.business_name_en || 'HSR Green Energy';
+const businessName = hi ? (settings.business_name_hi || 'HSR Green Energy') : (settings.business_name_en || 'HSR Green Energy');
 const cityName = settings.city || 'Rewari';
 const contactPhone = settings.contact_phone || '+919910055355';
 const whatsappNumber = settings.whatsapp_number || '+919910055355';
 const brandLogo = settings.brand_logo_url || '/images/hsr-gauge-logo.jpg';
-const advanceFormatted = minAdvancePaise === null ? 'Phone/WhatsApp Desk' : minAdvancePaise === 0 ? '₹0 (Pay at Station)' : inr(minAdvancePaise);
+const advanceFormatted = minAdvancePaise === null ? (hi ? 'Phone/WhatsApp डेस्क' : 'Phone/WhatsApp Desk') : minAdvancePaise === 0 ? (hi ? '₹0 (स्टेशन पर भुगतान)' : '₹0 (Pay at Station)') : inr(minAdvancePaise);
 
-const pageTitle = `CNG Cylinder Hydro Testing Guide India (PESO 3-Year Rule) | ${businessName}`;
-const pageDescription = "Comprehensive authority guide on CNG cylinder hydrostatic stretch testing in India. Gas Cylinders Rules 2016 Rule 35, 3-year testing mandate, PESO Form C certification, 300 bar procedure, and avoiding pump refilling refusals.";
+const pageTitle = hi
+  ? `CNG Cylinder Hydro Test गाइड (PESO 3-Year Rule) | ${businessName}`
+  : `CNG Cylinder Hydro Testing Guide India (PESO 3-Year Rule) | ${businessName}`;
+const pageDescription = hi
+  ? 'India mein CNG Cylinder Hydro Test kaise hota hai — Rule 35, har 3 saal mein retest, Brass Plate, Form C Certificate aur CNG Pump mana karne se bachne ki poori jankari.'
+  : "Comprehensive authority guide on CNG cylinder hydrostatic stretch testing in India. Gas Cylinders Rules 2016 Rule 35, 3-year testing mandate, PESO Form C certification, 300 bar procedure, and avoiding pump refilling refusals.";
 const canonicalUrl = "https://hsrcng.app/cng/";
 
 // Fetch related blog articles
-const allPosts = await getCollection('blog', ({ data }) => !data.draft && data.locale === 'en');
+const allPosts = await getCollection('blog', ({ data }) => !data.draft && data.locale === locale);
 allPosts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
 const articles = allPosts.slice(0, 3);
 
@@ -110,7 +117,7 @@ const articleSchema = {
 };
 ---
 <!DOCTYPE html>
-<html lang="en">
+<html lang={locale}>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -341,27 +348,29 @@ const articleSchema = {
   </style>
 </head>
 <body>
-  <SiteHeader locale="en" businessName={businessName} settings={settings} isMarketplace={true} />
+  <SiteHeader locale={locale} businessName={businessName} settings={settings} currentPath={Astro.url.pathname} isMarketplace={true} />
 
   <!-- Hero Section -->
   <section class="pillar-hero">
     <div class="hero-container">
-      <span class="hero-kicker">Gas Cylinders Rules (2016) · Statutory Guide</span>
+      <span class="hero-kicker">{hi ? 'Gas Cylinders Rules (2016) · जरूरी गाइड' : 'Gas Cylinders Rules (2016) · Statutory Guide'}</span>
 
       <h1 class="hero-title">
-        The Complete Guide to CNG Cylinder Hydro Testing in India
+        {hi ? 'CNG Cylinder Hydro Test की पूरी जानकारी (India)' : 'The Complete Guide to CNG Cylinder Hydro Testing in India'}
       </h1>
 
       <p class="hero-subtitle">
-        Everything vehicle owners, fleet managers, and commercial operators must know about the mandatory 3-year hydrostatic stretch testing cycle, PESO Form C certification, and avoiding fuel station refusal.
+        {hi
+          ? 'हर 3 साल में होने वाले CNG Cylinder Hydro Test, Brass Plate, PESO Form C Certificate और CNG Pump पर गैस बंद होने से बचने की पूरी जानकारी।'
+          : 'Everything vehicle owners, fleet managers, and commercial operators must know about the mandatory 3-year hydrostatic stretch testing cycle, PESO Form C certification, and avoiding fuel station refusal.'}
       </p>
 
       <div class="hero-cta-group">
-        <a href="/cng/cylinder-test/" class="btn btn-primary">
-          Book Cylinder Test ({advanceFormatted} Advance)
+        <a href={localeHref('/cng/cylinder-test/', locale)} class="btn btn-primary">
+          {hi ? `Hydro Test Book करें (${advanceFormatted})` : `Book Cylinder Test (${advanceFormatted} Advance)`}
         </a>
-        <a href="/cng/cylinder-test/?action=check-due-date" class="btn btn-secondary">
-          Check Retest Due Date &amp; Claim ₹200 Voucher
+        <a href={localeHref('/cng/cylinder-test/?action=check-due-date', locale)} class="btn btn-secondary">
+          {hi ? 'Retest Due Date चेक करें व ₹200 वाउचर पाएं' : 'Check Retest Due Date & Claim ₹200 Voucher'}
         </a>
       </div>
     </div>
@@ -464,7 +473,7 @@ const articleSchema = {
         <p style="color: var(--color-slate-600); font-size: 0.95rem; margin: 0 auto 1.25rem;">
           Lock your preferred 20-minute arrival slot at our {cityName} Class-A testing plant with express 2-hour turnaround.
         </p>
-        <a href="/cng/cylinder-test/" class="btn btn-primary">
+        <a href={localeHref('/cng/cylinder-test/', locale)} class="btn btn-primary">
           Book Testing Slot ({carFeeLabel}: {advanceFormatted})
         </a>
       </div>
@@ -497,7 +506,7 @@ const articleSchema = {
             <span>▾</span>
           </summary>
           <div class="faq-content">
-            Online reservations use a separate {advanceFormatted} {carFeeLabel} to hold your selected testing window. Confirmed slots include a 12-hour free cancellation &amp; rescheduling window plus a 100% reciprocal refund within 5–7 business days if the station cannot service your verified slot per our <a href="/en/refund/">Cancellation &amp; Refund Policy</a>. Gate testing charges are paid directly at the station.
+            Online reservations use a separate {advanceFormatted} {carFeeLabel} to hold your selected testing window. Confirmed slots include a 12-hour free cancellation &amp; rescheduling window plus a 100% reciprocal refund within 5–7 business days if the station cannot service your verified slot per our <a href={localeHref('/refund/', locale)}>Cancellation &amp; Refund Policy</a>. Gate testing charges are paid directly at the station.
           </div>
         </details>
 
@@ -527,9 +536,9 @@ const articleSchema = {
           <h2>6. In-Depth Technical Articles & Safety Advisories</h2>
           <div class="articles-row">
             {articles.map((art) => {
-              const cleanSlug = art.id.replace(/^en\//, '').replace(/\.(md|mdx)$/, '');
+              const cleanSlug = art.id.replace(/^(en|hi)\//, '').replace(/\.(md|mdx)$/, '');
               return (
-                <a href={`/en/blog/${cleanSlug}/`} class="article-pill-card">
+                <a href={`${hi ? '/hi/blog/' : '/blog/'}${cleanSlug}/`} class="article-pill-card">
                   <div>
                     <h4 class="article-pill-title">{art.data.title}</h4>
                     <p class="article-pill-desc">{art.data.description}</p>
@@ -545,13 +554,14 @@ const articleSchema = {
     </article>
   </main>
 
-  <SiteFooter locale="en" businessName={businessName} settings={settings} isMarketplace={true} />
-  <ComplianceModal locale="en" bookUrl="/stations/" />
-  <FeedbackModal locale="en" />
+  <SiteFooter locale={locale} businessName={businessName} settings={settings} isMarketplace={true} />
+  <ComplianceModal locale={locale} bookUrl={localeHref('/stations/', locale)} />
+  <FeedbackModal locale={locale} />
   <FloatingWhatsApp
     whatsappNumber={whatsappNumber}
     contactPhone={contactPhone}
     businessName={businessName}
+    locale={locale}
     showFloating={settings.show_floating_whatsapp ?? 1}
   />
 </body>

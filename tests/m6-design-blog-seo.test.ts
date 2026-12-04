@@ -64,7 +64,7 @@ describe('Milestone M6: UI/UX Redesign, Blog & Local SEO', () => {
       const schema: any = buildLocalBusinessSchema({
         settings: mockSettings,
         locale: 'en',
-        currentUrl: 'https://hsr-cng.com/en/',
+        currentUrl: 'https://hsr-cng.com/',
       });
 
       expect(schema['@context']).toBe('https://schema.org');
@@ -92,7 +92,7 @@ describe('Milestone M6: UI/UX Redesign, Blog & Local SEO', () => {
       const schema: any = buildLocalBusinessSchema({
         settings: pendingSettings,
         locale: 'en',
-        currentUrl: 'https://hsr-cng.com/en/',
+        currentUrl: 'https://hsr-cng.com/',
       });
 
       expect(schema.telephone).toBeUndefined();
@@ -102,9 +102,9 @@ describe('Milestone M6: UI/UX Redesign, Blog & Local SEO', () => {
 
     it('builds valid Schema.org BreadcrumbList schema', () => {
       const breadcrumb: any = buildBreadcrumbSchema([
-        { name: 'Home', url: 'https://hsr-cng.com/en/' },
-        { name: 'Technical Guides', url: 'https://hsr-cng.com/en/blog/' },
-        { name: 'Testing Rules', url: 'https://hsr-cng.com/en/blog/cng-testing-rules/' },
+        { name: 'Home', url: 'https://hsr-cng.com/' },
+        { name: 'Technical Guides', url: 'https://hsr-cng.com/blog/' },
+        { name: 'Testing Rules', url: 'https://hsr-cng.com/blog/cng-testing-rules/' },
       ]);
 
       expect(breadcrumb['@type']).toBe('BreadcrumbList');
@@ -153,19 +153,18 @@ describe('Milestone M6: UI/UX Redesign, Blog & Local SEO', () => {
     });
   });
 
-  describe('Bilingual RSS Feeds', () => {
-    it('verifies English RSS route handler exports valid GET', async () => {
-      const rssSource = await fs.readFile('src/pages/en/rss.xml.ts', 'utf-8');
-      expect(rssSource).toContain("import rss from '@astrojs/rss'");
-      expect(rssSource).toContain("getCollection('blog'");
-      expect(rssSource).toContain("data.locale === 'en'");
+  describe('Root RSS Feed & Redirects', () => {
+    it('verifies root RSS route handler exports valid GET with root blog URLs', async () => {
+      const rssSource = await fs.readFile('src/pages/rss.xml.ts', 'utf-8');
+      expect(rssSource).toContain('export const GET: APIRoute');
+      expect(rssSource).toContain('https://hsrcng.app/blog/');
+      expect(rssSource).toContain('application/xml');
     });
 
-    it('verifies Hindi RSS route handler exports valid GET', async () => {
-      const rssSource = await fs.readFile('src/pages/hi/rss.xml.ts', 'utf-8');
-      expect(rssSource).toContain("import rss from '@astrojs/rss'");
-      expect(rssSource).toContain("getCollection('blog'");
-      expect(rssSource).toContain("data.locale === 'hi'");
+    it('verifies legacy /en/rss.xml and /hi/rss.xml redirect cleanly to /rss.xml', async () => {
+      const middlewareSource = await fs.readFile('src/middleware.ts', 'utf-8');
+      expect(middlewareSource).toContain("'/hi/rss.xml'");
+      expect(middlewareSource).toContain("stripped === '/rss.xml'");
     });
   });
 });

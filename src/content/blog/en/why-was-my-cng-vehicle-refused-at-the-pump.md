@@ -38,7 +38,7 @@ Do not guess your validity. You can check your cylinder status in less than two 
 2. **Inspect the Stamped Date:** The plate displays the last hydrostatic test date (Month/Year) and the retest due date.
 3. **Verify Cylinder Collar Markings:** The neck or collar of the steel cylinder itself is permanently stamped with the original manufacturing test date, tare weight, and working pressure (typically 200 bar / 300 bar test).
 
-If you are unsure how to read the stamped markings, you can use our [Intelligent CNG Due-Date Checker](/en/) to verify testing validity online.
+If you are unsure how to read the stamped markings, you can use our [Intelligent CNG Due-Date Checker](/) to verify testing validity online.
 
 ---
 
@@ -62,7 +62,7 @@ At **HSR**, our dedicated testing facility in Rewari provides certified hydrosta
 - Heavy cascade transport trucks & city buses (4 to 6 cylinders)
 
 You can book your appointment online in advance:
-👉 **[Reserve Your Testing Bay Online](/en/book/)**
+👉 **[Reserve Your Testing Bay Online](/book/)**
 
 ---
 
@@ -86,7 +86,7 @@ Need an urgent testing slot in Rewari or southern Haryana?
 <div style="background: #eff6ff; border: 1.5px solid #2563eb; border-radius: 8px; padding: 1.5rem; text-align: center; margin: 2rem 0;">
   <h3 style="margin: 0 0 0.5rem; color: #0a1128;">Book Your Certified CNG Hydro Testing Appointment</h3>
   <p style="margin: 0 0 1rem; color: #475569;">Convenient 2 to 3 hour turnaround in Rewari, Haryana. Dedicated testing bays for cars, taxis, tempos, and trucks.</p>
-  <a href="/en/book/" class="btn btn-primary" style="display: inline-block; padding: 0.75rem 1.5rem; background: #ea580c; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 700;">
+  <a href="/book/" class="btn btn-primary" style="display: inline-block; padding: 0.75rem 1.5rem; background: #ea580c; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 700;">
     ⚡ Reserve Testing Bay Now
   </a>
 </div>
