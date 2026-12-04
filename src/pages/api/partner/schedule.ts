@@ -25,6 +25,17 @@ const partnerPostSchema = z.discriminatedUnion('action', [
     status: z.enum(['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'NO_SHOW', 'CANCELLED']),
   }),
   z.object({
+    action: z.literal('ACCEPT_BOOKING'),
+    stationId: z.string().trim().min(2).max(64).optional(),
+    bookingId: z.string().trim().min(3).max(80),
+  }),
+  z.object({
+    action: z.literal('DECLINE_BOOKING'),
+    stationId: z.string().trim().min(2).max(64).optional(),
+    bookingId: z.string().trim().min(3).max(80),
+    reason: z.string().trim().max(240).optional().nullable(),
+  }),
+  z.object({
     action: z.literal('UPSERT_STAFF'),
     stationId: z.string().trim().min(2).max(64),
     email: z.string().trim().email().max(160),
@@ -66,8 +77,16 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   }
 
   const fromDate = (url.searchParams.get('fromDate') || todayInIndia()).trim();
+  const addDaysIso = (baseIso: string, offset: number): string => {
+    const dt = new Date(`${baseIso}T00:00:00Z`);
+    if (Number.isNaN(dt.getTime())) return baseIso;
+    dt.setUTCDate(dt.getUTCDate() + offset);
+    return dt.toISOString().slice(0, 10);
+  };
+  const windowDates = Array.from({ length: 7 }, (_, i) => addDaysIso(fromDate, i));
+  const summaryEndDate = windowDates[windowDates.length - 1];
 
-  const [station, quotas, overrides, allocations, bookings] = await Promise.all([
+  const [station, quotas, overrides, allocations, bookings, summaryRows] = await Promise.all([
     db.prepare('SELECT * FROM stations WHERE id = ?').bind(targetStationId).first<any>(),
     queryAll(
       db,
@@ -98,11 +117,39 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
        LIMIT 100`,
       [targetStationId, fromDate]
     ),
+    queryAll<any>(
+      db,
+      `SELECT
+         slot_date,
+         SUM(CASE WHEN status NOT IN ('CANCELLED', 'NO_SHOW', 'EXPIRED') THEN 1 ELSE 0 END) AS total_bookings,
+         SUM(CASE WHEN partner_status = 'PENDING_PARTNER' AND status NOT IN ('CANCELLED', 'NO_SHOW', 'EXPIRED') THEN 1 ELSE 0 END) AS pending_partner_count,
+         SUM(CASE WHEN partner_status = 'ACCEPTED' AND status NOT IN ('CANCELLED', 'NO_SHOW', 'EXPIRED') THEN 1 ELSE 0 END) AS accepted_count,
+         SUM(CASE WHEN status IN ('CHECKED_IN', 'COMPLETED') THEN 1 ELSE 0 END) AS checked_in_or_completed_count,
+         SUM(CASE WHEN status NOT IN ('CANCELLED', 'NO_SHOW', 'EXPIRED') THEN booked_cylinder_count ELSE 0 END) AS total_cylinders
+       FROM station_bookings
+       WHERE station_id = ? AND slot_date >= ? AND slot_date <= ?
+       GROUP BY slot_date
+       ORDER BY slot_date ASC`,
+      [targetStationId, fromDate, summaryEndDate]
+    ).catch(() => []),
   ]);
 
   if (!station) {
     return errorResponse('Station not found', 404, 'STATION_NOT_FOUND');
   }
+
+  const summaryByDate = new Map(summaryRows.map((r) => [String(r.slot_date), r]));
+  const arrivalSummary = windowDates.map((date) => {
+    const row = summaryByDate.get(date);
+    return {
+      date,
+      totalBookings: Number(row?.total_bookings ?? 0),
+      pendingPartnerCount: Number(row?.pending_partner_count ?? 0),
+      acceptedCount: Number(row?.accepted_count ?? 0),
+      checkedInOrCompletedCount: Number(row?.checked_in_or_completed_count ?? 0),
+      totalCylinders: Number(row?.total_cylinders ?? 0),
+    };
+  });
 
   const canManageTeam =
     staff.canAccessAllStations ||
@@ -134,6 +181,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     overrides,
     allocations,
     bookings,
+    arrivalSummary,
     canManageTeam,
     teamMembers,
   });
@@ -218,12 +266,43 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     const memberEmail = data.email.trim().toLowerCase();
     const existingStaff = await db
-      .prepare('SELECT id, role FROM staff_users WHERE lower(email) = ? LIMIT 1')
+      .prepare('SELECT id, role, account_scope, default_station_id FROM staff_users WHERE lower(email) = ? LIMIT 1')
       .bind(memberEmail)
-      .first<{ id: number; role: string }>();
+      .first<{
+        id: number;
+        role: string;
+        account_scope: string | null;
+        default_station_id: string | null;
+      }>();
 
     if (existingStaff?.role === 'OWNER' && scoped.staff.role !== 'OWNER') {
       return errorResponse('Forbidden: cannot modify platform owner accounts.', 403, 'OWNER_PROTECTED');
+    }
+
+    if (scoped.staff.accountScope === 'PARTNER') {
+      if (existingStaff && (existingStaff.account_scope !== 'PARTNER' || existingStaff.role === 'OWNER')) {
+        return errorResponse(
+          'Forbidden: cannot modify internal or owner accounts',
+          403,
+          'INTERNAL_ACCOUNT_PROTECTED'
+        );
+      }
+
+      const activeAccessRows = await queryAll<{ station_id: string }>(
+        db,
+        'SELECT station_id FROM station_staff_access WHERE lower(user_identifier) = ? AND is_active = 1',
+        [memberEmail]
+      );
+      if (
+        activeAccessRows.some((row) => row.station_id !== targetStationId) ||
+        (existingStaff?.default_station_id && existingStaff.default_station_id !== targetStationId)
+      ) {
+        return errorResponse(
+          'Forbidden: cannot modify staff belonging to another station',
+          403,
+          'CROSS_STATION_FORBIDDEN'
+        );
+      }
     }
 
     if (data.action === 'TOGGLE_STAFF') {
@@ -291,7 +370,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const existingBooking = await db
     .prepare(
-      `SELECT id, station_id, slot_date, slot_code, booked_cylinder_count, status
+      `SELECT id, station_id, slot_date, slot_code, booked_cylinder_count, status, partner_status
        FROM station_bookings WHERE id = ? AND station_id = ?`
     )
     .bind(data.bookingId, targetStationId)
@@ -302,20 +381,113 @@ export const POST: APIRoute = async ({ request, locals }) => {
       slot_code: string;
       booked_cylinder_count: number;
       status: string;
+      partner_status: string;
     }>();
 
   if (!existingBooking) {
     return errorResponse('Booking not found for this station', 404, 'NOT_FOUND');
   }
 
+  if (data.action === 'ACCEPT_BOOKING') {
+    const acceptRes = await db
+      .prepare(
+        `UPDATE station_bookings
+         SET partner_status = 'ACCEPTED',
+             partner_decision_at = datetime('now'),
+             updated_at = datetime('now')
+         WHERE id = ?
+           AND station_id = ?
+           AND partner_status = 'PENDING_PARTNER'
+           AND status NOT IN ('CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED')`
+      )
+      .bind(data.bookingId, targetStationId)
+      .run();
+
+    if ((acceptRes.meta?.changes ?? 0) !== 1) {
+      return errorResponse(
+        'Booking is not awaiting partner acceptance or was already decided.',
+        409,
+        'INVALID_BOOKING_STATE'
+      );
+    }
+
+    return jsonResponse({
+      updated: true,
+      bookingId: data.bookingId,
+      stationId: targetStationId,
+      partnerStatus: 'ACCEPTED',
+    });
+  }
+
+  if (data.action === 'DECLINE_BOOKING') {
+    const declineReason = data.reason?.trim() || 'Declined by partner station';
+    const declineRes = await db
+      .prepare(
+        `UPDATE station_bookings
+         SET partner_status = 'DECLINED',
+             status = 'CANCELLED',
+             partner_decision_at = datetime('now'),
+             partner_decline_reason = ?,
+             cancellation_reason = COALESCE(cancellation_reason, ?),
+             updated_at = datetime('now')
+         WHERE id = ?
+           AND station_id = ?
+           AND partner_status != 'DECLINED'
+           AND status NOT IN ('CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED')`
+      )
+      .bind(declineReason, declineReason, data.bookingId, targetStationId)
+      .run();
+
+    if ((declineRes.meta?.changes ?? 0) !== 1) {
+      return errorResponse(
+        'Booking was already declined or finalized; slot capacity unchanged.',
+        409,
+        'ALREADY_FINALIZED'
+      );
+    }
+
+    await db
+      .prepare(
+        `UPDATE station_slot_allocations
+         SET booked_vehicles = MAX(0, booked_vehicles - 1),
+             booked_cylinders = MAX(0, booked_cylinders - ?),
+             updated_at = datetime('now')
+         WHERE station_id = ? AND slot_date = ? AND slot_code = ?`
+      )
+      .bind(
+        existingBooking.booked_cylinder_count,
+        targetStationId,
+        existingBooking.slot_date,
+        existingBooking.slot_code
+      )
+      .run();
+
+    return jsonResponse({
+      updated: true,
+      bookingId: data.bookingId,
+      stationId: targetStationId,
+      partnerStatus: 'DECLINED',
+      status: 'CANCELLED',
+      capacityReleased: true,
+    });
+  }
+
   const res = await db
     .prepare(
       `UPDATE station_bookings
        SET status = ?, updated_at = datetime('now')
-       WHERE id = ? AND station_id = ? AND status NOT IN ('CANCELLED', 'COMPLETED', 'NO_SHOW')`
+       WHERE id = ? AND station_id = ? AND status NOT IN ('CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED')`
     )
     .bind(data.status, data.bookingId, targetStationId)
     .run();
+
+  if ((res.meta?.changes ?? 0) !== 1) {
+    return errorResponse(
+      'Booking was already declined, expired, or finalized; slot capacity unchanged.',
+      409,
+      'ALREADY_FINALIZED'
+    );
+  }
 
   // Only release slot capacity when exactly one row changed (atomic guard against concurrent Cancel/Decline)
   if (

@@ -6,7 +6,7 @@ import { getRuntimeEnv } from '../../lib/runtime-env';
 const env = getRuntimeEnv(Astro.locals);
 const staff = await getStaffContext(Astro.request, env);
 if (!staff) {
-  return Astro.redirect('/login/?role=staff&redirect=/partner/');
+  return Astro.redirect('/login/?role=partner&redirect=%2Fpartner%2F');
 }
 
 const requestedStationId = (Astro.url.searchParams.get('stationId') || '').trim();
@@ -29,6 +29,16 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
     </header>
 
     <div id="partner-alert" hidden role="status" class="admin-alert" style="margin-bottom: 1rem;"></div>
+
+    <section class="admin-card" aria-labelledby="partner-summary-heading">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
+        <h2 id="partner-summary-heading" class="admin-section-title" style="margin: 0;">7-Day Arrival Summary</h2>
+        <span class="admin-note" id="partner-summary-totals">Loading 7-day forecast...</span>
+      </div>
+      <div id="partner-arrival-summary" class="arrival-summary-grid">
+        <div class="admin-note">Loading 7-day summary...</div>
+      </div>
+    </section>
 
     <div class="partner-grid">
       <section class="admin-card">
@@ -209,27 +219,93 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
             `).join('')
           : '<div class="admin-note">No upcoming blackout dates.</div>';
 
+        const summaryGrid = document.getElementById('partner-arrival-summary');
+        const summaryTotals = document.getElementById('partner-summary-totals');
+        const summary = d.arrivalSummary || [];
+        if (summaryTotals) {
+          const totVeh = summary.reduce((acc, s) => acc + Number(s.totalBookings || 0), 0);
+          const totCyl = summary.reduce((acc, s) => acc + Number(s.totalCylinders || 0), 0);
+          const totPend = summary.reduce((acc, s) => acc + Number(s.pendingPartnerCount || 0), 0);
+          summaryTotals.textContent = `${totVeh} scheduled vehicles (${totCyl} cylinders) • ${totPend} awaiting your decision`;
+        }
+        if (summaryGrid) {
+          summaryGrid.innerHTML = summary.length
+            ? summary.map((day) => `
+                <div class="arrival-day-card ${day.pendingPartnerCount > 0 ? 'has-pending' : ''}">
+                  <div class="arrival-day-date">${esc(day.date)}</div>
+                  <div class="arrival-day-count">${day.totalBookings} veh · ${day.totalCylinders} cyl</div>
+                  <div class="arrival-day-meta">
+                    <span>Pending: <strong>${day.pendingPartnerCount}</strong></span>
+                    <span>Accepted: <strong>${day.acceptedCount}</strong></span>
+                    <span>Done/In: <strong>${day.checkedInOrCompletedCount}</strong></span>
+                  </div>
+                </div>
+              `).join('')
+            : '<div class="admin-note">No 7-day summary available.</div>';
+        }
+
         const bBody = document.getElementById('partner-bookings-body');
         const bookings = d.bookings || [];
         bBody.innerHTML = bookings.length
-          ? bookings.map((b) => `
+          ? bookings.map((b) => {
+              const pStatus = b.partner_status || 'ACCEPTED';
+              const isPendingPartner = pStatus === 'PENDING_PARTNER' && b.status !== 'CANCELLED' && b.status !== 'COMPLETED' && b.status !== 'NO_SHOW' && b.status !== 'EXPIRED';
+              const intakeBadge = b.intake_channel ? `<div class="admin-note">Source: ${esc(b.intake_channel)}</div>` : '';
+              return `
               <tr>
-                <td><code>${esc(b.id)}</code></td>
+                <td><code>${esc(b.id)}</code>${intakeBadge}</td>
                 <td><strong>${esc(b.vehicle_registration)}</strong><div class="admin-note">${esc(b.vehicle_class)}</div></td>
                 <td>${esc(b.slot_date)}<div class="admin-note">${esc(b.slot_code)}</div></td>
                 <td>${b.booked_cylinder_count}</td>
                 <td>${esc(b.customer_name || '—')}<div class="admin-note">${esc(b.customer_mobile || '')}</div></td>
                 <td>₹${b.station_payable_inr ?? 0}</td>
-                <td><span class="admin-status">${esc(b.status)}</span></td>
+                <td>
+                  <span class="admin-status">${esc(b.status)}</span>
+                  <div class="admin-note">Partner: <strong>${esc(pStatus)}</strong></div>
+                </td>
                 <td>
                   <div class="admin-row-actions">
+                    ${isPendingPartner ? `
+                      <button type="button" class="admin-button" data-partner-act="ACCEPT_BOOKING" data-bid="${esc(b.id)}">Accept</button>
+                      <button type="button" class="admin-button danger" data-partner-act="DECLINE_BOOKING" data-bid="${esc(b.id)}">Decline</button>
+                    ` : ''}
                     <button type="button" class="admin-button secondary" data-status-act="CHECKED_IN" data-bid="${esc(b.id)}">Check In</button>
                     <button type="button" class="admin-button" data-status-act="COMPLETED" data-bid="${esc(b.id)}">Complete</button>
                   </div>
                 </td>
               </tr>
-            `).join('')
+            `;
+            }).join('')
           : '<tr><td colspan="8" class="admin-empty">No bookings scheduled for this station yet.</td></tr>';
+
+        bBody.querySelectorAll('[data-partner-act]').forEach((btn) => {
+          btn.addEventListener('click', async function () {
+            const bid = btn.getAttribute('data-bid');
+            const action = btn.getAttribute('data-partner-act');
+            const r = await fetch('/api/partner/schedule/', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                action,
+                stationId: currentStationId,
+                bookingId: bid,
+                reason: action === 'DECLINE_BOOKING' ? 'Declined by partner station' : undefined,
+              }),
+            });
+            const rj = await r.json().catch(() => ({}));
+            if (!r.ok) {
+              showAlert(rj?.error?.message || 'Partner decision failed', true);
+              return;
+            }
+            showAlert(
+              action === 'ACCEPT_BOOKING'
+                ? `Accepted booking ${bid}.`
+                : `Declined booking ${bid} and released slot capacity.`,
+              false
+            );
+            await loadSchedule(currentStationId);
+          });
+        });
 
         bBody.querySelectorAll('[data-status-act]').forEach((btn) => {
           btn.addEventListener('click', async function () {
@@ -369,5 +445,11 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
     .partner-wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.25rem; }
     .partner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1.25rem; }
     .partner-team-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; align-items: center; }
+    .arrival-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; }
+    .arrival-day-card { border: 1px solid #cbd5e1; border-radius: 10px; padding: 0.7rem 0.85rem; background: #f8fafc; }
+    .arrival-day-card.has-pending { border-color: #ea580c; background: #fff7ed; }
+    .arrival-day-date { font-size: 0.78rem; font-weight: 800; color: #0a1128; }
+    .arrival-day-count { font-size: 1rem; font-weight: 800; color: #0284c7; margin: 0.25rem 0; }
+    .arrival-day-meta { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.75rem; color: #475569; }
   </style>
 </AdminLayout>

@@ -24,50 +24,9 @@ const alternate = otherLocale(locale);
 const alternateHref = localizePath(currentPath, alternate);
 
 const brandLogo = settings?.brand_logo_url || '/images/hsr-gauge-logo.jpg';
-const customPromoBanner =
-  !isMarketplace && settings?.promo_banner_active !== 0 && settings?.promo_banner_text
-    ? settings.promo_banner_text
-    : null;
 const homeHref = isMarketplace ? '/stations/' : `/${locale}/`;
 const primaryBookHref = '/stations/';
 ---
-
-<!-- Static Top Announcement Bar -->
-<aside
-  class="announcement-ticker-bar demo-banner"
-  role="status"
-  aria-label={locale === 'en' ? 'Station Announcements' : 'स्टेशन सूचना'}
->
-  <div class="ticker-track-container">
-    <div class="ticker-track">
-      {customPromoBanner && (
-        <span class="ticker-item ticker-promo-item">
-          <span class="ticker-badge promo-tag">{locale === 'en' ? 'OFFER' : 'ऑफ़र'}</span>
-          <strong class="promo-text">{customPromoBanner}</strong>
-        </span>
-      )}
-      <span class="ticker-item">
-        <span class="ticker-badge demo-tag">{locale === 'en' ? 'RULE 35 STANDARD' : 'नियम 35 मानक'}</span>
-        <span class="demo-text">
-          {isMarketplace
-            ? locale === 'en'
-              ? 'Authorized PESO Form GCT CNG Station Network'
-              : 'अधिकृत PESO फॉर्म GCT सीएनजी स्टेशन नेटवर्क'
-            : locale === 'en'
-              ? 'Authorized PESO Form GCT Hydro Testing'
-              : 'अधिकृत PESO फॉर्म GCT हाइड्रो टेस्टिंग'}
-        </span>
-      </span>
-      <span class="ticker-item ticker-secondary">
-        <span class="demo-text">
-          {locale === 'en'
-            ? '300 Bar Water Jacket Test · 2–3 Hr Turnaround · Brass Compliance Plate'
-            : '300 बार वाटर जैकेट टेस्ट · 2–3 घंटे में सेवा · मोहरबंद पीतल प्लेट'}
-        </span>
-      </span>
-    </div>
-  </div>
-</aside>
 
 <header class="app-header">
   <div class="container topbar">
@@ -101,10 +60,17 @@ const primaryBookHref = '/stations/';
     </nav>
 
     <div class="header-actions">
-      <a class="lang-pill" href={alternateHref} aria-label="Change language">
-        {alternate === 'hi' ? 'हिंदी' : 'English'}
+      <a class="lang-pill" href={alternateHref} aria-label={locale === 'en' ? 'Change language' : 'भाषा बदलें'}>
+        {alternate === 'hi' ? 'हिंदी' : 'EN'}
       </a>
-      <button type="button" id="public-theme-toggle" class="lang-pill" aria-label="Toggle Dark/Light Mode" title="Toggle Dark / Light Mode" style="cursor: pointer;">
+      <button
+        type="button"
+        id="public-theme-toggle"
+        class="lang-pill"
+        aria-label={locale === 'en' ? 'Toggle Dark/Light Mode' : 'डार्क/लाइट मोड बदलें'}
+        title={locale === 'en' ? 'Toggle Dark / Light Mode' : 'डार्क / लाइट मोड बदलें'}
+        style="cursor: pointer;"
+      >
         🌙
       </button>
       <a href={primaryBookHref} class="btn btn-primary nav-book-btn">
@@ -112,18 +78,27 @@ const primaryBookHref = '/stations/';
       </a>
     </div>
 
-    <button
-      type="button"
-      class="mobile-nav-toggle"
-      id="mobile-nav-toggle"
-      aria-expanded="false"
-      aria-controls="mobile-nav-drawer"
-      aria-label={locale === 'en' ? 'Toggle navigation menu' : 'नेविगेशन मेनू खोलें/बंद करें'}
-    >
-      <span class="hamburger-bar"></span>
-      <span class="hamburger-bar"></span>
-      <span class="hamburger-bar"></span>
-    </button>
+    <div class="mobile-topbar-controls">
+      <a
+        class="lang-pill mobile-topbar-lang"
+        href={alternateHref}
+        aria-label={locale === 'en' ? 'Change language' : 'भाषा बदलें'}
+      >
+        {alternate === 'hi' ? 'हिंदी' : 'EN'}
+      </a>
+      <button
+        type="button"
+        class="mobile-nav-toggle"
+        id="mobile-nav-toggle"
+        aria-expanded="false"
+        aria-controls="mobile-nav-drawer"
+        aria-label={locale === 'en' ? 'Toggle navigation menu' : 'नेविगेशन मेनू खोलें/बंद करें'}
+      >
+        <span class="hamburger-bar"></span>
+        <span class="hamburger-bar"></span>
+        <span class="hamburger-bar"></span>
+      </button>
+    </div>
   </div>
 </header>
 
@@ -135,10 +110,21 @@ const primaryBookHref = '/stations/';
       <div>
         <strong class="mobile-brand-title">{isMarketplace ? 'HSR Network' : businessName}</strong>
         <span class="mobile-brand-sub">
-          {isMarketplace ? 'PESO Marketplace' : locale === 'en' ? 'Testing Station' : 'टेस्टिंग केंद्र'}
+          {isMarketplace
+            ? locale === 'en'
+              ? 'PESO Marketplace'
+              : 'PESO मार्केटप्लेस'
+            : locale === 'en'
+              ? 'Testing Station'
+              : 'टेस्टिंग केंद्र'}
         </span>
       </div>
-      <button type="button" class="mobile-nav-close" id="mobile-nav-close" aria-label="Close navigation">✕</button>
+      <button
+        type="button"
+        class="mobile-nav-close"
+        id="mobile-nav-close"
+        aria-label={locale === 'en' ? 'Close navigation' : 'नेविगेशन बंद करें'}
+      >✕</button>
     </div>
 
     <nav aria-label={locale === 'en' ? 'Mobile navigation' : 'मोबाइल नेविगेशन'} class="mobile-nav-links">
@@ -242,3 +228,33 @@ const primaryBookHref = '/stations/';
     }
   })();
 </script>
+
+<style>
+  .mobile-topbar-controls {
+    display: none;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+  }
+
+  .mobile-topbar-lang {
+    min-height: 38px;
+    padding: 0.3rem 0.7rem;
+    font-size: 0.8rem;
+  }
+
+  @media (max-width: 1120px) {
+    .mobile-topbar-controls {
+      display: flex;
+    }
+  }
+
+  @media (max-width: 420px) {
+    .brand-logo-text {
+      font-size: 1.08rem;
+    }
+    .brand-subtext {
+      font-size: 0.62rem;
+    }
+  }
+</style>

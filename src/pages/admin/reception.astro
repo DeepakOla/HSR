@@ -1,12 +1,215 @@
 ---
 import { requireRole } from '../../lib/auth';
+import { getDb, queryAll } from '../../lib/db';
+import { todayInIndia } from '../../lib/expiry';
 import { getRuntimeEnv } from '../../lib/runtime-env';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import ReceptionDashboard from '../../components/admin/ReceptionDashboard';
 
-const auth = await requireRole(Astro.request, getRuntimeEnv(Astro.locals), ['OWNER', 'RECEPTIONIST']);
+const env = getRuntimeEnv(Astro.locals);
+const auth = await requireRole(Astro.request, env, ['OWNER', 'RECEPTIONIST']);
 if (!auth.ok) return auth.response;
+
+const db = env?.DB ? getDb(Astro) : null;
+const todayIst = todayInIndia();
+const partnerStations = db
+  ? await queryAll<any>(
+      db,
+      `SELECT id, name, district, city_or_hub, peso_valid_until, onboarding_status
+       FROM stations
+       WHERE onboarding_status = 'PARTNER_ACTIVE'
+       ORDER BY is_owned_by_hsr DESC, name ASC`
+    ).catch(() => [])
+  : [];
 ---
 <AdminLayout title="Reception desk" owner={auth.staff.role === 'OWNER'} activeNav="reception" breadcrumb="Daily Booking Desk">
   <ReceptionDashboard client:load />
+
+  <section class="admin-card hsr-phone-intake-card" style="margin-top: 1.5rem;" aria-labelledby="hsr-phone-intake-heading">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
+      <div>
+        <p class="admin-eyebrow" style="margin: 0 0 0.2rem;">HSR PHONE CONCIERGE INTAKE (PARTNER DISPATCH)</p>
+        <h2 id="hsr-phone-intake-heading" class="admin-section-title" style="margin: 0;">Book Verified Partner Station via HSR Phone</h2>
+        <p class="admin-subtitle" style="margin: 0.2rem 0 0;">
+          Creates an atomic multi-station reservation in <code>station_bookings</code> with <code>intake_channel = HSR_PHONE</code> and routes it to the Partner Portal for Accept / Decline confirmation.
+        </p>
+      </div>
+    </div>
+
+    <form id="hsr-phone-intake-form" class="hsr-intake-grid">
+      <label class="admin-field">
+        Verified Partner Station *
+        <select id="pi-station" class="admin-select" required>
+          <option value="">Select active partner station...</option>
+          {partnerStations.map((st) => (
+            <option value={st.id}>
+              {st.name} ({st.city_or_hub}, {st.district})
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label class="admin-field">
+        Testing Date *
+        <input id="pi-date" type="date" class="admin-input" value={todayIst} min={todayIst} required />
+      </label>
+
+      <label class="admin-field">
+        Available Weekday Slot *
+        <select id="pi-slot" class="admin-select" required>
+          <option value="">Choose station &amp; date first...</option>
+        </select>
+      </label>
+
+      <label class="admin-field">
+        Intake Channel *
+        <select id="pi-channel" class="admin-select" required>
+          <option value="HSR_PHONE">HSR_PHONE (Pending Partner Accept)</option>
+          <option value="DIRECT_STATION_PHONE">DIRECT_STATION_PHONE</option>
+          <option value="WALK_IN">WALK_IN</option>
+        </select>
+      </label>
+
+      <label class="admin-field">
+        Vehicle Class *
+        <select id="pi-vclass" class="admin-select" required>
+          <option value="CAR">CAR (Passenger / Taxi / Van)</option>
+          <option value="TRUCK_BUS">TRUCK_BUS (Heavy Commercial)</option>
+        </select>
+      </label>
+
+      <label class="admin-field">
+        Cylinders (1–12) *
+        <input id="pi-cyls" type="number" min="1" max="12" value="1" class="admin-input" required />
+      </label>
+
+      <label class="admin-field">
+        Vehicle Registration *
+        <input id="pi-reg" type="text" placeholder="e.g. HR26DQ5551" minlength="4" maxlength="20" class="admin-input" required />
+      </label>
+
+      <label class="admin-field">
+        Customer / Fleet Name *
+        <input id="pi-name" type="text" placeholder="As on Vehicle RC" minlength="2" maxlength="120" class="admin-input" required />
+      </label>
+
+      <label class="admin-field">
+        Customer Mobile (10 digits) *
+        <input id="pi-mobile" type="tel" inputmode="numeric" maxlength="14" placeholder="98XXXXXXXX" class="admin-input" required />
+      </label>
+
+      <div style="display: flex; align-items: end;">
+        <button type="submit" id="pi-submit" class="admin-button" style="width: 100%;">Create HSR Phone Booking</button>
+      </div>
+    </form>
+
+    <div id="pi-msg" class="admin-alert" hidden style="margin-top: 0.85rem;"></div>
+  </section>
+
+  <script is:inline>
+    (function () {
+      const stationEl = document.getElementById('pi-station');
+      const dateEl = document.getElementById('pi-date');
+      const slotEl = document.getElementById('pi-slot');
+      const vclassEl = document.getElementById('pi-vclass');
+      const cylsEl = document.getElementById('pi-cyls');
+      const formEl = document.getElementById('hsr-phone-intake-form');
+      const msgEl = document.getElementById('pi-msg');
+      const submitBtn = document.getElementById('pi-submit');
+
+      function showMsg(text, isError) {
+        if (!msgEl) return;
+        msgEl.hidden = false;
+        msgEl.className = isError ? 'admin-alert error' : 'admin-alert';
+        msgEl.textContent = text;
+      }
+
+      async function loadSlots() {
+        if (!stationEl || !dateEl || !slotEl) return;
+        const stId = stationEl.value;
+        const dt = dateEl.value;
+        if (!stId || !dt) {
+          slotEl.innerHTML = '<option value="">Choose station &amp; date first...</option>';
+          return;
+        }
+        slotEl.innerHTML = '<option value="">Loading slots...</option>';
+        try {
+          const res = await fetch(`/api/booking/reserve-slot/?stationId=${encodeURIComponent(stId)}&date=${encodeURIComponent(dt)}`);
+          const json = await res.json().catch(() => ({}));
+          const vclass = vclassEl ? vclassEl.value : 'CAR';
+          const slots = (json?.data?.slots || []).filter(
+            (s) => s.isAvailable && (s.vehicleClass === 'ANY' || s.vehicleClass === vclass)
+          );
+          slotEl.innerHTML = slots.length
+            ? slots
+                .map(
+                  (s) =>
+                    `<option value="${s.slotCode}">${s.slotStartTime}–${s.slotEndTime} (${s.remainingVehicles} veh / ${s.remainingCylinders} cyl left)</option>`
+                )
+                .join('')
+            : '<option value="">No open slots on this date</option>';
+        } catch {
+          slotEl.innerHTML = '<option value="">Could not load slots</option>';
+        }
+      }
+
+      stationEl?.addEventListener('change', loadSlots);
+      dateEl?.addEventListener('change', loadSlots);
+      vclassEl?.addEventListener('change', function () {
+        if (cylsEl && vclassEl.value === 'TRUCK_BUS' && Number(cylsEl.value) < 4) {
+          cylsEl.value = '4';
+        }
+        loadSlots();
+      });
+
+      formEl?.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (!stationEl?.value || !slotEl?.value) {
+          showMsg('Please select an active partner station and an available slot.', true);
+          return;
+        }
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          const res = await fetch('/api/admin/manual-bookings/', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              mode: 'STATION_INTAKE',
+              stationId: stationEl.value,
+              slotDate: dateEl.value,
+              slotCode: slotEl.value,
+              intakeChannel: document.getElementById('pi-channel').value,
+              vehicleClass: vclassEl.value,
+              bookedCylinderCount: Number(cylsEl.value || 1),
+              vehicleRegistration: document.getElementById('pi-reg').value.trim().toUpperCase(),
+              customerName: document.getElementById('pi-name').value.trim(),
+              customerMobile: document.getElementById('pi-mobile').value.trim(),
+            }),
+          });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            showMsg(json?.error?.message || 'Could not create HSR Phone booking.', true);
+            return;
+          }
+          const d = json.data || {};
+          showMsg(`Created ${d.bookingId} for ${d.stationName} (${d.intakeChannel} / ${d.partnerStatus}).`, false);
+          document.getElementById('pi-reg').value = '';
+          document.getElementById('pi-name').value = '';
+          document.getElementById('pi-mobile').value = '';
+          await loadSlots();
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+    })();
+  </script>
+
+  <style>
+    .hsr-intake-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 0.75rem;
+      align-items: end;
+    }
+  </style>
 </AdminLayout>

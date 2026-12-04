@@ -329,7 +329,7 @@ describe('Milestone M1-A: Migration 0018, Auth Hardening & Station Scoping', () 
       expect(staffRes.headers.get('Location')).toBe('/login/?role=staff&redirect=%2Fstaff%2Ftesting%2F');
 
       const partnerRes = (await middlewareOnRequest(makeCtx('https://hsr.example/partner/') as any, async () => new Response('ok'))) as Response;
-      expect(partnerRes.headers.get('Location')).toBe('/login/?role=staff&redirect=%2Fpartner%2F');
+      expect(partnerRes.headers.get('Location')).toBe('/login/?role=partner&redirect=%2Fpartner%2F');
 
       const adminRes = (await middlewareOnRequest(makeCtx('https://hsr.example/admin/reception/') as any, async () => new Response('ok'))) as Response;
       expect(adminRes.headers.get('Location')).toBe('/login/?role=admin&redirect=%2Fadmin%2Freception%2F');

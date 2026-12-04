@@ -28,7 +28,7 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
   }
 
   if (pathname === '/directory' || pathname.startsWith('/directory/')) {
-    return context.redirect('/cng/cylinder-test/#nearby-stations', 301);
+    return context.redirect('/stations/', 301);
   }
 
   if (pathname === '/tools/cng-expiry-checker' || pathname.startsWith('/tools/cng-expiry-checker/')) {
@@ -63,11 +63,12 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
     }
   }
 
-  // 3. Partner Workspace Guard (/partner and /partner/*)
-  if ((pathname === '/partner' || pathname.startsWith('/partner/')) && env) {
+  // 3. Partner Workspace Guard (/partner and /partner/*, excluding /partner/invite*)
+  const isPartnerInvitePath = pathname === '/partner/invite' || pathname.startsWith('/partner/invite/');
+  if ((pathname === '/partner' || pathname.startsWith('/partner/')) && !isPartnerInvitePath && env) {
     const staffSession = await getStaffContext(context.request, env);
     if (!staffSession) {
-      const redirectUrl = `/login/?role=staff&redirect=${encodeURIComponent(pathname + context.url.search)}`;
+      const redirectUrl = `/login/?role=partner&redirect=${encodeURIComponent(pathname + context.url.search)}`;
       return context.redirect(redirectUrl, 302);
     }
   }
