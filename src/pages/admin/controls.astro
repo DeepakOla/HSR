@@ -69,15 +69,15 @@ const fees = await queryAll<any>(
         <div class="grid-4">
           <label class="field">
             <span>Car Fee Min (₹)</span>
-            <input id="pc-car-min" type="number" min="0" value={settings?.car_platform_fee_min_inr ?? 99} class="input" />
+            <input id="pc-car-min" type="number" min="0" value={settings?.car_platform_fee_min_inr ?? 0} class="input" />
           </label>
           <label class="field">
             <span>Car Fee Max (₹)</span>
-            <input id="pc-car-max" type="number" min="0" value={settings?.car_platform_fee_max_inr ?? 199} class="input" />
+            <input id="pc-car-max" type="number" min="0" value={settings?.car_platform_fee_max_inr ?? 0} class="input" />
           </label>
           <label class="field">
             <span>Truck Flat Fee (₹)</span>
-            <input id="pc-truck-fee" type="number" min="0" value={settings?.truck_flat_fee_inr ?? 499} class="input" />
+            <input id="pc-truck-fee" type="number" min="0" value={settings?.truck_flat_fee_inr ?? 0} class="input" />
           </label>
           <label class="field">
             <span>Truck No-Show Station Split (₹)</span>

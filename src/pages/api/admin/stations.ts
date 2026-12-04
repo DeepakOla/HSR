@@ -327,7 +327,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
                   slotEndTime: '11:00',
                   vehicleClass: 'TRUCK_BUS' as const,
                   maxVehicles: 1,
-                  maxCylinders: 10,
+                  maxCylinders: 12,
                   isEnabled: true,
                 },
               ]

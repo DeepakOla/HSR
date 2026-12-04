@@ -56,7 +56,15 @@
   }
 
   function loadQuotas() {
-    var url = baseUrl + '/api/booking/reserve-slot/?stationId=' + encodeURIComponent(stationId) + '&date=' + encodeURIComponent(dateEl.value);
+    var reqCyl = Math.min(12, Math.max(1, Number((cylEl && cylEl.value) || (classEl.value === 'CAR' ? 1 : 4))));
+    var url =
+      baseUrl +
+      '/api/booking/reserve-slot/?stationId=' +
+      encodeURIComponent(stationId) +
+      '&date=' +
+      encodeURIComponent(dateEl.value) +
+      '&cylinderCount=' +
+      encodeURIComponent(String(reqCyl));
     fetch(url)
       .then(function (r) { return r.json(); })
       .then(function (res) {
@@ -65,14 +73,21 @@
           metaEl.textContent = 'Station currently unavailable.';
           return;
         }
-        var carTariff = d.station.carStationTariffInr != null ? d.station.carStationTariffInr : 1800;
-        var truckTariff = d.station.truckStationTariffPerCylInr != null ? d.station.truckStationTariffPerCylInr : carTariff;
+        var carTariffText = d.station.carStationTariffInr != null ? '₹' + d.station.carStationTariffInr : 'Call station for tariff';
+        var truckTariffText =
+          d.station.truckStationTariffPerCylInr != null
+            ? '₹' + d.station.truckStationTariffPerCylInr + '/cyl'
+            : carTariffText;
         metaEl.textContent =
           d.station.name +
-          ' (PESO: ' + (d.station.pesoLicenseNo || 'Pending') + ') • Gate Car: ₹' + carTariff +
-          ' | Truck: ₹' + truckTariff + '/cyl';
+          ' (PESO: ' + (d.station.pesoLicenseNo || 'Pending') + ') • Gate Car: ' + carTariffText +
+          ' | Truck: ' + truckTariffText;
         var slots = (d.slots || []).filter(function (s) {
-          return s.isAvailable && (s.vehicleClass === 'ANY' || s.vehicleClass === classEl.value);
+          return (
+            s.isAvailable &&
+            (s.vehicleClass === 'ANY' || s.vehicleClass === classEl.value) &&
+            Number(s.remainingCylinders || 0) >= reqCyl
+          );
         });
         if (!slots.length) {
           slotEl.innerHTML = '<option value="">No open slots on this date</option>';
@@ -95,12 +110,25 @@
     }
     loadQuotas();
   });
+  if (cylEl) {
+    cylEl.addEventListener('change', loadQuotas);
+  }
 
   formEl.addEventListener('submit', function (e) {
     e.preventDefault();
     msgEl.style.display = 'block';
+    var rawCylCount = Number((cylEl && cylEl.value) || (classEl.value === 'CAR' ? 1 : 4));
+    if (!Number.isFinite(rawCylCount) || rawCylCount < 1 || rawCylCount > 6) {
+      msgEl.innerHTML =
+        rawCylCount > 6
+          ? 'Self-service embed supports 1–6 cylinders. For 7–12 cylinders, book via <a href="' +
+            baseUrl +
+            '/en/#book-cng" target="_blank" rel="noopener">HSR Fleet Concierge</a> or phone.'
+          : 'Please choose between 1 and 6 cylinders.';
+      return;
+    }
+    var cylCount = Math.round(rawCylCount);
     msgEl.textContent = 'Reserving slot...';
-    var cylCount = Math.min(6, Math.max(1, Number((cylEl && cylEl.value) || (classEl.value === 'CAR' ? 1 : 4))));
     fetch(baseUrl + '/api/booking/reserve-slot/', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -124,7 +152,11 @@
           return;
         }
         var d = res.j.data;
-        var text = 'Confirmed/Held! Ref: ' + d.bookingId + ' | Gate: ₹' + d.stationPayableInr + ' + Fee: ₹' + d.platformFeeInr;
+        var statusPrefix =
+          d.status === 'CONFIRMED'
+            ? 'Confirmed! Ref: '
+            : 'Held (' + d.status + ') — Pay HSR Fee to Confirm. Ref: ';
+        var text = statusPrefix + d.bookingId + ' | Gate: ₹' + d.stationPayableInr + ' + Fee: ₹' + d.platformFeeInr;
         if (d.upiQrDataUrl) {
           msgEl.innerHTML = '<div>' + text + '</div><img src="' + d.upiQrDataUrl + '" alt="UPI QR" width="140" height="140" style="margin-top:8px;display:block;border-radius:6px" />';
         } else {

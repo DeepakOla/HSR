@@ -124,6 +124,15 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const db = getDb({ locals } as any);
   const stationId = (url.searchParams.get('stationId') || '').trim();
   const dateParam = (url.searchParams.get('date') || todayInIndia()).trim();
+  const rawCylParam = url.searchParams.get('cylinderCount') ?? url.searchParams.get('cylinders');
+  let requestedCylinders = 1;
+  if (rawCylParam !== null && rawCylParam.trim() !== '') {
+    const parsedCyl = Number(rawCylParam);
+    if (!Number.isInteger(parsedCyl) || parsedCyl < 1 || parsedCyl > 12) {
+      return errorResponse('cylinderCount must be an integer between 1 and 12', 400, 'INVALID_CYLINDER_COUNT');
+    }
+    requestedCylinders = parsedCyl;
+  }
 
   if (!stationId) {
     return errorResponse('stationId query parameter is required', 400, 'MISSING_STATION_ID');
@@ -212,7 +221,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
             maxCylinders,
             remainingVehicles: Math.max(0, maxVehicles - bookedVehicles),
             remainingCylinders,
-            isAvailable: maxVehicles - bookedVehicles > 0 && remainingCylinders > 0,
+            isAvailable: maxVehicles - bookedVehicles > 0 && remainingCylinders >= requestedCylinders,
           };
         })
         .filter(Boolean);
@@ -278,7 +287,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       'PUBLIC_CYLINDER_LIMIT_EXCEEDED'
     );
   }
-  if (input.acceptedDisclosures === false) {
+  if (input.acceptedDisclosures !== true) {
     return errorResponse(
       'You must review and accept station identity, PESO license, empty-tank, and cancellation disclosures before booking.',
       400,
@@ -455,7 +464,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     station.fee_model === 'CUSTOMER_PLATFORM_FEE'
       ? input.vehicleClass === 'CAR'
         ? Number(station.default_car_platform_fee_inr ?? 0)
-        : Number(station.default_truck_flat_platform_fee_inr ?? platform?.truck_flat_fee_inr ?? 499)
+        : Number(station.default_truck_flat_platform_fee_inr ?? 0)
       : 0;
 
   const gstActive = Boolean(platform?.gst_enabled);
@@ -561,6 +570,26 @@ export const POST: APIRoute = async ({ request, locals }) => {
       ? (platform?.truck_fee_label_en || 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee')
       : (platform?.car_fee_label_en || 'Express Slot Pass');
 
+  let configuredVpaId = '';
+  let configuredPayeeName = '';
+  if (platformFeeInr > 0) {
+    const biz = await getBusinessSettings(db).catch(() => null);
+    configuredVpaId = biz?.vpa_id?.trim() || '';
+    configuredPayeeName = biz?.vpa_payee_name?.trim() || '';
+    if (
+      !configuredVpaId ||
+      configuredVpaId === 'SETUP_REQUIRED' ||
+      !configuredPayeeName ||
+      configuredPayeeName === 'SETUP_REQUIRED'
+    ) {
+      return errWithCors(
+        'Online UPI payment is currently being configured. Book at a ₹0 fee station or contact our phone concierge desk.',
+        422,
+        'ONLINE_PAYMENT_UNAVAILABLE'
+      );
+    }
+  }
+
   try {
     await db.batch([
       db
@@ -636,21 +665,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   let upiUri: string | null = null;
   let upiQrDataUrl: string | null = null;
-  if (initialStatus === 'PENDING' && platformFeeInr > 0 && !manualApproval) {
-    const biz = await getBusinessSettings(db).catch(() => null);
-    const vpa = biz?.vpa_id?.trim() || '';
-    const payee = biz?.vpa_payee_name?.trim() || '';
-    if (vpa && vpa !== 'SETUP_REQUIRED' && payee && payee !== 'SETUP_REQUIRED') {
-      const upiParams = new URLSearchParams({
-        pa: vpa,
-        pn: payee,
-        cu: 'INR',
-        tn: `${bookingId} ${regValidation.normalized}`.slice(0, 60),
-        am: platformFeeInr.toFixed(2),
-      });
-      upiUri = `upi://pay?${upiParams.toString()}`;
-      upiQrDataUrl = await QRCode.toDataURL(upiUri, { width: 280, margin: 1 }).catch(() => null);
-    }
+  if (initialStatus === 'PENDING' && platformFeeInr > 0 && !manualApproval && configuredVpaId && configuredPayeeName) {
+    const upiParams = new URLSearchParams({
+      pa: configuredVpaId,
+      pn: configuredPayeeName,
+      cu: 'INR',
+      tn: `${bookingId} ${regValidation.normalized}`.slice(0, 60),
+      am: platformFeeInr.toFixed(2),
+    });
+    upiUri = `upi://pay?${upiParams.toString()}`;
+    upiQrDataUrl = await QRCode.toDataURL(upiUri, { width: 280, margin: 1 }).catch(() => null);
   }
 
   return jsonWithCors(
@@ -741,35 +765,45 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
     );
   }
 
-  const cancelTransition = await db
-    .prepare(
-      `UPDATE station_bookings
-       SET status = 'CANCELLED',
-           payment_state = CASE
-             WHEN payment_state = 'PENDING' THEN 'FAILED'
-             WHEN payment_state = 'VERIFIED' THEN 'REFUND_PENDING'
-             ELSE payment_state
-           END,
-           cancellation_reason = ?,
-           updated_at = datetime('now')
-       WHERE id = ? AND status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')`
-    )
-    .bind(reason ?? (stationFault ? 'Station-side fault (100% reciprocal refund)' : 'Customer cancelled'), bookingId)
-    .run();
+  const cancelResults = await db.batch([
+    db
+      .prepare(
+        `UPDATE station_bookings
+         SET status = 'CANCELLED',
+             payment_state = CASE
+               WHEN payment_state = 'PENDING' THEN 'FAILED'
+               WHEN payment_state = 'VERIFIED' THEN 'REFUND_PENDING'
+               ELSE payment_state
+             END,
+             cancellation_reason = ?,
+             updated_at = datetime('now')
+         WHERE id = ? AND status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')`
+      )
+      .bind(reason ?? (stationFault ? 'Station-side fault (100% reciprocal refund)' : 'Customer cancelled'), bookingId),
+    db
+      .prepare(
+        `UPDATE booking_platform_fees
+         SET payment_status = CASE
+               WHEN payment_status = 'PAID' THEN 'REFUND_PENDING'
+               WHEN payment_status = 'PENDING' THEN 'FAILED'
+               WHEN payment_status = 'WAIVED' AND gross_fee_inr > 0 THEN 'FAILED'
+               ELSE payment_status
+             END,
+             updated_at = datetime('now')
+         WHERE booking_id = ?
+           AND payment_status IN ('PENDING', 'PAID', 'WAIVED')
+           AND EXISTS (
+             SELECT 1 FROM station_bookings
+             WHERE station_bookings.id = booking_platform_fees.booking_id
+               AND station_bookings.status = 'CANCELLED'
+           )`
+      )
+      .bind(bookingId),
+  ]);
 
-  if ((cancelTransition.meta?.changes ?? 0) !== 1) {
+  if ((cancelResults[0]?.meta?.changes ?? 0) !== 1) {
     return errorResponse('Booking was concurrently modified and already finalized.', 409, 'ALREADY_FINALIZED');
   }
-
-  await db
-    .prepare(
-      `UPDATE booking_platform_fees
-       SET payment_status = CASE WHEN payment_status = 'PENDING' THEN 'FAILED' ELSE payment_status END,
-           updated_at = datetime('now')
-       WHERE booking_id = ?`
-    )
-    .bind(bookingId)
-    .run();
 
   return jsonResponse({
     cancelled: true,

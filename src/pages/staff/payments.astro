@@ -19,19 +19,50 @@ if (env?.DB && staff) {
         : !staff.canAccessAllStations
           ? 'WHERE 1 = 0'
           : '';
-    const res = await env.DB.prepare(
-      `SELECT p.id, p.amount_paise as amountPaise, p.payment_mode as paymentMode,
-              p.utr_or_reference as utr, p.payment_state as paymentState,
-              p.paid_at as paidAt, bg.group_reference as groupRef
-       FROM payments p
-       LEFT JOIN booking_groups bg ON bg.id = p.booking_group_id
-       ${scopeWhere}
-       ORDER BY p.paid_at DESC
-       LIMIT 25`
-    )
-      .bind(...(!staff.canAccessAllStations && staff.allowedStationIds.length > 0 ? staff.allowedStationIds : []))
-      .all<any>();
-    paymentsList = res.results || [];
+    const feeScopeWhere =
+      !staff.canAccessAllStations && staff.allowedStationIds.length > 0
+        ? `WHERE f.station_id IN (${staff.allowedStationIds.map(() => '?').join(',')})`
+        : !staff.canAccessAllStations
+          ? 'WHERE 1 = 0'
+          : '';
+    const stationBind =
+      !staff.canAccessAllStations && staff.allowedStationIds.length > 0 ? staff.allowedStationIds : [];
+
+    const [legacyRes, feeRes] = await Promise.all([
+      env.DB.prepare(
+        `SELECT p.id, p.amount_paise as amountPaise, p.payment_mode as paymentMode,
+                p.utr_or_reference as utr, p.payment_state as paymentState,
+                p.paid_at as paidAt, bg.group_reference as groupRef
+         FROM payments p
+         LEFT JOIN booking_groups bg ON bg.id = p.booking_group_id
+         ${scopeWhere}
+         ORDER BY p.paid_at DESC
+         LIMIT 25`
+      )
+        .bind(...stationBind)
+        .all<any>()
+        .catch(() => ({ results: [] })),
+      env.DB.prepare(
+        `SELECT f.booking_id as groupRef,
+                (f.gross_fee_inr * 100) as amountPaise,
+                COALESCE(f.payment_channel, sb.intake_channel, 'STATION_FEE') as paymentMode,
+                f.payment_ref as utr,
+                f.payment_status as paymentState,
+                COALESCE(f.paid_at, f.created_at) as paidAt
+         FROM booking_platform_fees f
+         LEFT JOIN station_bookings sb ON sb.id = f.booking_id
+         ${feeScopeWhere}
+         ORDER BY COALESCE(f.paid_at, f.created_at) DESC
+         LIMIT 25`
+      )
+        .bind(...stationBind)
+        .all<any>()
+        .catch(() => ({ results: [] })),
+    ]);
+
+    paymentsList = [...(legacyRes.results || []), ...(feeRes.results || [])]
+      .sort((a, b) => String(b.paidAt || '').localeCompare(String(a.paidAt || '')))
+      .slice(0, 25);
   } catch {
     // Fallback
   }
@@ -59,9 +90,9 @@ if (env?.DB && staff) {
       <form id="staff-payment-form">
         <div style="margin-bottom: 1rem;">
           <label for="pay-group-ref" style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.3rem;">
-            Booking Code / Reference
+            Booking Code / Station Booking ID
           </label>
-          <input type="text" id="pay-group-ref" required placeholder="HSR-20261114-4821" style="width: 100%; padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px;" />
+          <input type="text" id="pay-group-ref" required placeholder="HSR-20261114-4821 or sb_..." style="width: 100%; padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px;" />
         </div>
         <div style="margin-bottom: 1rem;">
           <label for="pay-amount" style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.3rem;">
@@ -123,7 +154,7 @@ if (env?.DB && staff) {
                 {p.utr || '—'}
               </td>
               <td style="padding: 0.85rem 1rem;">
-                <span style={`padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 700; ${p.paymentState === 'VERIFIED' ? 'background: #dcfce7; color: #15803d;' : 'background: #fef3c7; color: #b45309;'}`}>
+                <span style={`padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 700; ${p.paymentState === 'VERIFIED' || p.paymentState === 'PAID' ? 'background: #dcfce7; color: #15803d;' : 'background: #fef3c7; color: #b45309;'}`}>
                   {p.paymentState}
                 </span>
               </td>
@@ -152,24 +183,33 @@ if (env?.DB && staff) {
         form.addEventListener('submit', async function (e) {
           e.preventDefault();
           if (feedback) feedback.hidden = true;
-          const bookingCode = document.getElementById('pay-group-ref')?.value?.trim() || '';
+          const refCode = document.getElementById('pay-group-ref')?.value?.trim() || '';
           const amountInr = Number(document.getElementById('pay-amount')?.value || 0);
           const paymentMode = modeSel?.value || 'CASH';
           const utrOrReference = document.getElementById('pay-utr')?.value?.trim() || '';
-          if (!bookingCode || !amountInr) return;
+          if (!refCode || !amountInr) return;
 
           if (submitBtn) submitBtn.disabled = true;
           try {
+            const payload = refCode.startsWith('sb_')
+              ? {
+                  bookingId: refCode,
+                  amountPaise: Math.round(amountInr * 100),
+                  paymentMode,
+                  utrOrReference: utrOrReference || undefined,
+                  markAsVerified: true,
+                }
+              : {
+                  bookingCode: refCode,
+                  amountPaise: Math.round(amountInr * 100),
+                  paymentMode,
+                  utrOrReference: utrOrReference || undefined,
+                  markAsVerified: true,
+                };
             const res = await fetch('/api/staff/payments/', {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({
-                bookingCode,
-                amountPaise: Math.round(amountInr * 100),
-                paymentMode,
-                utrOrReference: utrOrReference || undefined,
-                markAsVerified: true,
-              }),
+              body: JSON.stringify(payload),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok || !data.success) {

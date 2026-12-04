@@ -448,12 +448,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       .prepare(
         `UPDATE booking_platform_fees
          SET payment_status = CASE
-               WHEN payment_status = 'PAID' THEN 'REFUNDED'
+               WHEN payment_status = 'PAID' THEN 'REFUND_PENDING'
                WHEN payment_status = 'PENDING' THEN 'FAILED'
                WHEN payment_status = 'WAIVED' AND gross_fee_inr > 0 THEN 'FAILED'
                ELSE payment_status
              END,
-             refunded_at = CASE WHEN payment_status = 'PAID' THEN datetime('now') ELSE refunded_at END,
              updated_at = datetime('now')
          WHERE booking_id = ?
            AND payment_status IN ('PENDING', 'PAID', 'WAIVED')

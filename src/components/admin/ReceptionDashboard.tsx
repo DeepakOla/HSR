@@ -210,16 +210,21 @@ export default function ReceptionDashboard() {
     ? vehicleModel.trim()
     : vehicleModel.trim() ? `${vehicleType} - ${vehicleModel.trim()}` : vehicleType;
 
-  const loadStationQuotas = useCallback(async (stId: string, d: string, cls: 'CAR' | 'TRUCK_BUS') => {
+  const loadStationQuotas = useCallback(async (stId: string, d: string, cls: 'CAR' | 'TRUCK_BUS', cylCount: number) => {
     try {
-      const r = await fetch(`/api/booking/reserve-slot/?stationId=${encodeURIComponent(stId)}&date=${encodeURIComponent(d)}`);
+      const r = await fetch(
+        `/api/booking/reserve-slot/?stationId=${encodeURIComponent(stId)}&date=${encodeURIComponent(d)}&cylinderCount=${encodeURIComponent(String(cylCount))}`
+      );
       if (!r.ok) {
         setStationSlots([]);
         return;
       }
       const j: any = await r.json();
       const matching = (j?.data?.slots || []).filter(
-        (s: StationSlot) => s.isAvailable && (s.vehicleClass === 'ANY' || s.vehicleClass === cls)
+        (s: StationSlot) =>
+          s.isAvailable &&
+          (s.vehicleClass === 'ANY' || s.vehicleClass === cls) &&
+          Number(s.remainingCylinders ?? 0) >= cylCount
       );
       setStationSlots(matching);
       setSelectedStationSlotCode((prev) => matching.some((s: StationSlot) => s.slotCode === prev) ? prev : (matching[0]?.slotCode || ''));
@@ -285,7 +290,7 @@ export default function ReceptionDashboard() {
   useEffect(() => {
     if (isMultiStationMode) {
       const cls: 'CAR' | 'TRUCK_BUS' = (isHeavyVehicleType(vehicleType) || cylinderCount >= 4) ? 'TRUCK_BUS' : 'CAR';
-      void loadStationQuotas(selectedStationId, date, cls);
+      void loadStationQuotas(selectedStationId, date, cls, cylinderCount);
     }
   }, [isMultiStationMode, selectedStationId, date, vehicleType, cylinderCount, loadStationQuotas]);
 

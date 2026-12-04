@@ -566,7 +566,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
         setSelectedPartnerSlotCode('');
         try {
           const res = await fetch(
-            `/api/booking/reserve-slot/?stationId=${encodeURIComponent(activeSlotStation.id)}&date=${encodeURIComponent(serviceDate)}`
+            `/api/booking/reserve-slot/?stationId=${encodeURIComponent(activeSlotStation.id)}&date=${encodeURIComponent(serviceDate)}&cylinderCount=${encodeURIComponent(String(cylinderCount))}`
           );
           const json: any = await readApiJson(res);
           if (!res.ok) {
@@ -654,9 +654,12 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
   // Filter partner slots for chosen vehicle class
   const availablePartnerSlots = useMemo(() => {
     return partnerSlots.filter(
-      (s) => s.isAvailable && (s.vehicleClass === 'ANY' || s.vehicleClass === partnerVehicleClass)
+      (s) =>
+        s.isAvailable &&
+        (s.vehicleClass === 'ANY' || s.vehicleClass === partnerVehicleClass) &&
+        Number(s.remainingCylinders ?? 0) >= cylinderCount
     );
-  }, [partnerSlots, partnerVehicleClass]);
+  }, [partnerSlots, partnerVehicleClass, cylinderCount]);
 
   const selectedPartnerSlotObj = useMemo(() => {
     return availablePartnerSlots.find((s) => s.slotCode === selectedPartnerSlotCode) || null;
@@ -698,7 +701,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
     if (partnerVehicleClass === 'CAR') {
       return Number(selectedStation.car_platform_fee_inr ?? selectedStation.platform_fee_inr ?? 0);
     }
-    return Number(selectedStation.truck_platform_fee_inr ?? 499);
+    return Number(selectedStation.truck_platform_fee_inr ?? 0);
   }, [selectedStation, selectedIsFlagship, partnerVehicleClass]);
 
   // Group flagship slots by hour
@@ -902,7 +905,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
             gstin: companyGstin.trim() || undefined,
             emptyTankConfirmed: true,
             bookingSource: 'DIRECT_WEB',
-            acceptedDisclosures: true,
+            acceptedDisclosures: termsAccepted,
           }),
         });
         const data: any = await readApiJson(res);
@@ -2277,7 +2280,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                         st.fee_model === 'CUSTOMER_PLATFORM_FEE'
                           ? partnerVehicleClass === 'CAR'
                             ? Number(st.car_platform_fee_inr ?? st.platform_fee_inr ?? 0)
-                            : Number(st.truck_platform_fee_inr ?? 499)
+                            : Number(st.truck_platform_fee_inr ?? 0)
                           : 0;
                       return (
                         <button
@@ -2576,7 +2579,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                           value={row.cylinderCount}
                           onChange={(e) => updateFleetRow(row.id, 'cylinderCount', parseInt(e.target.value, 10) || 1)}
                         >
-                          {[1, 2, 3, 4, 5, 6].map((num) => (
+                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((num) => (
                             <option key={num} value={num}>
                               {num} {hindi ? 'सिलेंडर' : num === 1 ? 'Cyl' : 'Cyls'}
                             </option>
