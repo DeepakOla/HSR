@@ -1,11 +1,13 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getRuntimeEnv } from '../../lib/runtime-env';
+import { sha256 } from '../../lib/utils';
 
 const { token } = Astro.params;
 const env = getRuntimeEnv(Astro.locals);
 
 let booking: any = null;
+let stationBooking: any = null;
 if (env?.DB && token) {
   try {
     booking = await env.DB.prepare(
@@ -27,17 +29,65 @@ if (env?.DB && token) {
     )
       .bind(token, token)
       .first<any>();
+
+    if (!booking) {
+      stationBooking = await env.DB.prepare(
+        `SELECT sb.id,
+                sb.vehicle_registration as vehicleReg,
+                sb.vehicle_class as vehicleClass,
+                sb.booked_cylinder_count as cylinderCount,
+                sb.slot_date as slotDate,
+                sb.slot_code as slotCode,
+                sb.status,
+                sb.booking_state as bookingState,
+                sb.payment_state as paymentState,
+                sb.payment_submitted_at as paymentSubmittedAt,
+                sb.payment_utr_normalized as utrRef,
+                sb.station_payable_inr as stationPayableInr,
+                sb.platform_fee_inr as platformFeeInr,
+                sb.platform_fee_label_snapshot as feeLabel,
+                s.name as stationName,
+                s.district as stationDistrict,
+                s.address_line as stationAddress,
+                s.peso_license_no as pesoLicense,
+                COALESCE(q.slot_start_time || ' - ' || q.slot_end_time, sb.slot_code) as slotWindow,
+                f.payment_status as feeStatus
+         FROM station_bookings sb
+         LEFT JOIN stations s ON s.id = sb.station_id
+         LEFT JOIN station_weekday_quotas q
+           ON q.station_id = sb.station_id
+          AND q.day_of_week = CAST(strftime('%w', sb.slot_date) AS INTEGER)
+          AND q.slot_code = sb.slot_code
+         LEFT JOIN booking_platform_fees f ON f.booking_id = sb.id
+         WHERE sb.status_token_hash = ?`
+      )
+        .bind(sha256(token))
+        .first<any>();
+    }
   } catch (e) {
     // Fallback
   }
 }
+
+const activeRegDisplay = booking?.displayRegNo || stationBooking?.vehicleReg || 'HSR Green Energy';
+const sbEffectiveStatus = stationBooking
+  ? stationBooking.status === 'PENDING' && stationBooking.paymentSubmittedAt
+    ? 'PENDING_VERIFICATION'
+    : stationBooking.status
+  : '';
+const sbTerminal = stationBooking ? ['CANCELLED', 'EXPIRED', 'NO_SHOW'].includes(stationBooking.status) : false;
+const sbBadgeStyle = sbTerminal
+  ? 'background: #fee2e2; color: #991b1b;'
+  : stationBooking?.status === 'CONFIRMED' || stationBooking?.status === 'CHECKED_IN' || stationBooking?.status === 'COMPLETED'
+    ? 'background: #dcfce7; color: #15803d;'
+    : 'background: #fef3c7; color: #b45309;';
 ---
 
 <BaseLayout
   locale="en"
-  title={`Live Inspection Status | ${booking?.displayRegNo || 'HSR Green Energy'}`}
+  title={`Live Inspection Status | ${activeRegDisplay}`}
   description="Real-time statutory hydro test progress, appointment status, and compliance tracker."
-  canonicalPath={`/booking-status/${token}`}
+  canonicalPath={`/booking-status/${token}/`}
   businessName="HSR Green Energy"
 >
   <div style="max-width: 680px; margin: 3rem auto; padding: 0 1.25rem;">
@@ -123,6 +173,98 @@ if (env?.DB && token) {
           </p>
           <a href="/login/?role=customer&next=/user/" style="display: inline-block; background: #166534; color: #fff; padding: 0.55rem 1.25rem; border-radius: 6px; font-weight: 700; font-size: 0.85rem; text-decoration: none;">
             Open Customer Workspace (/user)
+          </a>
+        </div>
+      </div>
+    ) : stationBooking ? (
+      <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 2rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05);">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1.5rem; border-bottom: 1px solid #f1f5f9; padding-bottom: 1rem;">
+          <div>
+            <span style="font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;">
+              Partner Station Booking &bull; {stationBooking.id}
+            </span>
+            <div style="font-family: 'JetBrains Mono', monospace; font-size: 1.5rem; font-weight: 800; color: #0a1128;">
+              {stationBooking.vehicleReg}
+            </div>
+          </div>
+          <span style={`${sbBadgeStyle} padding: 0.35rem 0.75rem; border-radius: 9999px; font-weight: 700; font-size: 0.82rem; text-transform: uppercase;`}>
+            {sbEffectiveStatus}
+          </span>
+        </div>
+
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; font-size: 0.88rem;">
+          <div>
+            <div style="color: #64748b; font-size: 0.75rem;">Testing Station</div>
+            <div style="font-weight: 700; color: #0a1128; margin-top: 0.15rem;">
+              {stationBooking.stationName} ({stationBooking.stationDistrict || 'Haryana'})
+            </div>
+            <div style="font-size: 0.75rem; color: #475569; margin-top: 0.15rem;">
+              PESO: <span style="font-family: 'JetBrains Mono', monospace;">{stationBooking.pesoLicense || 'Verified'}</span>
+            </div>
+          </div>
+          <div>
+            <div style="color: #64748b; font-size: 0.75rem;">Scheduled Slot</div>
+            <div style="font-weight: 700; color: #0a1128; margin-top: 0.15rem;">
+              {stationBooking.slotDate} ({stationBooking.slotWindow})
+            </div>
+            <div style="font-size: 0.75rem; color: #475569; margin-top: 0.15rem;">
+              {stationBooking.vehicleClass} ({stationBooking.cylinderCount} Cylinders)
+            </div>
+          </div>
+          <div>
+            <div style="color: #64748b; font-size: 0.75rem;">Gate Tariff vs HSR Fee</div>
+            <div style="font-weight: 700; color: #0a1128; margin-top: 0.15rem;">
+              Gate: &#8377;{stationBooking.stationPayableInr} &bull; {stationBooking.feeLabel || 'HSR Fee'}: &#8377;{stationBooking.platformFeeInr}
+            </div>
+          </div>
+          <div>
+            <div style="color: #64748b; font-size: 0.75rem;">Payment Verification</div>
+            <div style="font-weight: 700; color: #0284c7; margin-top: 0.15rem;">
+              {stationBooking.platformFeeInr === 0
+                ? '₹0 Online Fee — Pay at Station Gate'
+                : stationBooking.paymentSubmittedAt && stationBooking.status === 'PENDING'
+                  ? `Evidence Submitted${stationBooking.utrRef ? ` (UTR: ${stationBooking.utrRef})` : ''} — Pending Verification`
+                  : stationBooking.feeStatus || stationBooking.paymentState || stationBooking.status}
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-bottom: 1.5rem;">
+          <h4 style="margin: 0 0 1rem; font-size: 0.9rem; color: #334155; text-transform: uppercase; letter-spacing: 0.04em;">
+            Live Station Progress
+          </h4>
+          {sbTerminal ? (
+            <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 0.85rem 1rem; color: #991b1b; font-size: 0.88rem; font-weight: 600;">
+              Booking status is currently {stationBooking.status}. Please contact HSR Desk or the partner station if you need a fresh slot.
+            </div>
+          ) : (
+            <div style="display: flex; justify-content: space-between; position: relative;">
+              <div style="text-align: center; flex: 1;">
+                <div style="width: 28px; height: 28px; border-radius: 50%; background: #15803d; color: #fff; display: flex; align-items: center; justify-content: center; margin: 0 auto 0.35rem; font-weight: 700; font-size: 0.75rem;">1</div>
+                <div style="font-size: 0.72rem; font-weight: 700; color: #0a1128;">
+                  {stationBooking.paymentSubmittedAt && stationBooking.status === 'PENDING' ? 'Evidence Sent' : 'Slot Held'}
+                </div>
+              </div>
+              <div style="text-align: center; flex: 1;">
+                <div style={`width: 28px; height: 28px; border-radius: 50%; ${['CONFIRMED', 'CHECKED_IN', 'COMPLETED'].includes(stationBooking.status) ? 'background: #15803d; color: #fff;' : 'background: #e2e8f0; color: #64748b;'} display: flex; align-items: center; justify-content: center; margin: 0 auto 0.35rem; font-weight: 700; font-size: 0.75rem;`}>2</div>
+                <div style="font-size: 0.72rem; font-weight: 600; color: #475569;">Confirmed</div>
+              </div>
+              <div style="text-align: center; flex: 1;">
+                <div style={`width: 28px; height: 28px; border-radius: 50%; ${['CHECKED_IN', 'COMPLETED'].includes(stationBooking.status) ? 'background: #15803d; color: #fff;' : 'background: #e2e8f0; color: #64748b;'} display: flex; align-items: center; justify-content: center; margin: 0 auto 0.35rem; font-weight: 700; font-size: 0.75rem;`}>3</div>
+                <div style="font-size: 0.72rem; font-weight: 600; color: #475569;">Checked In</div>
+              </div>
+              <div style="text-align: center; flex: 1;">
+                <div style={`width: 28px; height: 28px; border-radius: 50%; ${stationBooking.status === 'COMPLETED' ? 'background: #15803d; color: #fff;' : 'background: #e2e8f0; color: #64748b;'} display: flex; align-items: center; justify-content: center; margin: 0 auto 0.35rem; font-weight: 700; font-size: 0.75rem;`}>4</div>
+                <div style="font-size: 0.72rem; font-weight: 600; color: #475569;">Completed</div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; font-size: 0.82rem; color: #475569; border-top: 1px solid #f1f5f9; padding-top: 1rem;">
+          <span>Arrive with &lt;10% CNG pressure &amp; original RC.</span>
+          <a href="/stations/" style="color: #ea580c; font-weight: 700; text-decoration: underline;">
+            Browse Authorized Stations &rarr;
           </a>
         </div>
       </div>

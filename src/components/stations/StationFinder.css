@@ -860,6 +860,69 @@
   text-align: center;
 }
 
+.hsr-sheet-disclosure {
+  background: #f8fafc;
+  border: 1px solid var(--border-default, #cbd5e1);
+  border-radius: 10px;
+  padding: 0.7rem 0.85rem;
+  margin-bottom: 0.85rem;
+  font-size: 0.78rem;
+}
+
+.hsr-sheet-disclosure-title {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #ea580c;
+  margin-bottom: 0.4rem;
+}
+
+.hsr-sheet-disclosure-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem 0.75rem;
+  color: #334155;
+}
+
+.hsr-sheet-disclosure-grid span {
+  color: #64748b;
+}
+
+.hsr-sheet-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #334155;
+  margin-bottom: 0.85rem;
+  cursor: pointer;
+}
+
+.hsr-sheet-consent input {
+  margin-top: 0.2rem;
+  flex-shrink: 0;
+}
+
+.hsr-sheet-payment-box {
+  background: #fff;
+  border: 1px solid var(--border-default, #cbd5e1);
+  border-radius: 10px;
+  padding: 0.85rem;
+}
+
+.hsr-sheet-qr-wrap {
+  text-align: center;
+}
+
+@media (max-width: 560px) {
+  .hsr-booking-fields,
+  .hsr-sheet-disclosure-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Pagination */
 .hsr-pagination {
   display: flex;

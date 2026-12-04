@@ -209,6 +209,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const bookingId = `sb_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
     const cancelToken = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
     const cancelTokenHash = sha256(cancelToken);
+    const statusToken = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+    const statusTokenHash = sha256(statusToken);
     const partnerStatus = manualApproval ? 'PENDING_PARTNER' : 'ACCEPTED';
     const partnerCommitmentState = manualApproval
       ? 'MANUAL_PENDING'
@@ -275,10 +277,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
               id, station_id, slot_date, slot_code, vehicle_registration, vehicle_class,
               booked_cylinder_count, customer_name, customer_mobile,
               station_payable_inr, platform_fee_inr, booking_source, intake_channel,
-              partner_status, status, cancel_token_hash, empty_tank_confirmed_at, platform_fee_label_snapshot,
+              partner_status, status, cancel_token_hash, status_token_hash, empty_tank_confirmed_at, platform_fee_label_snapshot,
               capacity_mode_snapshot, partner_commitment_state, payment_state, hold_expires_at, uses_hsr_allocation,
               idempotency_key_hash, request_fingerprint
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FLEET_DESK', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FLEET_DESK', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .bind(
             bookingId,
@@ -296,6 +298,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
             partnerStatus,
             status,
             cancelTokenHash,
+            statusTokenHash,
             nowIso(),
             platformFeeLabelSnapshot,
             capacityMode,
@@ -342,6 +345,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return jsonResponse(
       {
         bookingId,
+        statusToken,
+        statusTrackerUrl: `/booking-status/${statusToken}/`,
         stationId: station.id,
         stationName: station.name,
         slotDate: input.slotDate,

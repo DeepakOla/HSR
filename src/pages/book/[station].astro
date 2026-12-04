@@ -50,6 +50,15 @@ const carFeeLabel = hi
 const truckFeeLabel = hi
   ? (platform?.truck_fee_label_hi?.trim() || 'ट्रक स्लॉट आरक्षण शुल्क')
   : (platform?.truck_fee_label_en?.trim() || 'Truck Slot Reservation Fee');
+const isFeeModelEnabled = station.fee_model === 'CUSTOMER_PLATFORM_FEE';
+const effectiveCarFee = isFeeModelEnabled ? Number(station.default_car_platform_fee_inr ?? 0) : 0;
+const effectiveTruckFee = isFeeModelEnabled ? Number(station.default_truck_flat_platform_fee_inr ?? 0) : 0;
+const configuredNoshowShare = Number(platform?.truck_noshow_station_share_inr ?? 0);
+const effectiveNoshowShare =
+  station.supports_heavy_trucks_buses === 1 && effectiveTruckFee > 0 && configuredNoshowShare > 0
+    ? Math.min(effectiveTruckFee, configuredNoshowShare)
+    : 0;
+const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
 ---
 
 <BaseLayout
@@ -75,7 +84,7 @@ const truckFeeLabel = hi
           <div><span>{hi ? 'PESO वैधता तिथि' : 'PESO Valid Until'}</span><strong>{station.peso_valid_until || (hi ? 'लंबित' : 'PENDING')}</strong></div>
           <div><span>{hi ? 'GSTIN / उद्यम' : 'GSTIN / Udyam'}</span><strong class="mono">{station.gstin || station.msme_udyam_no || (hi ? 'इनवॉइस के अनुसार' : 'As per invoice')}</strong></div>
           <div><span>{hi ? 'स्टेशन गेट शुल्क' : 'Station Gate Tariff'}</span><strong>&#8377;{station.car_station_tariff_inr} ({hi ? 'कार' : 'Car'})</strong></div>
-          <div><span>{carFeeLabel} / {hi ? 'ट्रक आरक्षण' : 'Truck Reservation'}</span><strong>&#8377;{station.default_car_platform_fee_inr} ({hi ? 'कार' : 'Car'}) / &#8377;{station.default_truck_flat_platform_fee_inr} ({hi ? 'ट्रक' : 'Truck'})</strong></div>
+          <div><span>{carFeeLabel} / {hi ? 'ट्रक आरक्षण' : 'Truck Reservation'}</span><strong>&#8377;{effectiveCarFee} ({hi ? 'कार' : 'Car'}) / &#8377;{effectiveTruckFee} ({hi ? 'ट्रक' : 'Truck'})</strong></div>
           <div><span>{hi ? 'GST स्थिति' : 'GST Status'}</span><strong>{platform?.gst_enabled ? (hi ? 'शुल्क पर 18% GST शामिल' : '18% GST Included on Fee') : (hi ? '0% (GST नहीं)' : '0% (No GST)')}</strong></div>
         </div>
       </div>
@@ -105,11 +114,11 @@ const truckFeeLabel = hi
           data-station={station.id}
           data-car-tariff={station.car_station_tariff_inr}
           data-truck-tariff={station.truck_station_tariff_per_cyl_inr ?? station.car_station_tariff_inr}
-          data-car-fee={station.fee_model === 'CUSTOMER_PLATFORM_FEE' ? (station.default_car_platform_fee_inr ?? 0) : 0}
-          data-truck-fee={station.fee_model === 'CUSTOMER_PLATFORM_FEE' ? (station.default_truck_flat_platform_fee_inr ?? 0) : 0}
+          data-car-fee={effectiveCarFee}
+          data-truck-fee={effectiveTruckFee}
           data-car-fee-label={carFeeLabel}
           data-truck-fee-label={truckFeeLabel}
-          data-noshow={platform?.truck_noshow_station_share_inr ?? 250}
+          data-noshow={effectiveNoshowShare}
         >
           <div class="stepper-progress" aria-label={hi ? 'बुकिंग चरण' : 'Booking progress'}>
             <button type="button" class="step-pill active" data-step-pill="1">{hi ? '1. वाहन व सिलेंडर' : '1. Vehicle & Cylinders'}</button>
@@ -203,7 +212,7 @@ const truckFeeLabel = hi
 
             <div class="fare-split" style="margin-top: 0.75rem;">
               <div><span>{hi ? 'स्टेशन गेट पर देय:' : 'Paid at Station Gate:'}</span> <strong id="fee-station">&#8377;{station.car_station_tariff_inr}</strong></div>
-              <div><span id="fee-hsr-label">{hi ? `अलग ${carFeeLabel}:` : `Separate ${carFeeLabel}:`}</span> <strong id="fee-hsr">&#8377;{station.default_car_platform_fee_inr}</strong></div>
+              <div><span id="fee-hsr-label">{hi ? `अलग ${carFeeLabel}:` : `Separate ${carFeeLabel}:`}</span> <strong id="fee-hsr">&#8377;{effectiveCarFee}</strong></div>
             </div>
 
             <label class="consent-box" style="margin-top: 0.75rem;">
@@ -213,15 +222,25 @@ const truckFeeLabel = hi
                   <>
                     मैं पुष्टि करता हूँ कि मेरा वाहन लगभग खाली CNG टैंक (&lt;10% दबाव — आखिरी 5 किमी पेट्रोल पर) और मूल RC के साथ पहुँचेगा, और मैं{' '}
                     <a href="/hi/terms/">नियम व शर्तें</a>,{' '}
-                    <a href="/hi/refund/">12-घंटे निःशुल्क रद्दीकरण व स्टेशन त्रुटि पर 100% रिफंड नीति</a> (यदि लागू हो तो भारी ट्रक नो-शो ₹{platform?.truck_noshow_station_share_inr ?? 250} विभाजन सहित), तथा{' '}
-                    <a href="/hi/legal/grievance/">शिकायत अधिकारी</a> विवरण स्वीकार करता हूँ।
+                    <a href="/hi/refund/">12-घंटे निःशुल्क रद्दीकरण व स्टेशन त्रुटि पर 100% रिफंड नीति</a>{' '}
+                    {hasPaidTruckFee ? (
+                      <>(पेड भारी ट्रक स्लॉट पर लागू होने पर &#8377;{effectiveNoshowShare} लेट नो-शो स्टेशन विभाजन सहित)</>
+                    ) : (
+                      <>(₹0 HSR ऑनलाइन शुल्क — कोई नो-शो शुल्क कटौती नहीं)</>
+                    )}
+                    , तथा <a href="/hi/legal/grievance/">शिकायत अधिकारी</a> विवरण स्वीकार करता हूँ।
                   </>
                 ) : (
                   <>
                     I confirm my vehicle tank will arrive nearly empty (&lt;10% CNG pressure) with original RC, accept the{' '}
                     <a href="/en/terms/">Terms</a>,{' '}
-                    <a href="/en/refund/">12-hour free cancellation &amp; reciprocal 100% station-fault refund policy</a> (and &#8377;{platform?.truck_noshow_station_share_inr ?? 250} late heavy-truck no-show station split if applicable), and note the{' '}
-                    <a href="/en/legal/grievance/">Grievance Officer</a> contact.
+                    <a href="/en/refund/">12-hour free cancellation &amp; reciprocal 100% station-fault refund policy</a>{' '}
+                    {hasPaidTruckFee ? (
+                      <>(and &#8377;{effectiveNoshowShare} late heavy-truck no-show station split where applicable on paid truck slots)</>
+                    ) : (
+                      <>(₹0 HSR online fee — no online no-show fee deduction)</>
+                    )}
+                    , and note the <a href="/en/legal/grievance/">Grievance Officer</a> contact.
                   </>
                 )}
               </span>
@@ -467,7 +486,10 @@ const truckFeeLabel = hi
             : isHi
               ? `स्लॉट अस्थायी रूप से रोका गया (${d.status}) — शुल्क भुगतान बाकी है`
               : `Slot Held (${d.status}) — Complete HSR Fee Payment to Confirm`;
-        statusBox.innerHTML = `<strong>${statusHeading}</strong><br/>${isHi ? 'बुकिंग आईडी' : 'Booking ID'}: <code>${d.bookingId}</code><br/>${isHi ? 'गेट पर देय' : 'Gate Payable'}: ₹${d.stationPayableInr} | ${d.platformFeeLabelSnapshot || (isHi ? 'HSR शुल्क' : 'HSR Fee')}: ₹${d.platformFeeInr}<br/>${isHi ? 'स्लॉट समय' : 'Window'}: ${d.slotDate} (${d.slotTimeWindow})<br/><span style="display:inline-block;margin-top:0.35rem;">${arrivalTip}</span>${qrBlock}`;
+        const trackerLink = d.statusTrackerUrl
+          ? `<br/><a href="${d.statusTrackerUrl}" style="display:inline-block;margin-top:0.45rem;color:#0284c7;font-weight:700;text-decoration:underline;">${isHi ? 'लाइव स्टेटस ट्रैक करें →' : 'Track Live Booking Status →'}</a>`
+          : '';
+        statusBox.innerHTML = `<strong>${statusHeading}</strong><br/>${isHi ? 'बुकिंग आईडी' : 'Booking ID'}: <code>${d.bookingId}</code><br/>${isHi ? 'गेट पर देय' : 'Gate Payable'}: ₹${d.stationPayableInr} | ${d.platformFeeLabelSnapshot || (isHi ? 'HSR शुल्क' : 'HSR Fee')}: ₹${d.platformFeeInr}<br/>${isHi ? 'स्लॉट समय' : 'Window'}: ${d.slotDate} (${d.slotTimeWindow})<br/><span style="display:inline-block;margin-top:0.35rem;">${arrivalTip}</span>${trackerLink}${qrBlock}`;
       });
     }
   </script>

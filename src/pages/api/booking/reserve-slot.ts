@@ -121,6 +121,7 @@ export const OPTIONS: APIRoute = async ({ request, locals }) => {
 };
 
 export const GET: APIRoute = async ({ url, locals }) => {
+  const env = getRuntimeEnv(locals);
   const db = getDb({ locals } as any);
   const stationId = (url.searchParams.get('stationId') || '').trim();
   const dateParam = (url.searchParams.get('date') || todayInIndia()).trim();
@@ -151,6 +152,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
     .prepare('SELECT * FROM platform_settings WHERE id = 1')
     .first<any>()
     .catch(() => null);
+  const biz = await getBusinessSettings(db).catch(() => null);
 
   const dayOfWeek = new Date(`${dateParam}T00:00:00Z`).getUTCDay();
   const quotas = await queryAll<any>(
@@ -242,6 +244,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       maxCylinderLengthMm: station.max_cylinder_length_mm,
       carStationTariffInr: station.car_station_tariff_inr,
       truckStationTariffPerCylInr: station.truck_station_tariff_per_cyl_inr,
+      pricingDisplayMode: station.pricing_display_mode || 'FIXED',
       feeModel: station.fee_model,
       defaultCarPlatformFeeInr: station.default_car_platform_fee_inr,
       defaultTruckFlatPlatformFeeInr: station.default_truck_flat_platform_fee_inr,
@@ -251,15 +254,20 @@ export const GET: APIRoute = async ({ url, locals }) => {
     },
     platform: {
       bookingEnabled: platform?.booking_enabled !== 0,
-      truckNoshowStationShareInr: platform?.truck_noshow_station_share_inr ?? 250,
+      r2UploadAvailable: Boolean(env?.EVIDENCE_BUCKET),
+      pendingSlotExpiryMinutes: Number(platform?.pending_slot_expiry_minutes ?? 15),
+      truckNoshowStationShareInr: Number(platform?.truck_noshow_station_share_inr ?? 0),
       gstEnabled: Boolean(platform?.gst_enabled),
       gstRateBps: platform?.gst_enabled ? platform?.gst_rate_bps ?? 1800 : 0,
       carFeeLabelEn: platform?.car_fee_label_en || 'Express Slot Pass',
       carFeeLabelHi: platform?.car_fee_label_hi || 'एक्सप्रेस स्लॉट पास',
       truckFeeLabelEn:
-        platform?.truck_fee_label_en || 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee',
+        platform?.truck_fee_label_en || 'Truck Slot Reservation Fee',
       truckFeeLabelHi:
-        platform?.truck_fee_label_hi || 'सेम-डे ट्रक बे आरक्षण एवं वाहन समन्वय शुल्क',
+        platform?.truck_fee_label_hi || 'ट्रक स्लॉट आरक्षण शुल्क',
+      grievanceOfficerName: biz?.grievance_officer_name || platform?.grievance_officer_name || 'Deepak Ola',
+      grievanceOfficerEmail: biz?.grievance_officer_email || platform?.grievance_officer_email || 'contact@hsrcng.app',
+      grievanceOfficerPhone: biz?.grievance_officer_phone || platform?.grievance_officer_phone || '+919910055355',
     },
     slotDate: dateParam,
     dayOfWeek,
@@ -352,6 +360,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     .prepare('SELECT * FROM platform_settings WHERE id = 1')
     .first<any>()
     .catch(() => null);
+  const biz = await getBusinessSettings(db).catch(() => null);
 
   if (platform && platform.booking_enabled === 0) {
     return errWithCors('Online multi-station bookings are temporarily paused by administrator.', 503, 'BOOKINGS_DISABLED');
@@ -541,6 +550,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const bookingId = `sb_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
   const cancelToken = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
   const cancelTokenHash = sha256(cancelToken);
+  const statusToken = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+  const statusTokenHash = sha256(statusToken);
   const initialStatus = manualApproval || platformFeeInr > 0 ? 'PENDING' : 'CONFIRMED';
   const partnerStatus = manualApproval ? 'PENDING_PARTNER' : 'ACCEPTED';
   const partnerCommitmentState = manualApproval
@@ -573,7 +584,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
   let configuredVpaId = '';
   let configuredPayeeName = '';
   if (platformFeeInr > 0) {
-    const biz = await getBusinessSettings(db).catch(() => null);
     configuredVpaId = biz?.vpa_id?.trim() || '';
     configuredPayeeName = biz?.vpa_payee_name?.trim() || '';
     if (
@@ -597,11 +607,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
           `INSERT INTO station_bookings (
             id, station_id, slot_date, slot_code, vehicle_registration, vehicle_class,
             booked_cylinder_count, customer_name, customer_mobile,
-            station_payable_inr, platform_fee_inr, booking_source, status, cancel_token_hash,
+            station_payable_inr, platform_fee_inr, booking_source, status, cancel_token_hash, status_token_hash,
             fleet_party_id, empty_tank_confirmed_at, platform_fee_label_snapshot,
             partner_status, capacity_mode_snapshot, partner_commitment_state, payment_state,
             hold_expires_at, uses_hsr_allocation, idempotency_key_hash, request_fingerprint
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           bookingId,
@@ -618,6 +628,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           input.bookingSource,
           initialStatus,
           cancelTokenHash,
+          statusTokenHash,
           input.fleetPartyId ?? null,
           emptyTankConfirmedAt,
           platformFeeLabelSnapshot,
@@ -677,10 +688,23 @@ export const POST: APIRoute = async ({ request, locals }) => {
     upiQrDataUrl = await QRCode.toDataURL(upiUri, { width: 280, margin: 1 }).catch(() => null);
   }
 
+  const grievanceOfficer = {
+    name: biz?.grievance_officer_name || platform?.grievance_officer_name || 'Deepak Ola',
+    email: biz?.grievance_officer_email || platform?.grievance_officer_email || 'contact@hsrcng.app',
+    phone: biz?.grievance_officer_phone || platform?.grievance_officer_phone || '+919910055355',
+  };
+  const configuredNoshow = Number(platform?.truck_noshow_station_share_inr ?? 0);
+  const effectiveNoshowShare =
+    platformFeeInr > 0 && input.vehicleClass === 'TRUCK_BUS' && configuredNoshow > 0
+      ? Math.min(platformFeeInr, configuredNoshow)
+      : 0;
+
   return jsonWithCors(
     {
       bookingId,
       cancelToken,
+      statusToken,
+      statusTrackerUrl: `/booking-status/${statusToken}/`,
       status: initialStatus,
       bookingState: manualApproval ? 'PARTNER_PENDING' : platformFeeInr > 0 ? 'PAYMENT_PENDING' : 'CONFIRMED',
       partnerCommitmentState,
@@ -703,9 +727,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       platformFeeLabelSnapshot,
       upiUri,
       upiQrDataUrl,
+      r2UploadAvailable: Boolean(env?.EVIDENCE_BUCKET),
+      grievanceOfficer,
       gstEnabled: gstActive,
       gstRateBps,
-      truckNoshowStationShareInr: platform?.truck_noshow_station_share_inr ?? 250,
+      truckNoshowStationShareInr: effectiveNoshowShare,
     },
     201
   );

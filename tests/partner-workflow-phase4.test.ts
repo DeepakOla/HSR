@@ -29,15 +29,50 @@ import {
 import { POST as claimInvitePost } from '../src/pages/api/partner/claim-invite';
 import { GET as partnerScheduleGet, POST as partnerSchedulePost } from '../src/pages/api/partner/schedule';
 import { DELETE as reserveSlotDelete, GET as reserveSlotGet, POST as reserveSlotPost } from '../src/pages/api/booking/reserve-slot';
+import { POST as submitEvidencePost } from '../src/pages/api/booking/submit-evidence';
+import { POST as uploadEvidencePost } from '../src/pages/api/booking/upload-evidence';
+import { GET as statusGet } from '../src/pages/api/status/[bookingCode]';
 import { expirePendingStationSlots } from '../src/lib/cron-multiplexer';
 import { createMockD1, type MockD1Database } from './helpers/d1-mock';
 
-function makeEnv(db: MockD1Database): Env {
+function makeMockR2Bucket() {
+  const store = new Map<string, { body: Uint8Array; options?: any }>();
+  return {
+    store,
+    async put(key: string, value: ArrayBuffer | Uint8Array | string, options?: any) {
+      const bytes =
+        value instanceof Uint8Array
+          ? value
+          : typeof value === 'string'
+            ? new TextEncoder().encode(value)
+            : new Uint8Array(value);
+      store.set(key, { body: bytes, options });
+      return { key, size: bytes.byteLength };
+    },
+    async get(key: string) {
+      const entry = store.get(key);
+      if (!entry) return null;
+      return {
+        key,
+        body: entry.body,
+        async arrayBuffer() {
+          return entry.body.buffer.slice(entry.body.byteOffset, entry.body.byteOffset + entry.body.byteLength);
+        },
+      };
+    },
+    async delete(key: string) {
+      store.delete(key);
+    },
+  };
+}
+
+function makeEnv(db: MockD1Database, extra: Record<string, any> = {}): Env {
   return {
     DB: db as unknown as D1Database,
     SESSION_SECRET: 'phase4_test_secret_hsr_2026',
     ACCESS_TEAM_DOMAIN: 'hsr-test.cloudflareaccess.com',
     ACCESS_AUDIENCE: 'test-aud-phase4',
+    ...extra,
   } as unknown as Env;
 }
 
@@ -2689,5 +2724,267 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
     expect(embedSrc).not.toContain('Math.min(6,');
     expect(stationsUiSrc).toContain('setAsDefault:');
     expect(stationsUiSrc).not.toContain('setAsDefaultStation:');
+  });
+
+  it('supports station_bookings statusToken, UTR evidence, R2 upload, cron immunity, and zero-PII /api/status lookup', async () => {
+    const slotDate = futureWeekdayIso(2);
+    const dow = new Date(`${slotDate}T00:00:00Z`).getUTCDay();
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO station_weekday_quotas (
+          station_id, day_of_week, slot_code, slot_start_time, slot_end_time,
+          vehicle_class, max_vehicles, max_cylinders, is_enabled
+        ) VALUES
+          ('stn-alpha', ?, 'PM_1400_CAR', '14:00', '16:30', 'CAR', 2, 4, 1),
+          ('stn-alpha', ?, 'AM_0800_TRUCK', '08:00', '11:00', 'TRUCK_BUS', 2, 12, 1)`
+      )
+      .bind(dow, dow)
+      .run();
+
+    // 1. Paid station booking returns statusToken, statusTrackerUrl, r2UploadAvailable, and grievanceOfficer
+    const paidRes = await postPublicReservation(
+      env,
+      {
+        stationId: 'stn-alpha',
+        slotDate,
+        slotCode: 'AM_1100_CAR',
+        vehicleClass: 'CAR',
+        bookedCylinderCount: 1,
+        vehicleRegistration: 'HR26AT0001',
+        customerName: 'A2 Hidden Name',
+        customerMobile: '9876500901',
+        bookingSource: 'DIRECT_WEB',
+        acceptedDisclosures: true,
+      },
+      '10.22.0.1'
+    );
+    expect(paidRes.status).toBe(201);
+    const paidData = ((await paidRes.json()) as any).data;
+    expect(paidData.status).toBe('PENDING');
+    expect(paidData.platformFeeInr).toBe(199);
+    expect(typeof paidData.statusToken).toBe('string');
+    expect(paidData.statusToken.length).toBeGreaterThanOrEqual(24);
+    expect(paidData.statusToken).not.toBe(paidData.cancelToken);
+    expect(paidData.statusTrackerUrl).toBe(`/booking-status/${paidData.statusToken}/`);
+    expect(paidData.r2UploadAvailable).toBe(false);
+    expect(paidData.grievanceOfficer?.email).toBeTruthy();
+
+    // Verify status_token_hash stored securely (not plaintext)
+    const sbRow = await db
+      .prepare('SELECT status_token_hash FROM station_bookings WHERE id = ?')
+      .bind(paidData.bookingId)
+      .first<{ status_token_hash: string | null }>();
+    expect(sbRow?.status_token_hash).toBe(sha256(paidData.statusToken));
+
+    // Zero-fee station booking returns truckNoshowStationShareInr: 0 (no hardcoded 250)
+    await db
+      .prepare('UPDATE stations SET default_truck_flat_platform_fee_inr = 0, default_car_platform_fee_inr = 0 WHERE id = ?')
+      .bind('stn-alpha')
+      .run();
+    const zeroTruckRes = await postPublicReservation(
+      env,
+      {
+        stationId: 'stn-alpha',
+        slotDate,
+        slotCode: 'AM_0800_TRUCK',
+        vehicleClass: 'TRUCK_BUS',
+        bookedCylinderCount: 4,
+        vehicleRegistration: 'HR26AT0002',
+        customerName: 'Zero Fee Truck',
+        customerMobile: '9876500902',
+        bookingSource: 'DIRECT_WEB',
+        acceptedDisclosures: true,
+      },
+      '10.22.0.2'
+    );
+    expect(zeroTruckRes.status).toBe(201);
+    const zeroTruckData = ((await zeroTruckRes.json()) as any).data;
+    expect(zeroTruckData.platformFeeInr).toBe(0);
+    expect(zeroTruckData.truckNoshowStationShareInr).toBe(0);
+
+    // 2. Tampered token rejected by submit-evidence; valid UTR moves to PENDING_VERIFICATION / EVIDENCE_SUBMITTED without settling fee
+    const badUtrRes = await submitEvidencePost({
+      request: new Request('https://hsr.example/api/booking/submit-evidence/', {
+        method: 'POST',
+        headers: { origin: 'https://hsr.example', 'content-type': 'application/json', 'cf-connecting-ip': '10.22.0.10' },
+        body: JSON.stringify({
+          bookingCode: paidData.bookingId,
+          statusToken: 'x'.repeat(32),
+          utr: '432198765432',
+          source: 'WEB',
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(badUtrRes.status).toBeGreaterThanOrEqual(400);
+
+    const goodUtrRes = await submitEvidencePost({
+      request: new Request('https://hsr.example/api/booking/submit-evidence/', {
+        method: 'POST',
+        headers: { origin: 'https://hsr.example', 'content-type': 'application/json', 'cf-connecting-ip': '10.22.0.11' },
+        body: JSON.stringify({
+          bookingCode: paidData.bookingId,
+          statusToken: paidData.statusToken,
+          utr: '432198765432',
+          source: 'WEB',
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(goodUtrRes.status).toBe(200);
+    expect(((await goodUtrRes.json()) as any).data).toMatchObject({
+      paymentState: 'EVIDENCE_SUBMITTED',
+      reservationState: 'PENDING_VERIFICATION',
+    });
+
+    const feeAfterUtr = await db
+      .prepare('SELECT payment_status, payment_ref, payment_channel FROM booking_platform_fees WHERE booking_id = ?')
+      .bind(paidData.bookingId)
+      .first<any>();
+    expect(feeAfterUtr?.payment_status).toBe('PENDING');
+    expect(feeAfterUtr?.payment_ref).toBe('432198765432');
+    expect(feeAfterUtr?.payment_channel).toBe('UPI_QR');
+
+    // 3. After UTR submission, cron expiry must NOT auto-expire even when hold_expires_at is in the past
+    await db
+      .prepare("UPDATE station_bookings SET hold_expires_at = datetime('now', '-30 minutes') WHERE id = ?")
+      .bind(paidData.bookingId)
+      .run();
+    const expiredCount = await expirePendingStationSlots(db as unknown as D1Database);
+    expect(expiredCount).toBe(0);
+    const sbAfterCron = await db
+      .prepare('SELECT status, payment_submitted_at FROM station_bookings WHERE id = ?')
+      .bind(paidData.bookingId)
+      .first<any>();
+    expect(sbAfterCron?.status).toBe('PENDING');
+    expect(sbAfterCron?.payment_submitted_at).toBeTruthy();
+
+    // 4. R2 upload-evidence works for station_bookings when EVIDENCE_BUCKET is bound & logs audit + evidence
+    await db
+      .prepare('UPDATE stations SET default_car_platform_fee_inr = 199 WHERE id = ?')
+      .bind('stn-alpha')
+      .run();
+    const r2 = makeMockR2Bucket();
+    const envWithR2 = makeEnv(db, { EVIDENCE_BUCKET: r2 });
+    const paidR2Res = await postPublicReservation(
+      envWithR2,
+      {
+        stationId: 'stn-alpha',
+        slotDate,
+        slotCode: 'PM_1400_CAR',
+        vehicleClass: 'CAR',
+        bookedCylinderCount: 1,
+        vehicleRegistration: 'HR26AT0003',
+        customerName: 'A2 Upload Customer',
+        customerMobile: '9876500903',
+        bookingSource: 'DIRECT_WEB',
+        acceptedDisclosures: true,
+      },
+      '10.22.0.3'
+    );
+    expect(paidR2Res.status).toBe(201);
+    const paidR2Data = ((await paidR2Res.json()) as any).data;
+    expect(paidR2Data.r2UploadAvailable).toBe(true);
+
+    // Duplicate UTR on another station_booking must fail cleanly
+    const dupUtrRes = await submitEvidencePost({
+      request: new Request('https://hsr.example/api/booking/submit-evidence/', {
+        method: 'POST',
+        headers: { origin: 'https://hsr.example', 'content-type': 'application/json', 'cf-connecting-ip': '10.22.0.12' },
+        body: JSON.stringify({
+          bookingCode: paidR2Data.bookingId,
+          statusToken: paidR2Data.statusToken,
+          utr: '432198765432',
+          source: 'WEB',
+        }),
+      }),
+      locals: { runtime: { env: envWithR2 } },
+    } as any);
+    expect(dupUtrRes.status).toBeGreaterThanOrEqual(400);
+
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
+    const formData = new FormData();
+    formData.append('bookingCode', paidR2Data.bookingId);
+    formData.append('statusToken', paidR2Data.statusToken);
+    formData.append('file', new File([pngBytes], 'upi-proof.png', { type: 'image/png' }));
+
+    const uploadRes = await uploadEvidencePost({
+      request: new Request('https://hsr.example/api/booking/upload-evidence/', {
+        method: 'POST',
+        headers: { origin: 'https://hsr.example', 'cf-connecting-ip': '10.22.0.13' },
+        body: formData,
+      }),
+      locals: { runtime: { env: envWithR2 } },
+    } as any);
+    expect(uploadRes.status).toBe(200);
+    expect(((await uploadRes.json()) as any).data).toMatchObject({
+      uploaded: true,
+      paymentState: 'EVIDENCE_SUBMITTED',
+      reservationState: 'PENDING_VERIFICATION',
+    });
+    expect(r2.store.size).toBe(1);
+
+    // 5. Public GET /api/status/[bookingCode] supports station_bookings and exposes ZERO PII
+    const badStatus = await statusGet({
+      params: { bookingCode: paidData.bookingId },
+      url: new URL(`https://hsr.example/api/status/${paidData.bookingId}?token=tamperedtoken000000000000000`),
+      locals: { runtime: { env } },
+    } as any);
+    expect(badStatus.status).toBe(404);
+
+    const goodStatus = await statusGet({
+      params: { bookingCode: paidData.bookingId },
+      url: new URL(`https://hsr.example/api/status/${paidData.bookingId}?token=${paidData.statusToken}`),
+      locals: { runtime: { env } },
+    } as any);
+    expect(goodStatus.status).toBe(200);
+    const statusJson: any = await goodStatus.json();
+    const rawStatusStr = JSON.stringify(statusJson);
+    expect(statusJson.data.bookingCode).toBe(paidData.bookingId);
+    expect(statusJson.data.bookingType).toBe('STATION_BOOKING');
+    expect(statusJson.data.reservationState).toBe('PENDING_VERIFICATION');
+    expect(statusJson.data.paymentState).toBe('EVIDENCE_SUBMITTED');
+    expect(statusJson.data.stationPayableInr).toBe(1800);
+    expect(statusJson.data.platformFeeInr).toBe(199);
+    expect(statusJson.data.customerName).toBeUndefined();
+    expect(statusJson.data.customerMobile).toBeUndefined();
+    expect(statusJson.data.vehicleRegistration).toBeUndefined();
+    expect(rawStatusStr).not.toContain('A2 Hidden Name');
+    expect(rawStatusStr).not.toContain('9876500901');
+    expect(rawStatusStr).not.toContain('HR26AT0001');
+  });
+
+  it('enforces G.S.R. 789(E) disclosures, dynamic fee/refund copy (no false ₹250 when fee is 0), QR/UTR flow, and /booking-status/[token] station tracking', async () => {
+    const [sheetSrc, bookStationSrc, trackerSrc, finderSrc] = await Promise.all([
+      fs.readFile('src/components/stations/BookingBottomSheet.tsx', 'utf8'),
+      fs.readFile('src/pages/book/[station].astro', 'utf8'),
+      fs.readFile('src/pages/booking-status/[token].astro', 'utf8'),
+      fs.readFile('src/components/stations/StationFinder.tsx', 'utf8'),
+    ]);
+
+    // BookingBottomSheet G.S.R. 789(E) disclosures, unchecked consent, QR/UTR & tracker link
+    expect(sheetSrc).toContain('legalEntityName');
+    expect(sheetSrc).toContain('pesoLicense');
+    expect(sheetSrc).toContain('pesoValidUntil');
+    expect(sheetSrc).toContain('msmeUdyamNo');
+    expect(sheetSrc).toContain('/legal/grievance/');
+    expect(sheetSrc).toContain('useState(false)');
+    expect(sheetSrc).toContain('acceptedDisclosures,');
+    expect(sheetSrc).not.toContain('?? 250');
+    expect(sheetSrc).not.toContain('₹250');
+    expect(sheetSrc).toContain('/api/booking/submit-evidence/');
+    expect(sheetSrc).toContain('/api/booking/upload-evidence/');
+    expect(sheetSrc).toContain('/booking-status/');
+
+    // book/[station].astro gates no-show penalty copy behind paid fee check
+    expect(bookStationSrc).toContain('hasPaidTruckFee');
+    expect(bookStationSrc).not.toContain('data-noshow={platform?.truck_noshow_station_share_inr ?? 250}');
+
+    // booking-status/[token].astro supports station_bookings securely by status_token_hash
+    expect(trackerSrc).toContain('FROM station_bookings');
+    expect(trackerSrc).toContain('status_token_hash');
+
+    // StationFinder removes dead disabled TWIN_CAR option from vehicle filter
+    expect(finderSrc).not.toContain('<option value="TWIN_CAR" disabled>');
   });
 });
