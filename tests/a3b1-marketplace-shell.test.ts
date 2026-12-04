@@ -19,7 +19,7 @@ describe('Milestone A3-B1: Brand SVG Logos, Fuse Search Header, Login Guard, Cle
     expect(sanitizeInternalRedirect(null)).toBe('');
   });
 
-  it('verifies HSR SVG logos match light, dark, and avatar specs', async () => {
+  it('verifies HSR SVG logos match light, dark, and avatar specs with locked canonical cylinder geometry', async () => {
     const light = await fs.readFile('public/images/hsr-logo-light.svg', 'utf-8');
     const dark = await fs.readFile('public/images/hsr-logo-dark.svg', 'utf-8');
     const avatar = await fs.readFile('public/images/hsr-avatar.svg', 'utf-8');
@@ -27,14 +27,17 @@ describe('Milestone A3-B1: Brand SVG Logos, Fuse Search Header, Login Guard, Cle
     expect(light).toContain('#00875A');
     expect(light).toContain('#0F172A');
     expect(light).toContain('CNG TESTING NETWORK');
+    expect(light).toContain('width="41" height="16.5" rx="8.25"');
     expect(light).not.toContain('RULE 35 COMPLIANT');
 
     expect(dark).toContain('#5CE6A0');
     expect(dark).toContain('#0B132B');
     expect(dark).toContain('CNG TESTING NETWORK');
+    expect(dark).toContain('width="41" height="16.5" rx="8.25"');
 
     expect(avatar).toContain('#00875A');
     expect(avatar).toContain('HSR');
+    expect(avatar).toContain('width="41" height="16.5" rx="8.25"');
   });
 
   it('verifies SiteHeader uses Fuse.js client search, SVG logos, streamlined nav, and clean Sign In link', async () => {
