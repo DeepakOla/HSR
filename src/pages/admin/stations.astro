@@ -569,7 +569,7 @@ const stations = await queryAll<any>(
           stationId: (document.getElementById('sf-station') as unknown as HTMLSelectElement | null)?.value || '',
           staffEmailOrPhone: (document.getElementById('sf-user') as HTMLInputElement).value.trim(),
           staffRole: (document.getElementById('sf-role') as unknown as HTMLSelectElement | null)?.value || 'STATION_OPERATOR',
-          setAsDefaultStation: (document.getElementById('sf-default') as HTMLInputElement | null)?.checked ?? true,
+          setAsDefault: (document.getElementById('sf-default') as HTMLInputElement | null)?.checked ?? true,
         }),
       });
       const j: any = await res.json();

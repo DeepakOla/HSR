@@ -151,8 +151,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const db = getDb({ locals } as any);
   const current = await db.prepare('SELECT * FROM platform_settings WHERE id = 1').first<any>();
 
-  const nextMin = p.car_platform_fee_min_inr ?? current?.car_platform_fee_min_inr ?? 99;
-  const nextMax = p.car_platform_fee_max_inr ?? current?.car_platform_fee_max_inr ?? 199;
+  const nextMin = p.car_platform_fee_min_inr ?? current?.car_platform_fee_min_inr ?? 0;
+  const nextMax = p.car_platform_fee_max_inr ?? current?.car_platform_fee_max_inr ?? 0;
   if (nextMax < nextMin) {
     return errorResponse('Max car platform fee must be >= min car platform fee', 400, 'INVALID_FEE_RANGE');
   }

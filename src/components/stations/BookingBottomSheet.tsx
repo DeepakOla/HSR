@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { todayInIndia } from '../../lib/expiry';
 import type { PublicStationItem } from '../../lib/stations-public';
 
 interface Props {
@@ -19,10 +20,10 @@ interface Slot {
   remainingCylinders: number;
 }
 
-function clampWebCylinders(value: number, vehicleClass: 'CAR' | 'TRUCK_BUS'): number {
+function sanitizeCylinderInput(value: number, vehicleClass: 'CAR' | 'TRUCK_BUS'): number {
   const min = vehicleClass === 'TRUCK_BUS' ? 4 : 1;
   if (!Number.isFinite(value)) return min;
-  return Math.min(6, Math.max(min, Math.round(value)));
+  return Math.max(1, Math.min(12, Math.round(value)));
 }
 
 export default function BookingBottomSheet({
@@ -33,10 +34,11 @@ export default function BookingBottomSheet({
   onClose,
 }: Props) {
   const hi = locale === 'hi';
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const todayIst = useMemo(() => todayInIndia(), []);
+  const [date, setDate] = useState(() => todayInIndia());
   const [vehicleClass, setVehicleClass] = useState<'CAR' | 'TRUCK_BUS'>(initialVehicleClass || 'CAR');
   const [cylinders, setCylinders] = useState(() =>
-    clampWebCylinders(initialCylinders ?? (initialVehicleClass === 'TRUCK_BUS' ? 4 : 1), initialVehicleClass || 'CAR')
+    sanitizeCylinderInput(initialCylinders ?? (initialVehicleClass === 'TRUCK_BUS' ? 4 : 1), initialVehicleClass || 'CAR')
   );
   const [vehicleRegistration, setVehicleRegistration] = useState('');
   const [ownerName, setOwnerName] = useState('');
@@ -57,7 +59,7 @@ export default function BookingBottomSheet({
       if (draft.ownerName) setOwnerName(String(draft.ownerName));
       if (draft.mobile) setMobile(String(draft.mobile));
       if (draft.vehicleClass === 'TRUCK_BUS' || draft.vehicleClass === 'CAR') setVehicleClass(nextClass);
-      if (Number.isFinite(Number(draft.cylinders))) setCylinders(clampWebCylinders(Number(draft.cylinders), nextClass));
+      if (Number.isFinite(Number(draft.cylinders))) setCylinders(sanitizeCylinderInput(Number(draft.cylinders), nextClass));
     } catch {
       // Session storage is optional; booking remains usable without it.
     }
@@ -85,7 +87,9 @@ export default function BookingBottomSheet({
     if (!date) return;
     setLoadingSlots(true);
     setSlotCode('');
-    fetch(`/api/booking/reserve-slot/?stationId=${encodeURIComponent(station.id)}&date=${encodeURIComponent(date)}`)
+    fetch(
+      `/api/booking/reserve-slot/?stationId=${encodeURIComponent(station.id)}&date=${encodeURIComponent(date)}&cylinderCount=${encodeURIComponent(String(cylinders))}`
+    )
       .then(async (res) => ({ ok: res.ok, payload: await res.json() }))
       .then(({ ok, payload }: { ok: boolean; payload: any }) => {
         const data = payload?.data;
@@ -99,26 +103,45 @@ export default function BookingBottomSheet({
         setError(err instanceof Error ? err.message : 'Could not load slots');
       })
       .finally(() => setLoadingSlots(false));
-  }, [date, station.id]);
+  }, [date, station.id, cylinders]);
 
-  const stationTariff = vehicleClass === 'TRUCK_BUS'
-    ? Number(station.truckTariffPerCylInr ?? station.carTariffInr ?? 0)
-    : Number(station.carTariffInr ?? 0);
+  const rawStationTariff = vehicleClass === 'TRUCK_BUS'
+    ? (station.truckTariffPerCylInr ?? station.carTariffInr)
+    : station.carTariffInr;
+  const isCallForPrice = station.pricingDisplayMode === 'CALL_FOR_PRICE' || rawStationTariff == null;
+  const stationTariff = rawStationTariff != null ? Number(rawStationTariff) : 0;
   const slotPassFee = vehicleClass === 'TRUCK_BUS'
     ? Number(station.truckPlatformFeeInr ?? 0)
     : Number(station.carPlatformFeeInr ?? 0);
 
   const availableSlots = useMemo(
-    () => slots.filter((slot) => slot.isAvailable),
-    [slots]
+    () =>
+      slots.filter(
+        (slot) =>
+          slot.isAvailable &&
+          (slot.vehicleClass === 'ANY' || slot.vehicleClass === vehicleClass) &&
+          slot.remainingCylinders >= cylinders
+      ),
+    [slots, vehicleClass, cylinders]
   );
+
+  useEffect(() => {
+    setSlotCode((prev) => (availableSlots.some((s) => s.slotCode === prev) ? prev : availableSlots[0]?.slotCode || ''));
+  }, [availableSlots]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError('');
+    if (cylinders < 1 || cylinders > 6) {
+      setError(
+        hi
+          ? 'ऑनलाइन सेल्फ-सर्विस बुकिंग 1–6 सिलेंडर तक है। 7–12 सिलेंडर के लिए फ्लीट/फोन सहायता से संपर्क करें।'
+          : 'Self-service web booking supports 1–6 cylinders. Please contact HSR Fleet / Phone Concierge for 7–12 cylinders.'
+      );
+      return;
+    }
     setSubmitting(true);
     try {
-      const boundedCylinders = clampWebCylinders(cylinders, vehicleClass);
       const response = await fetch('/api/booking/reserve-slot/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -128,7 +151,7 @@ export default function BookingBottomSheet({
           slotCode,
           vehicleRegistration,
           vehicleClass,
-          bookedCylinderCount: boundedCylinders,
+          bookedCylinderCount: cylinders,
           customerName: ownerName,
           ownerLegalName: ownerName,
           customerMobile: mobile,
@@ -156,7 +179,15 @@ export default function BookingBottomSheet({
         <button type="button" className="hsr-booking-sheet-close" onClick={onClose} aria-label={hi ? 'बंद करें' : 'Close'}>×</button>
         {confirmation ? (
           <div className="hsr-booking-confirmation">
-            <h3>{hi ? 'Gate Pass पुष्ट' : 'Gate Pass Confirmed'}</h3>
+            <h3>
+              {confirmation.status === 'CONFIRMED'
+                ? hi
+                  ? 'Gate Pass पुष्ट'
+                  : 'Gate Pass Confirmed'
+                : hi
+                  ? `बुकिंग रोकी गई (${confirmation.status}) — शुल्क भुगतान बाकी`
+                  : `Slot Held (${confirmation.status}) — Pay Fee to Confirm`}
+            </h3>
             <p><strong>{confirmation.bookingId}</strong></p>
             <p>{confirmation.stationName} · {confirmation.slotTimeWindow}</p>
             <p>{hi ? 'वाहन:' : 'Vehicle:'} {confirmation.vehicleRegistration}</p>
@@ -177,7 +208,7 @@ export default function BookingBottomSheet({
             <p className="hsr-booking-station">{station.name}</p>
             <div className="hsr-booking-fields">
               <label>{hi ? 'तारीख' : 'Date'}
-                <input type="date" required value={date} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setDate(e.target.value)} />
+                <input type="date" required value={date} min={todayIst} onChange={(e) => setDate(e.target.value)} />
               </label>
               <label>{hi ? 'वाहन श्रेणी' : 'Vehicle class'}
                 <select value={vehicleClass} onChange={(e) => {
@@ -189,13 +220,13 @@ export default function BookingBottomSheet({
                   <option value="TRUCK_BUS">{hi ? 'ट्रक / बस' : 'Truck / Bus'}</option>
                 </select>
               </label>
-              <label>{hi ? 'सिलेंडर' : 'Cylinders'}
+              <label>{hi ? 'सिलेंडर (1–6 ऑनलाइन)' : 'Cylinders (1–6 online)'}
                 <input
                   type="number"
-                  min={vehicleClass === 'TRUCK_BUS' ? 4 : 1}
+                  min={1}
                   max={6}
                   value={cylinders}
-                  onChange={(e) => setCylinders(clampWebCylinders(Number(e.target.value), vehicleClass))}
+                  onChange={(e) => setCylinders(sanitizeCylinderInput(Number(e.target.value), vehicleClass))}
                 />
               </label>
               <label>{hi ? 'वाहन नंबर' : 'Vehicle No.'}
@@ -219,11 +250,31 @@ export default function BookingBottomSheet({
               </label>
             </div>
             <div className="hsr-booking-fees">
-              <span>{hi ? 'गेट शुल्क' : 'Station Gate Tariff'} <strong>₹{stationTariff}/cyl</strong></span>
+              <span>
+                {hi ? 'गेट शुल्क' : 'Station Gate Tariff'}{' '}
+                <strong>
+                  {isCallForPrice
+                    ? hi
+                      ? 'स्टेशन से पूछें'
+                      : 'Call station for tariff'
+                    : vehicleClass === 'TRUCK_BUS'
+                      ? `₹${stationTariff}/cyl`
+                      : `₹${stationTariff}`}
+                </strong>
+              </span>
               <span>{hi ? 'स्लॉट पास' : 'Slot Pass'} <strong>₹{slotPassFee}</strong></span>
             </div>
+            {cylinders > 6 && (
+              <p className="hsr-assist-msg" role="note">
+                {hi
+                  ? '7–12 सिलेंडर ऑनलाइन सेल्फ-सर्विस में उपलब्ध नहीं हैं — फ्लीट / फोन सहायता के लिए कॉल करें:'
+                  : '7–12 cylinders require HSR Fleet / Phone Concierge instead of self-service:'}{' '}
+                <a href={`/${locale}/#book-cng`}>{hi ? 'फ्लीट सहायता खोलें' : 'Open Fleet Concierge'}</a>
+                {station.contactPhone ? ` (${station.contactPhone})` : ''}
+              </p>
+            )}
             {error && <p className="hsr-assist-msg is-err" role="alert">{error}</p>}
-            <button type="submit" className="hsr-btn-primary" disabled={submitting || !slotCode}>
+            <button type="submit" className="hsr-btn-primary" disabled={submitting || !slotCode || cylinders > 6}>
               {submitting ? (hi ? 'बुक हो रहा है...' : 'Booking...') : (hi ? 'Gate Pass बुक करें' : 'Book Gate Pass')}
             </button>
           </form>

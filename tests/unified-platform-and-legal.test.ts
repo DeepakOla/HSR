@@ -217,6 +217,9 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
 
   it('Stage C: Multi-station onboarding guardrails, weekday quotas, race-safe limits, expired PESO block, double-cancel lock & cron expiry', async () => {
     const db = createMockD1({ applyMigrations: true });
+    await db
+      .prepare("UPDATE business_settings SET vpa_id = 'hsr@upi', vpa_payee_name = 'HSR Green Energy' WHERE id = 1")
+      .run();
     activeServer = await setupMockJwksServer();
     const auth = await seedStaffAndCreateAuth(db, 'OWNER', 'owner@hsrgreenenergy.com', activeServer);
 

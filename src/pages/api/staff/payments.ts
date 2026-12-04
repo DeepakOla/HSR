@@ -552,10 +552,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     // 3. Fallback: resolve multi-station booking (`station_bookings`)
     const stationBookingLookupId = input.bookingId != null ? String(input.bookingId) : null;
-    if (stationBookingLookupId && !input.bookingCode) {
+    const stationBookingLookupCode = input.bookingCode ? input.bookingCode.trim() : null;
+    if (stationBookingLookupId && stationBookingLookupCode && stationBookingLookupId !== stationBookingLookupCode) {
+      return errorResponse('Payment reference does not match booking identifier', 400, 'PAYMENT_REFERENCE_MISMATCH');
+    }
+    const stationBookingRef = stationBookingLookupId || stationBookingLookupCode;
+    if (stationBookingRef) {
       const sb = await db
         .prepare('SELECT id, station_id, status, platform_fee_inr FROM station_bookings WHERE id = ?')
-        .bind(stationBookingLookupId)
+        .bind(stationBookingRef)
         .first<{ id: string; station_id: string; status: string; platform_fee_inr: number }>();
 
       if (sb) {
@@ -579,6 +584,26 @@ export const POST: APIRoute = async ({ request, locals }) => {
             'Partner commitment must be recorded before payment is requested or verified.',
             409,
             'PARTNER_ACCEPTANCE_REQUIRED'
+          );
+        }
+
+        const existingFee = await db
+          .prepare('SELECT payment_status FROM booking_platform_fees WHERE booking_id = ?')
+          .bind(sb.id)
+          .first<{ payment_status: string }>();
+
+        if (
+          input.markAsVerified &&
+          (workflow.status === 'NO_SHOW' ||
+            workflow.payment_state === 'REFUND_PENDING' ||
+            workflow.payment_state === 'REFUNDED' ||
+            existingFee?.payment_status === 'REFUND_PENDING' ||
+            existingFee?.payment_status === 'REFUNDED')
+        ) {
+          return errorResponse(
+            `Cannot verify payment for a booking in ${workflow.status} / ${workflow.payment_state} state.`,
+            409,
+            'PAYMENT_STATE_IMMUTABLE'
           );
         }
 

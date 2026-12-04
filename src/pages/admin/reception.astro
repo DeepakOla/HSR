@@ -31,7 +31,7 @@ const partnerStations = db
         <p class="admin-eyebrow" style="margin: 0 0 0.2rem;">HSR PHONE CONCIERGE INTAKE (PARTNER DISPATCH)</p>
         <h2 id="hsr-phone-intake-heading" class="admin-section-title" style="margin: 0;">Book Verified Partner Station via HSR Phone</h2>
         <p class="admin-subtitle" style="margin: 0.2rem 0 0;">
-          Creates an atomic multi-station reservation in <code>station_bookings</code> with <code>intake_channel = HSR_PHONE</code> and routes it to the Partner Portal for Accept / Decline confirmation.
+          Creates an atomic multi-station reservation in <code>station_bookings</code> across <code>HSR_PHONE</code> (uses HSR weekday quota; awaits partner acceptance only when the station uses manual approval), <code>DIRECT_STATION_PHONE</code>, or <code>WALK_IN</code> (offline station intake without requiring HSR slots).
         </p>
       </div>
     </div>
@@ -55,8 +55,8 @@ const partnerStations = db
       </label>
 
       <label class="admin-field">
-        Available Weekday Slot *
-        <select id="pi-slot" class="admin-select" required>
+        Testing Slot (Required for HSR_PHONE; optional for Walk-In / Direct Phone)
+        <select id="pi-slot" class="admin-select">
           <option value="">Choose station &amp; date first...</option>
         </select>
       </label>
@@ -64,9 +64,9 @@ const partnerStations = db
       <label class="admin-field">
         Intake Channel *
         <select id="pi-channel" class="admin-select" required>
-          <option value="HSR_PHONE">HSR_PHONE (Pending Partner Accept)</option>
-          <option value="DIRECT_STATION_PHONE">DIRECT_STATION_PHONE</option>
-          <option value="WALK_IN">WALK_IN</option>
+          <option value="HSR_PHONE">HSR_PHONE (HSR Quota Intake)</option>
+          <option value="DIRECT_STATION_PHONE">DIRECT_STATION_PHONE (Offline Phone Intake)</option>
+          <option value="WALK_IN">WALK_IN (Offline Gate Walk-In)</option>
         </select>
       </label>
 
@@ -111,6 +111,7 @@ const partnerStations = db
       const stationEl = document.getElementById('pi-station');
       const dateEl = document.getElementById('pi-date');
       const slotEl = document.getElementById('pi-slot');
+      const channelEl = document.getElementById('pi-channel');
       const vclassEl = document.getElementById('pi-vclass');
       const cylsEl = document.getElementById('pi-cyls');
       const formEl = document.getElementById('hsr-phone-intake-form');
@@ -124,37 +125,59 @@ const partnerStations = db
         msgEl.textContent = text;
       }
 
+      function isOfflineChannel() {
+        const ch = channelEl ? channelEl.value : 'HSR_PHONE';
+        return ch === 'WALK_IN' || ch === 'DIRECT_STATION_PHONE';
+      }
+
       async function loadSlots() {
         if (!stationEl || !dateEl || !slotEl) return;
         const stId = stationEl.value;
         const dt = dateEl.value;
+        const cyls = Math.min(12, Math.max(1, Number((cylsEl && cylsEl.value) || 1)));
+        const offline = isOfflineChannel();
+        slotEl.required = !offline;
         if (!stId || !dt) {
           slotEl.innerHTML = '<option value="">Choose station &amp; date first...</option>';
           return;
         }
         slotEl.innerHTML = '<option value="">Loading slots...</option>';
         try {
-          const res = await fetch(`/api/booking/reserve-slot/?stationId=${encodeURIComponent(stId)}&date=${encodeURIComponent(dt)}`);
+          const res = await fetch(
+            `/api/booking/reserve-slot/?stationId=${encodeURIComponent(stId)}&date=${encodeURIComponent(dt)}&cylinderCount=${encodeURIComponent(String(cyls))}`
+          );
           const json = await res.json().catch(() => ({}));
           const vclass = vclassEl ? vclassEl.value : 'CAR';
           const slots = (json?.data?.slots || []).filter(
-            (s) => s.isAvailable && (s.vehicleClass === 'ANY' || s.vehicleClass === vclass)
+            (s) =>
+              s.isAvailable &&
+              (s.vehicleClass === 'ANY' || s.vehicleClass === vclass) &&
+              Number(s.remainingCylinders ?? 0) >= cyls
           );
-          slotEl.innerHTML = slots.length
-            ? slots
-                .map(
-                  (s) =>
-                    `<option value="${s.slotCode}">${s.slotStartTime}–${s.slotEndTime} (${s.remainingVehicles} veh / ${s.remainingCylinders} cyl left)</option>`
-                )
-                .join('')
-            : '<option value="">No open slots on this date</option>';
+          if (slots.length) {
+            slotEl.innerHTML = slots
+              .map(
+                (s) =>
+                  `<option value="${s.slotCode}">${s.slotStartTime}–${s.slotEndTime} (${s.remainingVehicles} veh / ${s.remainingCylinders} cyl left)</option>`
+              )
+              .join('');
+          } else if (offline) {
+            const fallbackCode = channelEl.value === 'WALK_IN' ? 'OFFLINE_WALKIN' : 'OFFLINE_PHONE';
+            slotEl.innerHTML = `<option value="${fallbackCode}">Offline Direct Intake (No HSR Slot Needed)</option>`;
+          } else {
+            slotEl.innerHTML = '<option value="">No open slots on this date</option>';
+          }
         } catch {
-          slotEl.innerHTML = '<option value="">Could not load slots</option>';
+          slotEl.innerHTML = offline
+            ? `<option value="${channelEl.value === 'WALK_IN' ? 'OFFLINE_WALKIN' : 'OFFLINE_PHONE'}">Offline Direct Intake</option>`
+            : '<option value="">Could not load slots</option>';
         }
       }
 
       stationEl?.addEventListener('change', loadSlots);
       dateEl?.addEventListener('change', loadSlots);
+      channelEl?.addEventListener('change', loadSlots);
+      cylsEl?.addEventListener('change', loadSlots);
       vclassEl?.addEventListener('change', function () {
         if (cylsEl && vclassEl.value === 'TRUCK_BUS' && Number(cylsEl.value) < 4) {
           cylsEl.value = '4';
@@ -164,7 +187,10 @@ const partnerStations = db
 
       formEl?.addEventListener('submit', async function (e) {
         e.preventDefault();
-        if (!stationEl?.value || !slotEl?.value) {
+        const selectedChannel = channelEl ? channelEl.value : 'HSR_PHONE';
+        const resolvedSlotCode =
+          slotEl?.value || (isOfflineChannel() ? (selectedChannel === 'WALK_IN' ? 'OFFLINE_WALKIN' : 'OFFLINE_PHONE') : '');
+        if (!stationEl?.value || !resolvedSlotCode) {
           showMsg('Please select an active partner station and an available slot.', true);
           return;
         }
@@ -177,8 +203,8 @@ const partnerStations = db
               mode: 'STATION_INTAKE',
               stationId: stationEl.value,
               slotDate: dateEl.value,
-              slotCode: slotEl.value,
-              intakeChannel: document.getElementById('pi-channel').value,
+              slotCode: resolvedSlotCode,
+              intakeChannel: selectedChannel,
               vehicleClass: vclassEl.value,
               bookedCylinderCount: Number(cylsEl.value || 1),
               vehicleRegistration: document.getElementById('pi-reg').value.trim().toUpperCase(),

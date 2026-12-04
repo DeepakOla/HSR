@@ -194,7 +194,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       hsrAllocation && station.fee_model === 'CUSTOMER_PLATFORM_FEE'
         ? input.vehicleClass === 'CAR'
           ? Number(station.default_car_platform_fee_inr ?? 0)
-          : Number(station.default_truck_flat_platform_fee_inr ?? platform?.truck_flat_fee_inr ?? 499)
+          : Number(station.default_truck_flat_platform_fee_inr ?? 0)
         : 0;
 
     const gstActive = Boolean(platform?.gst_enabled);
