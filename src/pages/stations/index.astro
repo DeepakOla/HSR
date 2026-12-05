@@ -2,11 +2,14 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import StationFinder from '../../components/stations/StationFinder';
 import { getBusinessSettings, getDb } from '../../lib/db';
-import { fetchPublicStations } from '../../lib/stations-public';
+import { fetchPublicStations, fetchStationTileConfig } from '../../lib/stations-public';
 
 const db = getDb(Astro);
 const settings = await getBusinessSettings(db);
-const stations = await fetchPublicStations(db, settings);
+const [stations, tileConfig] = await Promise.all([
+  fetchPublicStations(db, settings),
+  fetchStationTileConfig(db),
+]);
 
 const langParam = Astro.url.searchParams.get('lang');
 const cookieLang = Astro.cookies.get('hsr_lang')?.value;
@@ -116,6 +119,7 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
           client:load
           stations={stations}
           locale={locale}
+          tileConfig={tileConfig}
           showSearch={true}
           showBookableFilter={true}
           showGpsSort={true}

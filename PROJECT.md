@@ -13,7 +13,7 @@
 
 - **Stack**: Astro 7, React 19 interactive islands, TypeScript, Cloudflare Workers runtime, Cloudflare D1 SQL database, Cloudflare R2 object storage (private & optional), Wrangler, Vitest, Playwright.
 - **Data Flow**:
-  - Public Client -> Astro Server Routes / Pages -> React Islands (`InlineBooking.tsx` is the active single customer booking component; `BookingWizard.tsx` is legacy/unreferenced)
+  - Public Client -> Astro Server Routes / Pages -> React Islands (`StationFinder.tsx` + `BookingBottomSheet.tsx` for marketplace slots; `DueDateChecker.tsx` for cylinder due-date lookup)
   - Booking API (`/api/booking/*`, `/api/public/*`) -> Zod Schemas (`schemas.ts`, `vehicle-registration.ts`) -> Booking Engine (`booking-engine.ts`) -> Atomic D1 Batch Writes (`db.batch`)
   - Admin Client -> Astro Admin Pages -> Cloudflare Access JWT Header (`cf-access-jwt-assertion`) -> Web Crypto RS256 Verification (`auth.ts`) -> D1 `staff_users` Role Verification (`requireRole`) -> Admin APIs (`/api/admin/*`)
 - **Key Invariants**:
@@ -34,15 +34,13 @@
 - **Location**: Default is **Rewari** (not finalised; editable by Owner in `business_settings`).
 - **Contact Number**: Default is **+91 9910055355** (editable by Owner).
 - **Admin / Owner Email**: **`kumardeepakola@gmail.com`** (role `OWNER` in `staff_users`).
-- **Pricing & Advance**:
-  - Base: ₹2,500 per cylinder + 18% GST (e.g. 1 cylinder = ₹2,950; 2 cylinders = ₹5,900; 4 cylinders = ₹11,800).
-  - Advance: Flat **₹500 per booking** across public online booking (1–6 cylinders).
-  - Balance = Total - ₹500.
-  - Flat advance stored in `business_settings.flat_advance_paise = 50000`, single source of truth for online bookings.
+- **Pricing & Marketplace Fees**:
+  - Independent Station Gate Tariffs: Set per partner station (`car_station_tariff_inr`, `truck_station_tariff_per_cyl_inr`) and paid directly at the station gate.
+  - Platform Fee: Configurable per station/vehicle (`platform_fee_inr`; supports ₹0 free reservation or configured Express Slot Pass fee; zero hardcoded ₹500 fallback).
+  - Balance / Station Payable = Station Gate Tariff (paid directly at the station).
 - **Design Identity**:
-  - **Direction A — Professional Industrial Trust** (industrial engineering identity, not green-energy/eco branding).
-  - High-contrast, clean industrial palette (Navy/Industrial Blue `#1E40AF`, Slate `#475569`, Action Amber/Orange `#EA580C`, Clean Neutral `#EFF6FF`).
-  - Realistic facility images kept pending; placeholder imagery labeled clearly.
+  - Centralized `--hsr-*` tokens in `src/styles/design-tokens.css` (`--hsr-brand-green`, `--hsr-brand-navy`, `--hsr-cta-primary`) with `align-items: start` on all multi-column grids.
+  - Clean Root URLs (`/`, `/hi/`, `/stations/`, `/stations/[slug]/`, `/cng/cylinder-test/`, legal pages); Rural-First 3-line `StationFinder` cards with crawlable `/stations/<slug>/` links.
 
 ---
 

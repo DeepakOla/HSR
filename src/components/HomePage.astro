@@ -2,7 +2,8 @@
 import type { Locale } from '../lib/constants';
 import { localeHref } from '../lib/i18n';
 import type { BusinessSettings } from '../lib/types';
-import type { PublicStationItem } from '../lib/stations-public';
+import type { PublicStationItem, StationTileConfig } from '../lib/stations-public';
+import { DEFAULT_TILE_CONFIG } from '../lib/stations-public';
 import DueDateChecker from './home/DueDateChecker';
 import StationFinder from './stations/StationFinder';
 
@@ -10,9 +11,10 @@ interface Props {
   locale: Locale;
   settings: BusinessSettings;
   stations?: PublicStationItem[];
+  tileConfig?: StationTileConfig;
 }
 
-const { locale, settings, stations = [] } = Astro.props;
+const { locale, settings, stations = [], tileConfig = DEFAULT_TILE_CONFIG } = Astro.props;
 const phoneReady = settings.contact_phone !== 'SETUP_REQUIRED';
 const whatsappReady = Boolean(settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED');
 const whatsappDigits = whatsappReady ? settings.whatsapp_number.replace(/\D/g, '') : '919910055355';
@@ -174,6 +176,7 @@ const blogLinks = locale === 'en'
       client:visible
       stations={stations}
       locale={locale}
+      tileConfig={tileConfig}
       showSearch={false}
       showBookableFilter={true}
       enableInPageBooking={true}
@@ -405,7 +408,7 @@ const blogLinks = locale === 'en'
   .hero-eyebrow {
     font-size: 0.84rem;
     font-weight: 700;
-    color: #00875A;
+    color: var(--hsr-brand-green, #047857);
     margin: 0 0 0.55rem;
   }
   .hero-title {
@@ -484,9 +487,9 @@ const blogLinks = locale === 'en'
     transition: border-color 0.15s ease, background-color 0.15s ease;
   }
   .quick-strip-chip:hover {
-    border-color: #00875A;
-    background: #ecfdf5;
-    color: #065f46;
+    border-color: var(--hsr-brand-green, #047857);
+    background: var(--hsr-brand-green-soft, #ecfdf5);
+    color: var(--hsr-status-green-fg, #065f46);
   }
 
   /* 5-Step Standards */
@@ -511,8 +514,8 @@ const blogLinks = locale === 'en'
     width: 34px;
     height: 34px;
     border-radius: 8px;
-    background: #ecfdf5;
-    color: #00875A;
+    background: var(--hsr-brand-green-soft, #ecfdf5);
+    color: var(--hsr-status-green-fg, #065f46);
     font-family: var(--font-mono);
     font-size: 0.85rem;
     font-weight: 800;
@@ -552,7 +555,7 @@ const blogLinks = locale === 'en'
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: #00875A;
+    color: var(--hsr-brand-green, #047857);
   }
   .why-blog-tile h3 {
     margin: 0;

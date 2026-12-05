@@ -48,7 +48,8 @@ export const GET: APIRoute = async ({ locals }) => {
 
   const platformRow = await db
     .prepare(
-      `SELECT car_fee_label_en, car_fee_label_hi, truck_fee_label_en, truck_fee_label_hi
+      `SELECT car_fee_label_en, car_fee_label_hi, truck_fee_label_en, truck_fee_label_hi,
+              tile_show_price, tile_show_vehicle_tag, tile_show_licence_code, tile_show_landmark
        FROM platform_settings WHERE id = 1`
     )
     .first<{
@@ -56,8 +57,19 @@ export const GET: APIRoute = async ({ locals }) => {
       car_fee_label_hi?: string | null;
       truck_fee_label_en?: string | null;
       truck_fee_label_hi?: string | null;
+      tile_show_price?: number;
+      tile_show_vehicle_tag?: number;
+      tile_show_licence_code?: number;
+      tile_show_landmark?: number;
     }>()
     .catch(() => null);
+
+  const tileConfig = {
+    showPrice: platformRow?.tile_show_price !== 0,
+    showVehicleTag: platformRow?.tile_show_vehicle_tag !== 0,
+    showLicenceCode: platformRow?.tile_show_licence_code === 1,
+    showLandmark: platformRow?.tile_show_landmark === 1,
+  };
 
   const feeLabels = {
     carEn: platformRow?.car_fee_label_en?.trim() || 'Express Slot Pass',
@@ -117,5 +129,6 @@ export const GET: APIRoute = async ({ locals }) => {
     voucherAmountPaise: settings.voucher_amount_paise ?? 20000,
     voucherEnabled: settings.voucher_enabled !== 0,
     feeLabels,
+    tileConfig,
   });
 };

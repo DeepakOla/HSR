@@ -34,7 +34,7 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     if ((await activeTrigger.getAttribute('aria-expanded')) !== 'true') {
       await activeTrigger.click();
     }
-    await activeCard.getByRole('button', { name: /Select & Book Slot/i }).click();
+    await activeCard.getByRole('button', { name: /Book Slot/i }).click();
 
     const sheet = page.locator('.hsr-booking-sheet');
     await expect(sheet).toBeVisible();
@@ -49,7 +49,10 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     const consentCheckbox = sheet.locator('.hsr-sheet-consent input[type="checkbox"]');
     await expect(consentCheckbox).not.toBeChecked();
 
-    await sheet.locator('#bs-date').fill(weekday);
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
+      sheet.locator('#bs-date').fill(weekday),
+    ]);
     await sheet.locator('#bs-slot option[value="AM_0900_CAR"]').waitFor({ state: 'attached', timeout: 10_000 });
     await sheet.locator('#bs-slot').selectOption('AM_0900_CAR');
     await sheet.locator('#bs-reg').fill('HR99AT0010');
@@ -122,7 +125,7 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     if ((await zeroTrigger.getAttribute('aria-expanded')) !== 'true') {
       await zeroTrigger.click();
     }
-    await zeroCard.getByRole('button', { name: /Select & Book Slot/i }).click();
+    await zeroCard.getByRole('button', { name: /Book Slot/i }).click();
 
     const sheet = page.locator('.hsr-booking-sheet');
     await expect(sheet).toBeVisible();
@@ -130,7 +133,10 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     await expect(sheet).toContainText('₹0');
     expect(await sheet.innerText()).not.toContain('₹250');
 
-    await sheet.locator('#bs-date').fill(weekday);
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
+      sheet.locator('#bs-date').fill(weekday),
+    ]);
     await sheet.locator('#bs-slot option[value="AM_1100_TRUCK"]').waitFor({ state: 'attached', timeout: 10_000 });
     await sheet.locator('#bs-slot').selectOption('AM_1100_TRUCK');
     await sheet.locator('#bs-reg').fill('HR99AT0011');

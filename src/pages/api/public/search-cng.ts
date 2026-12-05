@@ -193,6 +193,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const hubParam = (url.searchParams.get('hub') || 'gurugram-rewari').trim().toLowerCase();
   const stateParam = (url.searchParams.get('state') || '').trim();
   const districtParam = (url.searchParams.get('district') || '').trim();
+  const areaParam = (url.searchParams.get('area') || '').trim().toLowerCase();
   const qParam = (url.searchParams.get('q') || '').trim();
   const rawVehicle = (url.searchParams.get('vehicle') || 'ALL').trim().toUpperCase();
   const vehicleFilter = rawVehicle === 'TRUCK' ? 'TRUCK_BUS' : rawVehicle;
@@ -235,15 +236,35 @@ export const GET: APIRoute = async ({ url, locals }) => {
     } else if (vehicleFilter === 'TRUCK_BUS') {
       whereClauses.push(`supports_heavy_trucks_buses = 1`);
     }
-    if (qParam) {
-      const likeTerm = `%${qParam.toLowerCase()}%`;
+    if (areaParam && areaParam !== 'all' && areaParam !== 'ncr') {
+      const areaLike = `%${areaParam}%`;
       whereClauses.push(
-        `(LOWER(name) LIKE ? OR LOWER(city_or_hub) LIKE ? OR LOWER(district) LIKE ? OR LOWER(state) LIKE ? OR LOWER(address_line) LIKE ? OR LOWER(COALESCE(peso_license_no, '')) LIKE ?)`
+        `(LOWER(city_or_hub) LIKE ? OR LOWER(district) LIKE ? OR LOWER(state) LIKE ? OR LOWER(address_line) LIKE ? OR LOWER(COALESCE(corridor_zone, '')) LIKE ? OR LOWER(COALESCE(trade_aliases, '')) LIKE ?)`
       );
-      bindParams.push(likeTerm, likeTerm, likeTerm, likeTerm, likeTerm, likeTerm);
+      bindParams.push(areaLike, areaLike, areaLike, areaLike, areaLike, areaLike);
+    }
+    if (qParam) {
+      const tokens = qParam.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+      for (const token of tokens) {
+        const likeTerm = `%${token}%`;
+        whereClauses.push(
+          `(LOWER(name) LIKE ? OR LOWER(city_or_hub) LIKE ? OR LOWER(district) LIKE ? OR LOWER(state) LIKE ? OR LOWER(address_line) LIKE ? OR LOWER(COALESCE(trade_aliases, '')) LIKE ? OR LOWER(COALESCE(corridor_zone, '')) LIKE ? OR LOWER(COALESCE(peso_license_no, '')) LIKE ? OR LOWER(COALESCE(peso_doc_no, '')) LIKE ?)`
+        );
+        bindParams.push(
+          likeTerm,
+          likeTerm,
+          likeTerm,
+          likeTerm,
+          likeTerm,
+          likeTerm,
+          likeTerm,
+          likeTerm,
+          likeTerm
+        );
+      }
     }
 
-    const [facetRows, dbRows, quotaRows, overrideRows, allocRows] = await Promise.all([
+    const [facetRows, dbRows, quotaRows, overrideRows, allocRows, approvedReportRows] = await Promise.all([
       safeQueryAll<{ state: string | null; district: string | null }>(
         db,
         `SELECT DISTINCT state, district
@@ -253,8 +274,11 @@ export const GET: APIRoute = async ({ url, locals }) => {
       ),
       queryAll<any>(
         db,
-        `SELECT id, name, legal_entity_name, peso_license_no, peso_valid_until,
+        `SELECT id, name, legal_entity_name, peso_license_no, peso_doc_no, peso_valid_until,
                 gstin, msme_udyam_no, state, district, city_or_hub, address_line, pincode,
+                corridor_zone, highway_landmark, trade_aliases, verification_badge,
+                partner_booking_mode, office_plant_separated, registered_or_booking_office,
+                operational_alert, car_price_inr_min, car_price_inr_max, last_verified_date,
                 latitude, longitude, car_station_tariff_inr, truck_station_tariff_per_cyl_inr,
                 fee_model, pricing_display_mode, default_car_platform_fee_inr, default_truck_flat_platform_fee_inr,
                 supports_cars, supports_heavy_trucks_buses, max_cylinder_length_mm,
@@ -292,6 +316,18 @@ export const GET: APIRoute = async ({ url, locals }) => {
          WHERE slot_date >= ? AND slot_date <= ?`,
         [todayIst, endDate14]
       ),
+      safeQueryAll<{
+        station_id: string;
+        reported_price_inr: number;
+        includes_plate_cert: number | null;
+        created_at: string;
+      }>(
+        db,
+        `SELECT station_id, reported_price_inr, includes_plate_cert, created_at
+         FROM station_price_reports
+         WHERE status = 'APPROVED'
+         ORDER BY created_at DESC`
+      ),
     ]);
 
     const stateSet = new Set<string>();
@@ -324,6 +360,16 @@ export const GET: APIRoute = async ({ url, locals }) => {
     const allocMap = new Map<string, AllocationItem>();
     for (const al of allocRows) {
       allocMap.set(`${al.station_id}|${al.slot_date}|${al.slot_code}`, al);
+    }
+    const approvedReportMap = new Map<string, { reported_price_inr: number; includes_plate_cert: boolean | null; created_at: string }>();
+    for (const rep of approvedReportRows) {
+      if (!approvedReportMap.has(rep.station_id)) {
+        approvedReportMap.set(rep.station_id, {
+          reported_price_inr: Number(rep.reported_price_inr),
+          includes_plate_cert: rep.includes_plate_cert == null ? null : Number(rep.includes_plate_cert) === 1,
+          created_at: rep.created_at,
+        });
+      }
     }
 
     liveStations = dbRows.map((row) => {
@@ -372,7 +418,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
         is_hsr_flagship: Number(row.is_owned_by_hsr ?? 0),
         is_sponsored: Number(row.is_sponsored ?? 0),
         peso_approval_no: row.peso_license_no || 'PENDING_VERIFICATION',
-        peso_doc_no: 'FORM-GCT',
+        peso_doc_no: row.peso_doc_no || 'FORM-GCT',
         peso_valid_until: row.peso_valid_until || null,
         peso_valid: pesoValid,
         gstin: row.gstin || null,
@@ -381,7 +427,19 @@ export const GET: APIRoute = async ({ url, locals }) => {
         district: row.district,
         city_or_hub: row.city_or_hub,
         address_line: row.address_line,
-        landmark: `${row.city_or_hub}, ${row.district}`,
+        landmark: row.highway_landmark || `${row.city_or_hub}, ${row.district}`,
+        highway_landmark: row.highway_landmark || null,
+        corridor_zone: row.corridor_zone || null,
+        trade_aliases: row.trade_aliases || null,
+        verification_badge: row.verification_badge || null,
+        partner_booking_mode: row.partner_booking_mode || null,
+        office_plant_separated: Number(row.office_plant_separated ?? 0) === 1,
+        registered_or_booking_office: row.registered_or_booking_office || null,
+        operational_alert: row.operational_alert || null,
+        car_price_inr_min: row.car_price_inr_min != null ? Number(row.car_price_inr_min) : null,
+        car_price_inr_max: row.car_price_inr_max != null ? Number(row.car_price_inr_max) : null,
+        last_verified_date: row.last_verified_date || null,
+        approved_price_report: approvedReportMap.get(row.id) ?? null,
         pincode: row.pincode || '',
         lat: row.latitude != null ? Number(row.latitude) : null,
         lng: row.longitude != null ? Number(row.longitude) : null,
@@ -507,6 +565,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       hub: hubParam,
       state: stateParam || null,
       district: districtParam || null,
+      area: areaParam || null,
       q: qParam || null,
       vehicle: vehicleFilter,
       sort: sortParam || 'default',

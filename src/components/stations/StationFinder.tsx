@@ -1,21 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight,
-  BadgeCheck,
+  AlertTriangle,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   ExternalLink,
   Filter,
   MapPin,
   MessageCircle,
+  Navigation,
   Phone,
   RotateCcw,
+  Search,
   ShieldCheck,
-  Star,
+  SlidersHorizontal,
   Truck,
 } from 'lucide-react';
+import {
+  DEFAULT_TILE_CONFIG,
+  formatDeduplicatedAddress,
+  type StationTileConfig,
+} from '../../lib/stations-shared';
 import type { PublicStationItem } from '../../lib/stations-public';
 import BookingBottomSheet from './BookingBottomSheet';
 import './StationFinder.css';
@@ -39,35 +43,73 @@ interface Props {
   showCorridorMap?: boolean;
   enableServerPagination?: boolean;
   enableInPageBooking?: boolean;
+  tileConfig?: StationTileConfig;
 }
 
-const PAGE_SIZE = 20;
+const SERVER_PAGE_SIZE = 30;
 
-const DEFAULT_AREAS = [
+const TOWN_PILLS = [
+  { value: '', labelEn: 'All NCR', labelHi: 'सभी NCR' },
+  { value: 'delhi', labelEn: 'Delhi', labelHi: 'दिल्ली' },
   { value: 'gurugram', labelEn: 'Gurugram', labelHi: 'गुरुग्राम' },
   { value: 'manesar', labelEn: 'Manesar', labelHi: 'मानेसर' },
   { value: 'dharuhera', labelEn: 'Dharuhera', labelHi: 'धारूहेड़ा' },
-  { value: 'bhiwadi', labelEn: 'Bhiwadi', labelHi: 'भिवाड़ी' },
   { value: 'rewari', labelEn: 'Rewari', labelHi: 'रेवाड़ी' },
   { value: 'bawal', labelEn: 'Bawal', labelHi: 'बावल' },
+  { value: 'faridabad', labelEn: 'Faridabad', labelHi: 'फरीदाबाद' },
+  { value: 'palwal', labelEn: 'Palwal', labelHi: 'पलवल' },
+  { value: 'neemrana', labelEn: 'Neemrana', labelHi: 'नीमराना' },
 ] as const;
 
-const NH48_CORRIDOR_PINS = [
-  { id: 'gurugram', labelEn: 'Gurugram', labelHi: 'गुरुग्राम', x: 56, y: 58, labelY: 96 },
-  { id: 'manesar', labelEn: 'Manesar', labelHi: 'मानेसर', x: 162, y: 58, labelY: 96 },
-  { id: 'dharuhera', labelEn: 'Dharuhera', labelHi: 'धारूहेड़ा', x: 268, y: 58, labelY: 96 },
-  { id: 'bhiwadi', labelEn: 'Bhiwadi', labelHi: 'भिवाड़ी', x: 374, y: 30, labelY: 16 },
-  { id: 'rewari', labelEn: 'Rewari', labelHi: 'रेवाड़ी', x: 480, y: 58, labelY: 96 },
-  { id: 'bawal', labelEn: 'Bawal', labelHi: 'बावल', x: 586, y: 58, labelY: 96 },
+const HIGHWAY_CORRIDORS = [
+  {
+    id: 'nh48-delhi-jaipur',
+    labelEn: 'NH-48 Delhi – Jaipur',
+    labelHi: 'NH-48 दिल्ली – जयपुर',
+    stops: ['Delhi', 'Gurugram', 'Manesar', 'Dharuhera', 'Bawal', 'Neemrana', 'Behror'],
+  },
+  {
+    id: 'delhi-sohna-palwal',
+    labelEn: 'Delhi – Gurugram – Sohna – Faridabad – Palwal',
+    labelHi: 'दिल्ली – गुरुग्राम – सोहना – फरीदाबाद – पलवल',
+    stops: ['Delhi', 'Gurugram', 'Sohna', 'Faridabad', 'Palwal'],
+  },
+  {
+    id: 'delhi-rohtak',
+    labelEn: 'Delhi – Bahadurgarh – Jhajjar – Rohtak',
+    labelHi: 'दिल्ली – बहादुरगढ़ – झज्जर – रोहतक',
+    stops: ['Delhi', 'Bahadurgarh', 'Jhajjar', 'Rohtak'],
+  },
+  {
+    id: 'delhi-chandigarh',
+    labelEn: 'Delhi – Panipat – Chandigarh',
+    labelHi: 'दिल्ली – पानीपत – चंडीगढ़',
+    stops: ['Delhi', 'Sonipat', 'Panipat', 'Karnal', 'Ambala', 'Chandigarh'],
+  },
+  {
+    id: 'delhi-agra',
+    labelEn: 'Delhi – Noida – Agra',
+    labelHi: 'दिल्ली – नोएडा – आगरा',
+    stops: ['Delhi', 'Noida', 'Greater Noida', 'Mathura', 'Agra'],
+  },
+  {
+    id: 'delhi-meerut',
+    labelEn: 'Delhi – Ghaziabad – Meerut',
+    labelHi: 'दिल्ली – गाजियाबाद – मेरठ',
+    stops: ['Delhi', 'Ghaziabad', 'Modinagar', 'Meerut'],
+  },
 ] as const;
 
 const CORRIDOR_HUBS: Record<string, { lat: number; lng: number; label: string }> = {
-  rewari: { lat: 28.192, lng: 76.6186, label: 'Rewari Corridor' },
-  manesar: { lat: 28.3537, lng: 76.9388, label: 'IMT Manesar (NH-48)' },
-  dharuhera: { lat: 28.2054, lng: 76.7946, label: 'Dharuhera / Bhiwadi Bypass' },
-  gurugram: { lat: 28.4595, lng: 77.0266, label: 'Gurugram City Center' },
-  bhiwadi: { lat: 28.2084, lng: 76.845, label: 'Bhiwadi Industrial Area' },
-  bawal: { lat: 28.0786, lng: 76.5936, label: 'Bawal Industrial Area' },
+  delhi: { lat: 28.5452, lng: 77.0354, label: 'Delhi' },
+  gurugram: { lat: 28.4595, lng: 77.0266, label: 'Gurugram' },
+  manesar: { lat: 28.3537, lng: 76.9388, label: 'Manesar' },
+  dharuhera: { lat: 28.2054, lng: 76.7946, label: 'Dharuhera' },
+  rewari: { lat: 28.192, lng: 76.6186, label: 'Rewari' },
+  bawal: { lat: 28.0786, lng: 76.5936, label: 'Bawal' },
+  faridabad: { lat: 28.4089, lng: 77.3178, label: 'Faridabad' },
+  palwal: { lat: 28.1487, lng: 77.332, label: 'Palwal' },
+  neemrana: { lat: 27.9888, lng: 76.388, label: 'Neemrana' },
 };
 
 function calcApproxDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -83,41 +125,37 @@ function calcApproxDistanceKm(lat1: number, lon1: number, lat2: number, lon2: nu
   return Math.round(earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 1.28 * 10) / 10;
 }
 
-function normalizeVehicleParam(raw: string | null): StationVehicleFilter | null {
-  if (!raw) return null;
-  const upper = raw.trim().toUpperCase();
-  if (upper === 'TRUCK' || upper === 'TRUCK_BUS') return 'TRUCK';
-  if (upper === 'CAR') return 'CAR';
-  if (upper === 'BOOKABLE') return 'BOOKABLE';
-  if (upper === 'ALL') return 'ALL';
-  return null;
-}
-
-function filterStationList(
+export function filterStationList(
   stations: PublicStationItem[],
   search: string,
   stateVal: string,
   districtVal: string,
   area: string,
-  vehicle: StationVehicleFilter
+  vehicle: StationVehicleFilter,
+  corridorId: string = ''
 ): PublicStationItem[] {
-  const q = search.trim().toLowerCase();
+  const tokens = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const s = stateVal.trim().toLowerCase();
   const d = districtVal.trim().toLowerCase();
   const a = area.trim().toLowerCase();
+  const corridor = HIGHWAY_CORRIDORS.find((c) => c.id === corridorId);
+
   return stations.filter((st) => {
     const stState = (st.state || 'Haryana').trim().toLowerCase();
     const stDistrict = (st.district || '').trim().toLowerCase();
-    const matchSearch = !q || st.searchText.includes(q);
+    const matchSearch = tokens.length === 0 || tokens.every((tok) => st.searchText.includes(tok));
     const matchState = !s || stState === s;
     const matchDistrict = !d || stDistrict === d;
     const matchArea = !a || st.searchText.includes(a);
+    const matchCorridor =
+      !corridor ||
+      corridor.stops.some((stop) => st.searchText.includes(stop.toLowerCase()));
     const matchVehicle =
       vehicle === 'ALL' ||
       (vehicle === 'CAR' && st.supportsCars) ||
       (vehicle === 'TRUCK' && st.supportsHeavyTrucks) ||
       (vehicle === 'BOOKABLE' && st.canBookOnline);
-    return matchSearch && matchState && matchDistrict && matchArea && matchVehicle;
+    return matchSearch && matchState && matchDistrict && matchArea && matchCorridor && matchVehicle;
   });
 }
 
@@ -172,53 +210,47 @@ function mapApiStationToPublicItem(
     carTariffInr,
     truckTariffPerCylInr,
     pricingDisplayMode,
-    carPlatformFeeInr: Number(raw.car_platform_fee_inr ?? raw.platform_fee_inr ?? 0),
+    carPlatformFeeInr: Number(raw.car_platform_fee_inr ?? 0),
     truckPlatformFeeInr: Number(raw.truck_platform_fee_inr ?? 0),
     isSponsored: Number(raw.is_sponsored ?? 0) === 1,
     isOwnedByHsr: Number(raw.is_hsr_flagship ?? 0) === 1,
-    onboardingStatus: String(raw.license_verification_badge || 'LISTED_UNCLAIMED'),
+    onboardingStatus: String(raw.onboarding_status || 'LISTED_UNCLAIMED'),
     bookingConsent: String(raw.booking_consent || 'LISTED_ONLY'),
     canBookOnline: Boolean(raw.can_book_online),
     operatingHoursNotes: raw.operating_hours_notes ? String(raw.operating_hours_notes) : null,
     nextSlotLabel: raw.next_slot_label ? String(raw.next_slot_label) : null,
     avgRating,
     reviewCount,
-    searchText: [raw.station_name, state, district, cityOrHub, addressLine, pesoLicense || '']
-      .join(' ')
-      .toLowerCase(),
-    approxDistanceKm: raw.approxDistanceKm != null ? Number(raw.approxDistanceKm) : null,
-    directoryRefCode: raw.directory_ref_code ? String(raw.directory_ref_code) : null,
-    corridorZone: raw.corridor_zone ? String(raw.corridor_zone) : null,
-    tradeAliases: raw.trade_aliases ? String(raw.trade_aliases) : null,
-    pesoDocNo: raw.peso_doc_no ? String(raw.peso_doc_no) : null,
-    pesoRegistryVintage: raw.peso_registry_vintage ? String(raw.peso_registry_vintage) : null,
+    directoryRefCode: raw.directory_ref_code || null,
+    corridorZone: raw.corridor_zone || null,
+    tradeAliases: raw.trade_aliases || null,
+    pesoDocNo: raw.peso_doc_no || null,
+    pesoRegistryVintage: raw.peso_registry_vintage || null,
     verificationBadge: raw.verification_badge || null,
-    operationalAlert: raw.operational_alert ? String(raw.operational_alert) : null,
-    highwayLandmark: raw.highway_landmark ? String(raw.highway_landmark) : null,
-    registeredOrBookingOffice: raw.registered_or_booking_office ? String(raw.registered_or_booking_office) : null,
+    operationalAlert: raw.operational_alert || null,
+    highwayLandmark: raw.highway_landmark || raw.landmark || null,
+    registeredOrBookingOffice: raw.registered_or_booking_office || null,
     officePlantSeparated: Number(raw.office_plant_separated ?? 0) === 1,
-    plusCode: raw.plus_code ? String(raw.plus_code) : null,
-    geocodeStatus: raw.geocode_status ? String(raw.geocode_status) : 'PENDING_VERIFICATION',
-    phoneSecondary: raw.phone_secondary ? String(raw.phone_secondary) : null,
-    websiteUrl: raw.website_url ? String(raw.website_url) : null,
+    plusCode: raw.plus_code || null,
+    geocodeStatus: raw.geocode_status || 'PENDING_VERIFICATION',
+    phoneSecondary: raw.phone_secondary || null,
+    websiteUrl: raw.website_url || null,
     carPriceInrMin: raw.car_price_inr_min != null ? Number(raw.car_price_inr_min) : null,
     carPriceInrMax: raw.car_price_inr_max != null ? Number(raw.car_price_inr_max) : null,
     carPriceBasis: raw.car_price_basis || null,
-    commercialPriceNote: raw.commercial_price_note ? String(raw.commercial_price_note) : null,
-    vehicleScopeJson: raw.vehicle_scope_json ? String(raw.vehicle_scope_json) : null,
-    turnaroundTimeNote: raw.turnaround_time_note ? String(raw.turnaround_time_note) : null,
-    bookingWorkflowNote: raw.booking_workflow_note ? String(raw.booking_workflow_note) : null,
-    publicRatingSummary: raw.public_rating_summary ? String(raw.public_rating_summary) : null,
-    lastVerifiedDate: raw.last_verified_date ? String(raw.last_verified_date) : null,
+    commercialPriceNote: raw.commercial_price_note || null,
+    vehicleScopeJson: raw.vehicle_scope_json || null,
+    turnaroundTimeNote: raw.turnaround_time_note || null,
+    bookingWorkflowNote: raw.booking_workflow_note || null,
+    publicRatingSummary: raw.public_rating_summary || null,
+    lastVerifiedDate: raw.last_verified_date || null,
     partnerBookingMode: raw.partner_booking_mode || 'NONE',
-    approvedPriceReport: raw.approved_price_report
-      ? {
-          reportedPriceInr: Number(raw.approved_price_report.reportedPriceInr),
-          vehicleClass: String(raw.approved_price_report.vehicleClass),
-          includesPlateCert: Boolean(raw.approved_price_report.includesPlateCert),
-          createdAt: String(raw.approved_price_report.createdAt),
-        }
-      : null,
+    approvedPriceReport: raw.approved_price_report || null,
+    approxDistanceKm: raw.approxDistanceKm != null ? Number(raw.approxDistanceKm) : null,
+    searchText: [raw.station_name, raw.trade_aliases, raw.corridor_zone, state, district, cityOrHub, addressLine, pesoLicense]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase(),
   };
 }
 
@@ -228,202 +260,92 @@ export default function StationFinder({
   initialArea = '',
   initialVehicle = 'ALL',
   showSearch = false,
-  showBookableFilter: _showBookableFilter = false,
   showGpsSort = false,
   enableFilterIds = false,
   deskPhone = null,
   deskWhatsapp = null,
   directoryHref,
-  emptyActionHref,
-  emptyActionLabel,
-  showCorridorMap = true,
-  enableServerPagination = showSearch || enableFilterIds,
+  enableServerPagination = false,
   enableInPageBooking = false,
+  tileConfig: initialTileConfig = DEFAULT_TILE_CONFIG,
 }: Props) {
   const hi = locale === 'hi';
+  const [tileConfig, setTileConfig] = useState<StationTileConfig>(initialTileConfig);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedState, setSelectedState] = useState<string>('');
   const [selectedDistrict, setSelectedDistrict] = useState<string>('');
-  const [selectedArea, setSelectedArea] = useState<string>(initialArea.toLowerCase());
+  const [selectedArea, setSelectedArea] = useState<string>(initialArea);
+  const [selectedCorridor, setSelectedCorridor] = useState<string>('');
   const [selectedVehicle, setSelectedVehicle] = useState<StationVehicleFilter>(initialVehicle);
-  const [priceSort, setPriceSort] = useState<'recommended' | 'low' | 'high' | 'bookable'>('recommended');
-  const [currentPage, setCurrentPage] = useState<number>(1);
-  const [openId, setOpenId] = useState<string | null>(stations[0]?.id ?? null);
-  const [bookingStation, setBookingStation] = useState<PublicStationItem | null>(null);
-  const [mobileView, setMobileView] = useState<'swipe' | 'list'>('swipe');
-  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number; label: string } | null>(null);
-  const [gpsStatus, setGpsStatus] = useState<'idle' | 'locating' | 'active'>('idle');
+  const [selectedCylinders, setSelectedCylinders] = useState<number>(1);
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState<boolean>(false);
+  const [showAllCards, setShowAllCards] = useState<boolean>(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(false);
 
-  // Server-backed paginated results & facets (falls back cleanly to `stations` prop)
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [bookingStation, setBookingStation] = useState<PublicStationItem | null>(null);
+  const [assistOpenId, setAssistOpenId] = useState<string | null>(null);
+  const [assistPhone, setAssistPhone] = useState<string>('');
+  const [assistVehicle, setAssistVehicle] = useState<'CAR' | 'TRUCK_BUS'>('CAR');
+  const [assistSubmitting, setAssistSubmitting] = useState<boolean>(false);
+  const [assistFeedback, setAssistFeedback] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [priceReportOpenId, setPriceReportOpenId] = useState<string | null>(null);
+  const [priceReportVehicle, setPriceReportVehicle] = useState<string>('CAR');
+  const [priceReportPrice, setPriceReportPrice] = useState<string>('');
+  const [priceReportNote, setPriceReportNote] = useState<string>('');
+  const [priceReportFeedback, setPriceReportFeedback] = useState<Record<string, string>>({});
+  const [priceSort, setPriceSort] = useState<'recommended' | 'low' | 'high' | 'bookable'>('recommended');
+  const [bookableOnly, setBookableOnly] = useState<boolean>(false);
+
+  const [gpsStatus, setGpsStatus] = useState<'idle' | 'locating' | 'active'>('idle');
+  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number; label: string } | null>(null);
+
   const [hasServerSync, setHasServerSync] = useState<boolean>(false);
   const [serverLoading, setServerLoading] = useState<boolean>(false);
-  const [serverRows, setServerRows] = useState<
-    Array<{ station: PublicStationItem; approxKm: number | null }> | null
-  >(null);
-  const [serverPagination, setServerPagination] = useState<{
-    page: number;
-    limit: number;
-    total: number;
-    totalPages: number;
-  } | null>(null);
-  const [serverFacets, setServerFacets] = useState<{
-    states: string[];
-    districtsByState: Record<string, string[]>;
-  } | null>(null);
-
-  // Non-partner Booking Assistance inline drawer state
-  const [assistOpenId, setAssistOpenId] = useState<string | null>(null);
-  const [assistVehicle, setAssistVehicle] = useState<'CAR' | 'TRUCK_BUS'>('CAR');
-  const [assistPhone, setAssistPhone] = useState<string>('');
-  const [assistSubmitting, setAssistSubmitting] = useState<boolean>(false);
-  const [assistFeedback, setAssistFeedback] = useState<
-    Record<string, { ok: boolean; text: string }>
-  >({});
-  const [priceReportOpenId, setPriceReportOpenId] = useState<string | null>(null);
-  const [priceReportPrice, setPriceReportPrice] = useState('');
-  const [priceReportVehicle, setPriceReportVehicle] = useState('CAR');
-  const [priceReportNote, setPriceReportNote] = useState('');
-  const [priceReportFeedback, setPriceReportFeedback] = useState<Record<string, string>>({});
-
+  const [serverRows, setServerRows] = useState<Array<{ station: PublicStationItem; approxKm: number | null }> | null>(null);
   const fetchSeqRef = useRef<number>(0);
-
-  const localFacets = useMemo(() => {
-    const stateSet = new Set<string>();
-    const districtMap = new Map<string, Set<string>>();
-    for (const st of stations) {
-      const stName = (st.state || 'Haryana').trim();
-      const distName = (st.district || '').trim();
-      if (!stName) continue;
-      stateSet.add(stName);
-      if (distName) {
-        if (!districtMap.has(stName)) districtMap.set(stName, new Set());
-        districtMap.get(stName)!.add(distName);
-      }
-    }
-    return {
-      states: Array.from(stateSet).sort((a, b) => a.localeCompare(b)),
-      districtsByState: Object.fromEntries(
-        Array.from(districtMap.entries()).map(([k, v]) => [
-          k,
-          Array.from(v).sort((a, b) => a.localeCompare(b)),
-        ])
-      ),
-    };
-  }, [stations]);
-
-  const activeFacets = serverFacets && serverFacets.states.length > 0 ? serverFacets : localFacets;
-
-  const areaOptions = useMemo(() => {
-    const seen = new Set<string>(DEFAULT_AREAS.map((a) => a.value));
-    const extras: { value: string; labelEn: string; labelHi: string }[] = [];
-    for (const st of stations) {
-      const distVal = st.district.trim().toLowerCase();
-      if (distVal && !seen.has(distVal)) {
-        seen.add(distVal);
-        extras.push({ value: distVal, labelEn: st.district.trim(), labelHi: st.district.trim() });
-      }
-    }
-    return [...DEFAULT_AREAS, ...extras];
-  }, [stations]);
-
-  const corridorCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const pin of NH48_CORRIDOR_PINS) {
-      counts[pin.id] = stations.filter((st) => st.searchText.includes(pin.id)).length;
-    }
-    return counts;
-  }, [stations]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    let nextSearch = searchQuery;
-    let nextState = selectedState;
-    let nextDistrict = selectedDistrict;
-    let nextArea = selectedArea;
-    let nextVehicle = selectedVehicle;
-    let nextPage = currentPage;
-    let shouldSyncServer = false;
-
-    const params = new URLSearchParams(window.location.search);
-    const paramState = (params.get('state') || '').trim();
-    const paramDistrict = (params.get('district') || '').trim();
-    const paramQ = (params.get('q') || '').trim();
-    const paramArea = (params.get('area') || '').trim().toLowerCase();
-    const paramVehicle = normalizeVehicleParam(params.get('vehicle'));
-    const paramPage = Number.parseInt(params.get('page') || '', 10);
-
-    if (paramState) {
-      nextState = paramState;
-      shouldSyncServer = true;
-    }
-    if (paramDistrict) {
-      nextDistrict = paramDistrict;
-      shouldSyncServer = true;
-    }
-    if (paramQ && showSearch) {
-      nextSearch = paramQ;
-      shouldSyncServer = true;
-    }
-    if (paramArea) {
-      const hasOption = areaOptions.some((o) => o.value === paramArea);
-      if (hasOption) nextArea = paramArea;
-      else if (showSearch) nextSearch = paramArea;
-      shouldSyncServer = true;
-    }
-    if (paramVehicle) {
-      nextVehicle = paramVehicle;
-      shouldSyncServer = true;
-    }
-    if (Number.isFinite(paramPage) && paramPage > 1) {
-      nextPage = paramPage;
-      shouldSyncServer = true;
-    }
-
-    if (enableFilterIds) {
-      const domSearch = document.getElementById('st-search') as HTMLInputElement | null;
-      const domState = document.getElementById('st-state') as HTMLSelectElement | null;
-      const domDistrict = document.getElementById('st-district') as HTMLSelectElement | null;
-      const domArea = document.getElementById('st-area') as HTMLSelectElement | null;
-      const domVeh = document.getElementById('st-vehicle') as HTMLSelectElement | null;
-      if (domSearch && domSearch.value) nextSearch = domSearch.value;
-      if (domState && domState.value) nextState = domState.value;
-      if (domDistrict && domDistrict.value) nextDistrict = domDistrict.value;
-      if (domArea && domArea.value) nextArea = domArea.value.toLowerCase();
-      if (domVeh && domVeh.value && domVeh.value !== selectedVehicle) {
-        const parsed = normalizeVehicleParam(domVeh.value);
-        if (parsed) nextVehicle = parsed;
-      }
-    }
-
-    if (
-      nextSearch !== searchQuery ||
-      nextState !== selectedState ||
-      nextDistrict !== selectedDistrict ||
-      nextArea !== selectedArea ||
-      nextVehicle !== selectedVehicle ||
-      nextPage !== currentPage
-    ) {
-      setSearchQuery(nextSearch);
-      setSelectedState(nextState);
-      setSelectedDistrict(nextDistrict);
-      setSelectedArea(nextArea);
-      setSelectedVehicle(nextVehicle);
-      setCurrentPage(nextPage);
-      if (shouldSyncServer && enableServerPagination) {
-        setHasServerSync(true);
-      }
-      const nextMatches = filterStationList(
-        stations,
-        nextSearch,
-        nextState,
-        nextDistrict,
-        nextArea,
-        nextVehicle
-      );
-      setOpenId(nextMatches[0]?.id ?? null);
-    }
-    // Run once on hydration to sync URL params & any pre-hydration DOM interaction.
+    const mq = window.matchMedia('(max-width: 767px)');
+    const syncVp = () => setIsMobileViewport(mq.matches);
+    syncVp();
+    mq.addEventListener?.('change', syncVp);
+    return () => mq.removeEventListener?.('change', syncVp);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const qUrl = params.get('q') || '';
+    const areaUrl = params.get('area') || '';
+    const stateUrl = params.get('state') || '';
+    const distUrl = params.get('district') || '';
+    const vUrl = (params.get('vehicle') || '').toUpperCase();
+    const mappedV: StationVehicleFilter =
+      vUrl === 'CAR' || vUrl === 'TRUCK' || vUrl === 'BOOKABLE'
+        ? (vUrl as StationVehicleFilter)
+        : vUrl === 'TRUCK_BUS'
+          ? 'TRUCK'
+          : initialVehicle;
+
+    if (qUrl || areaUrl || stateUrl || distUrl || vUrl) {
+      setSearchQuery(qUrl);
+      if (areaUrl) setSelectedArea(areaUrl);
+      if (stateUrl) setSelectedState(stateUrl);
+      if (distUrl) setSelectedDistrict(distUrl);
+      setSelectedVehicle(mappedV);
+    }
+
+    fetch('/api/public/config/')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: any) => {
+        if (json?.data?.tileConfig) {
+          setTileConfig(json.data.tileConfig);
+        }
+      })
+      .catch(() => {});
+  }, [initialVehicle]);
 
   useEffect(() => {
     if (!enableServerPagination || !hasServerSync) return;
@@ -437,14 +359,14 @@ export default function StationFinder({
         const params = new URLSearchParams();
         if (selectedState) params.set('state', selectedState);
         if (selectedDistrict) params.set('district', selectedDistrict);
-        const mergedQuery = [searchQuery.trim(), selectedArea.trim()].filter(Boolean).join(' ').trim();
-        if (mergedQuery) params.set('q', mergedQuery);
+        if (selectedArea.trim()) params.set('area', selectedArea.trim());
+        if (searchQuery.trim()) params.set('q', searchQuery.trim());
         if (selectedArea && CORRIDOR_HUBS[selectedArea]) {
           params.set('hub', selectedArea);
         }
         if (selectedVehicle === 'CAR') params.set('vehicle', 'CAR');
         else if (selectedVehicle === 'TRUCK') params.set('vehicle', 'TRUCK_BUS');
-        else if (selectedVehicle === 'BOOKABLE') params.set('bookableOnly', '1');
+        else if (bookableOnly || selectedVehicle === 'BOOKABLE') params.set('bookableOnly', '1');
         else params.set('vehicle', 'ALL');
 
         if (gpsCoords) {
@@ -454,8 +376,8 @@ export default function StationFinder({
         } else if (showGpsSort && selectedArea && CORRIDOR_HUBS[selectedArea]) {
           params.set('sort', 'distance');
         }
-        params.set('page', String(currentPage));
-        params.set('limit', String(PAGE_SIZE));
+        params.set('page', '1');
+        params.set('limit', String(SERVER_PAGE_SIZE));
 
         const res = await fetch(`/api/public/search-cng/?${params.toString()}`, {
           signal: controller.signal,
@@ -475,28 +397,11 @@ export default function StationFinder({
           };
         });
         setServerRows(mapped);
-        if (payload.pagination) {
-          setServerPagination(payload.pagination);
-        }
-        if (payload.facets) {
-          setServerFacets(payload.facets);
-        }
-        setOpenId((prev) =>
-          mapped.some((m: { station: PublicStationItem }) => m.station.id === prev)
-            ? prev
-            : mapped[0]?.station.id ?? null
-        );
       } catch (err: any) {
         if (err?.name === 'AbortError') return;
-        // Graceful fallback to passed `stations` prop
-        if (seq === fetchSeqRef.current) {
-          setServerRows(null);
-          setServerPagination(null);
-        }
+        if (seq === fetchSeqRef.current) setServerRows(null);
       } finally {
-        if (seq === fetchSeqRef.current) {
-          setServerLoading(false);
-        }
+        if (seq === fetchSeqRef.current) setServerLoading(false);
       }
     }, 140);
 
@@ -512,7 +417,7 @@ export default function StationFinder({
     selectedDistrict,
     selectedArea,
     selectedVehicle,
-    currentPage,
+    bookableOnly,
     gpsCoords,
     showGpsSort,
     deskPhone,
@@ -526,8 +431,10 @@ export default function StationFinder({
       selectedState,
       selectedDistrict,
       selectedArea,
-      selectedVehicle
-    ).filter((station) => priceSort !== 'bookable' || station.canBookOnline);
+      selectedVehicle,
+      selectedCorridor
+    ).filter((st) => (!bookableOnly && priceSort !== 'bookable') || st.canBookOnline);
+
     const refPoint =
       gpsCoords ??
       (showGpsSort && selectedArea && CORRIDOR_HUBS[selectedArea] ? CORRIDOR_HUBS[selectedArea] : null);
@@ -541,13 +448,13 @@ export default function StationFinder({
     });
 
     if (refPoint) {
-      mapped.sort((a, b) => (a.approxKm ?? 9999) - (b.approxKm ?? 9999));
+      mapped.sort((a, b) => (a.approxKm ?? 99999) - (b.approxKm ?? 99999));
     }
     if (priceSort === 'low') {
-      mapped.sort((a, b) => (a.station.carTariffInr ?? 999999) - (b.station.carTariffInr ?? 999999));
+      mapped.sort((a, b) => (a.station.carTariffInr ?? a.station.carPriceInrMin ?? 999999) - (b.station.carTariffInr ?? b.station.carPriceInrMin ?? 999999));
     } else if (priceSort === 'high') {
-      mapped.sort((a, b) => (b.station.carTariffInr ?? 0) - (a.station.carTariffInr ?? 0));
-    } else if (priceSort === 'bookable') {
+      mapped.sort((a, b) => (b.station.carTariffInr ?? b.station.carPriceInrMax ?? 0) - (a.station.carTariffInr ?? a.station.carPriceInrMax ?? 0));
+    } else if (priceSort === 'bookable' || bookableOnly) {
       mapped.sort((a, b) => Number(b.station.canBookOnline) - Number(a.station.canBookOnline));
     }
 
@@ -558,93 +465,42 @@ export default function StationFinder({
     selectedState,
     selectedDistrict,
     selectedArea,
+    selectedCorridor,
     selectedVehicle,
+    bookableOnly,
     gpsCoords,
     showGpsSort,
     priceSort,
   ]);
 
-  const usingServerResults = Boolean(hasServerSync && serverRows !== null);
-  const totalCount = usingServerResults
-    ? Number(serverPagination?.total ?? serverRows!.length)
-    : localFilteredWithDistance.length;
-  const totalPages = usingServerResults
-    ? Number(serverPagination?.totalPages ?? (totalCount === 0 ? 0 : Math.ceil(totalCount / PAGE_SIZE)))
-    : totalCount === 0
-      ? 0
-      : Math.ceil(totalCount / PAGE_SIZE);
-  const safePage = totalPages > 0 ? Math.min(currentPage, totalPages) : 1;
-
-  const visibleRows = useMemo(() => {
-    if (usingServerResults && serverRows) return serverRows;
-    const start = (safePage - 1) * PAGE_SIZE;
-    return localFilteredWithDistance.slice(start, start + PAGE_SIZE);
-  }, [usingServerResults, serverRows, localFilteredWithDistance, safePage]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    window.dispatchEvent(
-      new CustomEvent('hsr:station-filter-change', {
-        detail: {
-          visibleCount: totalCount,
-          areaQuery: (searchQuery || selectedDistrict || selectedArea || selectedState).trim(),
-        },
-      })
-    );
-  }, [totalCount, searchQuery, selectedDistrict, selectedArea, selectedState]);
+  const usingServerResults = Boolean(enableServerPagination && hasServerSync && serverRows !== null && !selectedCorridor);
+  const allRows = usingServerResults && serverRows ? serverRows : localFilteredWithDistance;
+  const totalCount = allRows.length;
+  const initialLimit = isMobileViewport ? 4 : 6;
+  const visibleRows = showAllCards ? allRows : allRows.slice(0, initialLimit);
+  const hasMoreCards = !showAllCards && totalCount > initialLimit;
 
   const applyFilters = (
     nextSearch: string,
     nextState: string,
-    nextDistrict: string,
+    nextDist: string,
     nextArea: string,
     nextVehicle: StationVehicleFilter,
-    nextPage = 1
+    nextCorridor: string = selectedCorridor
   ) => {
     setSearchQuery(nextSearch);
     setSelectedState(nextState);
-    setSelectedDistrict(nextDistrict);
+    setSelectedDistrict(nextDist);
     setSelectedArea(nextArea);
     setSelectedVehicle(nextVehicle);
-    setCurrentPage(nextPage);
-    if (enableServerPagination) {
-      setHasServerSync(true);
-    }
-    const nextMatches = filterStationList(
-      stations,
-      nextSearch,
-      nextState,
-      nextDistrict,
-      nextArea,
-      nextVehicle
-    );
-    setOpenId(nextMatches[0]?.id ?? null);
+    setSelectedCorridor(nextCorridor);
+    setShowAllCards(false);
+    if (enableServerPagination) setHasServerSync(true);
   };
 
-  const handleStateChange = (nextState: string) => {
-    const validDistricts = nextState ? activeFacets.districtsByState[nextState] || [] : [];
-    const nextDistrict =
-      selectedDistrict && validDistricts.includes(selectedDistrict) ? selectedDistrict : '';
-    applyFilters(searchQuery, nextState, nextDistrict, selectedArea, selectedVehicle, 1);
-  };
-
-  const handleCorridorPinToggle = (townId: string) => {
-    const nextArea = selectedArea === townId ? '' : townId;
-    applyFilters(searchQuery, selectedState, selectedDistrict, nextArea, selectedVehicle, 1);
-  };
-
-  const resetFilters = () => {
-    setGpsCoords(null);
-    setGpsStatus('idle');
-    setServerRows(null);
-    setServerPagination(null);
-    setHasServerSync(false);
-    applyFilters('', '', '', '', 'ALL', 1);
-  };
-
-  const handleRequestGps = () => {
+  const handleUseMyLocation = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      alert(hi ? 'आपका ब्राउज़र GPS लोकेशन सपोर्ट नहीं करता।' : 'Geolocation is not supported by your browser.');
+      alert(hi ? 'इस ब्राउज़र में GPS उपलब्ध नहीं है।' : 'GPS location is unavailable in this browser.');
       return;
     }
     setGpsStatus('locating');
@@ -653,27 +509,25 @@ export default function StationFinder({
         setGpsCoords({
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
-          label: hi ? 'आपकी लाइव GPS लोकेशन' : 'your Live GPS Location',
+          label: hi ? 'आपकी GPS लोकेशन' : 'your GPS Location',
         });
         setGpsStatus('active');
-        setCurrentPage(1);
-        if (enableServerPagination) {
-          setHasServerSync(true);
-        }
+        setShowAllCards(false);
+        if (enableServerPagination) setHasServerSync(true);
       },
       () => {
         setGpsStatus('idle');
         alert(
           hi
-            ? 'लोकेशन अनुमति नहीं मिली। चयनित क्षेत्र के अनुसार केंद्र दिखाए जा रहे हैं।'
-            : 'Location access denied. Displaying stations by selected corridor.'
+            ? 'लोकेशन अनुमति नहीं मिली। शहर के अनुसार केंद्र दिखाए जा रहे हैं।'
+            : 'Location access denied. Showing stations by selected town.'
         );
       },
       { enableHighAccuracy: true, timeout: 8000 }
     );
   };
 
-  const handlePriceReportSubmit = async (e: React.FormEvent, st: PublicStationItem) => {
+  const handlePriceReportSubmit = async (e: React.SyntheticEvent<HTMLFormElement>, st: PublicStationItem) => {
     e.preventDefault();
     try {
       const res = await fetch('/api/public/station-price-report/', {
@@ -702,14 +556,9 @@ export default function StationFinder({
     }
   };
 
-  const handleAssistanceSubmit = async (e: React.FormEvent, st: PublicStationItem) => {
+  const handleAssistanceSubmit = async (e: React.SyntheticEvent<HTMLFormElement>, st: PublicStationItem) => {
     e.preventDefault();
     setAssistSubmitting(true);
-    setAssistFeedback((prev) => {
-      const copy = { ...prev };
-      delete copy[st.id];
-      return copy;
-    });
     try {
       const areaTown = `${st.name} (${st.cityOrHub}, ${st.district})`;
       const res = await fetch('/api/public/station-demand/', {
@@ -728,9 +577,7 @@ export default function StationFinder({
           ...prev,
           [st.id]: {
             ok: false,
-            text:
-              json?.error?.message ||
-              (hi ? 'कृपया 10 अंकों का मान्य व्हाट्सएप नंबर दर्ज करें।' : 'Please enter a valid 10-digit WhatsApp number.'),
+            text: json?.error?.message || (hi ? 'कृपया 10 अंकों का मान्य WhatsApp नंबर दर्ज करें।' : 'Please enter a valid 10-digit WhatsApp number.'),
           },
         }));
       } else {
@@ -738,11 +585,7 @@ export default function StationFinder({
           ...prev,
           [st.id]: {
             ok: true,
-            text:
-              json?.data?.message ||
-              (hi
-                ? 'आपका अनुरोध दर्ज हो गया है! हमारी टीम जल्द व्हाट्सएप पर संपर्क करेगी।'
-                : 'Request recorded! Our team will coordinate your booking on WhatsApp.'),
+            text: json?.data?.message || (hi ? 'अनुरोध दर्ज हो गया! HSR टीम जल्द संपर्क करेगी।' : 'Request recorded! HSR will coordinate on WhatsApp.'),
           },
         }));
         setAssistPhone('');
@@ -750,377 +593,341 @@ export default function StationFinder({
     } catch {
       setAssistFeedback((prev) => ({
         ...prev,
-        [st.id]: {
-          ok: false,
-          text: hi ? 'नेटवर्क त्रुटि। कृपया पुनः प्रयास करें।' : 'Network error. Please try again.',
-        },
+        [st.id]: { ok: false, text: hi ? 'नेटवर्क त्रुटि। पुनः प्रयास करें।' : 'Network error. Please try again.' },
       }));
     } finally {
       setAssistSubmitting(false);
     }
   };
 
+  const activeCorridorObj = HIGHWAY_CORRIDORS.find((c) => c.id === selectedCorridor);
   const hasActiveFilter = Boolean(
-    searchQuery.trim() || selectedState || selectedDistrict || selectedArea || selectedVehicle !== 'ALL'
+    searchQuery.trim() || selectedState || selectedDistrict || selectedArea || selectedCorridor || selectedVehicle !== 'ALL' || bookableOnly
   );
-  const waDeskDigits = deskWhatsapp ? deskWhatsapp.replace(/\D/g, '') : '';
+  const waDeskDigits = deskWhatsapp ? deskWhatsapp.replace(/\D/g, '') : '919910055355';
+  const helplinePhone = deskPhone || '+919910055355';
 
   return (
     <div className="hsr-finder-wrap" data-hydrated="true">
-      {/* NH-48 VISUAL CORRIDOR MAP STRIP (0 KB INLINE SVG) */}
-      {showCorridorMap && (
-        <section
-          className="hsr-corridor-card"
-          aria-label={hi ? 'NH-48 सीएनजी कॉरिडोर नक्शा' : 'NH-48 CNG Testing Corridor Map'}
-        >
-          <div className="hsr-corridor-head">
-            <div className="hsr-corridor-title-wrap">
-              <span className="hsr-corridor-badge">NH-48</span>
-              <div>
-                <h3 className="hsr-corridor-title">
-                  {hi ? 'NH-48 सीएनजी टेस्टिंग कॉरिडोर' : 'NH-48 CNG Testing Corridor'}
-                </h3>
-                <p className="hsr-corridor-sub">
-                  {hi
-                    ? 'सीधे स्टेशन देखने के लिए किसी शहर पर टैप करें'
-                    : 'Tap any town pin to filter verified stations'}
-                </p>
-              </div>
-            </div>
-            {selectedArea && (
-              <button
-                type="button"
-                className="hsr-corridor-clear"
-                onClick={() =>
-                  applyFilters(searchQuery, selectedState, selectedDistrict, '', selectedVehicle, 1)
-                }
-              >
-                <RotateCcw size={12} aria-hidden="true" />
-                {hi ? 'सभी शहर' : 'All Towns'}
-              </button>
-            )}
-            {bookingStation && (
-              <BookingBottomSheet
-                station={bookingStation}
-                locale={locale}
-                initialVehicleClass={selectedVehicle === 'TRUCK' ? 'TRUCK_BUS' : 'CAR'}
-                initialCylinders={selectedVehicle === 'TRUCK' ? 4 : 1}
-                onClose={() => setBookingStation(null)}
-              />
-            )}
-          </div>
-
-          <svg
-            viewBox="0 0 640 120"
-            className="hsr-corridor-svg"
-            role="group"
-            aria-label={
-              hi
-                ? 'गुरुग्राम, मानेसर, धारूहेड़ा, भिवाड़ी, रेवाड़ी, बावल कॉरिडोर पिन'
-                : 'Gurugram, Manesar, Dharuhera, Bhiwadi, Rewari, Bawal corridor pins'
-            }
-          >
-            {/* Main NH-48 highway route */}
-            <path
-              d="M 56 58 L 268 58 L 480 58 L 586 58"
-              fill="none"
-              stroke="currentColor"
-              className="hsr-corridor-road"
-              strokeWidth="6"
-              strokeLinecap="round"
-            />
-            <path
-              d="M 56 58 L 586 58"
-              fill="none"
-              stroke="#ffffff"
-              strokeWidth="1.5"
-              strokeDasharray="6 6"
-              opacity="0.7"
-            />
-            {/* Branch spur to Bhiwadi */}
-            <path
-              d="M 268 58 L 374 30 L 480 58"
-              fill="none"
-              stroke="currentColor"
-              className="hsr-corridor-branch"
-              strokeWidth="3"
-              strokeDasharray="4 4"
-            />
-
-            {NH48_CORRIDOR_PINS.map((pin) => {
-              const isSelected = selectedArea === pin.id;
-              const count = corridorCounts[pin.id] ?? 0;
-              const label = hi ? pin.labelHi : pin.labelEn;
-              return (
-                <g
-                  key={pin.id}
-                  role="button"
-                  tabIndex={0}
-                  className={`hsr-corridor-pin ${isSelected ? 'is-selected' : ''} ${count > 0 ? 'has-stations' : ''}`}
-                  aria-pressed={isSelected}
-                  aria-label={`${label}${count > 0 ? ` (${count})` : ''}`}
-                  onClick={() => handleCorridorPinToggle(pin.id)}
-                  onKeyDown={(ev) => {
-                    if (ev.key === 'Enter' || ev.key === ' ') {
-                      ev.preventDefault();
-                      handleCorridorPinToggle(pin.id);
-                    }
-                  }}
-                >
-                  <circle cx={pin.x} cy={pin.y} r="28" fill="transparent" />
-                  {isSelected && (
-                    <circle cx={pin.x} cy={pin.y} r="17" className="hsr-pin-halo" />
-                  )}
-                  <circle cx={pin.x} cy={pin.y} r={isSelected ? 11 : 9} className="hsr-pin-dot" />
-                  {count > 0 && (
-                    <text
-                      x={pin.x}
-                      y={pin.y + 4}
-                      textAnchor="middle"
-                      className="hsr-pin-count"
-                    >
-                      {count}
-                    </text>
-                  )}
-                  <text
-                    x={pin.x}
-                    y={pin.labelY}
-                    textAnchor="middle"
-                    className="hsr-pin-label"
-                  >
-                    {label}
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
-        </section>
+      {bookingStation && (
+        <BookingBottomSheet
+          station={bookingStation}
+          locale={locale}
+          initialVehicleClass={selectedVehicle === 'TRUCK' || selectedCylinders >= 4 ? 'TRUCK_BUS' : 'CAR'}
+          initialCylinders={selectedCylinders}
+          onClose={() => setBookingStation(null)}
+        />
       )}
 
-      {/* LIVE FILTER BAR */}
-      <div
-        className="hsr-filter-bar"
-        role="search"
-        aria-label={hi ? 'टेस्टिंग केंद्र फ़िल्टर करें' : 'Filter testing stations'}
-      >
-        <div className="hsr-filter-group">
-          <label htmlFor="hsr-location-select" className="hsr-filter-label">
+      {/* TOP ACTION BAR: GPS + SEARCH (OPTIONAL) + MORE FILTERS TOGGLE */}
+      <div className="hsr-top-action-bar">
+        <button
+          type="button"
+          id={enableFilterIds ? 'hsr-gps-btn' : undefined}
+          className={`hsr-gps-primary-btn ${gpsStatus === 'active' ? 'is-active' : ''}`}
+          onClick={handleUseMyLocation}
+        >
+          <Navigation size={15} aria-hidden="true" />
+          <span>
+            {gpsStatus === 'locating'
+              ? hi
+                ? 'GPS खोज रहे हैं...'
+                : 'Locating GPS...'
+              : hi
+                ? 'पास का Approved प्लांट खोजें (GPS)'
+                : 'Find Nearest Approved Plant (GPS)'}
+          </span>
+        </button>
+
+        {showSearch && (
+          <div className="hsr-search-inline">
+            <Search size={15} aria-hidden="true" className="hsr-search-icon" />
+            <input
+              id={enableFilterIds ? 'hsr-search-input' : undefined}
+              type="search"
+              className="hsr-search-input"
+              value={searchQuery}
+              placeholder={hi ? 'स्टेशन नाम, शहर या Form GCT...' : 'Station name, town, or Form GCT...'}
+              onChange={(e) => applyFilters(e.target.value, selectedState, selectedDistrict, selectedArea, selectedVehicle)}
+            />
+          </div>
+        )}
+
+        <button
+          type="button"
+          id="hsr-more-filters-btn"
+          className={`hsr-more-filters-btn ${moreFiltersOpen ? 'is-open' : ''}`}
+          aria-expanded={moreFiltersOpen}
+          aria-controls="hsr-more-filters-panel"
+          onClick={() => setMoreFiltersOpen((v) => !v)}
+        >
+          <SlidersHorizontal size={15} aria-hidden="true" />
+          <span>{hi ? 'और फ़िल्टर व हाईवे रूट ▾' : 'More Filters & Highway Routes ▾'}</span>
+        </button>
+      </div>
+
+      {/* SINGLE-ROW SCROLLABLE TOWN PILLS */}
+      <div className="hsr-town-pills-row" role="group" aria-label={hi ? 'शहर चुनें' : 'Select town'}>
+        {TOWN_PILLS.map((pill) => {
+          const active = selectedArea === pill.value && !selectedCorridor;
+          return (
+            <button
+              key={pill.value || 'all'}
+              type="button"
+              className={`hsr-town-pill ${active ? 'is-active' : ''}`}
+              aria-pressed={active}
+              onClick={() => applyFilters(searchQuery, '', '', pill.value, selectedVehicle, '')}
+            >
+              {hi ? pill.labelHi : pill.labelEn}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* COLLAPSED MORE FILTERS & HIGHWAY ROUTES PANEL */}
+      <div id="hsr-more-filters-panel" className="hsr-more-filters-panel" hidden={!moreFiltersOpen}>
+        <div className="hsr-corridor-block">
+          <label className="hsr-filter-label" htmlFor="hsr-corridor-select">
             <MapPin size={13} aria-hidden="true" />
-            {hi ? 'स्थान (राज्य → क्षेत्र / शहर)' : 'Location (State → Region / Town)'}
+            {hi ? 'हाईवे रूट (Highway Corridor)' : 'Highway Corridor Selector'}
           </label>
-          <select
-            id="hsr-location-select"
-            className="hsr-select"
-            value={selectedArea || (selectedState ? `state:${selectedState}` : '')}
-            onChange={(e) => {
-              const value = e.target.value;
-              if (value === 'near-me') {
-                handleRequestGps();
-              } else if (value.startsWith('state:')) {
-                handleStateChange(value.slice(6));
-              } else if (value === 'ncr') {
-                applyFilters(searchQuery, '', '', '', selectedVehicle, 1);
-              } else {
-                applyFilters(searchQuery, '', '', value, selectedVehicle, 1);
-              }
-            }}
-          >
-            <option value="">{hi ? 'सभी NCR' : 'All NCR'}</option>
-            <option value="ncr">{hi ? 'सभी NCR' : 'All NCR'}</option>
-            <optgroup label={hi ? 'हरियाणा' : 'Haryana'}>
-              {['gurugram', 'manesar', 'dharuhera', 'rewari', 'bawal'].map((town) => (
-                <option key={town} value={town}>
-                  {DEFAULT_AREAS.find((area) => area.value === town)?.[hi ? 'labelHi' : 'labelEn'] || town}
-                </option>
+          <div className="hsr-corridor-pills">
+            <button
+              type="button"
+              className={`hsr-corridor-chip ${!selectedCorridor ? 'is-active' : ''}`}
+              onClick={() => applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, selectedVehicle, '')}
+            >
+              {hi ? 'सभी रूट' : 'All Routes'}
+            </button>
+            {HIGHWAY_CORRIDORS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={`hsr-corridor-chip ${selectedCorridor === c.id ? 'is-active' : ''}`}
+                onClick={() => applyFilters(searchQuery, '', '', '', selectedVehicle, c.id)}
+              >
+                {hi ? c.labelHi : c.labelEn}
+              </button>
+            ))}
+          </div>
+          {activeCorridorObj && (
+            <div className="hsr-corridor-stops" aria-label={hi ? 'रूट स्टॉप' : 'Corridor stops'}>
+              {activeCorridorObj.stops.map((stop) => {
+                const stopLower = stop.toLowerCase();
+                const stopActive = selectedArea === stopLower;
+                return (
+                  <button
+                    key={stop}
+                    type="button"
+                    className={`hsr-stop-btn ${stopActive ? 'is-active' : ''}`}
+                    onClick={() => applyFilters(searchQuery, '', '', stopActive ? '' : stopLower, selectedVehicle, selectedCorridor)}
+                  >
+                    {stop}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="hsr-advanced-grid">
+          <div className="hsr-filter-group">
+            <span className="hsr-filter-label">
+              <Truck size={13} aria-hidden="true" />
+              {hi ? 'सिलेंडर संख्या (1–6)' : 'Cylinders (1–6)'}
+            </span>
+            <div className="hsr-cyl-row" role="group" aria-label={hi ? 'सिलेंडर संख्या' : 'Cylinder count'}>
+              {[1, 2, 3, 4, 5, 6].map((cnt) => (
+                <button
+                  key={cnt}
+                  type="button"
+                  className={`hsr-cyl-btn ${selectedCylinders === cnt ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setSelectedCylinders(cnt);
+                    const nextV: StationVehicleFilter = cnt >= 4 ? 'TRUCK' : 'ALL';
+                    applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, nextV);
+                  }}
+                >
+                  {cnt}
+                </button>
               ))}
-            </optgroup>
-            <optgroup label={hi ? 'दिल्ली' : 'Delhi'}>
-              <option value="delhi">Delhi</option>
-            </optgroup>
-            <optgroup label={hi ? 'राजस्थान' : 'Rajasthan'}>
-              <option value="bhiwadi">{hi ? 'भिवाड़ी' : 'Bhiwadi'}</option>
-              <option value="alwar">Alwar</option>
-            </optgroup>
-            <option value="near-me">{hi ? 'Near Me (GPS)' : 'Near Me (GPS)'}</option>
-          </select>
-        </div>
+              <a href={locale === 'hi' ? '/hi/#fleets' : '/#fleets'} className="hsr-fleet-helper-link">
+                {hi ? '7–12? फ्लीट डेस्क' : '7–12? Fleet / Phone'}
+              </a>
+            </div>
+            <select
+              id="hsr-vehicle-select"
+              aria-label={hi ? 'वाहन श्रेणी' : 'Vehicle class'}
+              className="hsr-select"
+              value={selectedVehicle}
+              onChange={(e) => applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, e.target.value as StationVehicleFilter)}
+            >
+              <option value="ALL">{hi ? 'सभी वाहन (कार / ऑटो / ट्रक)' : 'All Vehicles (Cars & Trucks)'}</option>
+              <option value="CAR">{hi ? 'कार / ऑटो / वैन (1–3 सिलेंडर)' : 'Cars / Auto / Van (1–3 Cyl)'}</option>
+              <option value="TRUCK">{hi ? 'भारी ट्रक / बस (4+ सिलेंडर)' : 'Heavy Trucks / Buses (4+ Cyl)'}</option>
+            </select>
+          </div>
 
-        <div className="hsr-filter-group">
-          <label htmlFor="hsr-vehicle-select" className="hsr-filter-label">
-            <Truck size={13} aria-hidden="true" />
-            {hi ? 'सिलेंडर / वाहन' : 'Cylinders / Vehicle'}
-          </label>
-          <select
-            id="hsr-vehicle-select"
-            className="hsr-select"
-            value={selectedVehicle}
-            onChange={(e) =>
-              applyFilters(
-                searchQuery,
-                selectedState,
-                selectedDistrict,
-                selectedArea,
-                e.target.value as StationVehicleFilter,
-                1
-              )
-            }
-          >
-            <option value="ALL">{hi ? 'सभी वाहन' : 'All Vehicles'}</option>
-            <option value="CAR">{hi ? 'कार / ऑटो / ट्विन iCNG (1–2 सिलेंडर)' : 'Car / Auto / Twin iCNG (1–2 Cyl)'}</option>
-            <option value="TRUCK">{hi ? '4+ सिलेंडर (ट्रक / बस)' : '4+ Cyl (Truck / Bus)'}</option>
-          </select>
-        </div>
-
-        <div className="hsr-filter-group">
-          <label htmlFor="hsr-price-sort" className="hsr-filter-label">
-            <Filter size={13} aria-hidden="true" />
-            {hi ? 'दर और क्रम' : 'Price & Sort'}
-          </label>
-          <select
-            id="hsr-price-sort"
-            className="hsr-select"
-            value={priceSort}
-            onChange={(e) => setPriceSort(e.target.value as typeof priceSort)}
-          >
-            <option value="recommended">{hi ? 'अनुशंसित' : 'Recommended'}</option>
-            <option value="low">{hi ? 'दर: कम → ज़्यादा' : 'Price: Low → High'}</option>
-            <option value="high">{hi ? 'दर: ज़्यादा → कम' : 'Price: High → Low'}</option>
-            <option value="bookable">{hi ? 'ऑनलाइन बुक करने योग्य' : 'Online Bookable Only'}</option>
-          </select>
+          <div className="hsr-filter-group">
+            <label htmlFor="hsr-price-sort" className="hsr-filter-label">
+              <Filter size={13} aria-hidden="true" />
+              {hi ? 'क्रम और ऑनलाइन बुकिंग' : 'Sort & Partner Filter'}
+            </label>
+            <select
+              id="hsr-price-sort"
+              className="hsr-select"
+              value={priceSort}
+              onChange={(e) => setPriceSort(e.target.value as typeof priceSort)}
+            >
+              <option value="recommended">{hi ? 'अनुशंसित' : 'Recommended'}</option>
+              <option value="low">{hi ? 'दर: कम → ज़्यादा' : 'Price: Low → High'}</option>
+              <option value="high">{hi ? 'दर: ज़्यादा → कम' : 'Price: High → Low'}</option>
+              <option value="bookable">{hi ? 'ऑनलाइन बुक करने योग्य' : 'Online Bookable Only'}</option>
+            </select>
+            <label className="hsr-bookable-toggle">
+              <input
+                type="checkbox"
+                checked={bookableOnly}
+                onChange={(e) => setBookableOnly(e.target.checked)}
+              />
+              <span>{hi ? 'केवल Online Booking वाले केंद्र' : 'Online Bookable Only'}</span>
+            </label>
+          </div>
         </div>
       </div>
 
-      {/* STATUS BAR */}
+      {/* STATUS COUNTER */}
       <div className="hsr-filter-status">
         <span className="hsr-match-count">
           <Filter size={13} aria-hidden="true" />
           {hi ? (
             <>
-              <strong>{totalCount}</strong> प्रमाणित केंद्र दिखाए जा रहे हैं
+              <strong>{totalCount}</strong> PESO-सूचीबद्ध केंद्र दिखाए जा रहे हैं
             </>
           ) : (
             <>
-              Showing <strong>{totalCount}</strong> verified{' '}
-              {totalCount === 1 ? 'testing station' : 'testing stations'}
+              Showing <strong>{totalCount}</strong> PESO-listed {totalCount === 1 ? 'station' : 'stations'}
             </>
           )}
           {gpsCoords ? ` · ${hi ? 'क्रम:' : 'Sorted near'} ${gpsCoords.label}` : ''}
-          {gpsStatus === 'locating' ? ` · ${hi ? 'GPS खोजा जा रहा है' : 'Locating GPS'}` : ''}
           {serverLoading ? ` · ${hi ? 'अपडेट हो रहा है...' : 'Updating...'}` : ''}
         </span>
-        <div className="hsr-mobile-view-toggle" aria-label={hi ? 'परिणाम दृश्य' : 'Results view'}>
-          <button type="button" className={mobileView === 'swipe' ? 'is-active' : ''} onClick={() => setMobileView('swipe')}>
-            {hi ? 'स्वाइप' : 'Swipe'}
-          </button>
-          <button type="button" className={mobileView === 'list' ? 'is-active' : ''} onClick={() => setMobileView('list')}>
-            {hi ? 'सभी सूची' : 'List / All'} ({totalCount})
-          </button>
-        </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-          {showGpsSort && (
-            <span className="hsr-distance-note">
-              {hi
-                ? 'अनुमानित दूरी · जाने से पहले समय की पुष्टि करें'
-                : 'Approximate distance only · Verify hours before travel'}
-            </span>
-          )}
-          {hasActiveFilter && (
-            <button type="button" className="hsr-reset-btn" onClick={resetFilters}>
-              <RotateCcw size={13} aria-hidden="true" />
-              {hi ? 'रीसेट करें' : 'Reset'}
-            </button>
-          )}
-        </div>
+        {hasActiveFilter && (
+          <button
+            type="button"
+            className="hsr-reset-btn"
+            onClick={() => {
+              setBookableOnly(false);
+              setPriceSort('recommended');
+              setSelectedCylinders(1);
+              applyFilters('', '', '', '', 'ALL', '');
+            }}
+          >
+            <RotateCcw size={12} aria-hidden="true" />
+            {hi ? 'फ़िल्टर साफ़ करें' : 'Reset'}
+          </button>
+        )}
       </div>
 
-      {/* STACKED ACCORDION RESULTS */}
-      {visibleRows.length === 0 ? (
-        <div className="hsr-empty-state">
-          <h4>
-            {stations.length === 0
-              ? hi
-                ? 'प्रमाणित पार्टनर स्टेशन जल्द ही उपलब्ध होंगे'
-                : 'Verified Partner Stations Onboarding Now'
-              : hi
-                ? 'इस फ़िल्टर से मेल खाने वाला कोई केंद्र नहीं मिला'
-                : 'No verified testing stations matched this filter'}
-          </h4>
+      {/* EMPTY STATE OR RESPONSIVE PROGRESSIVE GRID */}
+      {totalCount === 0 ? (
+        <div className="hsr-empty-box">
+          <h3>{hi ? 'यहाँ अभी कोई स्टेशन सूचीबद्ध नहीं है' : 'No stations listed here yet — Call HSR or Suggest a Station'}</h3>
           <p>
-            {stations.length === 0
-              ? hi
-                ? 'हम केवल सक्रिय PESO फॉर्म GCT लाइसेंस की पुष्टि के बाद ही स्टेशन सूचीबद्ध करते हैं। तब तक आप हमारी पूरी डायरेक्टरी देख सकते हैं या हमारे डेस्क से संपर्क कर सकते हैं।'
-                : 'We list stations only after verifying their active PESO Form GCT licence and contact details. Browse the full directory or contact our fleet desk for assistance.'
-              : hi
-                ? 'सभी केंद्र देखने के लिए फ़िल्टर रीसेट करें या जंबो-सिलेंडर / फ्लीट शेड्यूलिंग के लिए संपर्क करें।'
-                : 'Reset your filters to view all verified centres, or contact our NCR Fleet Desk for bulk and commercial scheduling.'}
+            {hi
+              ? 'इस शहर या रूट पर अभी कोई सक्रिय PESO केंद्र नहीं जुड़ा है। सहायता के लिए HSR को कॉल करें या नया केंद्र सुझाएँ।'
+              : 'No listed PESO centre matched this route or filter yet. Call HSR for guidance or suggest a station in your town.'}
           </p>
           <div className="hsr-empty-actions">
+            <a href={`tel:${helplinePhone}`} className="hsr-btn-secondary">
+              <Phone size={15} aria-hidden="true" />
+              {hi ? `कॉल HSR (${helplinePhone})` : `Call HSR (${helplinePhone})`}
+            </a>
+            <a
+              href={`https://wa.me/${waDeskDigits}?text=${encodeURIComponent(
+                hi
+                  ? `नमस्ते HSR, मुझे ${selectedArea || activeCorridorObj?.labelEn || 'अपने क्षेत्र'} में CNG Hydro Testing Centre की जानकारी चाहिए।`
+                  : `Hi HSR, please suggest a CNG hydrotesting station near ${selectedArea || activeCorridorObj?.labelEn || 'my town'}.`
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+              className="hsr-btn-primary"
+            >
+              <MessageCircle size={15} aria-hidden="true" />
+              {hi ? 'स्टेशन सुझाएँ (WhatsApp)' : 'Suggest a Station'}
+            </a>
             {hasActiveFilter && (
-              <button type="button" className="hsr-btn-secondary" onClick={resetFilters}>
-                <RotateCcw size={15} aria-hidden="true" />
-                {hi ? 'सभी केंद्र दिखाएँ' : 'Show All Stations'}
-              </button>
-            )}
-            {emptyActionHref && (
-              <a href={emptyActionHref} className="hsr-btn-primary">
-                {emptyActionLabel || (hi ? 'अपने क्षेत्र में केंद्र माँगें' : 'Request Centre in Your Area')}
-              </a>
-            )}
-            {directoryHref && (
-              <a href={directoryHref} className="hsr-btn-primary">
-                {hi ? 'स्टेशन डायरेक्टरी देखें' : 'Browse Verified Directory'} <ArrowRight size={15} aria-hidden="true" />
-              </a>
-            )}
-            {deskPhone && (
-              <a href={`tel:${deskPhone}`} className="hsr-btn-secondary">
-                <Phone size={15} aria-hidden="true" />
-                {hi ? 'HSR डेस्क पर कॉल करें' : 'Call HSR Desk'}
-              </a>
-            )}
-            {waDeskDigits && (
-              <a
-                href={`https://wa.me/${waDeskDigits}?text=${encodeURIComponent('Hi HSR, I need help finding a CNG cylinder hydrotesting centre.')}`}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
                 className="hsr-btn-secondary"
+                onClick={() => applyFilters('', '', '', '', 'ALL', '')}
               >
-                <MessageCircle size={15} aria-hidden="true" />
-                {hi ? 'व्हाट्सएप डेस्क' : 'WhatsApp Fleet Desk'}
-              </a>
+                {hi ? 'सभी NCR केंद्र देखें' : 'Show All NCR Stations'}
+              </button>
             )}
           </div>
         </div>
       ) : (
         <>
-          <div className={`hsr-station-list hsr-mobile-${mobileView}`} role="region" aria-live="polite">
+          <div className="hsr-station-list hsr-stations-grid" role="region" aria-live="polite">
             {visibleRows.map(({ station: st, approxKm }) => {
               const isOpen = openId === st.id;
               const isAssistOpen = assistOpenId === st.id;
               const feedback = assistFeedback[st.id];
-              const waDigits = st.whatsappPhone ? st.whatsappPhone.replace(/\D/g, '') : '';
-              const vehiclesLabel =
+              const waDigits = st.whatsappPhone ? st.whatsappPhone.replace(/\D/g, '') : waDeskDigits;
+              const hasVerifiedGps = st.latitude != null && st.longitude != null && approxKm !== null;
+              const fullStationHref = hi ? `/stations/${st.id}/?lang=hi` : `/stations/${st.id}/`;
+              const vehicleTag =
                 st.supportsCars && st.supportsHeavyTrucks
                   ? hi
-                    ? `कार / वैन एवं ट्रक / बस${st.maxCylinderLengthMm ? ` (${st.maxCylinderLengthMm} mm तक)` : ''}`
-                    : `Cars, Taxis & Trucks/Buses${st.maxCylinderLengthMm ? ` (up to ${st.maxCylinderLengthMm} mm)` : ''}`
+                    ? 'कार + भारी ट्रक / बस'
+                    : 'Cars + Heavy Trucks / Buses'
                   : st.supportsHeavyTrucks
                     ? hi
-                      ? 'केवल भारी ट्रक / बस'
+                      ? 'भारी ट्रक / बस'
                       : 'Heavy Trucks / Buses'
                     : hi
-                      ? 'कार / ऑटो / टैक्सी / वैन'
-                      : 'Cars / Auto / Taxi / Van';
+                      ? 'कार / ऑटो'
+                      : 'Cars / Auto';
 
-              const statusLabel = st.canBookOnline
-                ? hi
-                  ? 'सत्यापित HSR पार्टनर'
-                  : 'Verified HSR Partner'
-                : hi
-                  ? 'PESO सूचीबद्ध · अभी HSR पार्टनर नहीं'
-                  : 'PESO Listed · Not Yet an HSR Partner';
+              const trustState: 'green' | 'amber' | 'red' =
+                st.pesoLicense && st.pesoValid
+                  ? 'green'
+                  : st.verificationBadge === 'AUDIT_ALERT_UNLISTED_SEP2026' || !st.pesoLicense
+                    ? 'red'
+                    : 'amber';
+              const trustLabel =
+                trustState === 'green'
+                  ? hi
+                    ? '✓ Govt Approved'
+                    : '✓ Govt Approved'
+                  : trustState === 'amber'
+                    ? hi
+                      ? 'नवीनीकरण जांचें'
+                      : 'Check Renewal'
+                    : hi
+                      ? 'लाइसेंस सत्यापित करें'
+                      : 'Verify Licence';
 
-              const statusClass = st.canBookOnline ? 'is-live' : 'is-listed';
+              const priceDisplay = st.approvedPriceReport
+                ? `₹${st.approvedPriceReport.reportedPriceInr}${hi ? ' (सत्यापित)' : ' · Verified'}`
+                : selectedVehicle === 'TRUCK' && st.truckTariffPerCylInr != null
+                  ? `₹${st.truckTariffPerCylInr}/cyl`
+                  : st.carTariffInr != null && st.carTariffInr > 0
+                    ? `₹${st.carTariffInr}/visit`
+                    : st.carPriceInrMin != null && st.carPriceInrMax != null
+                      ? st.carPriceInrMax > st.carPriceInrMin
+                        ? `₹${st.carPriceInrMin}–₹${st.carPriceInrMax}`
+                        : `₹${st.carPriceInrMin}`
+                      : hi
+                        ? 'कॉल पर दर'
+                        : 'Call for Price';
+
+              const prefilledWaText = `Hi, I found ${st.name} (${st.cityOrHub || st.district}) on HSR${
+                st.pesoLicense ? ` (Form GCT: ${st.pesoLicense})` : ''
+              }. I need CNG cylinder hydrotesting for my ${selectedCylinders >= 4 || selectedVehicle === 'TRUCK' ? 'Truck/Bus' : 'Car/Auto'}.`;
+              const cleanAddress = formatDeduplicatedAddress(st.addressLine, st.district, st.state, st.pincode);
 
               return (
                 <article
@@ -1128,174 +935,179 @@ export default function StationFinder({
                   className={`st-card hsr-station-card ${isOpen ? 'is-expanded' : ''}`}
                   data-station-id={st.id}
                 >
-                  {/* ZONE 1: ALWAYS VISIBLE HEADER TRIGGER */}
-                  <button
-                    type="button"
-                    className="hsr-station-trigger"
-                    onClick={() => setOpenId((prev) => (prev === st.id ? null : st.id))}
-                    aria-expanded={isOpen}
-                    aria-controls={`panel-${st.id}`}
-                  >
-                    <div className="hsr-station-primary">
-                      <div className="hsr-badges-row">
-                        {st.isSponsored && <span className="sp-badge">Sponsored</span>}
-                        {st.verificationBadge === 'VERIFIED_ACTIVE_2027_2028' && (
-                          <span className="hsr-status-pill is-live">Valid 2027–28</span>
-                        )}
-                        {st.verificationBadge === 'RENEWAL_CHECK_REQUIRED' && (
-                          <span className="hsr-status-pill is-verified">Check Renewal (Sep 2026)</span>
-                        )}
-                        {st.verificationBadge === 'AUDIT_ALERT_UNLISTED_SEP2026' && (
-                          <span className="hsr-status-pill is-listed">Unlisted Sep 2026 — Verify</span>
-                        )}
-                        <span className={`hsr-status-pill ${statusClass}`}>
-                          {st.canBookOnline && <BadgeCheck size={13} aria-hidden="true" />}
-                          {statusLabel}
-                        </span>
-                        {approxKm !== null && (
-                          <span className="hsr-distance-pill">
-                            {hi ? `लगभग ~${approxKm} किमी` : `~${approxKm} km approx.`}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="hsr-station-title-row">
-                        <h3 className="hsr-station-name">{st.name}</h3>
-                        <span className="hsr-corridor-pill">
-                          <MapPin size={12} aria-hidden="true" />
-                          {st.cityOrHub}, {st.district}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="hsr-station-quick-meta">
-                      {st.reviewCount > 0 && st.avgRating !== null && (
-                        <span className="hsr-rating-badge">
-                          <Star size={13} fill="currentColor" aria-hidden="true" />
-                          <strong>{st.avgRating.toFixed(1)}</strong>
-                          <span className="hsr-review-count">({st.reviewCount})</span>
+                  {/* COMPACT 3-LINE CLOSED CARD */}
+                  <div className="hsr-card-closed">
+                    {/* Row 1: Plain-language Trust Badge + Town (+ GPS distance) + Online Booking Pill */}
+                    <div className="hsr-card-row1">
+                      <span className={`hsr-trust-badge is-${trustState}`}>{trustLabel}</span>
+                      <span className="hsr-town-text">
+                        {st.cityOrHub || st.district}
+                        {hasVerifiedGps ? ` • ${approxKm} km` : ''}
+                      </span>
+                      {st.canBookOnline && (
+                        <span className="hsr-partner-pill">
+                          {hi ? 'Partner · Online Booking' : 'Partner · Online Booking'}
                         </span>
                       )}
+                      {st.isSponsored && <span className="sp-badge">Sponsored</span>}
+                    </div>
 
-                      <div className="hsr-price-tag">
-                        {st.carTariffInr !== null ? (
-                          <>
-                            <span className="hsr-price-amount">₹{st.carTariffInr}</span>
-                            <span className="hsr-price-unit">{hi ? '/सिलेंडर' : '/cyl'}</span>
-                          </>
-                        ) : (
-                          <span className="hsr-price-call">{hi ? 'कॉल पर दर' : 'Call for Price'}</span>
+                    {/* Row 2: Crawlable Station Name + Clear Price + Vehicle Tag */}
+                    <div className="hsr-card-row2">
+                      <h3 className="hsr-station-name">
+                        <a
+                          href={fullStationHref}
+                          className="hsr-station-link"
+                          onClick={() => {
+                            if (hi && typeof document !== 'undefined') {
+                              document.cookie = 'hsr_lang=hi; path=/; max-age=31536000; SameSite=Lax';
+                            }
+                          }}
+                        >
+                          {st.name}
+                        </a>
+                      </h3>
+                      <div className="hsr-row2-meta">
+                        {tileConfig.showPrice && <span className="hsr-price-chip">{priceDisplay}</span>}
+                        {tileConfig.showVehicleTag && <span className="hsr-vehicle-chip">{vehicleTag}</span>}
+                        {tileConfig.showLicenceCode && st.pesoLicense && (
+                          <span className="hsr-mono-chip">{st.pesoLicense}</span>
+                        )}
+                        {tileConfig.showLandmark && st.highwayLandmark && (
+                          <span className="hsr-landmark-clamp">{st.highwayLandmark}</span>
                         )}
                       </div>
-
-                      <span className="hsr-chevron" aria-hidden="true">
-                        <ChevronDown size={18} />
-                      </span>
                     </div>
-                  </button>
 
-                  {/* ZONE 2 & 3: EXPANDED DECISION STRIP & ACTION FOOTER */}
+                    {/* Row 3: Thumb-Friendly Actions */}
+                    <div className="hsr-card-row3">
+                      {st.canBookOnline && (
+                        enableInPageBooking ? (
+                          <button
+                            type="button"
+                            className="hsr-btn-book"
+                            onClick={() => setBookingStation(st)}
+                          >
+                            {hi ? 'Slot Book करें' : 'Book Slot'}
+                          </button>
+                        ) : (
+                          <a href={hi ? `/book/${st.id}/?lang=hi` : `/book/${st.id}/`} className="hsr-btn-book">
+                            {hi ? 'Slot Book करें' : 'Book Slot'}
+                          </a>
+                        )
+                      )}
+                      {waDigits && (
+                        <a
+                          href={`https://wa.me/${waDigits}?text=${encodeURIComponent(prefilledWaText)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="hsr-btn-action"
+                        >
+                          <MessageCircle size={14} aria-hidden="true" />
+                          <span>WhatsApp</span>
+                        </a>
+                      )}
+                      {st.contactPhone && (
+                        <a href={`tel:${st.contactPhone}`} className="hsr-btn-action">
+                          <Phone size={14} aria-hidden="true" />
+                          <span>{hi ? 'कॉल' : 'Call'}</span>
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        className="hsr-station-trigger hsr-btn-details"
+                        onClick={() => setOpenId((prev) => (prev === st.id ? null : st.id))}
+                        aria-expanded={isOpen}
+                        aria-controls={`panel-${st.id}`}
+                      >
+                        <span>{hi ? 'विवरण' : 'More Details'}</span>
+                        <ChevronDown size={14} className="hsr-chevron-icon" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* EXPANDABLE MORE DETAILS DRAWER */}
                   <div id={`panel-${st.id}`} className="hsr-station-panel" hidden={!isOpen}>
                     <p className="hsr-address-line">
-                      <strong>{st.legalEntityName || st.name}</strong> &bull; {st.addressLine}, {st.district}
-                      {st.state ? `, ${st.state}` : ''}
-                      {st.pincode ? ` ${st.pincode}` : ''}
+                      <strong>{st.legalEntityName || st.name}</strong> &bull; {cleanAddress}
                       {st.gstin || st.msmeUdyamNo ? (
-                        <>
-                          {' '}
-                          &bull; <span className="hsr-mono">{st.gstin || st.msmeUdyamNo}</span>
-                        </>
+                        <> &bull; <span className="hsr-mono">{st.gstin || st.msmeUdyamNo}</span></>
                       ) : null}
                     </p>
-                    {(st.highwayLandmark || st.officePlantSeparated) && (
-                      <div className="hsr-directory-notes">
-                        {st.highwayLandmark && <p><strong>{hi ? 'लैंडमार्क:' : 'Landmark:'}</strong> {st.highwayLandmark}</p>}
-                        {st.officePlantSeparated && (
-                          <p className="hsr-office-warning">
-                            {hi ? 'चेतावनी: बुकिंग कार्यालय और भौतिक टेस्टिंग प्लांट अलग हो सकते हैं। जाने से पहले दोनों पते सत्यापित करें।' : 'Warning: booking office and physical testing plant may be separated. Verify both addresses before travel.'}
-                          </p>
-                        )}
-                      </div>
+
+                    {st.highwayLandmark && (
+                      <p className="hsr-detail-line">
+                        <strong>{hi ? 'हाईवे लैंडमार्क:' : 'Highway Access:'}</strong> {st.highwayLandmark}
+                      </p>
+                    )}
+
+                    {st.officePlantSeparated && (
+                      <p className="hsr-office-warning">
+                        <AlertTriangle size={14} aria-hidden="true" />
+                        <span>
+                          {hi
+                            ? `कार्यालय और प्लांट अलग हो सकते हैं${st.registeredOrBookingOffice ? ` (${st.registeredOrBookingOffice})` : ''} — जाने से पहले पुष्टि करें।`
+                            : `Booking office and physical testing plant may be separated${st.registeredOrBookingOffice ? ` (${st.registeredOrBookingOffice})` : ''}. Verify address before travel.`}
+                        </span>
+                      </p>
+                    )}
+
+                    {st.operationalAlert && (
+                      <p className="hsr-operational-alert">{st.operationalAlert}</p>
                     )}
 
                     <div className="hsr-decision-grid">
                       <div className="hsr-meta-box">
                         <span className="hsr-meta-label">PESO Form GCT</span>
-                        <span
-                          className={`hsr-meta-val hsr-mono ${st.pesoValid ? 'hsr-verified' : 'hsr-pending'}`}
-                        >
-                          <ShieldCheck size={15} aria-hidden="true" />
+                        <span className={`hsr-meta-val hsr-mono ${st.pesoValid ? 'hsr-verified' : 'hsr-pending'}`}>
+                          <ShieldCheck size={14} aria-hidden="true" />
                           {st.pesoLicense || (hi ? 'सत्यापन लंबित' : 'Verification Pending')}
                         </span>
                         <span className="hsr-meta-sub">
-                          {st.pesoValidUntil
-                            ? `${hi ? 'वैध:' : 'Valid until'} ${st.pesoValidUntil}`
-                            : hi
-                              ? 'वैधता पुष्टि लंबित'
-                              : 'Validity confirmation pending'}
+                          {st.pesoValidUntil ? `${hi ? 'वैध:' : 'Valid until'} ${st.pesoValidUntil}` : hi ? 'वैधता लंबित' : 'Validity pending'}
                         </span>
                       </div>
 
                       <div className="hsr-meta-box">
-                        <span className="hsr-meta-label">{hi ? 'अनुमानित समय / घंटे' : 'Turnaround & Hours'}</span>
+                        <span className="hsr-meta-label">{hi ? 'समय व कार्य दिवस' : 'Turnaround & Hours'}</span>
                         <span className="hsr-meta-val">
-                          <Clock size={15} aria-hidden="true" />
-                          {st.turnaroundTimeNote || (hi ? 'समय स्टेशन पुष्टि करेगा' : 'Timing to be confirmed by station')}
+                          <Clock size={14} aria-hidden="true" />
+                          {st.turnaroundTimeNote || (hi ? 'स्टेशन पुष्टि करेगा' : 'Confirmed by station')}
                         </span>
-                        {st.operatingHoursNotes && (
-                          <span className="hsr-meta-sub">{st.operatingHoursNotes}</span>
-                        )}
-                      </div>
-
-                      <div className="hsr-meta-box">
-                        <span className="hsr-meta-label">{hi ? 'वाहन उपयुक्तता' : 'Vehicle Suitability'}</span>
-                        <span className="hsr-meta-val">
-                          <Truck size={15} aria-hidden="true" />
-                          {vehiclesLabel}
-                        </span>
-                        {st.truckTariffPerCylInr !== null && (
-                          <span className="hsr-meta-sub">
-                            {hi ? 'ट्रक दर:' : 'Truck tariff:'} ₹{st.truckTariffPerCylInr}/cyl
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="hsr-meta-box">
-                        <span className="hsr-meta-label">{hi ? 'Booking / Slot' : 'Slot Availability'}</span>
-                        <span className="hsr-meta-val hsr-slot-highlight">
-                          {st.canBookOnline
-                            ? st.nextSlotLabel || (hi ? 'ऑनलाइन Slot उपलब्ध' : 'Online Slots Open')
-                            : hi
-                              ? 'सीधा कॉल / हेल्प डेस्क'
-                              : 'Direct Contact / Assistance'}
-                        </span>
-                        {st.canBookOnline && (
-                          <span className="hsr-meta-sub">
-                            {hi
-                              ? `स्टेशन गेट पर ₹${st.carTariffInr ?? '—'} · ऑनलाइन Slot Pass ₹${st.carPlatformFeeInr}`
-                              : `Gate tariff ₹${st.carTariffInr ?? '—'} · Slot Pass ₹${st.carPlatformFeeInr}`}
-                          </span>
-                        )}
+                        {st.operatingHoursNotes && <span className="hsr-meta-sub">{st.operatingHoursNotes}</span>}
                       </div>
                     </div>
 
-                    {(st.publicRatingSummary || st.vehicleScopeJson || st.commercialPriceNote) && (
-                      <div className="hsr-directory-summary">
-                        {st.publicRatingSummary && (
-                          <p><strong>{hi ? 'सार्वजनिक डायरेक्टरी समीक्षा:' : 'Public directory summary:'}</strong> {st.publicRatingSummary}</p>
-                        )}
-                        {st.vehicleScopeJson && <p><strong>{hi ? 'वाहन दायरा:' : 'Vehicle scope:'}</strong> {st.vehicleScopeJson}</p>}
-                        {st.commercialPriceNote && <p><strong>{hi ? 'व्यावसायिक दर नोट:' : 'Commercial price note:'}</strong> {st.commercialPriceNote}</p>}
-                      </div>
+                    {st.publicRatingSummary && (
+                      <p className="hsr-detail-line">
+                        <strong>{hi ? 'सार्वजनिक समीक्षा:' : 'Public Summary:'}</strong> {st.publicRatingSummary}
+                      </p>
                     )}
 
-                    <button
-                      type="button"
-                      className="hsr-btn-secondary"
-                      onClick={() => setPriceReportOpenId((prev) => prev === st.id ? null : st.id)}
-                    >
-                      {hi ? 'दर रिपोर्ट / अपडेट करें' : 'Report / Update Price'}
-                    </button>
+                    <div className="hsr-drawer-actions">
+                      <button
+                        type="button"
+                        className="hsr-btn-secondary"
+                        onClick={() => setPriceReportOpenId((prev) => (prev === st.id ? null : st.id))}
+                      >
+                        {hi ? 'दर रिपोर्ट / अपडेट करें' : 'Report / Update Price'}
+                      </button>
+
+                      {!st.canBookOnline && (
+                        <button
+                          type="button"
+                          className="hsr-btn-secondary"
+                          onClick={() => setAssistOpenId((prev) => (prev === st.id ? null : st.id))}
+                        >
+                          {hi ? 'HSR सहायता लें' : 'Ask HSR Desk'}
+                        </button>
+                      )}
+
+                      <a href={fullStationHref} className="hsr-full-link">
+                        {hi ? 'पूरा स्टेशन पेज →' : 'Full Station Page →'}
+                      </a>
+                    </div>
+
                     {priceReportOpenId === st.id && (
                       <form className="hsr-price-report-form" onSubmit={(e) => handlePriceReportSubmit(e, st)}>
                         <select
@@ -1305,7 +1117,6 @@ export default function StationFinder({
                         >
                           <option value="CAR">Car</option>
                           <option value="AUTO">Auto</option>
-                          <option value="TWIN_CAR">Twin iCNG</option>
                           <option value="LCV">LCV</option>
                           <option value="TRUCK_BUS">Truck / Bus</option>
                         </select>
@@ -1325,149 +1136,41 @@ export default function StationFinder({
                           value={priceReportNote}
                           onChange={(e) => setPriceReportNote(e.target.value)}
                         />
-                        <button type="submit" className="hsr-btn-dark">{hi ? 'रिपोर्ट भेजें' : 'Submit Report'}</button>
+                        <button type="submit" className="hsr-btn-dark">
+                          {hi ? 'रिपोर्ट भेजें' : 'Submit Report'}
+                        </button>
                       </form>
                     )}
                     {priceReportFeedback[st.id] && (
                       <p className="hsr-assist-msg is-ok" role="status">{priceReportFeedback[st.id]}</p>
                     )}
 
-                    <div className="hsr-station-actions">
-                      <p className="hsr-inclusion-note">
-                        {hi
-                          ? 'इसमें 300-Bar Water Jacket Hydro Test, स्टैम्प्ड Brass Plate और PESO Rule 35 Certificate शामिल हैं। 12 घंटे पहले तक फ्री कैंसिलेशन।'
-                          : 'Includes 300-Bar Water Jacket Test, Stamped Brass Plate & PESO Rule 35 Certificate. 12-hr free cancellation on online slots.'}
-                      </p>
-
-                      <div className="hsr-cta-group">
-                        {st.contactPhone && (
-                          <a href={`tel:${st.contactPhone}`} className="hsr-btn-secondary">
-                            <Phone size={15} aria-hidden="true" />
-                            {hi ? 'कॉल' : 'Call'}
-                          </a>
-                        )}
-                        {waDigits && (
-                          <a
-                            href={`https://wa.me/${waDigits}?text=${encodeURIComponent(`Hi, I found ${st.name} on HSR and want to enquire about CNG cylinder hydrotesting.`)}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="hsr-btn-secondary"
-                          >
-                            <MessageCircle size={15} aria-hidden="true" />
-                            WhatsApp
-                          </a>
-                        )}
-                        {st.googleMapsUrl && (
-                          <a
-                            href={st.googleMapsUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="hsr-btn-secondary"
-                          >
-                            <ExternalLink size={15} aria-hidden="true" />
-                            {hi ? 'मैप' : 'Map'}
-                          </a>
-                        )}
-                        <a
-                          href={hi ? `/stations/${st.id}/?lang=hi` : `/stations/${st.id}/`}
-                          className="hsr-btn-dark"
-                          onClick={() => {
-                            if (hi && typeof document !== 'undefined') {
-                              document.cookie = 'hsr_lang=hi; path=/; max-age=31536000; SameSite=Lax';
-                            }
-                          }}
+                    {isAssistOpen && (
+                      <form className="hsr-assist-form" onSubmit={(e) => handleAssistanceSubmit(e, st)}>
+                        <select
+                          aria-label={hi ? 'वाहन प्रकार' : 'Vehicle type'}
+                          value={assistVehicle}
+                          onChange={(e) => setAssistVehicle(e.target.value as 'CAR' | 'TRUCK_BUS')}
                         >
-                          {hi ? 'विवरण देखें' : 'Details'}
-                        </a>
-                        {st.canBookOnline ? (
-                          enableInPageBooking ? (
-                            <button
-                              type="button"
-                              className="hsr-btn-primary"
-                              onClick={() => setBookingStation(st)}
-                            >
-                              {hi ? 'Slot Book करें' : 'Select & Book Slot'}
-                              <ArrowRight size={16} aria-hidden="true" />
-                            </button>
-                          ) : (
-                            <a
-                              href={hi ? `/book/${st.id}/?lang=hi` : `/book/${st.id}/`}
-                              className="hsr-btn-primary"
-                              onClick={() => {
-                                if (hi && typeof document !== 'undefined') {
-                                  document.cookie = 'hsr_lang=hi; path=/; max-age=31536000; SameSite=Lax';
-                                }
-                              }}
-                            >
-                              {hi ? 'Slot Book करें' : 'Select & Book Slot'}
-                              <ArrowRight size={16} aria-hidden="true" />
-                            </a>
-                          )
-                        ) : (
-                          <button
-                            type="button"
-                            className="hsr-btn-primary"
-                            aria-expanded={isAssistOpen}
-                            onClick={() => {
-                              setAssistOpenId((prev) => (prev === st.id ? null : st.id));
-                              setAssistVehicle(st.supportsHeavyTrucks && !st.supportsCars ? 'TRUCK_BUS' : 'CAR');
-                            }}
-                          >
-                            {hi ? 'Booking हेल्प पाएं' : 'Request Booking Assistance'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {!st.canBookOnline && isAssistOpen && (
-                      <div className="hsr-assist-box">
-                        <p className="hsr-assist-note">
-                          {hi
-                            ? `यह सेंटर अभी HSR पर सीधे ऑनलाइन Slot Booking नहीं ले रहा है। अपना WhatsApp नंबर दें — हमारी टीम ${st.name} पर आपकी Booking में मदद करेगी।`
-                            : `${st.name} is PESO-listed and not yet accepting instant online slots on HSR. Share your WhatsApp number and our desk will coordinate your booking.`}
-                        </p>
-                        <form className="hsr-assist-form" onSubmit={(e) => handleAssistanceSubmit(e, st)}>
-                          <select
-                            className="hsr-select hsr-assist-input"
-                            aria-label={hi ? 'वाहन प्रकार' : 'Vehicle type'}
-                            value={assistVehicle}
-                            onChange={(e) => setAssistVehicle(e.target.value as 'CAR' | 'TRUCK_BUS')}
-                          >
-                            <option value="CAR">{hi ? 'कार / टैक्सी / वैन' : 'Car / Taxi / Van'}</option>
-                            <option value="TRUCK_BUS">{hi ? 'ट्रक / बस (जंबो)' : 'Truck / Bus (Commercial)'}</option>
-                          </select>
-                          <input
-                            type="tel"
-                            required
-                            inputMode="numeric"
-                            className="hsr-search-input hsr-assist-input"
-                            placeholder={hi ? '10 अंकों का WhatsApp नंबर' : '10-digit WhatsApp number'}
-                            value={assistPhone}
-                            onChange={(e) => setAssistPhone(e.target.value)}
-                          />
-                          <button
-                            type="submit"
-                            className="hsr-btn-primary"
-                            disabled={assistSubmitting}
-                          >
-                            {assistSubmitting
-                              ? hi
-                                ? 'भेजा जा रहा है...'
-                                : 'Sending...'
-                              : hi
-                                ? 'सहायता अनुरोध भेजें'
-                                : 'Submit Request'}
-                          </button>
-                        </form>
-                        {feedback && (
-                          <div
-                            role="status"
-                            className={`hsr-assist-msg ${feedback.ok ? 'is-ok' : 'is-err'}`}
-                          >
-                            {feedback.text}
-                          </div>
-                        )}
-                      </div>
+                          <option value="CAR">{hi ? 'कार / टैक्सी' : 'Car / Taxi'}</option>
+                          <option value="TRUCK_BUS">{hi ? 'ट्रक / बस' : 'Truck / Bus'}</option>
+                        </select>
+                        <input
+                          type="tel"
+                          required
+                          placeholder={hi ? '10 अंकों का WhatsApp नंबर' : '10-digit WhatsApp number'}
+                          value={assistPhone}
+                          onChange={(e) => setAssistPhone(e.target.value)}
+                        />
+                        <button type="submit" disabled={assistSubmitting} className="hsr-btn-dark">
+                          {assistSubmitting ? '...' : hi ? 'सहायता भेजें' : 'Send'}
+                        </button>
+                      </form>
+                    )}
+                    {feedback && (
+                      <p className={`hsr-assist-msg ${feedback.ok ? 'is-ok' : 'is-err'}`} role="status">
+                        {feedback.text}
+                      </p>
                     )}
                   </div>
                 </article>
@@ -1475,58 +1178,23 @@ export default function StationFinder({
             })}
           </div>
 
-          {totalPages > 1 && (
-            <nav
-              className="hsr-pagination"
-              aria-label={hi ? 'स्टेशन पृष्ठ नेविगेशन' : 'Stations pagination'}
-            >
+          <div className="hsr-show-all-wrap">
+            {hasMoreCards && (
               <button
                 type="button"
-                className="hsr-btn-secondary"
-                disabled={safePage <= 1 || serverLoading}
-                onClick={() => {
-                  const target = Math.max(1, safePage - 1);
-                  applyFilters(
-                    searchQuery,
-                    selectedState,
-                    selectedDistrict,
-                    selectedArea,
-                    selectedVehicle,
-                    target
-                  );
-                }}
+                className="hsr-show-all-btn"
+                onClick={() => setShowAllCards(true)}
               >
-                <ChevronLeft size={15} aria-hidden="true" />
-                {hi ? 'पिछला' : 'Previous'}
+                {hi ? `सभी (${totalCount}) स्टेशन देखें` : `Show All (${totalCount}) Stations`}
               </button>
-
-              <span className="hsr-page-indicator">
-                {hi
-                  ? `पृष्ठ ${safePage} / ${totalPages} (${totalCount} केंद्र)`
-                  : `Page ${safePage} of ${totalPages} (${totalCount} stations)`}
-              </span>
-
-              <button
-                type="button"
-                className="hsr-btn-secondary"
-                disabled={safePage >= totalPages || serverLoading}
-                onClick={() => {
-                  const target = Math.min(totalPages, safePage + 1);
-                  applyFilters(
-                    searchQuery,
-                    selectedState,
-                    selectedDistrict,
-                    selectedArea,
-                    selectedVehicle,
-                    target
-                  );
-                }}
-              >
-                {hi ? 'अगला' : 'Next'}
-                <ChevronRight size={15} aria-hidden="true" />
-              </button>
-            </nav>
-          )}
+            )}
+            {directoryHref && (
+              <a href={hi ? `${directoryHref}?lang=hi` : directoryHref} className="hsr-dir-link">
+                <ExternalLink size={14} aria-hidden="true" />
+                {hi ? 'पूरी स्टेशन डायरेक्टरी देखें' : 'Open Full Stations Directory'}
+              </a>
+            )}
+          </div>
         </>
       )}
     </div>
