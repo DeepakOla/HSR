@@ -260,6 +260,39 @@ function resolveNextSlotLabel(
   return null;
 }
 
+import {
+  DEFAULT_TILE_CONFIG,
+  formatDeduplicatedAddress,
+  type StationTileConfig,
+} from './stations-shared';
+
+export { DEFAULT_TILE_CONFIG, formatDeduplicatedAddress, type StationTileConfig };
+
+export async function fetchStationTileConfig(db: D1Database): Promise<StationTileConfig> {
+  try {
+    const row = await db
+      .prepare(
+        `SELECT tile_show_price, tile_show_vehicle_tag, tile_show_licence_code, tile_show_landmark
+         FROM platform_settings WHERE id = 1`
+      )
+      .first<{
+        tile_show_price?: number;
+        tile_show_vehicle_tag?: number;
+        tile_show_licence_code?: number;
+        tile_show_landmark?: number;
+      }>();
+    if (!row) return { ...DEFAULT_TILE_CONFIG };
+    return {
+      showPrice: row.tile_show_price !== 0,
+      showVehicleTag: row.tile_show_vehicle_tag !== 0,
+      showLicenceCode: row.tile_show_licence_code === 1,
+      showLandmark: row.tile_show_landmark === 1,
+    };
+  } catch {
+    return { ...DEFAULT_TILE_CONFIG };
+  }
+}
+
 export async function fetchPublicStations(
   db: D1Database,
   settings?: Partial<BusinessSettings> | null
@@ -494,11 +527,15 @@ export async function fetchPublicStations(
         : null,
       searchText: [
         row.name,
+        row.trade_aliases || '',
+        row.corridor_zone || '',
         row.state || 'Haryana',
         row.district,
         row.city_or_hub,
         row.address_line,
+        row.highway_landmark || '',
         row.peso_license_no || '',
+        row.peso_doc_no || '',
       ]
         .join(' ')
         .toLowerCase(),

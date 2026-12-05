@@ -16,6 +16,22 @@ const stations = await queryAll<any>(
   db,
   'SELECT * FROM stations ORDER BY is_owned_by_hsr DESC, created_at ASC'
 ).catch(() => []);
+const priceReports = await queryAll<any>(
+  db,
+  `SELECT r.*, s.name AS station_name
+   FROM station_price_reports r
+   LEFT JOIN stations s ON s.id = r.station_id
+   ORDER BY CASE WHEN r.status = 'PENDING' THEN 0 ELSE 1 END, r.created_at DESC
+   LIMIT 100`
+).catch(() => []);
+const platformSettings = await db
+  .prepare('SELECT tile_show_price, tile_show_vehicle_tag, tile_show_licence_code, tile_show_landmark FROM platform_settings WHERE id = 1')
+  .first<any>()
+  .catch(() => null);
+const tileShowPrice = Number(platformSettings?.tile_show_price ?? 1) === 1;
+const tileShowVehicleTag = Number(platformSettings?.tile_show_vehicle_tag ?? 1) === 1;
+const tileShowLicenceCode = Number(platformSettings?.tile_show_licence_code ?? 0) === 1;
+const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1;
 ---
 
 <AdminLayout title="Partner Stations & Quotas" activeNav="stations">
@@ -233,6 +249,75 @@ const stations = await queryAll<any>(
               <input id="st-origins" placeholder="https://partner-site.in" class="input" />
             </label>
           </div>
+          <div class="schedule-box">
+            <div class="schedule-head">
+              <strong>Directory Metadata &amp; Verification Fields (0023)</strong>
+            </div>
+            <div class="grid-3">
+              <label class="field">
+                <span>PESO Doc No</span>
+                <input id="st-peso-doc-no" placeholder="FORM-GCT / Ref No" class="input mono" />
+              </label>
+              <label class="field">
+                <span>Corridor Zone</span>
+                <input id="st-corridor-zone" placeholder="e.g. NH-48 / Manesar-Rewari" class="input" />
+              </label>
+              <label class="field">
+                <span>Highway Landmark</span>
+                <input id="st-highway-landmark" placeholder="e.g. Near IMT Chowk, NH-48" class="input" />
+              </label>
+            </div>
+            <div class="grid-3" style="margin-top: 0.45rem;">
+              <label class="field">
+                <span>Trade Aliases</span>
+                <input id="st-trade-aliases" placeholder="Comma-separated aliases" class="input" />
+              </label>
+              <label class="field">
+                <span>Verification Badge</span>
+                <select id="st-verification-badge" class="input">
+                  <option value="">None / Default</option>
+                  <option value="VERIFIED_ACTIVE_2027_2028">VERIFIED_ACTIVE_2027_2028</option>
+                  <option value="RENEWAL_CHECK_REQUIRED">RENEWAL_CHECK_REQUIRED</option>
+                  <option value="AUDIT_ALERT_UNLISTED_SEP2026">AUDIT_ALERT_UNLISTED_SEP2026</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Partner Booking Mode</span>
+                <select id="st-partner-booking-mode" class="input">
+                  <option value="NONE">NONE</option>
+                  <option value="QUOTA_SLOTS">QUOTA_SLOTS</option>
+                  <option value="FULL_CRM">FULL_CRM</option>
+                </select>
+              </label>
+            </div>
+            <div class="grid-3" style="margin-top: 0.45rem;">
+              <label class="field">
+                <span>Car Price Min (₹)</span>
+                <input id="st-price-min" type="number" min="0" placeholder="e.g. 1200" class="input" />
+              </label>
+              <label class="field">
+                <span>Car Price Max (₹)</span>
+                <input id="st-price-max" type="number" min="0" placeholder="e.g. 1600" class="input" />
+              </label>
+              <label class="field">
+                <span>Last Verified Date</span>
+                <input id="st-last-verified" type="date" class="input" />
+              </label>
+            </div>
+            <div class="grid-2" style="margin-top: 0.45rem;">
+              <label class="field">
+                <span>Registered / Booking Office Address</span>
+                <input id="st-reg-office" placeholder="If separate from physical plant" class="input" />
+              </label>
+              <label class="field">
+                <span>Operational Alert</span>
+                <input id="st-op-alert" placeholder="Public advisory note shown in More Details" class="input" />
+              </label>
+            </div>
+            <label class="check" style="margin-top: 0.45rem;">
+              <input type="checkbox" id="st-office-separated" /> Office &amp; physical testing plant are at separate locations
+            </label>
+          </div>
           <label class="check"><input type="checkbox" id="st-sponsored" /> Mark as Sponsored Listing (requires explicit badge)</label>
           <button type="submit" class="btn-primary">Save Station &amp; Schedule</button>
           <div id="st-msg" class="msg" hidden></div>
@@ -298,8 +383,82 @@ const stations = await queryAll<any>(
           <button type="submit" class="btn-secondary">Assign Station Staff</button>
           <div id="sf-msg" class="msg" hidden></div>
         </form>
+
+        <form id="tile-toggles-form" class="stack" style="margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid #e2e8f0;">
+          <h3>3. Closed Station Tile Display Toggles</h3>
+          <p class="hint">Control which optional fields appear on collapsed public station tiles before the customer clicks More Details.</p>
+          <label class="check"><input type="checkbox" id="tile-show-price" checked={tileShowPrice} /> Show Price / Approved Price Range on closed tiles</label>
+          <label class="check"><input type="checkbox" id="tile-show-vehicle-tag" checked={tileShowVehicleTag} /> Show Car / Truck Suitability tag on closed tiles</label>
+          <label class="check"><input type="checkbox" id="tile-show-licence-code" checked={tileShowLicenceCode} /> Show PESO Licence Code on closed tiles</label>
+          <label class="check"><input type="checkbox" id="tile-show-landmark" checked={tileShowLandmark} /> Show Highway Landmark on closed tiles</label>
+          <button type="submit" class="btn-secondary">Save Tile Display Settings</button>
+          <div id="tile-msg" class="msg" hidden></div>
+        </form>
       </section>
     </div>
+
+    <section class="card" style="margin-top: 1.5rem;" id="price-reports-section">
+      <h2>Consumer Price Reports Moderation ({priceReports.length})</h2>
+      <p class="hint">Approve verified customer-submitted price reports to surface them on public station tiles, or reject inaccurate submissions.</p>
+      {priceReports.length === 0 ? (
+        <p class="sub">No consumer price reports submitted yet.</p>
+      ) : (
+        <div class="table-wrap">
+          <table class="st-table">
+            <thead>
+              <tr>
+                <th>Station</th>
+                <th>Vehicle Class</th>
+                <th>Reported Price</th>
+                <th>Note</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {priceReports.map((rep) => (
+                <tr data-report-id={rep.id}>
+                  <td>
+                    <strong>{rep.station_name || rep.station_id}</strong>
+                    <div class="sub mono">{rep.station_id}</div>
+                  </td>
+                  <td>{rep.vehicle_class || 'CAR'}</td>
+                  <td>
+                    <strong>₹{rep.reported_price_inr}</strong>
+                    <div class="sub">{rep.includes_plate_cert === 1 ? 'Includes Plate/Cert' : rep.includes_plate_cert === 0 ? 'Excludes Plate/Cert' : 'Unspecified'}</div>
+                  </td>
+                  <td>{rep.reporter_note || '—'}</td>
+                  <td>
+                    <span class={`pill rep-status-${String(rep.status || 'PENDING').toLowerCase()}`}>{rep.status}</span>
+                    {rep.reviewed_by && <div class="sub">by {rep.reviewed_by}</div>}
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      class="link-btn mod-report-btn"
+                      data-report-id={rep.id}
+                      data-decision="APPROVED"
+                    >
+                      Approve
+                    </button>
+                    {' · '}
+                    <button
+                      type="button"
+                      class="link-btn mod-report-btn txt-danger"
+                      data-report-id={rep.id}
+                      data-decision="REJECTED"
+                    >
+                      Reject
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div id="rep-msg" class="msg" hidden style="margin-top: 0.75rem;"></div>
+    </section>
 
     <section class="card" style="margin-top: 1.5rem;">
       <h2>Registered Stations ({stations.length})</h2>
@@ -439,6 +598,18 @@ const stations = await queryAll<any>(
         setVal('st-hours-notes', s.operating_hours_notes);
         setVal('st-verification-notes', s.verification_notes);
         setVal('st-origins', s.embed_allowed_origins);
+        setVal('st-peso-doc-no', s.peso_doc_no);
+        setVal('st-corridor-zone', s.corridor_zone);
+        setVal('st-highway-landmark', s.highway_landmark);
+        setVal('st-trade-aliases', s.trade_aliases);
+        setVal('st-verification-badge', s.verification_badge || '');
+        setVal('st-partner-booking-mode', s.partner_booking_mode || 'NONE');
+        setVal('st-price-min', s.car_price_inr_min);
+        setVal('st-price-max', s.car_price_inr_max);
+        setVal('st-last-verified', s.last_verified_date);
+        setVal('st-reg-office', s.registered_or_booking_office);
+        setVal('st-op-alert', s.operational_alert);
+        setChk('st-office-separated', s.office_plant_separated);
         setChk('st-cars', s.supports_cars);
         setChk('st-trucks', s.supports_heavy_trucks_buses);
         setChk('st-peso-verified', s.peso_verified);
@@ -515,6 +686,18 @@ const stations = await queryAll<any>(
         quotas: customQuotas,
         maxCylinderLengthMm: numOrNull('st-max-len'),
         embedAllowedOrigins: val('st-origins') || null,
+        pesoDocNo: val('st-peso-doc-no') || null,
+        corridorZone: val('st-corridor-zone') || null,
+        highwayLandmark: val('st-highway-landmark') || null,
+        tradeAliases: val('st-trade-aliases') || null,
+        verificationBadge: (document.getElementById('st-verification-badge') as HTMLSelectElement | null)?.value || null,
+        partnerBookingMode: (document.getElementById('st-partner-booking-mode') as HTMLSelectElement | null)?.value || 'NONE',
+        carPriceInrMin: numOrNull('st-price-min'),
+        carPriceInrMax: numOrNull('st-price-max'),
+        lastVerifiedDate: val('st-last-verified') || null,
+        registeredOrBookingOffice: val('st-reg-office') || null,
+        operationalAlert: val('st-op-alert') || null,
+        officePlantSeparated: (document.getElementById('st-office-separated') as HTMLInputElement | null)?.checked ?? false,
         isSponsored: (document.getElementById('st-sponsored') as HTMLInputElement).checked,
       };
 
@@ -623,6 +806,62 @@ const stations = await queryAll<any>(
       } catch {
         inviteUrlInput.select();
       }
+    });
+
+    document.getElementById('tile-toggles-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const tileMsg = document.getElementById('tile-msg') as HTMLElement | null;
+      if (tileMsg) {
+        tileMsg.hidden = false;
+        tileMsg.className = 'msg';
+        tileMsg.textContent = 'Saving tile settings...';
+      }
+      const res = await fetch('/api/admin/platform-controls/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          tile_show_price: (document.getElementById('tile-show-price') as HTMLInputElement | null)?.checked ? 1 : 0,
+          tile_show_vehicle_tag: (document.getElementById('tile-show-vehicle-tag') as HTMLInputElement | null)?.checked ? 1 : 0,
+          tile_show_licence_code: (document.getElementById('tile-show-licence-code') as HTMLInputElement | null)?.checked ? 1 : 0,
+          tile_show_landmark: (document.getElementById('tile-show-landmark') as HTMLInputElement | null)?.checked ? 1 : 0,
+        }),
+      });
+      const json: any = await res.json().catch(() => ({}));
+      if (tileMsg) {
+        tileMsg.className = res.ok ? 'msg ok' : 'msg err';
+        tileMsg.textContent = res.ok ? 'Closed tile display settings saved.' : (json?.error?.message || 'Failed to save tile settings');
+      }
+    });
+
+    document.querySelectorAll('.mod-report-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const el = btn as HTMLButtonElement;
+        const reportId = el.dataset.reportId || '';
+        const decision = el.dataset.decision || '';
+        const repMsg = document.getElementById('rep-msg') as HTMLElement | null;
+        if (!reportId || !decision) return;
+        el.disabled = true;
+        try {
+          const res = await fetch('/api/admin/stations/', {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              action: 'MODERATE_PRICE_REPORT',
+              reportId,
+              decision,
+            }),
+          });
+          const json: any = await res.json().catch(() => ({}));
+          if (repMsg) {
+            repMsg.hidden = false;
+            repMsg.className = res.ok ? 'msg ok' : 'msg err';
+            repMsg.textContent = res.ok ? `Price report ${decision.toLowerCase()}. Refreshing...` : (json?.error?.message || 'Moderation failed');
+          }
+          if (res.ok) window.location.reload();
+        } finally {
+          el.disabled = false;
+        }
+      });
     });
   </script>
 

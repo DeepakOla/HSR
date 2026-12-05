@@ -13,9 +13,9 @@ describe('Milestone M6: UI/UX Redesign, Blog & Local SEO', () => {
       expect(css).toContain('--color-navy-700: #1e3a8a');
       expect(css).toContain('--color-steel-600: #2563eb');
 
-      // Action Amber/Orange
-      expect(css).toContain('--color-action: #ea580c');
-      expect(css).toContain('--color-action-hover: #c2410c');
+      // Action Amber/Orange (WCAG AA compliant)
+      expect(css).toContain('--color-action: #c2410c');
+      expect(css).toContain('--color-action-hover: #9a3412');
 
       // Touch target minimum (48px)
       expect(css).toContain('min-height: 48px');

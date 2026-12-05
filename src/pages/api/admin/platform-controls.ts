@@ -24,6 +24,10 @@ const platformUpdateSchema = z
     car_fee_label_hi: z.string().trim().min(2).max(160).optional(),
     truck_fee_label_en: z.string().trim().min(2).max(160).optional(),
     truck_fee_label_hi: z.string().trim().min(2).max(200).optional(),
+    tile_show_price: z.number().int().min(0).max(1).optional(),
+    tile_show_vehicle_tag: z.number().int().min(0).max(1).optional(),
+    tile_show_licence_code: z.number().int().min(0).max(1).optional(),
+    tile_show_landmark: z.number().int().min(0).max(1).optional(),
   })
   .strict();
 
@@ -180,6 +184,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
            car_fee_label_hi = COALESCE(?, car_fee_label_hi),
            truck_fee_label_en = COALESCE(?, truck_fee_label_en),
            truck_fee_label_hi = COALESCE(?, truck_fee_label_hi),
+           tile_show_price = COALESCE(?, tile_show_price),
+           tile_show_vehicle_tag = COALESCE(?, tile_show_vehicle_tag),
+           tile_show_licence_code = COALESCE(?, tile_show_licence_code),
+           tile_show_landmark = COALESCE(?, tile_show_landmark),
            updated_at = datetime('now')
        WHERE id = 1`
     )
@@ -200,7 +208,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       p.car_fee_label_en ?? null,
       p.car_fee_label_hi ?? null,
       p.truck_fee_label_en ?? null,
-      p.truck_fee_label_hi ?? null
+      p.truck_fee_label_hi ?? null,
+      p.tile_show_price ?? null,
+      p.tile_show_vehicle_tag ?? null,
+      p.tile_show_licence_code ?? null,
+      p.tile_show_landmark ?? null
     )
     .run();
 

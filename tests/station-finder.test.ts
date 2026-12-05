@@ -162,8 +162,8 @@ describe('StationFinder & fetchPublicStations', () => {
     expect(tsx).not.toContain('KA-01');
     expect(tsx).not.toContain('Bengaluru');
 
-    expect(css).toContain('var(--color-navy-800');
-    expect(css).toContain('var(--color-action');
+    expect(css).toContain('var(--hsr-brand-navy');
+    expect(css).toContain('var(--hsr-cta-primary');
     expect(css).toContain('var(--font-mono)');
     expect(css).toContain('html.dark');
   });

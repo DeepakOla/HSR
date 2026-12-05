@@ -2286,7 +2286,8 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     page,
   }) => {
     const weekday = getNextWeekdayIst(1);
-    await page.goto('/stations/');
+    await page.goto('/stations/', { waitUntil: 'networkidle' });
+    await page.locator('#hsr-more-filters-btn').click();
     await page.locator('#hsr-vehicle-select').selectOption('TRUCK');
     const card = page.locator(`.hsr-station-card[data-station-id="${E2E_STATIONS.ACTIVE}"]`);
     await expect(card).toBeVisible();

@@ -74,6 +74,21 @@ const stationUpsertSchema = z
     embedAllowedOrigins: z.string().trim().max(500).nullable().optional(),
     onboardingStatus: z.enum(['DRAFT', 'LISTED_UNCLAIMED', 'PARTNER_ACTIVE', 'PAUSED', 'SUSPENDED']).default('DRAFT'),
     isOwnedByHsr: z.boolean().default(false),
+    pesoDocNo: z.string().trim().max(80).nullable().optional(),
+    corridorZone: z.string().trim().max(120).nullable().optional(),
+    highwayLandmark: z.string().trim().max(200).nullable().optional(),
+    tradeAliases: z.string().trim().max(240).nullable().optional(),
+    verificationBadge: z
+      .enum(['VERIFIED_ACTIVE_2027_2028', 'RENEWAL_CHECK_REQUIRED', 'AUDIT_ALERT_UNLISTED_SEP2026'])
+      .nullable()
+      .optional(),
+    partnerBookingMode: z.enum(['NONE', 'QUOTA_SLOTS', 'FULL_CRM']).optional(),
+    officePlantSeparated: z.boolean().optional(),
+    registeredOrBookingOffice: z.string().trim().max(240).nullable().optional(),
+    operationalAlert: z.string().trim().max(300).nullable().optional(),
+    carPriceInrMin: z.number().int().min(0).max(100_000).nullable().optional(),
+    carPriceInrMax: z.number().int().min(0).max(100_000).nullable().optional(),
+    lastVerifiedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
     quotas: z.array(quotaItemSchema).optional(),
     seedDefaultWeekdayQuotas: z.boolean().optional(),
   })
@@ -91,8 +106,11 @@ const patchSchema = z
       'REVOKE_STAFF',
       'UPDATE_STAFF_PREFERENCES',
       'GENERATE_INVITE',
+      'MODERATE_PRICE_REPORT',
     ]),
     stationId: z.string().trim().min(2).max(64).optional(),
+    reportId: z.string().trim().min(4).max(120).optional(),
+    decision: z.enum(['APPROVED', 'REJECTED']).optional(),
     onboardingStatus: z.enum(['DRAFT', 'LISTED_UNCLAIMED', 'PARTNER_ACTIVE', 'PAUSED', 'SUSPENDED']).optional(),
     bookingCapacityMode: z.enum(['PREALLOCATED_HSR_QUOTA', 'LIVE_INVENTORY', 'MANUAL_APPROVAL']).optional(),
     pesoLicenseNo: z.string().trim().max(80).nullable().optional(),
@@ -140,7 +158,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
   if (!auth.ok) return auth.response;
 
   const db = getDb({ locals } as any);
-  const [stations, quotas, overrides, staffAccess, staffUsers] = await Promise.all([
+  const [stations, quotas, overrides, staffAccess, staffUsers, priceReports] = await Promise.all([
     queryAll(db, 'SELECT * FROM stations ORDER BY is_owned_by_hsr DESC, created_at ASC'),
     queryAll(db, 'SELECT * FROM station_weekday_quotas ORDER BY station_id, day_of_week, slot_start_time'),
     queryAll(db, 'SELECT * FROM station_date_overrides ORDER BY slot_date DESC LIMIT 100'),
@@ -152,9 +170,17 @@ export const GET: APIRoute = async ({ request, locals }) => {
        FROM staff_users
        ORDER BY id ASC`
     ),
+    queryAll(
+      db,
+      `SELECT r.*, s.name AS station_name
+       FROM station_price_reports r
+       LEFT JOIN stations s ON s.id = r.station_id
+       ORDER BY CASE WHEN r.status = 'PENDING' THEN 0 ELSE 1 END, r.created_at DESC
+       LIMIT 100`
+    ).catch(() => []),
   ]);
 
-  return jsonResponse({ stations, quotas, overrides, staffAccess, staffUsers });
+  return jsonResponse({ stations, quotas, overrides, staffAccess, staffUsers, priceReports });
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -225,8 +251,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
         car_station_tariff_inr, truck_station_tariff_per_cyl_inr, pricing_display_mode,
         booking_consent, google_maps_url, operating_hours_notes, verification_notes, peso_verified,
         fee_model, default_car_platform_fee_inr, default_truck_platform_fee_per_cyl_inr, default_truck_flat_platform_fee_inr,
-        is_sponsored, embed_allowed_origins, onboarding_status, is_owned_by_hsr, booking_capacity_mode, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        is_sponsored, embed_allowed_origins, onboarding_status, is_owned_by_hsr, booking_capacity_mode,
+        peso_doc_no, corridor_zone, highway_landmark, trade_aliases, verification_badge,
+        partner_booking_mode, office_plant_separated, registered_or_booking_office,
+        operational_alert, car_price_inr_min, car_price_inr_max, last_verified_date, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         legal_entity_name = excluded.legal_entity_name,
@@ -267,6 +296,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
         onboarding_status = excluded.onboarding_status,
         is_owned_by_hsr = excluded.is_owned_by_hsr,
         booking_capacity_mode = COALESCE(?, booking_capacity_mode),
+        peso_doc_no = COALESCE(excluded.peso_doc_no, peso_doc_no),
+        corridor_zone = COALESCE(excluded.corridor_zone, corridor_zone),
+        highway_landmark = COALESCE(excluded.highway_landmark, highway_landmark),
+        trade_aliases = COALESCE(excluded.trade_aliases, trade_aliases),
+        verification_badge = excluded.verification_badge,
+        partner_booking_mode = COALESCE(excluded.partner_booking_mode, partner_booking_mode),
+        office_plant_separated = excluded.office_plant_separated,
+        registered_or_booking_office = excluded.registered_or_booking_office,
+        operational_alert = excluded.operational_alert,
+        car_price_inr_min = excluded.car_price_inr_min,
+        car_price_inr_max = excluded.car_price_inr_max,
+        last_verified_date = COALESCE(excluded.last_verified_date, last_verified_date),
         updated_at = datetime('now')`
     )
     .bind(
@@ -310,6 +351,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
       s.onboardingStatus,
       s.isOwnedByHsr ? 1 : 0,
       s.bookingCapacityMode ?? 'PREALLOCATED_HSR_QUOTA',
+      s.pesoDocNo ?? null,
+      s.corridorZone ?? null,
+      s.highwayLandmark ?? null,
+      s.tradeAliases ?? null,
+      s.verificationBadge ?? null,
+      s.partnerBookingMode ?? (s.onboardingStatus === 'PARTNER_ACTIVE' ? 'QUOTA_SLOTS' : 'NONE'),
+      s.officePlantSeparated ? 1 : 0,
+      s.registeredOrBookingOffice ?? null,
+      s.operationalAlert ?? null,
+      s.carPriceInrMin ?? null,
+      s.carPriceInrMax ?? null,
+      s.lastVerifiedDate ?? null,
       s.bookingCapacityMode ?? null
     )
     .run();
@@ -413,6 +466,34 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
 
   const p = parsed.data;
   const db = getDb({ locals } as any);
+
+  if (p.action === 'MODERATE_PRICE_REPORT') {
+    if (!p.reportId || !p.decision) {
+      return errorResponse('reportId and decision are required', 400, 'VALIDATION_ERROR');
+    }
+    const existingReport = await db
+      .prepare('SELECT id FROM station_price_reports WHERE id = ?')
+      .bind(p.reportId)
+      .first<{ id: string }>();
+    if (!existingReport) {
+      return errorResponse('Price report not found', 404, 'NOT_FOUND');
+    }
+    await db
+      .prepare(
+        `UPDATE station_price_reports
+         SET status = ?,
+             reviewed_by = ?,
+             reviewed_at = datetime('now')
+         WHERE id = ?`
+      )
+      .bind(p.decision, auth.staff.email, p.reportId)
+      .run();
+    return jsonResponse({ updated: true, reportId: p.reportId, status: p.decision });
+  }
+
+  if (p.action !== 'UPDATE_STAFF_PREFERENCES' && !p.stationId) {
+    return errorResponse('stationId is required for this action', 400, 'VALIDATION_ERROR');
+  }
 
   if (p.action === 'UPDATE_STAFF_PREFERENCES') {
     if (!p.staffUserId && !p.staffEmailOrPhone) {

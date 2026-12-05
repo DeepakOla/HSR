@@ -443,13 +443,13 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
 
   <style>
     .partner-wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.25rem; }
-    .partner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1.25rem; }
+    .partner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1.25rem; align-items: start; }
     .partner-team-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; align-items: center; }
-    .arrival-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; }
-    .arrival-day-card { border: 1px solid #cbd5e1; border-radius: 10px; padding: 0.7rem 0.85rem; background: #f8fafc; }
-    .arrival-day-card.has-pending { border-color: #ea580c; background: #fff7ed; }
-    .arrival-day-date { font-size: 0.78rem; font-weight: 800; color: #0a1128; }
-    .arrival-day-count { font-size: 1rem; font-weight: 800; color: #0284c7; margin: 0.25rem 0; }
-    .arrival-day-meta { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.75rem; color: #475569; }
+    .arrival-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; align-items: start; }
+    .arrival-day-card { border: 1px solid var(--hsr-border-card, #cbd5e1); border-radius: 10px; padding: 0.7rem 0.85rem; background: var(--hsr-surface-subtle, #f8fafc); }
+    .arrival-day-card.has-pending { border-color: var(--hsr-cta-primary, #ea580c); background: var(--hsr-status-amber-bg, #fff7ed); }
+    .arrival-day-date { font-size: 0.78rem; font-weight: 800; color: var(--hsr-brand-navy, #0f172a); }
+    .arrival-day-count { font-size: 1rem; font-weight: 800; color: var(--hsr-brand-green, #00875a); margin: 0.25rem 0; }
+    .arrival-day-meta { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.75rem; color: var(--text-muted, #475569); }
   </style>
 </AdminLayout>
