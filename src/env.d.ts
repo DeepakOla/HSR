@@ -13,7 +13,6 @@ interface Env {
   WHATSAPP_ACCESS_TOKEN?: string;
   WHATSAPP_PHONE_NUMBER_ID?: string;
   WHATSAPP_TEMPLATE_NAME?: string;
-  META_WA_ACCESS_TOKEN?: string;
   META_WA_PHONE_NUMBER_ID?: string;
   SMS_GATEWAY_URL?: string;
   SMS_API_KEY?: string;

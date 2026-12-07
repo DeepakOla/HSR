@@ -28,13 +28,21 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     await waitForIslandHydration(page, '#station-finder');
     const finder = page.locator('#station-finder');
 
+    await expect(finder.locator('.hsr-finder-wrap[data-hydrated="true"]')).toBeVisible({ timeout: 15_000 });
     const activeCard = finder.locator(`.hsr-station-card[data-station-id="${E2E_STATIONS.ACTIVE}"]`);
     await expect(activeCard).toBeVisible({ timeout: 15_000 });
     const activeTrigger = activeCard.locator('.hsr-station-trigger');
     if ((await activeTrigger.getAttribute('aria-expanded')) !== 'true') {
       await activeTrigger.click();
     }
-    await activeCard.getByRole('button', { name: /Book Slot/i }).click();
+    await expect(activeTrigger).toHaveAttribute('aria-expanded', 'true');
+    if ((page.viewportSize()?.width ?? 1280) >= 1024) {
+      const detailDrawer = page.locator('#hsr-station-detail-drawer');
+      await expect(detailDrawer).toBeVisible();
+      await detailDrawer.getByRole('button', { name: /Book Slot/i }).click();
+    } else {
+      await activeCard.getByRole('button', { name: /Book Slot/i }).click();
+    }
 
     const sheet = page.locator('.hsr-booking-sheet');
     await expect(sheet).toBeVisible();
@@ -119,12 +127,9 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     await waitForIslandHydration(page, '#station-finder');
     const finder = page.locator('#station-finder');
 
+    await expect(finder.locator('.hsr-finder-wrap[data-hydrated="true"]')).toBeVisible({ timeout: 15_000 });
     const zeroCard = finder.locator(`.hsr-station-card[data-station-id="${E2E_STATIONS.ZERO_FEE}"]`);
     await expect(zeroCard).toBeVisible({ timeout: 15_000 });
-    const zeroTrigger = zeroCard.locator('.hsr-station-trigger');
-    if ((await zeroTrigger.getAttribute('aria-expanded')) !== 'true') {
-      await zeroTrigger.click();
-    }
     await zeroCard.getByRole('button', { name: /Book Slot/i }).click();
 
     const sheet = page.locator('.hsr-booking-sheet');

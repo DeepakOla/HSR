@@ -21,7 +21,7 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
     expect(homeContent).toContain('Shantipath CNG Station');
 
     // Marketplace station search instead of hardcoded own-station tariffs or permanent demand form
-    expect(homeContent).toContain('Search Verified CNG Testing Centres');
+    expect(homeContent).toContain('Search Verified CNG Hydrotesting Centres');
     expect(homeContent).not.toContain('id="home-demand-form"');
 
     const stationsPage = await fs.readFile('src/pages/stations/index.astro', 'utf-8');

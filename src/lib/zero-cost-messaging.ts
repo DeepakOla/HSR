@@ -68,17 +68,17 @@ export function generateDirectTelLink(phone: string): string {
   return `tel:${cleanPhone}`;
 }
 
+function resolveWhatsAppAccessToken(env?: Partial<Env>): string {
+  return isConfiguredSecret(env?.WHATSAPP_ACCESS_TOKEN) ? env.WHATSAPP_ACCESS_TOKEN.trim() : '';
+}
+
 export async function dispatchWhatsAppNotification(
   settings: BusinessSettings,
   payload: WhatsAppMessagePayload,
   env?: Partial<Env>
 ): Promise<{ success: boolean; mode: 'STANDARD' | 'CLOUD_API'; link?: string; messageId?: string; error?: string }> {
   const cleanTo = payload.toPhoneE164.replace(/[^0-9]/g, '');
-  const accessToken = isConfiguredSecret(env?.WHATSAPP_ACCESS_TOKEN)
-    ? env.WHATSAPP_ACCESS_TOKEN.trim()
-    : isConfiguredSecret(env?.META_WA_ACCESS_TOKEN)
-      ? env.META_WA_ACCESS_TOKEN.trim()
-      : '';
+  const accessToken = resolveWhatsAppAccessToken(env);
   const phoneNumberId = (
     env?.WHATSAPP_PHONE_NUMBER_ID ||
     env?.META_WA_PHONE_NUMBER_ID ||
@@ -169,11 +169,7 @@ export function buildWhatsAppDeepLinks(params: {
 }
 
 export async function sendMetaFreeServiceReply(env: Partial<Env> | undefined, toDigits: string, text: string): Promise<boolean> {
-  const token = isConfiguredSecret(env?.WHATSAPP_ACCESS_TOKEN)
-    ? env.WHATSAPP_ACCESS_TOKEN.trim()
-    : isConfiguredSecret(env?.META_WA_ACCESS_TOKEN)
-      ? env.META_WA_ACCESS_TOKEN.trim()
-      : '';
+  const token = resolveWhatsAppAccessToken(env);
   const phoneId = (env?.WHATSAPP_PHONE_NUMBER_ID || env?.META_WA_PHONE_NUMBER_ID || '').trim();
   if (!token || !phoneId) return false;
   try {
@@ -337,7 +333,7 @@ export async function dispatchOtpChallenge(
   const messageText = `Your HSR CNG Hydrotesting verification OTP is ${code}. Valid for 10 minutes. Do not share with anyone.`;
 
   const hasWaSecrets =
-    (isConfiguredSecret(env?.WHATSAPP_ACCESS_TOKEN) || isConfiguredSecret(env?.META_WA_ACCESS_TOKEN)) &&
+    Boolean(resolveWhatsAppAccessToken(env)) &&
     Boolean((env?.WHATSAPP_PHONE_NUMBER_ID || env?.META_WA_PHONE_NUMBER_ID || '').trim());
 
   // 1. WhatsApp via Meta Cloud API when configured

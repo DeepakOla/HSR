@@ -3,7 +3,7 @@ import type { D1PreparedStatement } from '@cloudflare/workers-types';
 import { extractAuditIp, prepareAuditLogStatement } from '../../../../lib/audit';
 import { assertStationAccess, getStaffContext } from '../../../../lib/auth';
 import { queryAll } from '../../../../lib/db';
-import { calculateNextRetestDate, isValidIsoDate, todayInIndia } from '../../../../lib/expiry';
+import { calculateNextRetestDate, isValidIsoDate } from '../../../../lib/expiry';
 import { jsonResponse, errorResponse, normalizeVehicleRegistration } from '../../../../lib/utils';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
 import { validateOrigin } from '../../../../lib/security';
@@ -99,34 +99,10 @@ function toIstIsoDate(input: string): string | null {
   }).format(new Date(ms));
 }
 
-function parseTestedTimestamp(rawInput: string | null | undefined): { ok: true; testedDateIst: string; testedAtIso: string } | { ok: false } {
+function isValidOptionalTestedAt(rawInput: string | null | undefined): boolean {
   const trimmed = (rawInput || '').trim();
-  if (!trimmed) {
-    const now = new Date();
-    return {
-      ok: true,
-      testedDateIst: toIstIsoDate(now.toISOString()) || todayInIndia(),
-      testedAtIso: now.toISOString(),
-    };
-  }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    if (!isValidIsoDate(trimmed)) return { ok: false };
-    return {
-      ok: true,
-      testedDateIst: trimmed,
-      testedAtIso: `${trimmed}T12:00:00Z`,
-    };
-  }
-  const ms = Date.parse(trimmed);
-  if (!Number.isFinite(ms)) return { ok: false };
-  const dt = new Date(ms);
-  const istDate = toIstIsoDate(dt.toISOString());
-  if (!istDate) return { ok: false };
-  return {
-    ok: true,
-    testedDateIst: istDate,
-    testedAtIso: dt.toISOString(),
-  };
+  if (!trimmed) return true;
+  return toIstIsoDate(trimmed) !== null;
 }
 
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -206,8 +182,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    const testedAtParsed = parseTestedTimestamp(rawTestedAt);
-    if (!testedAtParsed.ok) {
+    if (!isValidOptionalTestedAt(rawTestedAt)) {
       return errorResponse('Invalid testedAt date/timestamp format', 400, 'INVALID_TESTED_AT');
     }
 
@@ -285,14 +260,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
       id: string;
       cylinder_id: string;
       test_outcome: 'PASS' | 'FAIL_CONDEMNED';
-      tested_at: string;
+      tested_at: string | null;
       retest_due_date: string | null;
-      manufacturer: string | null;
     }>(
       env.DB,
-      `SELECT ctr.id, ctr.cylinder_id, ctr.test_outcome, ctr.tested_at, ctr.retest_due_date, c.manufacturer
+      `SELECT ctr.id, ctr.cylinder_id, ctr.test_outcome, ctr.tested_at, ctr.retest_due_date
        FROM cylinder_test_records ctr
-       LEFT JOIN cylinders c ON c.id = ctr.cylinder_id
        WHERE ctr.booking_id = ? OR ctr.booking_id = ?
        ORDER BY ctr.tested_at DESC, ctr.rowid DESC`,
       [canonicalBookingId, bookingCodeAlias]
@@ -308,7 +281,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       ? Math.max(1, Number(hsrBooking.required_cylinders || 1))
       : Math.max(1, Number(stationBooking!.booked_cylinder_count || 1));
 
-    // Enforce server-side test outcome integrity before any R2 write on final release
+    let authoritativeTestedDateIst: string | null = null;
+    let authoritativeRecordId: string | null = null;
+
+    // Enforce genuine server-persisted test outcome & test date integrity before any R2 write on final release
     if (docType === 'PESO_CERTIFICATE_PDF') {
       if (hsrBooking?.testing_status === 'FAIL_CONDEMNED' || failRecords.length > 0) {
         return errorResponse(
@@ -318,32 +294,46 @@ export const POST: APIRoute = async ({ request, locals }) => {
         );
       }
 
-      if (hsrBooking) {
-        if (passRecords.length === 0) {
-          return errorResponse(
-            'Verified server-side PASS cylinder_test_records entry is required before PESO certificate release.',
-            409,
-            'TEST_PASS_REQUIRED'
-          );
-        }
-        if (passRecords.length < requiredCylinders) {
-          return errorResponse(
-            `All ${requiredCylinders} scheduled cylinders must pass before PESO certificate release (${passRecords.length} passed).`,
-            409,
-            'INCOMPLETE_TEST_RECORDS'
-          );
-        }
-      } else if (
-        stationBooking &&
-        existingRecords.some((r) => r.manufacturer !== 'PESO_PARTNER') &&
-        passRecords.length < requiredCylinders
-      ) {
+      if (passRecords.length === 0) {
         return errorResponse(
-          `All ${requiredCylinders} scheduled cylinders must pass before PESO certificate release (${passRecords.length} passed).`,
+          'Verified server-side PASS cylinder_test_records entry is required before PESO certificate release.',
+          409,
+          'TEST_PASS_REQUIRED'
+        );
+      }
+
+      if (requestedRecordId && !passRecords.some((r) => r.id === requestedRecordId)) {
+        return errorResponse(
+          'Selected cylinder test record did not pass inspection and cannot authorize release.',
+          409,
+          'TEST_PASS_REQUIRED'
+        );
+      }
+
+      const distinctPassCylinders = new Set(passRecords.map((r) => r.cylinder_id).filter(Boolean)).size;
+      if (passRecords.length < requiredCylinders || distinctPassCylinders < requiredCylinders) {
+        return errorResponse(
+          `All ${requiredCylinders} scheduled cylinders must have verified PASS test records before PESO certificate release (${distinctPassCylinders} passed).`,
           409,
           'INCOMPLETE_TEST_RECORDS'
         );
       }
+
+      const authoritativeRecord = requestedRecordId
+        ? passRecords.find((r) => r.id === requestedRecordId)!
+        : passRecords[0];
+      const hasMissingOrInvalidRecordDate = passRecords.some((r) => !r.tested_at || !toIstIsoDate(r.tested_at));
+      const parsedAuthDate = authoritativeRecord?.tested_at ? toIstIsoDate(authoritativeRecord.tested_at) : null;
+      if (!parsedAuthDate || hasMissingOrInvalidRecordDate) {
+        return errorResponse(
+          'Valid actual test date/timestamp (tested_at) on persisted PASS test records is required before PESO certificate release.',
+          409,
+          'MISSING_TEST_DATE'
+        );
+      }
+
+      authoritativeTestedDateIst = parsedAuthDate;
+      authoritativeRecordId = authoritativeRecord.id;
     }
 
     const maxBytes = Number(env.R2_MAX_EVIDENCE_BYTES ?? '1048576');
@@ -531,14 +521,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    // Final release path (PESO_CERTIFICATE_PDF with verified PASS outcome)
-    const authoritativeTestedDateIst =
-      passRecords.length > 0
-        ? toIstIsoDate(passRecords[0].tested_at) || testedAtParsed.testedDateIst
-        : testedAtParsed.testedDateIst;
-    const nextDueDate = calculateNextRetestDate(authoritativeTestedDateIst);
-
-    let linkedTestRecordId: string | null = requestedRecordId || passRecords[0]?.id || null;
+    // Final release path (PESO_CERTIFICATE_PDF with verified PASS records & server tested_at)
+    const releaseTestedDateIst = authoritativeTestedDateIst!;
+    const nextDueDate = calculateNextRetestDate(releaseTestedDateIst);
+    const linkedTestRecordId = authoritativeRecordId!;
 
     if (stationBooking) {
       let normalizedReg = '';
@@ -563,71 +549,39 @@ export const POST: APIRoute = async ({ request, locals }) => {
         );
       }
 
-      if (existingRecords.length === 0) {
-        const cylId = `cyl_${crypto.randomUUID()}`;
-        const newTestRecordId = `ctr_${crypto.randomUUID()}`;
-        linkedTestRecordId = newTestRecordId;
+      batchStmts.push(
+        env.DB.prepare(
+          `UPDATE cylinder_test_records
+           SET peso_certificate_number = ?,
+               retest_due_date = ?,
+               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+           WHERE (booking_id = ? OR booking_id = ?) AND test_outcome = 'PASS'`
+        ).bind(pesoCertNo, nextDueDate, canonicalBookingId, bookingCodeAlias)
+      );
 
-        batchStmts.push(
-          env.DB.prepare(
-            `INSERT OR IGNORE INTO cylinders (
-              id, vehicle_id, serial_number, manufacturer, country_of_origin,
-              test_pressure_bar, current_status, peso_filling_permission_no, last_tested_at, next_retest_due_date
-            ) VALUES (
-              ?,
-              COALESCE(CAST(? AS TEXT), (SELECT CAST(id AS TEXT) FROM vehicles WHERE registration_normalized = ? LIMIT 1)),
-              ?, 'PESO_PARTNER', 'INDIA',
-              300.0, 'ACTIVE', ?, ?, ?
-            )`
-          ).bind(
-            cylId,
-            stationBooking.vehicle_id,
-            normalizedReg,
-            stationBooking.id,
-            pesoCertNo,
-            authoritativeTestedDateIst,
-            nextDueDate
-          )
-        );
-
-        batchStmts.push(
-          env.DB.prepare(
-            `INSERT INTO cylinder_test_records (
-              id, booking_id, cylinder_id, hydro_rig_id, tested_by_staff_id, approved_by_staff_id,
-              visual_check, thread_check, internal_check, valve_check,
-              observed_weight_kg, weight_loss_pct, min_wall_thickness_mm, max_wall_thickness_mm, base_thickness_mm,
-              applied_test_pressure_bar, total_expansion_cc, permanent_expansion_cc, permanent_expansion_pct,
-              internal_drying_done, neck_stamping_done, test_outcome, peso_certificate_number, retest_due_date, tested_at
-            ) VALUES (
-              ?, ?, (SELECT id FROM cylinders WHERE manufacturer = 'PESO_PARTNER' AND serial_number = ? LIMIT 1),
-              NULL, ?, ?,
-              'SATISFACTORY', 'SATISFACTORY', 'SATISFACTORY', 'SATISFACTORY',
-              50.0, 0.0, 3.5, 3.5, 3.5,
-              300.0, 100.0, 0.0, 0.0,
-              1, 1, 'PASS', ?, ?, ?
-            )`
-          ).bind(
-            newTestRecordId,
-            canonicalBookingId,
-            stationBooking.id,
-            staffActorId,
-            staffActorId,
-            pesoCertNo,
-            nextDueDate,
-            testedAtParsed.testedAtIso
-          )
-        );
-      } else {
-        batchStmts.push(
-          env.DB.prepare(
-            `UPDATE cylinder_test_records
-             SET peso_certificate_number = ?,
-                 retest_due_date = ?,
-                 updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-             WHERE (booking_id = ? OR booking_id = ?) AND test_outcome = 'PASS'`
-          ).bind(pesoCertNo, nextDueDate, canonicalBookingId, bookingCodeAlias)
-        );
-      }
+      batchStmts.push(
+        env.DB.prepare(
+          `UPDATE cylinders
+           SET vehicle_id = COALESCE(vehicle_id, CAST(? AS TEXT), (SELECT CAST(id AS TEXT) FROM vehicles WHERE registration_normalized = ? LIMIT 1)),
+               current_status = 'ACTIVE',
+               peso_filling_permission_no = COALESCE(peso_filling_permission_no, ?),
+               last_tested_at = ?,
+               next_retest_due_date = ?,
+               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+           WHERE id IN (
+             SELECT cylinder_id FROM cylinder_test_records
+             WHERE (booking_id = ? OR booking_id = ?) AND test_outcome = 'PASS'
+           )`
+        ).bind(
+          stationBooking.vehicle_id,
+          normalizedReg,
+          pesoCertNo,
+          releaseTestedDateIst,
+          nextDueDate,
+          canonicalBookingId,
+          bookingCodeAlias
+        )
+      );
 
       batchStmts.push(
         env.DB.prepare(
@@ -665,7 +619,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
                  next_test_due_date = ?,
                  updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
              WHERE id = ?`
-          ).bind(authoritativeTestedDateIst, nextDueDate, stationBooking.vehicle_id)
+          ).bind(releaseTestedDateIst, nextDueDate, stationBooking.vehicle_id)
         );
       } else if (normalizedReg) {
         batchStmts.push(
@@ -675,7 +629,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
                  next_test_due_date = ?,
                  updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
              WHERE registration_normalized = ?`
-          ).bind(authoritativeTestedDateIst, nextDueDate, normalizedReg)
+          ).bind(releaseTestedDateIst, nextDueDate, normalizedReg)
         );
       }
     } else if (hsrBooking) {
@@ -726,7 +680,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
                  next_test_due_date = ?,
                  updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
              WHERE id = ?`
-          ).bind(authoritativeTestedDateIst, nextDueDate, hsrBooking.vehicle_id)
+          ).bind(releaseTestedDateIst, nextDueDate, hsrBooking.vehicle_id)
         );
       }
     }
@@ -760,7 +714,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           cylinderTestRecordId: linkedTestRecordId,
           stationId,
           pesoCertificateNumber: pesoCertNo,
-          testedDateIst: authoritativeTestedDateIst,
+          testedDateIst: releaseTestedDateIst,
           nextDueDate,
           bookingStatus: 'COMPLETED',
           testingStatus: 'RELEASED',
@@ -790,7 +744,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         r2Uploaded,
         fileSizeBytes,
         pesoCertificateNumber: pesoCertNo,
-        testedDateIst: authoritativeTestedDateIst,
+        testedDateIst: releaseTestedDateIst,
         nextDueDate,
         bookingStatus: 'COMPLETED',
         testingStatus: 'RELEASED',

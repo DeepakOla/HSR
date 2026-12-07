@@ -434,13 +434,24 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
     page,
   }) => {
     await page.goto('/stations/');
+    await expect(page.locator('.hsr-finder-wrap[data-hydrated="true"]')).toBeVisible({ timeout: 15_000 });
     const card = page.locator(`.st-card:has(a[href="/book/${E2E_STATIONS.ACTIVE}/"])`);
     await expect(card).toBeVisible();
     await expect(card.locator('.sp-badge')).toContainText('Sponsored');
-    await expect(card).toContainText('A/G/NC/HN/E2E/01');
     await expect(card).toContainText('₹1800');
 
-    await card.locator(`a[href="/book/${E2E_STATIONS.ACTIVE}/"]`).click();
+    const trigger = card.locator('.hsr-station-trigger');
+    await trigger.click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    if ((page.viewportSize()?.width ?? 1280) >= 1024) {
+      const detailDrawer = page.locator('#hsr-station-detail-drawer');
+      await expect(detailDrawer).toBeVisible();
+      await expect(detailDrawer).toContainText('A/G/NC/HN/E2E/01');
+      await detailDrawer.locator(`a[href="/book/${E2E_STATIONS.ACTIVE}/"]`).click();
+    } else {
+      await expect(card).toContainText('A/G/NC/HN/E2E/01');
+      await card.locator(`a[href="/book/${E2E_STATIONS.ACTIVE}/"]`).click();
+    }
     await page.waitForURL(new RegExp(`/book/${E2E_STATIONS.ACTIVE}/`));
   });
 
@@ -2307,14 +2318,22 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     await page.goto('/stations/', { waitUntil: 'networkidle' });
     await page.locator('#hsr-more-filters-btn').click();
     await page.locator('#hsr-vehicle-select').selectOption('TRUCK');
+    await expect(page.locator('.hsr-finder-wrap[data-hydrated="true"]')).toBeVisible({ timeout: 15_000 });
     const card = page.locator(`.hsr-station-card[data-station-id="${E2E_STATIONS.ACTIVE}"]`);
     await expect(card).toBeVisible();
     const trigger = card.locator('.hsr-station-trigger');
     if ((await trigger.getAttribute('aria-expanded')) !== 'true') {
       await trigger.click();
     }
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
 
-    await card.locator(`a[href="/stations/${E2E_STATIONS.ACTIVE}/"]`).first().click();
+    if ((page.viewportSize()?.width ?? 1280) >= 1024) {
+      const detailDrawer = page.locator('#hsr-station-detail-drawer');
+      await expect(detailDrawer).toBeVisible();
+      await detailDrawer.locator(`a[href="/stations/${E2E_STATIONS.ACTIVE}/"]`).first().click();
+    } else {
+      await card.locator(`a[href="/stations/${E2E_STATIONS.ACTIVE}/"]`).first().click();
+    }
     await page.waitForURL(new RegExp(`/stations/${E2E_STATIONS.ACTIVE}/`));
     await page.locator(`a[href="/book/${E2E_STATIONS.ACTIVE}/"]`).click();
     await page.waitForURL(new RegExp(`/book/${E2E_STATIONS.ACTIVE}/`));

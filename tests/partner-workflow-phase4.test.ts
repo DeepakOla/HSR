@@ -18,6 +18,7 @@ import { sha256 } from '../src/lib/utils';
 import { onRequest as middlewareOnRequest } from '../src/middleware';
 import { POST as manualBookingsPost } from '../src/pages/api/admin/manual-bookings';
 import { POST as staffCertUploadPost } from '../src/pages/api/staff/certificates/upload';
+import { POST as staffReadingsPost } from '../src/pages/api/staff/testing/readings';
 import { POST as staffPaymentsPost } from '../src/pages/api/staff/payments';
 import { GET as adminConciergeGet, POST as adminConciergePost } from '../src/pages/api/admin/concierge';
 import { GET as adminDocumentsGet } from '../src/pages/api/admin/documents';
@@ -1694,6 +1695,48 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
     const confirmedBooking = ((await walkInRes.json()) as any).data;
     expect(confirmedBooking.status).toBe('CONFIRMED');
 
+    // Without genuine PASS cylinder_test_records, final release is blocked cleanly (no synthetic PASS creation)
+    const blockedNoReadingsRes = await staffCertUploadPost({
+      request: new Request('https://hsr.example/api/staff/certificates/upload/', {
+        method: 'POST',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          bookingId: confirmedBooking.bookingId,
+          pesoCertificateNumber: 'PESO-SB-CONF-001',
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(blockedNoReadingsRes.status).toBe(409);
+    expect(((await blockedNoReadingsRes.json()) as any).error?.code).toBe('TEST_PASS_REQUIRED');
+
+    // Record genuine PASS readings first, then upload certificate to complete booking
+    const readPassRes = await staffReadingsPost({
+      request: new Request('https://hsr.example/api/staff/testing/readings/', {
+        method: 'POST',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          bookingId: confirmedBooking.bookingId,
+          serialNumber: 'SB-CONF-CYL-1',
+          manufacturer: 'EKC',
+          visualCheck: 'SATISFACTORY',
+          threadCheck: 'SATISFACTORY',
+          internalCheck: 'SATISFACTORY',
+          valveCheck: 'SATISFACTORY',
+          originalTareWeightKg: 60.0,
+          observedWeightKg: 59.8,
+          minWallThicknessMm: 3.5,
+          maxWallThicknessMm: 3.7,
+          totalExpansionCc: 350,
+          permanentExpansionCc: 8,
+          internalDryingDone: true,
+          neckStampingDone: true,
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(readPassRes.status).toBe(200);
+
     const certRes = await staffCertUploadPost({
       request: new Request('https://hsr.example/api/staff/certificates/upload/', {
         method: 'POST',
@@ -2954,10 +2997,11 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
   });
 
   it('enforces G.S.R. 789(E) disclosures, dynamic fee/refund copy (no false ₹250 when fee is 0), QR/UTR flow, and /booking-status/[token] station tracking', async () => {
-    const [sheetSrc, bookStationSrc, trackerSrc, finderSrc] = await Promise.all([
+    const [sheetSrc, bookStationSrc, trackerSrc, trackerLibSrc, finderSrc] = await Promise.all([
       fs.readFile('src/components/stations/BookingBottomSheet.tsx', 'utf8'),
       fs.readFile('src/pages/book/[station].astro', 'utf8'),
       fs.readFile('src/pages/booking-status/[token].astro', 'utf8'),
+      fs.readFile('src/lib/booking-status.ts', 'utf8'),
       fs.readFile('src/components/stations/StationFinder.tsx', 'utf8'),
     ]);
 
@@ -2979,9 +3023,11 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
     expect(bookStationSrc).toContain('hasPaidTruckFee');
     expect(bookStationSrc).not.toContain('data-noshow={platform?.truck_noshow_station_share_inr ?? 250}');
 
-    // booking-status/[token].astro supports station_bookings securely by status_token_hash
-    expect(trackerSrc).toContain('FROM station_bookings');
-    expect(trackerSrc).toContain('status_token_hash');
+    // booking-status/[token].astro supports station_bookings securely by status_token_hash via booking-status.ts
+    expect(trackerSrc).toContain('lookupBookingStatusByToken');
+    expect(trackerLibSrc).toContain('FROM station_bookings');
+    expect(trackerLibSrc).toContain('status_token_hash');
+    expect(trackerLibSrc).not.toContain('OR b.booking_code =');
 
     // StationFinder removes dead disabled TWIN_CAR option from vehicle filter
     expect(finderSrc).not.toContain('<option value="TWIN_CAR" disabled>');

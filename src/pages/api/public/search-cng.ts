@@ -477,12 +477,11 @@ export const GET: APIRoute = async ({ url, locals }) => {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (/D1 binding DB is missing/i.test(msg)) {
-      // Return empty list honestly when DB binding is absent
-      liveStations = [];
-    } else {
-      console.error('[search-cng] D1 query failed:', err);
-      return errorResponse('Unable to load testing stations right now', 500, 'DB_ERROR');
+      console.error('[search-cng] D1 binding unavailable:', err);
+      return errorResponse('Station search database unavailable', 503, 'DB_UNAVAILABLE');
     }
+    console.error('[search-cng] D1 query failed:', err);
+    return errorResponse('Unable to load testing stations right now', 500, 'DB_ERROR');
   }
 
   let originLat: number;
