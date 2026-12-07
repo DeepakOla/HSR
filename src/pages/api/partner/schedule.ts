@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
-import { assertStationAccess, getStaffContext, hashStaffPassword, requireStationScope } from '../../../lib/auth';
+import { assertStationAccess, getStaffContext, hashStaffPassword, requireStationScope, validateStaffCredentialPolicy } from '../../../lib/auth';
+import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
 import { getDb, queryAll } from '../../../lib/db';
 import { todayInIndia } from '../../../lib/expiry';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
@@ -39,7 +40,7 @@ const partnerPostSchema = z.discriminatedUnion('action', [
     action: z.literal('UPSERT_STAFF'),
     stationId: z.string().trim().min(2).max(64),
     email: z.string().trim().email().max(160),
-    pin: z.string().min(4).max(64).optional(),
+    pin: z.string().max(64).optional(),
     stationRole: z.enum(['STATION_OPERATOR', 'STATION_OWNER']).default('STATION_OPERATOR'),
   }),
   z.object({
@@ -220,27 +221,44 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const db = getDb({ locals } as any);
 
   if (data.action === 'UPSERT_OVERRIDE') {
-    await db
-      .prepare(
-        `INSERT INTO station_date_overrides (
-          station_id, slot_date, slot_code, is_closed, override_max_vehicles, override_max_cylinders, reason
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(station_id, slot_date, slot_code) DO UPDATE SET
-          is_closed = excluded.is_closed,
-          override_max_vehicles = excluded.override_max_vehicles,
-          override_max_cylinders = excluded.override_max_cylinders,
-          reason = excluded.reason`
-      )
-      .bind(
-        targetStationId,
-        data.slotDate,
-        data.slotCode,
-        data.isClosed ? 1 : 0,
-        data.overrideMaxVehicles ?? null,
-        data.overrideMaxCylinders ?? null,
-        data.reason ?? null
-      )
-      .run();
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO station_date_overrides (
+            station_id, slot_date, slot_code, is_closed, override_max_vehicles, override_max_cylinders, reason
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(station_id, slot_date, slot_code) DO UPDATE SET
+            is_closed = excluded.is_closed,
+            override_max_vehicles = excluded.override_max_vehicles,
+            override_max_cylinders = excluded.override_max_cylinders,
+            reason = excluded.reason`
+        )
+        .bind(
+          targetStationId,
+          data.slotDate,
+          data.slotCode,
+          data.isClosed ? 1 : 0,
+          data.overrideMaxVehicles ?? null,
+          data.overrideMaxCylinders ?? null,
+          data.reason ?? null
+        ),
+      prepareAuditLogStatement(db, {
+        actorType: scoped.staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+        actorId: String(scoped.staff.id),
+        actionName: 'PARTNER_OVERRIDE_UPSERTED',
+        entityTable: 'station_date_overrides',
+        entityId: `${targetStationId}:${data.slotDate}:${data.slotCode}`,
+        after: {
+          stationId: targetStationId,
+          slotDate: data.slotDate,
+          slotCode: data.slotCode,
+          isClosed: data.isClosed,
+          overrideMaxVehicles: data.overrideMaxVehicles ?? null,
+          overrideMaxCylinders: data.overrideMaxCylinders ?? null,
+        },
+        ipAddress: extractAuditIp(request),
+      }),
+    ]);
 
     return jsonResponse({
       updated: true,
@@ -309,14 +327,24 @@ export const POST: APIRoute = async ({ request, locals }) => {
       if (memberEmail === scoped.staff.email.toLowerCase() && !data.isActive) {
         return errorResponse('You cannot deactivate your own active station access.', 400, 'CANNOT_DEACTIVATE_SELF');
       }
-      await db
-        .prepare(
-          `UPDATE station_staff_access
-           SET is_active = ?
-           WHERE station_id = ? AND lower(user_identifier) = ? AND role != 'SUPER_ADMIN'`
-        )
-        .bind(data.isActive ? 1 : 0, targetStationId, memberEmail)
-        .run();
+      await db.batch([
+        db
+          .prepare(
+            `UPDATE station_staff_access
+             SET is_active = ?
+             WHERE station_id = ? AND lower(user_identifier) = ? AND role != 'SUPER_ADMIN'`
+          )
+          .bind(data.isActive ? 1 : 0, targetStationId, memberEmail),
+        prepareAuditLogStatement(db, {
+          actorType: scoped.staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+          actorId: String(scoped.staff.id),
+          actionName: 'PARTNER_STAFF_TOGGLED',
+          entityTable: 'station_staff_access',
+          entityId: `${targetStationId}:${memberEmail}`,
+          after: { stationId: targetStationId, isActive: data.isActive },
+          ipAddress: extractAuditIp(request),
+        }),
+      ]);
       return jsonResponse({
         updated: true,
         stationId: targetStationId,
@@ -327,38 +355,72 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     const allowedStationRole =
       scoped.staff.role === 'OWNER' ? data.stationRole : 'STATION_OPERATOR';
+    const upsertStmts = [];
+    let passwordUpdated = false;
 
     if (!existingStaff) {
-      if (!data.pin || data.pin.length < 4) {
-        return errorResponse('Please set an initial PIN/password (minimum 4 characters) for new staff.', 400, 'PIN_REQUIRED');
+      if (!data.pin || !data.pin.trim()) {
+        return errorResponse('Please set an initial PIN (6+ digits) or password (8+ characters) for new staff.', 400, 'PIN_REQUIRED');
       }
-      const pwHash = await hashStaffPassword(data.pin);
-      await db
-        .prepare(
-          `INSERT INTO staff_users (
-            email, role, staff_role, account_scope, password_hash, default_station_id, can_access_all_stations, can_verify_payments, is_active
-          ) VALUES (?, 'RECEPTIONIST', 'RECEPTIONIST', 'PARTNER', ?, ?, 0, 1, 1)`
-        )
-        .bind(memberEmail, pwHash, targetStationId)
-        .run();
-    } else if (data.pin && data.pin.length >= 4 && existingStaff.role !== 'OWNER') {
-      const pwHash = await hashStaffPassword(data.pin);
-      await db
-        .prepare('UPDATE staff_users SET password_hash = ?, is_active = 1 WHERE id = ?')
-        .bind(pwHash, existingStaff.id)
-        .run();
+      const policy = validateStaffCredentialPolicy(data.pin);
+      if (!policy.ok) {
+        return errorResponse(policy.message, 400, 'VALIDATION_ERROR');
+      }
+      const pwHash = await hashStaffPassword(policy.value);
+      passwordUpdated = true;
+      upsertStmts.push(
+        db
+          .prepare(
+            `INSERT INTO staff_users (
+              email, role, staff_role, account_scope, password_hash, default_station_id, can_access_all_stations, can_verify_payments, is_active
+            ) VALUES (?, 'RECEPTIONIST', 'RECEPTIONIST', 'PARTNER', ?, ?, 0, 1, 1)`
+          )
+          .bind(memberEmail, pwHash, targetStationId)
+      );
+    } else if (data.pin !== undefined && existingStaff.role !== 'OWNER') {
+      const policy = validateStaffCredentialPolicy(data.pin);
+      if (!policy.ok) {
+        return errorResponse(policy.message, 400, 'VALIDATION_ERROR');
+      }
+      const pwHash = await hashStaffPassword(policy.value);
+      passwordUpdated = true;
+      upsertStmts.push(
+        db
+          .prepare('UPDATE staff_users SET password_hash = ?, is_active = 1 WHERE id = ?')
+          .bind(pwHash, existingStaff.id)
+      );
     }
 
-    await db
-      .prepare(
-        `INSERT INTO station_staff_access (station_id, user_identifier, role, is_active)
-         VALUES (?, ?, ?, 1)
-         ON CONFLICT(station_id, user_identifier) DO UPDATE SET
-           role = CASE WHEN station_staff_access.role = 'SUPER_ADMIN' THEN 'SUPER_ADMIN' ELSE excluded.role END,
-           is_active = 1`
-      )
-      .bind(targetStationId, memberEmail, allowedStationRole)
-      .run();
+    upsertStmts.push(
+      db
+        .prepare(
+          `INSERT INTO station_staff_access (station_id, user_identifier, role, is_active)
+           VALUES (?, ?, ?, 1)
+           ON CONFLICT(station_id, user_identifier) DO UPDATE SET
+             role = CASE WHEN station_staff_access.role = 'SUPER_ADMIN' THEN 'SUPER_ADMIN' ELSE excluded.role END,
+             is_active = 1`
+        )
+        .bind(targetStationId, memberEmail, allowedStationRole)
+    );
+
+    upsertStmts.push(
+      prepareAuditLogStatement(db, {
+        actorType: scoped.staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+        actorId: String(scoped.staff.id),
+        actionName: 'PARTNER_STAFF_UPSERTED',
+        entityTable: 'station_staff_access',
+        entityId: `${targetStationId}:${memberEmail}`,
+        after: {
+          stationId: targetStationId,
+          stationRole: allowedStationRole,
+          isNewUser: !existingStaff,
+          passwordUpdated,
+        },
+        ipAddress: extractAuditIp(request),
+      })
+    );
+
+    await db.batch(upsertStmts);
 
     return jsonResponse({
       updated: true,
@@ -536,6 +598,25 @@ export const POST: APIRoute = async ({ request, locals }) => {
                )`
           )
           .bind(data.bookingId),
+        prepareAuditLogStatement(db, {
+          actorType: scoped.staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+          actorId: String(scoped.staff.id),
+          actionName: 'PARTNER_BOOKING_ACCEPTED',
+          entityTable: 'station_bookings',
+          entityId: data.bookingId,
+          before: {
+            status: existingBooking.status,
+            partnerCommitmentState: existingBooking.partner_commitment_state,
+            paymentState: existingBooking.payment_state,
+          },
+          after: {
+            stationId: targetStationId,
+            status: existingBooking.platform_fee_inr > 0 ? 'PENDING' : 'CONFIRMED',
+            partnerCommitmentState: 'MANUAL_ACCEPTED',
+            paymentState: existingBooking.platform_fee_inr > 0 ? 'PENDING' : 'NOT_REQUIRED',
+          },
+          ipAddress: extractAuditIp(request),
+        }),
       ]);
 
       if ((acceptRes[0]?.meta?.changes ?? 0) < 1) {
@@ -581,6 +662,25 @@ export const POST: APIRoute = async ({ request, locals }) => {
           )
           .bind(declineReason, declineReason, data.bookingId, targetStationId),
         cancelFeeStatement(data.bookingId),
+        prepareAuditLogStatement(db, {
+          actorType: scoped.staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+          actorId: String(scoped.staff.id),
+          actionName: 'PARTNER_BOOKING_DECLINED',
+          entityTable: 'station_bookings',
+          entityId: data.bookingId,
+          before: {
+            status: existingBooking.status,
+            partnerCommitmentState: existingBooking.partner_commitment_state,
+            paymentState: existingBooking.payment_state,
+          },
+          after: {
+            stationId: targetStationId,
+            status: 'CANCELLED',
+            partnerCommitmentState: 'MANUAL_DECLINED',
+            reason: declineReason,
+          },
+          ipAddress: extractAuditIp(request),
+        }),
       ]);
 
       if ((declineRes[0]?.meta?.changes ?? 0) < 1) {
@@ -615,10 +715,25 @@ export const POST: APIRoute = async ({ request, locals }) => {
       )
       .bind(data.status, data.status, data.status, data.bookingId, targetStationId);
 
-    const updateResult =
-      data.status === 'CANCELLED'
-        ? (await db.batch([updateBookingStmt, cancelFeeStatement(data.bookingId)]))[0]
-        : await updateBookingStmt.run();
+    const statusStmts = [updateBookingStmt];
+    if (data.status === 'CANCELLED') {
+      statusStmts.push(cancelFeeStatement(data.bookingId));
+    }
+    statusStmts.push(
+      prepareAuditLogStatement(db, {
+        actorType: scoped.staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+        actorId: String(scoped.staff.id),
+        actionName: `PARTNER_BOOKING_${data.status}`,
+        entityTable: 'station_bookings',
+        entityId: data.bookingId,
+        before: { status: existingBooking.status, paymentState: existingBooking.payment_state },
+        after: { stationId: targetStationId, status: data.status },
+        ipAddress: extractAuditIp(request),
+      })
+    );
+
+    const batchRes = await db.batch(statusStmts);
+    const updateResult = batchRes[0];
 
     if ((updateResult?.meta?.changes ?? 0) < 1) {
       return errorResponse(

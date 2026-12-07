@@ -1,5 +1,54 @@
 import type { BusinessSettings } from './types';
 
+export const WHATSAPP_GRAPH_API_VERSION = 'v27.0';
+
+function isConfiguredSecret(value: string | undefined): value is string {
+  if (!value) return false;
+  const trimmed = value.trim();
+  return Boolean(trimmed) && trimmed !== 'SETUP_REQUIRED' && !trimmed.includes('SETUP_REQUIRED');
+}
+
+function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+}
+
+export function timingSafeEqualStrings(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  return timingSafeEqualBytes(enc.encode(a), enc.encode(b));
+}
+
+export async function verifyMetaWebhookSignature(
+  rawBody: string,
+  signatureHeader: string | null | undefined,
+  appSecret: string | undefined
+): Promise<boolean> {
+  if (!isConfiguredSecret(appSecret) || !signatureHeader) return false;
+  const trimmedSig = signatureHeader.trim();
+  if (!trimmedSig.toLowerCase().startsWith('sha256=')) return false;
+  const hexSig = trimmedSig.slice(7).trim();
+  if (!/^[a-fA-F0-9]{64}$/.test(hexSig)) return false;
+
+  const expectedBytes = new Uint8Array(32);
+  for (let i = 0; i < 32; i += 1) {
+    expectedBytes[i] = parseInt(hexSig.slice(i * 2, i * 2 + 2), 16);
+  }
+
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(appSecret.trim()),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sigBuf = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(rawBody));
+  return timingSafeEqualBytes(new Uint8Array(sigBuf), expectedBytes);
+}
+
 export interface WhatsAppMessagePayload {
   toPhoneE164: string;    // e.g. '+919876543210'
   customerName?: string;
@@ -21,52 +70,63 @@ export function generateDirectTelLink(phone: string): string {
 
 export async function dispatchWhatsAppNotification(
   settings: BusinessSettings,
-  payload: WhatsAppMessagePayload
+  payload: WhatsAppMessagePayload,
+  env?: Partial<Env>
 ): Promise<{ success: boolean; mode: 'STANDARD' | 'CLOUD_API'; link?: string; messageId?: string; error?: string }> {
   const cleanTo = payload.toPhoneE164.replace(/[^0-9]/g, '');
+  const accessToken = isConfiguredSecret(env?.WHATSAPP_ACCESS_TOKEN)
+    ? env.WHATSAPP_ACCESS_TOKEN.trim()
+    : isConfiguredSecret(env?.META_WA_ACCESS_TOKEN)
+      ? env.META_WA_ACCESS_TOKEN.trim()
+      : '';
+  const phoneNumberId = (
+    env?.WHATSAPP_PHONE_NUMBER_ID ||
+    env?.META_WA_PHONE_NUMBER_ID ||
+    settings.whatsapp_phone_number_id ||
+    ''
+  ).trim();
+  const templateName = (env?.WHATSAPP_TEMPLATE_NAME || settings.whatsapp_template_name || '').trim();
 
-  // 1. If configured for Official Meta WhatsApp Cloud API
-  if (
-    settings.whatsapp_mode === 'CLOUD_API' &&
-    settings.whatsapp_api_key &&
-    settings.whatsapp_phone_number_id
-  ) {
+  // 1. Official Meta WhatsApp Cloud API (credentials strictly from Worker secrets, never D1 business_settings)
+  if (settings.whatsapp_mode === 'CLOUD_API' && accessToken && phoneNumberId) {
     try {
-      const endpoint = `https://graph.facebook.com/v19.0/${settings.whatsapp_phone_number_id}/messages`;
-      
-      const body = settings.whatsapp_template_name ? {
-        messaging_product: 'whatsapp',
-        to: cleanTo,
-        type: 'template',
-        template: {
-          name: settings.whatsapp_template_name,
-          language: { code: 'en' },
-          components: [
-            {
-              type: 'body',
-              parameters: [
-                { type: 'text', text: payload.customerName || 'Customer' },
-                { type: 'text', text: payload.vehicleReg || 'Vehicle' },
-                { type: 'text', text: payload.appointmentTime || 'Today' },
-                { type: 'text', text: payload.bookingRef || 'HSR-BK' }
-              ]
-            }
-          ]
-        }
-      } : {
-        messaging_product: 'whatsapp',
-        to: cleanTo,
-        type: 'text',
-        text: { body: payload.messageText }
-      };
+      const endpoint = `https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/${phoneNumberId}/messages`;
+
+      const body = templateName
+        ? {
+            messaging_product: 'whatsapp',
+            to: cleanTo,
+            type: 'template',
+            template: {
+              name: templateName,
+              language: { code: 'en' },
+              components: [
+                {
+                  type: 'body',
+                  parameters: [
+                    { type: 'text', text: payload.customerName || 'Customer' },
+                    { type: 'text', text: payload.vehicleReg || 'Vehicle' },
+                    { type: 'text', text: payload.appointmentTime || 'Today' },
+                    { type: 'text', text: payload.bookingRef || 'HSR-BK' },
+                  ],
+                },
+              ],
+            },
+          }
+        : {
+            messaging_product: 'whatsapp',
+            to: cleanTo,
+            type: 'text',
+            text: { body: payload.messageText },
+          };
 
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${settings.whatsapp_api_key}`,
-          'Content-Type': 'application/json'
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
         },
-        body: JSON.stringify(body)
+        body: JSON.stringify(body),
       });
 
       if (response.ok) {
@@ -87,7 +147,7 @@ export async function dispatchWhatsAppNotification(
   return {
     success: true,
     mode: 'STANDARD',
-    link
+    link,
   };
 }
 
@@ -101,30 +161,34 @@ export function buildWhatsAppDeepLinks(params: {
   statusTrackerUrl: string;
 }) {
   const cleanDigits = params.stationWaDigits.replace(/\D/g, '');
-  const message = `Hello HSR Green Energy, I would like to track my booking ${params.groupReference} for vehicle ${params.displayRegNo} on ${params.slotDate}.`;
+  const message = `Hello HSR CNG Network, I would like to track my booking ${params.groupReference} for vehicle ${params.displayRegNo} on ${params.slotDate}.`;
   return {
     customerClickToChatUrl: `https://wa.me/${cleanDigits}?text=${encodeURIComponent(message)}`,
-    message
+    message,
   };
 }
 
-export async function sendMetaFreeServiceReply(env: any, toDigits: string, text: string): Promise<boolean> {
-  const token = env?.META_WA_ACCESS_TOKEN;
-  const phoneId = env?.META_WA_PHONE_NUMBER_ID;
+export async function sendMetaFreeServiceReply(env: Partial<Env> | undefined, toDigits: string, text: string): Promise<boolean> {
+  const token = isConfiguredSecret(env?.WHATSAPP_ACCESS_TOKEN)
+    ? env.WHATSAPP_ACCESS_TOKEN.trim()
+    : isConfiguredSecret(env?.META_WA_ACCESS_TOKEN)
+      ? env.META_WA_ACCESS_TOKEN.trim()
+      : '';
+  const phoneId = (env?.WHATSAPP_PHONE_NUMBER_ID || env?.META_WA_PHONE_NUMBER_ID || '').trim();
   if (!token || !phoneId) return false;
   try {
-    const res = await fetch(`https://graph.facebook.com/v19.0/${phoneId}/messages`, {
+    const res = await fetch(`https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/${phoneId}/messages`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json'
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
       },
       body: JSON.stringify({
         messaging_product: 'whatsapp',
         to: toDigits.replace(/\D/g, ''),
         type: 'text',
-        text: { body: text }
-      })
+        text: { body: text },
+      }),
     });
     return res.ok;
   } catch {
@@ -272,8 +336,12 @@ export async function dispatchOtpChallenge(
   const digits = identifier.replace(/\D/g, '');
   const messageText = `Your HSR CNG Hydrotesting verification OTP is ${code}. Valid for 10 minutes. Do not share with anyone.`;
 
+  const hasWaSecrets =
+    (isConfiguredSecret(env?.WHATSAPP_ACCESS_TOKEN) || isConfiguredSecret(env?.META_WA_ACCESS_TOKEN)) &&
+    Boolean((env?.WHATSAPP_PHONE_NUMBER_ID || env?.META_WA_PHONE_NUMBER_ID || '').trim());
+
   // 1. WhatsApp via Meta Cloud API when configured
-  if (channel === 'WHATSAPP_OTP' && env?.META_WA_ACCESS_TOKEN && env?.META_WA_PHONE_NUMBER_ID) {
+  if (channel === 'WHATSAPP_OTP' && hasWaSecrets) {
     const sent = await sendMetaFreeServiceReply(env, digits, messageText);
     if (sent) {
       return { dispatched: true, provider: 'META_CLOUD_API' };
@@ -304,7 +372,7 @@ export async function dispatchOtpChallenge(
   }
 
   // 3. Fallback to Meta Cloud API even if SMS_OTP was requested, if Meta WA is configured
-  if (env?.META_WA_ACCESS_TOKEN && env?.META_WA_PHONE_NUMBER_ID) {
+  if (hasWaSecrets) {
     const sent = await sendMetaFreeServiceReply(env, digits, messageText);
     if (sent) {
       return { dispatched: true, provider: 'META_CLOUD_API' };

@@ -130,20 +130,20 @@ test.describe('Milestone A3-B1: Brand SVG Logo, Fuse Search, Quick Strip, Visibl
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     await page.waitForLoadState('networkidle');
-    await page.screenshot({ path: 'test-results/a3b1-verify/home-desktop-1440x900.png', fullPage: true });
+    await page.screenshot({ path: 'test-results/a3b1-verify/home-desktop-1440x900.png', fullPage: true, caret: 'initial' });
 
     await page.goto('/login/');
     await page.waitForLoadState('networkidle');
-    await page.screenshot({ path: 'test-results/a3b1-verify/login-desktop-1440x900.png', fullPage: false });
+    await page.screenshot({ path: 'test-results/a3b1-verify/login-desktop-1440x900.png', fullPage: false, caret: 'initial' });
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await page.waitForLoadState('networkidle');
-    await page.screenshot({ path: 'test-results/a3b1-verify/home-mobile-390x844.png', fullPage: true });
+    await page.screenshot({ path: 'test-results/a3b1-verify/home-mobile-390x844.png', fullPage: true, caret: 'initial' });
 
     await page.goto('/login/');
     await page.waitForLoadState('networkidle');
-    await page.screenshot({ path: 'test-results/a3b1-verify/login-mobile-390x844.png', fullPage: false });
+    await page.screenshot({ path: 'test-results/a3b1-verify/login-mobile-390x844.png', fullPage: false, caret: 'initial' });
 
     guard.assertClean();
   });

@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { requireRole } from '../../../lib/auth';
+import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
 import { getDb, queryAll } from '../../../lib/db';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { validateOrigin } from '../../../lib/security';
@@ -164,57 +165,88 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const nextGstEnabled = p.gst_enabled ?? current?.gst_enabled ?? 0;
   const nextGstBps = nextGstEnabled === 1 ? 1800 : 0;
 
-  await db
-    .prepare(
-      `UPDATE platform_settings
-       SET booking_enabled = COALESCE(?, booking_enabled),
-           car_platform_fee_min_inr = ?,
-           car_platform_fee_max_inr = ?,
-           truck_flat_fee_inr = COALESCE(?, truck_flat_fee_inr),
-           truck_noshow_station_share_inr = COALESCE(?, truck_noshow_station_share_inr),
-           pending_slot_expiry_minutes = COALESCE(?, pending_slot_expiry_minutes),
-           partner_approval_timeout_minutes = COALESCE(?, partner_approval_timeout_minutes),
-           gst_enabled = ?,
-           gst_rate_bps = ?,
-           grievance_officer_name = COALESCE(?, grievance_officer_name),
-           grievance_officer_email = COALESCE(?, grievance_officer_email),
-           grievance_officer_phone = COALESCE(?, grievance_officer_phone),
-           nch_partner_status = COALESCE(?, nch_partner_status),
-           car_fee_label_en = COALESCE(?, car_fee_label_en),
-           car_fee_label_hi = COALESCE(?, car_fee_label_hi),
-           truck_fee_label_en = COALESCE(?, truck_fee_label_en),
-           truck_fee_label_hi = COALESCE(?, truck_fee_label_hi),
-           tile_show_price = COALESCE(?, tile_show_price),
-           tile_show_vehicle_tag = COALESCE(?, tile_show_vehicle_tag),
-           tile_show_licence_code = COALESCE(?, tile_show_licence_code),
-           tile_show_landmark = COALESCE(?, tile_show_landmark),
-           updated_at = datetime('now')
-       WHERE id = 1`
-    )
-    .bind(
-      p.booking_enabled ?? null,
-      nextMin,
-      nextMax,
-      p.truck_flat_fee_inr ?? null,
-      p.truck_noshow_station_share_inr ?? null,
-      p.pending_slot_expiry_minutes ?? null,
-      p.partner_approval_timeout_minutes ?? null,
-      nextGstEnabled,
-      nextGstBps,
-      p.grievance_officer_name ?? null,
-      p.grievance_officer_email ?? null,
-      p.grievance_officer_phone ?? null,
-      p.nch_partner_status ?? null,
-      p.car_fee_label_en ?? null,
-      p.car_fee_label_hi ?? null,
-      p.truck_fee_label_en ?? null,
-      p.truck_fee_label_hi ?? null,
-      p.tile_show_price ?? null,
-      p.tile_show_vehicle_tag ?? null,
-      p.tile_show_licence_code ?? null,
-      p.tile_show_landmark ?? null
-    )
-    .run();
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE platform_settings
+         SET booking_enabled = COALESCE(?, booking_enabled),
+             car_platform_fee_min_inr = ?,
+             car_platform_fee_max_inr = ?,
+             truck_flat_fee_inr = COALESCE(?, truck_flat_fee_inr),
+             truck_noshow_station_share_inr = COALESCE(?, truck_noshow_station_share_inr),
+             pending_slot_expiry_minutes = COALESCE(?, pending_slot_expiry_minutes),
+             partner_approval_timeout_minutes = COALESCE(?, partner_approval_timeout_minutes),
+             gst_enabled = ?,
+             gst_rate_bps = ?,
+             grievance_officer_name = COALESCE(?, grievance_officer_name),
+             grievance_officer_email = COALESCE(?, grievance_officer_email),
+             grievance_officer_phone = COALESCE(?, grievance_officer_phone),
+             nch_partner_status = COALESCE(?, nch_partner_status),
+             car_fee_label_en = COALESCE(?, car_fee_label_en),
+             car_fee_label_hi = COALESCE(?, car_fee_label_hi),
+             truck_fee_label_en = COALESCE(?, truck_fee_label_en),
+             truck_fee_label_hi = COALESCE(?, truck_fee_label_hi),
+             tile_show_price = COALESCE(?, tile_show_price),
+             tile_show_vehicle_tag = COALESCE(?, tile_show_vehicle_tag),
+             tile_show_licence_code = COALESCE(?, tile_show_licence_code),
+             tile_show_landmark = COALESCE(?, tile_show_landmark),
+             updated_at = datetime('now')
+         WHERE id = 1`
+      )
+      .bind(
+        p.booking_enabled ?? null,
+        nextMin,
+        nextMax,
+        p.truck_flat_fee_inr ?? null,
+        p.truck_noshow_station_share_inr ?? null,
+        p.pending_slot_expiry_minutes ?? null,
+        p.partner_approval_timeout_minutes ?? null,
+        nextGstEnabled,
+        nextGstBps,
+        p.grievance_officer_name ?? null,
+        p.grievance_officer_email ?? null,
+        p.grievance_officer_phone ?? null,
+        p.nch_partner_status ?? null,
+        p.car_fee_label_en ?? null,
+        p.car_fee_label_hi ?? null,
+        p.truck_fee_label_en ?? null,
+        p.truck_fee_label_hi ?? null,
+        p.tile_show_price ?? null,
+        p.tile_show_vehicle_tag ?? null,
+        p.tile_show_licence_code ?? null,
+        p.tile_show_landmark ?? null
+      ),
+    prepareAuditLogStatement(db, {
+      actorType: 'ADMIN',
+      actorId: String(auth.staff.id),
+      actionName: 'PLATFORM_CONTROLS_UPDATED',
+      entityTable: 'platform_settings',
+      entityId: '1',
+      before: current
+        ? {
+            bookingEnabled: current.booking_enabled,
+            carFeeMinInr: current.car_platform_fee_min_inr,
+            carFeeMaxInr: current.car_platform_fee_max_inr,
+            truckFlatFeeInr: current.truck_flat_fee_inr,
+            gstEnabled: current.gst_enabled,
+            partnerApprovalTimeoutMinutes: current.partner_approval_timeout_minutes,
+          }
+        : null,
+      after: {
+        bookingEnabled: p.booking_enabled ?? current?.booking_enabled ?? null,
+        carFeeMinInr: nextMin,
+        carFeeMaxInr: nextMax,
+        truckFlatFeeInr: p.truck_flat_fee_inr ?? current?.truck_flat_fee_inr ?? null,
+        gstEnabled: nextGstEnabled,
+        gstRateBps: nextGstBps,
+        tileShowPrice: p.tile_show_price ?? current?.tile_show_price ?? null,
+        tileShowVehicleTag: p.tile_show_vehicle_tag ?? current?.tile_show_vehicle_tag ?? null,
+        tileShowLicenceCode: p.tile_show_licence_code ?? current?.tile_show_licence_code ?? null,
+        tileShowLandmark: p.tile_show_landmark ?? current?.tile_show_landmark ?? null,
+      },
+      ipAddress: extractAuditIp(request),
+    }),
+  ]);
 
   return jsonResponse({ updated: true, gstEnabled: nextGstEnabled, gstRateBps: nextGstBps });
 };

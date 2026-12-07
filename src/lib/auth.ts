@@ -57,13 +57,113 @@ function isConfiguredSecret(value: string | undefined): value is string {
   return true;
 }
 
+export const STAFF_LOCKOUT_MAX_ATTEMPTS = 5;
+export const STAFF_LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
+
 export function getSessionSecret(env: Env): string {
   if (isConfiguredSecret(env?.SESSION_SECRET)) return env.SESSION_SECRET.trim();
-  if (isConfiguredSecret(env?.ACCESS_AUDIENCE)) return env.ACCESS_AUDIENCE.trim();
   if (isNonProdDevOrTest()) {
     return 'hsr_dev_test_ephemeral_session_secret_2026';
   }
-  throw new Error('SESSION_SECRET or ACCESS_AUDIENCE must be configured in production');
+  throw new Error('SESSION_SECRET must be configured in production');
+}
+
+export function validateStaffCredentialPolicy(
+  credential: string
+): { ok: true; value: string } | { ok: false; message: string } {
+  const trimmed = String(credential || '').trim();
+  if (!trimmed) {
+    return { ok: false, message: 'PIN or password is required' };
+  }
+  if (trimmed.length > 64) {
+    return { ok: false, message: 'PIN or password must be 64 characters or fewer' };
+  }
+  if (/^\d+$/.test(trimmed)) {
+    if (trimmed.length < 6) {
+      return { ok: false, message: 'Numeric staff PIN must be at least 6 digits' };
+    }
+    return { ok: true, value: trimmed };
+  }
+  if (trimmed.length < 8) {
+    return { ok: false, message: 'Staff password must be at least 8 characters' };
+  }
+  return { ok: true, value: trimmed };
+}
+
+export function isStaffAccountLocked(lockedUntil?: string | null, nowMs = Date.now()): boolean {
+  if (!lockedUntil) return false;
+  const parsed = Date.parse(lockedUntil);
+  return Number.isFinite(parsed) && parsed > nowMs;
+}
+
+export async function recordFailedStaffLogin(
+  db: D1Database,
+  staffUserId: number | string,
+  nowMs = Date.now()
+): Promise<{ attempts: number; lockedUntil: string | null }> {
+  const nowIso = new Date(nowMs).toISOString();
+  const nextLockIso = new Date(nowMs + STAFF_LOCKOUT_DURATION_MS).toISOString();
+  try {
+    const results = await db.batch([
+      db
+        .prepare(
+          `UPDATE staff_users
+           SET failed_login_attempts = CASE
+                 WHEN locked_until IS NOT NULL AND locked_until <= ? THEN 1
+                 ELSE COALESCE(failed_login_attempts, 0) + 1
+               END,
+               locked_until = CASE
+                 WHEN (
+                   CASE
+                     WHEN locked_until IS NOT NULL AND locked_until <= ? THEN 1
+                     ELSE COALESCE(failed_login_attempts, 0) + 1
+                   END
+                 ) >= ? THEN ?
+                 WHEN locked_until IS NOT NULL AND locked_until <= ? THEN NULL
+                 ELSE locked_until
+               END
+           WHERE id = ?`
+        )
+        .bind(nowIso, nowIso, STAFF_LOCKOUT_MAX_ATTEMPTS, nextLockIso, nowIso, staffUserId),
+      db.prepare('SELECT failed_login_attempts, locked_until FROM staff_users WHERE id = ?').bind(staffUserId),
+    ]);
+    const row = (results[1]?.results?.[0] ?? null) as
+      | { failed_login_attempts?: number; locked_until?: string | null }
+      | null;
+    return {
+      attempts: Number(row?.failed_login_attempts ?? 1),
+      lockedUntil: row?.locked_until ?? null,
+    };
+  } catch {
+    return { attempts: 1, lockedUntil: null };
+  }
+}
+
+export async function resetStaffLoginLockout(
+  db: D1Database,
+  staffUserId: number | string
+): Promise<void> {
+  try {
+    await db
+      .prepare(
+        `UPDATE staff_users
+         SET failed_login_attempts = 0,
+             locked_until = NULL,
+             last_login_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+         WHERE id = ?`
+      )
+      .bind(staffUserId)
+      .run();
+  } catch {
+    try {
+      await db
+        .prepare("UPDATE staff_users SET last_login_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?")
+        .bind(staffUserId)
+        .run();
+    } catch {
+      // Partial test schemas may omit lockout/timestamp columns
+    }
+  }
 }
 
 export function isHttpsRequest(request: Request): boolean {

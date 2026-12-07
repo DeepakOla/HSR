@@ -555,34 +555,38 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const startIdx = (safePage - 1) * limit;
   const pagedStations = enriched.slice(startIdx, startIdx + limit);
 
-  return jsonResponse({
-    origin: {
-      lat: originLat,
-      lng: originLng,
-      label: originLabel,
+  return jsonResponse(
+    {
+      origin: {
+        lat: originLat,
+        lng: originLng,
+        label: originLabel,
+      },
+      filter: {
+        hub: hubParam,
+        state: stateParam || null,
+        district: districtParam || null,
+        area: areaParam || null,
+        q: qParam || null,
+        vehicle: vehicleFilter,
+        sort: sortParam || 'default',
+        bookableOnly,
+      },
+      distanceDisclaimer: 'Distances shown are approximate estimates, not live road routing.',
+      pagination: {
+        page: safePage,
+        limit,
+        total,
+        totalPages,
+      },
+      facets: {
+        states,
+        districtsByState,
+      },
+      stations: pagedStations,
+      feederWarnings: FEEDER_WARNINGS,
     },
-    filter: {
-      hub: hubParam,
-      state: stateParam || null,
-      district: districtParam || null,
-      area: areaParam || null,
-      q: qParam || null,
-      vehicle: vehicleFilter,
-      sort: sortParam || 'default',
-      bookableOnly,
-    },
-    distanceDisclaimer: 'Distances shown are approximate estimates, not live road routing.',
-    pagination: {
-      page: safePage,
-      limit,
-      total,
-      totalPages,
-    },
-    facets: {
-      states,
-      districtsByState,
-    },
-    stations: pagedStations,
-    feederWarnings: FEEDER_WARNINGS,
-  });
+    200,
+    { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=300' }
+  );
 };

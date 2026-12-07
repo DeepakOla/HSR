@@ -19,12 +19,12 @@ if (!auth.ok) return auth.response;
         <input id="ocp-current" type="password" required placeholder="Current PIN" class="admin-input" autocomplete="current-password" />
       </label>
       <label class="admin-field">
-        New 6-Digit PIN (or Password) *
-        <input id="ocp-new" type="password" inputmode="numeric" minlength="4" maxlength="64" required placeholder="Enter new 6-digit PIN" class="admin-input" autocomplete="new-password" />
+        New 6-Digit PIN (or 8+ Char Password) *
+        <input id="ocp-new" type="password" inputmode="numeric" minlength="6" maxlength="64" required placeholder="6+ digit PIN or 8+ char password" class="admin-input" autocomplete="new-password" />
       </label>
       <label class="admin-field">
-        Confirm New PIN *
-        <input id="ocp-confirm" type="password" inputmode="numeric" minlength="4" maxlength="64" required placeholder="Re-enter new PIN" class="admin-input" autocomplete="new-password" />
+        Confirm New PIN / Password *
+        <input id="ocp-confirm" type="password" inputmode="numeric" minlength="6" maxlength="64" required placeholder="Re-enter new PIN or password" class="admin-input" autocomplete="new-password" />
       </label>
       <button type="submit" id="ocp-btn" class="admin-button">Update My PIN</button>
     </form>

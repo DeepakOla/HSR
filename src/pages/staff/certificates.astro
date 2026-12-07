@@ -271,6 +271,11 @@ if (env?.DB) {
         const input = document.getElementById(`cert-no-${bookingId}`) as HTMLInputElement | null;
         const certNo = input ? input.value.trim() : '';
         if (!bookingId) return;
+        if (!certNo || certNo.length < 3) {
+          showFeedback(false, 'Enter the official PESO certificate number before releasing this vehicle.');
+          input?.focus();
+          return;
+        }
 
         btn.disabled = true;
         try {
@@ -279,7 +284,7 @@ if (env?.DB) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               bookingId,
-              pesoCertificateNumber: certNo || `PESO-HR-${Date.now().toString().slice(-6)}`,
+              pesoCertificateNumber: certNo,
             }),
           });
           const json: any = await res.json();

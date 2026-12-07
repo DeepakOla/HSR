@@ -1,87 +1,182 @@
 import type { APIRoute } from 'astro';
+import { maskVehicleRegistration } from '../../../lib/audit';
 import { getDb } from '../../../lib/db';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
-import { sendMetaFreeServiceReply } from '../../../lib/zero-cost-messaging';
+import {
+  sendMetaFreeServiceReply,
+  timingSafeEqualStrings,
+  verifyMetaWebhookSignature,
+} from '../../../lib/zero-cost-messaging';
+
+function textResponse(body: string, status: number): Response {
+  return new Response(body, {
+    status,
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+function isConfiguredSecret(value: string | undefined): value is string {
+  if (!value) return false;
+  const trimmed = value.trim();
+  return Boolean(trimmed) && trimmed !== 'SETUP_REQUIRED' && !trimmed.includes('SETUP_REQUIRED');
+}
+
+function normalizeLast10Digits(phone: string | null | undefined): string {
+  const digits = String(phone || '').replace(/\D/g, '');
+  return digits.length >= 10 ? digits.slice(-10) : '';
+}
 
 // 1. Meta Webhook Verification Handshake (GET)
 export const GET: APIRoute = async ({ url, locals }) => {
   const env = getRuntimeEnv(locals);
-  const mode = url.searchParams.get('hub.mode');
-  const token = url.searchParams.get('hub.verify_token');
-  const challenge = url.searchParams.get('hub.challenge');
-
-  const expectedToken = (env as any)?.META_WA_VERIFY_TOKEN || 'hsr_meta_verify_token_2026';
-
-  if (mode === 'subscribe' && token === expectedToken) {
-    return new Response(challenge || '', { status: 200 });
+  const expectedToken = env?.WHATSAPP_VERIFY_TOKEN;
+  if (!isConfiguredSecret(expectedToken)) {
+    return textResponse('Webhook verification token is not configured', 503);
   }
-  return new Response('Forbidden', { status: 403 });
+
+  const mode = url.searchParams.get('hub.mode');
+  const token = url.searchParams.get('hub.verify_token') || '';
+  const challenge = url.searchParams.get('hub.challenge') || '';
+
+  if (mode === 'subscribe' && token && timingSafeEqualStrings(token, expectedToken.trim())) {
+    return textResponse(challenge, 200);
+  }
+  return textResponse('Forbidden', 403);
 };
 
-// 2. Inbound Customer Message Receiver & Free 24h Window Auto-Responder (POST)
+// 2. Inbound Customer Message & Status Callback Receiver (POST)
 export const POST: APIRoute = async ({ request, locals }) => {
   const env = getRuntimeEnv(locals);
-  const db = getDb({ locals } as any);
-  const payload = (await request.json().catch(() => null)) as any;
-
-  const messageObj = payload?.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
-  if (!messageObj || messageObj.type !== 'text') {
-    return new Response('OK', { status: 200 });
+  const appSecret = env?.WHATSAPP_APP_SECRET;
+  if (!isConfiguredSecret(appSecret)) {
+    return textResponse('Webhook signature secret is not configured', 503);
   }
 
-  const senderWaDigits = String(messageObj.from || ''); // e.g. '919876543210'
-  const incomingText = String(messageObj.text?.body || '');
+  // Verify Meta X-Hub-Signature-256 against the exact raw body BEFORE JSON.parse
+  const rawBody = await request.text();
+  const signatureHeader = request.headers.get('x-hub-signature-256');
+  const signatureValid = await verifyMetaWebhookSignature(rawBody, signatureHeader, appSecret);
+  if (!signatureValid) {
+    return textResponse('Invalid webhook signature', 401);
+  }
 
-  // Check if message contains a Booking Group Reference (#HSR-YYYYMMDD-XXXX or HSR-...) or Prelaunch Voucher (HSR200-XXXX)
-  const bookingMatch = incomingText.match(/\b(HSR-\d{8}-[A-Z0-9]+)\b/i) || incomingText.match(/\b(HSR-[A-Z0-9-]+)\b/i);
-  const voucherMatch = incomingText.match(/\b(HSR200-[A-Z0-9]{4})\b/i);
+  let payload: any;
+  try {
+    payload = rawBody ? JSON.parse(rawBody) : null;
+  } catch {
+    return new Response(
+      JSON.stringify({ success: false, error: { code: 'INVALID_BODY', message: 'Invalid JSON payload' } }),
+      {
+        status: 400,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+      }
+    );
+  }
 
-  if (bookingMatch && db) {
-    const groupRef = bookingMatch[1].toUpperCase();
+  const changeValue = payload?.entry?.[0]?.changes?.[0]?.value;
+  if (!changeValue) {
+    return textResponse('OK', 200);
+  }
+
+  // Cleanly acknowledge Meta delivery/read status callbacks with zero DB churn
+  const messages = Array.isArray(changeValue.messages) ? changeValue.messages : [];
+  if (messages.length === 0) {
+    return textResponse('OK', 200);
+  }
+
+  const db = getDb({ locals } as any);
+  const siteBase = (env?.PUBLIC_SITE_URL || env?.APP_BASE_URL || 'https://hsrcng.app').replace(/\/$/, '');
+
+  for (const messageObj of messages) {
+    if (!messageObj || messageObj.type !== 'text') continue;
+
+    const messageId = typeof messageObj.id === 'string' ? messageObj.id.trim() : '';
+    if (messageId && db) {
+      try {
+        await db
+          .prepare("DELETE FROM whatsapp_webhook_dedup WHERE created_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days')")
+          .run();
+        const dedupRes = await db
+          .prepare('INSERT OR IGNORE INTO whatsapp_webhook_dedup (message_id) VALUES (?)')
+          .bind(messageId)
+          .run();
+        if ((dedupRes.meta?.changes ?? 0) === 0) {
+          continue;
+        }
+      } catch {
+        // Proceed cleanly if dedup table is temporarily unavailable in minimal mocks
+      }
+    }
+
+    const senderWaDigits = String(messageObj.from || '').replace(/\D/g, '');
+    const senderLast10 = normalizeLast10Digits(senderWaDigits);
+    const incomingText = String(messageObj.text?.body || '');
+
+    const bookingMatch = incomingText.match(/\b(sb_[a-zA-Z0-9_-]+)\b/i);
+    if (!bookingMatch || !db || !senderLast10) {
+      continue;
+    }
+
+    const stationBookingId = bookingMatch[1];
     try {
-      const bookingInfo = await db
+      const sb = await db
         .prepare(
-          `SELECT b.booking_token, b.slot_date, b.slot_start_time, b.reservation_state,
-                  COALESCE(v.display_reg_no, v.registration_display, 'CNG-VEHICLE') as display_reg_no
-           FROM bookings b
-           LEFT JOIN booking_groups bg ON bg.id = b.booking_group_id
-           LEFT JOIN vehicles v ON CAST(v.id AS TEXT) = CAST(b.vehicle_id AS TEXT)
-           WHERE bg.group_reference = ?1 OR b.booking_token = ?1
+          `SELECT sb.id, sb.customer_mobile, sb.vehicle_registration,
+                  sb.slot_date, sb.slot_code, sb.status, sb.payment_state,
+                  s.name AS station_name,
+                  q.slot_start_time, q.slot_end_time
+           FROM station_bookings sb
+           LEFT JOIN stations s ON s.id = sb.station_id
+           LEFT JOIN station_weekday_quotas q
+             ON q.station_id = sb.station_id
+            AND q.day_of_week = CAST(strftime('%w', sb.slot_date) AS INTEGER)
+            AND q.slot_code = sb.slot_code
+           WHERE lower(sb.id) = lower(?)
            LIMIT 1`
         )
-        .bind(groupRef)
+        .bind(stationBookingId)
         .first<{
-          booking_token: string;
+          id: string;
+          customer_mobile: string | null;
+          vehicle_registration: string | null;
           slot_date: string;
-          slot_start_time: string;
-          reservation_state: string;
-          display_reg_no: string;
+          slot_code: string;
+          status: string;
+          payment_state: string;
+          station_name: string | null;
+          slot_start_time: string | null;
+          slot_end_time: string | null;
         }>();
 
-      if (bookingInfo) {
-        const replyText =
-          `⚡ *HSR Green Energy — Official Gate Pass & Test Status*\n\n` +
-          `• *Booking Ref:* ${groupRef}\n` +
-          `• *Vehicle Reg:* ${bookingInfo.display_reg_no}\n` +
-          `• *Date & Slot:* ${bookingInfo.slot_date || 'Today'} at ${bookingInfo.slot_start_time || '09:00'}\n` +
-          `• *Status:* ${bookingInfo.reservation_state}\n\n` +
-          `📋 *Documents to Bring:* Original Vehicle RC & previous cylinder test certificate (if available).\n` +
-          `🌐 *Live Appointment Tracker & Gate Pass QR:* https://hsr.kumardeepakola.workers.dev/booking-status/${bookingInfo.booking_token}`;
+      if (!sb) continue;
 
-        await sendMetaFreeServiceReply(env, senderWaDigits, replyText);
+      // Strict sender ownership check: only respond if WhatsApp sender matches the booked mobile
+      const bookedLast10 = normalizeLast10Digits(sb.customer_mobile);
+      if (!bookedLast10 || bookedLast10 !== senderLast10) {
+        continue;
       }
+
+      const maskedReg = maskVehicleRegistration(sb.vehicle_registration);
+      const slotWindow =
+        sb.slot_start_time && sb.slot_end_time ? `${sb.slot_start_time}-${sb.slot_end_time}` : sb.slot_code;
+
+      const replyText =
+        `HSR CNG Network — Booking Status\n` +
+        `• Booking ID: ${sb.id}\n` +
+        `• Station: ${sb.station_name || 'Authorized Testing Station'}\n` +
+        `• Vehicle: ${maskedReg}\n` +
+        `• Slot: ${sb.slot_date} (${slotWindow})\n` +
+        `• Status: ${sb.status}\n` +
+        `Portal: ${siteBase}/login/`;
+
+      await sendMetaFreeServiceReply(env, senderWaDigits, replyText);
     } catch (err) {
       console.warn('WhatsApp webhook booking lookup error:', err);
     }
-  } else if (voucherMatch && db) {
-    const voucherCode = voucherMatch[1].toUpperCase();
-    const replyText =
-      `🎉 *HSR Green Energy — ₹200 Launch Voucher Confirmed!*\n\n` +
-      `Your priority voucher *${voucherCode}* is registered against your number. ` +
-      `You will receive early-bird priority booking access and due-date alerts for your 3-year PESO hydro test before public slots open.`;
-
-    await sendMetaFreeServiceReply(env, senderWaDigits, replyText);
   }
 
-  return new Response('OK', { status: 200 });
+  return textResponse('OK', 200);
 };

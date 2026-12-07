@@ -30,7 +30,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
     status: 200,
     headers: {
       'Content-Type': 'application/json',
-      'Cache-Control': 'public, s-maxage=300, max-age=60',
+      'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=300',
     },
   });
 };

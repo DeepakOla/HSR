@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
-import { getStaffContext, hashStaffPassword, verifyStaffPassword } from '../../../../lib/auth';
+import { getStaffContext, hashStaffPassword, validateStaffCredentialPolicy, verifyStaffPassword } from '../../../../lib/auth';
 import { getDb } from '../../../../lib/db';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
 import { validateOrigin } from '../../../../lib/security';
@@ -10,7 +10,7 @@ export const prerender = false;
 
 const changePinSchema = z.object({
   currentPin: z.string().min(1, 'Current PIN or password is required'),
-  newPin: z.string().trim().min(4, 'New PIN must be at least 4 characters').max(64),
+  newPin: z.string().trim().min(1, 'New PIN or password is required').max(64),
 });
 
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -33,6 +33,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const parsed = changePinSchema.safeParse(body);
   if (!parsed.success) {
     return errorResponse(parsed.error.issues[0]?.message || 'Invalid PIN input', 400, 'VALIDATION_ERROR');
+  }
+
+  const policy = validateStaffCredentialPolicy(parsed.data.newPin);
+  if (!policy.ok) {
+    return errorResponse(policy.message, 400, 'VALIDATION_ERROR');
   }
 
   const db = getDb({ locals });

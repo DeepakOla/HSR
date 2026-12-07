@@ -1,7 +1,11 @@
 import type { APIRoute } from 'astro';
 import {
   createStaffSessionToken,
+  getSessionSecret,
   isHttpsRequest,
+  isStaffAccountLocked,
+  recordFailedStaffLogin,
+  resetStaffLoginLockout,
   SESSION_COOKIE_NAME,
   type StaffRole as AuthStaffRole,
   verifyAccessJwt,
@@ -27,6 +31,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   try {
+    getSessionSecret(env);
+  } catch {
+    return errorResponse('Server authentication configuration error', 500, 'AUTH_CONFIG_ERROR');
+  }
+
+  try {
     const body = (await request.json()) as StaffLoginRequest & { pin?: string };
     const accessEmail = await verifyAccessJwt(request, env);
     const identifier = (body.usernameOrEmail || accessEmail || '').trim().toLowerCase();
@@ -35,26 +45,40 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return errorResponse('Username or email is required', 400, 'MISSING_CREDENTIALS');
     }
 
-    const staff = await env.DB.prepare(
-      `SELECT id, email, username_or_email, full_name, role, staff_role, password_hash, is_active, can_verify_payments
-       FROM staff_users
-       WHERE (lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ?) AND is_active = 1`
-    )
-      .bind(identifier, identifier)
-      .first<{
-        id: string | number;
-        email: string;
-        username_or_email: string | null;
-        full_name: string | null;
-        role: string;
-        staff_role: string | null;
-        password_hash: string | null;
-        is_active: number;
-        can_verify_payments: number;
-      }>();
+    type StaffRow = {
+      id: string | number;
+      email: string;
+      username_or_email: string | null;
+      full_name: string | null;
+      role: string;
+      staff_role: string | null;
+      password_hash: string | null;
+      is_active: number;
+      can_verify_payments: number;
+      locked_until?: string | null;
+    };
+
+    let staff: StaffRow | null = null;
+    try {
+      staff = await env.DB.prepare(
+        `SELECT id, email, username_or_email, full_name, role, staff_role, password_hash, is_active, can_verify_payments, locked_until
+         FROM staff_users
+         WHERE (lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ?) AND is_active = 1`
+      )
+        .bind(identifier, identifier)
+        .first<StaffRow>();
+    } catch {
+      staff = await env.DB.prepare(
+        `SELECT id, email, username_or_email, full_name, role, staff_role, password_hash, is_active, can_verify_payments
+         FROM staff_users
+         WHERE (lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ?) AND is_active = 1`
+      )
+        .bind(identifier, identifier)
+        .first<StaffRow>();
+    }
 
     if (!staff) {
-      return errorResponse('Invalid username or unauthorized staff account', 401, 'INVALID_CREDENTIALS');
+      return errorResponse('Invalid credentials', 401, 'INVALID_CREDENTIALS');
     }
 
     const accessMatches =
@@ -63,6 +87,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
         (staff.username_or_email && accessEmail === staff.username_or_email.toLowerCase()));
 
     if (!accessMatches) {
+      if (isStaffAccountLocked(staff.locked_until)) {
+        return errorResponse('Invalid credentials', 401, 'INVALID_CREDENTIALS');
+      }
       const credential =
         typeof body.password === 'string' && body.password.length > 0
           ? body.password
@@ -71,12 +98,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
             : '';
       const validPassword = await verifyStaffPassword(credential, staff.password_hash);
       if (!validPassword) {
-        return errorResponse('Invalid password or unauthorized staff credentials', 401, 'INVALID_CREDENTIALS');
+        await recordFailedStaffLogin(env.DB, staff.id);
+        return errorResponse('Invalid credentials', 401, 'INVALID_CREDENTIALS');
       }
     }
 
     if (staff.role !== 'OWNER' && staff.role !== 'RECEPTIONIST') {
-      return errorResponse('Invalid staff account role configuration', 401, 'INVALID_CREDENTIALS');
+      return errorResponse('Invalid credentials', 401, 'INVALID_CREDENTIALS');
     }
     const sessionRole: AuthStaffRole = staff.role;
     const effectiveRole = (staff.staff_role || staff.role) as StaffRole;
@@ -86,13 +114,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return errorResponse('Admin console access requires Owner credentials', 403, 'FORBIDDEN_WORKSPACE');
     }
 
-    try {
-      await env.DB.prepare("UPDATE staff_users SET last_login_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?")
-        .bind(staff.id)
-        .run();
-    } catch {
-      // Ignore if column absent
-    }
+    await resetStaffLoginLockout(env.DB, staff.id);
 
     let redirectUrl: '/staff/reception/' | '/staff/testing/' | '/admin/' = '/staff/reception/';
     if (effectiveRole === 'ADMIN_OWNER' || effectiveRole === 'OWNER') {

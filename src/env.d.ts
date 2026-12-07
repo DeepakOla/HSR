@@ -8,6 +8,11 @@ interface Env {
   APP_BASE_URL?: string;
   R2_MAX_EVIDENCE_BYTES?: string;
   SESSION_SECRET?: string;
+  WHATSAPP_VERIFY_TOKEN?: string;
+  WHATSAPP_APP_SECRET?: string;
+  WHATSAPP_ACCESS_TOKEN?: string;
+  WHATSAPP_PHONE_NUMBER_ID?: string;
+  WHATSAPP_TEMPLATE_NAME?: string;
   META_WA_ACCESS_TOKEN?: string;
   META_WA_PHONE_NUMBER_ID?: string;
   SMS_GATEWAY_URL?: string;

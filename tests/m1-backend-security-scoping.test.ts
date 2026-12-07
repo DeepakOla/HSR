@@ -1302,6 +1302,20 @@ describe('Milestone M1-A: Migration 0018, Auth Hardening & Station Scoping', () 
       expect(pngDoc.mime_type).toBe('image/png');
       expect(pngDoc.r2_object_key.endsWith('.png')).toBe(true);
 
+      // Record a valid PASS reading for booking 301 so PESO_CERTIFICATE_PDF reaches the R2 guard
+      await db.exec(`
+        INSERT INTO cylinders (id, vehicle_id, serial_number, manufacturer, current_status)
+        VALUES ('cyl_r2_301', '301', 'SER-R2-PASS', 'EKC', 'ACTIVE');
+        INSERT INTO cylinder_test_records (
+          id, booking_id, cylinder_id, tested_by_staff_id, visual_check, thread_check, internal_check, valve_check,
+          observed_weight_kg, weight_loss_pct, min_wall_thickness_mm, max_wall_thickness_mm, base_thickness_mm,
+          applied_test_pressure_bar, total_expansion_cc, permanent_expansion_cc, permanent_expansion_pct, test_outcome
+        ) VALUES (
+          'ctr_r2_301', '301', 'cyl_r2_301', 'r2-staff@hsr.test', 'SATISFACTORY', 'SATISFACTORY', 'SATISFACTORY', 'SATISFACTORY',
+          50.0, 0.5, 3.5, 3.6, 3.5, 300.0, 100.0, 1.0, 1.0, 'PASS'
+        );
+      `);
+
       // Unbound EVIDENCE_BUCKET with fileBase64 -> 503 R2_UNAVAILABLE & 0 documents inserted
       const beforeDocs = await db
         .prepare("SELECT COUNT(*) AS cnt FROM documents WHERE booking_id = '301'")

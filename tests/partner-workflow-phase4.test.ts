@@ -882,7 +882,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
           action: 'UPSERT_STAFF',
           stationId: 'stn-alpha',
           email: 'op-alpha@alpha.in',
-          pin: '7777',
+          pin: '777777',
           stationRole: 'STATION_OWNER',
         }),
       }),

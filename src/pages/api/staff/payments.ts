@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { assertStationAccess, getStaffContext } from '../../../lib/auth';
+import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { validateOrigin } from '../../../lib/security';
 import { errorResponse, jsonResponse, normalizeUtr, nowIso } from '../../../lib/utils';
@@ -531,6 +532,23 @@ export const POST: APIRoute = async ({ request, locals }) => {
               targetBookingIds: targetBookings.map((b) => String(b.id)),
             })
           ),
+        prepareAuditLogStatement(db, {
+          actorType: staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+          actorId: staffActorId,
+          actionName: input.markAsVerified ? 'STAFF_PAYMENT_VERIFIED' : 'STAFF_PAYMENT_RECORDED',
+          entityTable: 'payments',
+          entityId: paymentId,
+          after: {
+            paymentId,
+            bookingGroupId: targetGroupId,
+            stationId: primaryBooking.station_id,
+            amountPaise,
+            paymentMode: input.paymentMode,
+            markAsVerified: input.markAsVerified,
+            groupPaymentStatus,
+          },
+          ipAddress: extractAuditIp(request),
+        }),
       ]);
 
       return jsonResponse(
@@ -643,11 +661,33 @@ export const POST: APIRoute = async ({ request, locals }) => {
         );
 
         let lateVerified = input.markAsVerified && workflow.status === 'CANCELLED';
+        const sbAuditIp = extractAuditIp(request);
+        const sbActorType = staff.role === 'OWNER' ? 'ADMIN' : 'STAFF';
         if (input.markAsVerified && workflow.status === 'EXPIRED') {
           try {
             await db.batch([
               feeStatement.bind(feeStatus, input.paymentMode, normalizedUtr, feeStatus, sb.id),
               bookingStatement.bind('CONFIRMED', 'VERIFIED', sb.id),
+              prepareAuditLogStatement(db, {
+                actorType: sbActorType,
+                actorId: staffActorId,
+                actionName: 'STATION_PAYMENT_VERIFIED',
+                entityTable: 'station_bookings',
+                entityId: sb.id,
+                before: {
+                  status: workflow.status,
+                  paymentState: workflow.payment_state,
+                  feePaymentStatus: existingFee?.payment_status ?? null,
+                },
+                after: {
+                  stationId: sb.station_id,
+                  status: 'CONFIRMED',
+                  paymentState: 'VERIFIED',
+                  feePaymentStatus: feeStatus,
+                  paymentMode: input.paymentMode,
+                },
+                ipAddress: sbAuditIp,
+              }),
             ]);
           } catch (error) {
             const message = String((error as Error)?.message || '');
@@ -667,11 +707,51 @@ export const POST: APIRoute = async ({ request, locals }) => {
           await db.batch([
             feeStatement.bind(feeStatus, input.paymentMode, normalizedUtr, feeStatus, sb.id),
             bookingStatement.bind(workflow.status, 'LATE_VERIFIED', sb.id),
+            prepareAuditLogStatement(db, {
+              actorType: sbActorType,
+              actorId: staffActorId,
+              actionName: 'STATION_PAYMENT_LATE_VERIFIED',
+              entityTable: 'station_bookings',
+              entityId: sb.id,
+              before: {
+                status: workflow.status,
+                paymentState: workflow.payment_state,
+                feePaymentStatus: existingFee?.payment_status ?? null,
+              },
+              after: {
+                stationId: sb.station_id,
+                status: workflow.status,
+                paymentState: 'LATE_VERIFIED',
+                feePaymentStatus: feeStatus,
+                paymentMode: input.paymentMode,
+              },
+              ipAddress: sbAuditIp,
+            }),
           ]);
         } else if (!(input.markAsVerified && workflow.status === 'EXPIRED')) {
           await db.batch([
             feeStatement.bind(feeStatus, input.paymentMode, normalizedUtr, feeStatus, sb.id),
             bookingStatement.bind(nextBookingStatus, nextPaymentState, sb.id),
+            prepareAuditLogStatement(db, {
+              actorType: sbActorType,
+              actorId: staffActorId,
+              actionName: input.markAsVerified ? 'STATION_PAYMENT_VERIFIED' : 'STATION_PAYMENT_RECORDED',
+              entityTable: 'station_bookings',
+              entityId: sb.id,
+              before: {
+                status: workflow.status,
+                paymentState: workflow.payment_state,
+                feePaymentStatus: existingFee?.payment_status ?? null,
+              },
+              after: {
+                stationId: sb.station_id,
+                status: nextBookingStatus,
+                paymentState: nextPaymentState,
+                feePaymentStatus: feeStatus,
+                paymentMode: input.paymentMode,
+              },
+              ipAddress: sbAuditIp,
+            }),
           ]);
         }
 

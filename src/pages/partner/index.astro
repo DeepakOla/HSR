@@ -125,7 +125,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
 
       <form id="partner-staff-form" class="partner-team-form" style="margin-top: 1rem;">
         <input type="email" id="ps-email" required placeholder="Operator email (e.g. desk@yourstation.in)" class="admin-input" />
-        <input type="password" id="ps-pin" placeholder="PIN / Password (4+ chars, required for new)" minlength="4" class="admin-input" />
+        <input type="password" id="ps-pin" placeholder="6+ digit PIN or 8+ char password (required for new)" minlength="6" maxlength="64" class="admin-input" />
         <button type="submit" class="admin-button">+ Add / Update Operator</button>
       </form>
 
