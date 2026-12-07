@@ -45,7 +45,6 @@ const editableSchema = z.object({
   enable_public_reminders: z.coerce.number().int().min(0).max(1).optional(),
   r2_enabled: z.coerce.number().int().min(0).max(1).optional(),
   whatsapp_mode: z.enum(['STANDARD', 'CLOUD_API']).optional(),
-  whatsapp_api_key: z.string().trim().max(500).nullable().optional(),
   whatsapp_phone_number_id: z.string().trim().max(100).nullable().optional(),
   whatsapp_template_name: z.string().trim().max(100).nullable().optional(),
   promo_code: z.string().trim().max(50).nullable().optional(),
@@ -74,7 +73,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
   const auth = await requireRole(request, getRuntimeEnv(locals), ['OWNER']);
   if (!auth.ok) return auth.response;
   const settings = await getBusinessSettings(getDb({ locals } as any));
-  return jsonResponse({ settings });
+  const { whatsapp_api_key: _redactedSecret, ...safeSettings } = settings as any;
+  return jsonResponse({ settings: safeSettings });
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -85,6 +85,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (originError) return originError;
 
   const body = await request.json().catch(() => null);
+  if (
+    body &&
+    typeof body === 'object' &&
+    typeof (body as Record<string, unknown>).whatsapp_api_key === 'string' &&
+    ((body as Record<string, unknown>).whatsapp_api_key as string).trim().length > 0
+  ) {
+    return errorResponse(
+      'WhatsApp access tokens must be stored as Cloudflare Worker secrets (WHATSAPP_ACCESS_TOKEN), not in D1.',
+      400,
+      'SECRET_STORAGE_FORBIDDEN'
+    );
+  }
   const parsed = editableSchema.safeParse(body);
   if (!parsed.success) {
     const details = parsed.error.issues

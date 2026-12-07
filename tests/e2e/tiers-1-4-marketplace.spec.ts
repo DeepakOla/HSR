@@ -808,17 +808,34 @@ test.describe('Tier 1 — F5: Staff, Partner, Reception Concierge & Admin Portal
     expect(schedRes.status()).toBe(200);
 
     const blackoutDate = getNextSpecificWeekdayIst(5, 2);
-    const ovRes = await page.request.post(`${BASE_URL}/api/partner/schedule/`, {
-      headers: { Origin: BASE_URL, 'Content-Type': 'application/json' },
-      data: {
-        stationId: E2E_STATIONS.ACTIVE,
-        slotDate: blackoutDate,
-        slotCode: '__ALL__',
-        isClosed: true,
-        reason: 'E2E Maintenance Day',
-      },
-    });
-    expect([200, 201]).toContain(ovRes.status());
+    try {
+      const ovRes = await page.request.post(`${BASE_URL}/api/partner/schedule/`, {
+        headers: { Origin: BASE_URL, 'Content-Type': 'application/json' },
+        data: {
+          stationId: E2E_STATIONS.ACTIVE,
+          slotDate: blackoutDate,
+          slotCode: '__ALL__',
+          isClosed: true,
+          reason: 'E2E Maintenance Day',
+        },
+      });
+      expect([200, 201]).toContain(ovRes.status());
+
+      const verifyRes = await page.request.get(
+        `${BASE_URL}/api/booking/reserve-slot/?stationId=${E2E_STATIONS.ACTIVE}&date=${blackoutDate}`
+      );
+      expect(verifyRes.status()).toBe(200);
+      expect(((await verifyRes.json()) as any).data.dayClosedReason).toBe('E2E Maintenance Day');
+    } finally {
+      const db = openLocalD1();
+      try {
+        db.prepare(
+          "DELETE FROM station_date_overrides WHERE station_id = ? AND slot_date = ? AND slot_code = '__ALL__'"
+        ).run(E2E_STATIONS.ACTIVE, blackoutDate);
+      } finally {
+        db.close();
+      }
+    }
   });
 
   test('F5-T1-06 [DEPENDS:M5] Admin Partner Stations (/admin/stations/): onboard active station + assign default_station_id/access', async ({
@@ -1123,7 +1140,8 @@ test.describe('Tier 2 — F2: Due Date Lookup & Reminder Boundaries', () => {
     const json = (await res.json()) as any;
     const data = json.data ?? json;
     expect(data.found).toBe(true);
-    expect(data.records.some((r: any) => r.registration.replace(/-/g, '') === E2E_PLATES.FIELD_P3)).toBe(true);
+    expect(data.records.some((r: any) => r.registration === 'HR99••••0003')).toBe(true);
+    expect(JSON.stringify(data)).not.toContain(E2E_PLATES.FIELD_P3);
     expect(JSON.stringify(data)).not.toContain('E2E Fleet Privacy Holder');
   });
 

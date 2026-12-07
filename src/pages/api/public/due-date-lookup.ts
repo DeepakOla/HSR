@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getDb, queryAll, querySingle } from '../../../lib/db';
 import { calculateNextRetestDate, calculateRemainingValidity, isValidIsoDate, todayInIndia } from '../../../lib/expiry';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
+import { maskVehicleRegistration } from '../../../lib/audit';
 import { validateVehicleRegistration } from '../../../lib/vehicle-registration';
 import { errorResponse, jsonResponse, normalizePhoneIndian } from '../../../lib/utils';
 
@@ -213,7 +214,6 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
           status: validity.status,
           statusLabel: validity.statusLabel,
           certificateReference: row.pesoFillingPermissionNo ?? null,
-          cylinderSerial: row.cylinderSerial ?? null,
           manufacturer: row.manufacturer ?? null,
         };
       })
@@ -307,9 +307,9 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
           : (rec.actualPeriodicTestDate ? calculateNextRetestDate(rec.actualPeriodicTestDate) : today);
         const validity = calculateRemainingValidity(nextDue, today, locale);
 
-        // Security / PII: Mask registration partially if multiple
+        // Security / PII: Always mask registration in unauthenticated mobile lookups
         return {
-          registration: rec.registrationDisplay || rec.registrationNormalized,
+          registration: maskVehicleRegistration(rec.registrationNormalized || rec.registrationDisplay),
           lastTestDate: rec.actualPeriodicTestDate,
           nextDueDate: nextDue,
           daysRemaining: validity.daysRemaining,
@@ -400,7 +400,6 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         status: string;
         statusLabel: string;
         certificateReference: string | null;
-        cylinderSerial: string | null;
         manufacturer: string | null;
       }
     >();
@@ -420,7 +419,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       if (!existing || dueDate < existing.nextDueDate) {
         const validity = calculateRemainingValidity(dueDate, today, locale);
         byReg.set(regKey, {
-          registration: row.registrationDisplay || regKey,
+          registration: maskVehicleRegistration(regKey || row.registrationDisplay),
           lastTestDate: baseline ?? dueDate,
           nextDueDate: dueDate,
           daysRemaining: validity.daysRemaining,
@@ -428,7 +427,6 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
           status: validity.status,
           statusLabel: validity.statusLabel,
           certificateReference: row.pesoFillingPermissionNo ?? null,
-          cylinderSerial: row.cylinderSerial ?? null,
           manufacturer: row.manufacturer ?? null,
         });
       }

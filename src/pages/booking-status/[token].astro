@@ -6,6 +6,10 @@ import { sha256 } from '../../lib/utils';
 const { token } = Astro.params;
 const env = getRuntimeEnv(Astro.locals);
 
+Astro.response.headers.set('Cache-Control', 'no-store');
+Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+
 let booking: any = null;
 let stationBooking: any = null;
 if (env?.DB && token) {
