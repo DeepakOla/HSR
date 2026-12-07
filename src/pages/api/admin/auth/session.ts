@@ -76,18 +76,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
       .prepare('SELECT id, email, role, staff_role, password_hash, locked_until FROM staff_users WHERE lower(email) = ? AND is_active = 1')
       .bind(email)
       .first();
-  } catch {
-    try {
-      staffUser = await db
-        .prepare('SELECT id, email, role, staff_role, password_hash FROM staff_users WHERE lower(email) = ? AND is_active = 1')
-        .bind(email)
-        .first();
-    } catch {
-      staffUser = await db
-        .prepare('SELECT id, email, role FROM staff_users WHERE lower(email) = ? AND is_active = 1')
-        .bind(email)
-        .first();
-    }
+  } catch (err) {
+    console.error('[admin/auth/session] Failed to load staff lockout state:', err);
+    return errorResponse('Unable to verify account security state', 500, 'LOCKOUT_STATE_ERROR');
   }
 
   if (!staffUser) {
@@ -107,12 +98,22 @@ export const POST: APIRoute = async ({ request, locals }) => {
           : '';
     const passwordVerified = await verifyStaffPassword(credential, staffUser.password_hash);
     if (!passwordVerified) {
-      await recordFailedStaffLogin(db, staffUser.id);
+      try {
+        await recordFailedStaffLogin(db, staffUser.id);
+      } catch (err) {
+        console.error('[admin/auth/session] Failed to record failed staff attempt:', err);
+        return errorResponse('Unable to persist account lockout state', 500, 'LOCKOUT_UPDATE_ERROR');
+      }
       return errorResponse('Invalid credentials', 401, 'INVALID_CREDENTIALS');
     }
   }
 
-  await resetStaffLoginLockout(db, staffUser.id);
+  try {
+    await resetStaffLoginLockout(db, staffUser.id);
+  } catch (err) {
+    console.error('[admin/auth/session] Failed to reset staff lockout state:', err);
+    return errorResponse('Unable to reset account lockout state', 500, 'LOCKOUT_RESET_ERROR');
+  }
 
   const token = await createStaffSessionToken(staffUser.email, staffUser.role, env);
   const secureFlag = isHttpsRequest(request) ? '; Secure' : '';

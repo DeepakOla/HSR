@@ -58,24 +58,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
       locked_until?: string | null;
     };
 
-    let staff: StaffRow | null = null;
-    try {
-      staff = await env.DB.prepare(
-        `SELECT id, email, username_or_email, full_name, role, staff_role, password_hash, is_active, can_verify_payments, locked_until
-         FROM staff_users
-         WHERE (lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ?) AND is_active = 1`
-      )
-        .bind(identifier, identifier)
-        .first<StaffRow>();
-    } catch {
-      staff = await env.DB.prepare(
-        `SELECT id, email, username_or_email, full_name, role, staff_role, password_hash, is_active, can_verify_payments
-         FROM staff_users
-         WHERE (lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ?) AND is_active = 1`
-      )
-        .bind(identifier, identifier)
-        .first<StaffRow>();
-    }
+    const staff = await env.DB.prepare(
+      `SELECT id, email, username_or_email, full_name, role, staff_role, password_hash, is_active, can_verify_payments, locked_until
+       FROM staff_users
+       WHERE (lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ?) AND is_active = 1`
+    )
+      .bind(identifier, identifier)
+      .first<StaffRow>();
 
     if (!staff) {
       return errorResponse('Invalid credentials', 401, 'INVALID_CREDENTIALS');
@@ -145,6 +134,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       },
     });
   } catch (err: any) {
-    return errorResponse(err?.message || 'Authentication error', 500, 'SERVER_ERROR');
+    console.error('[staff/login] Authentication error:', err);
+    return errorResponse('Unable to complete authentication check', 500, 'AUTH_STATE_ERROR');
   }
 };

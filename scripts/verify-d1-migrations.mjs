@@ -1,0 +1,126 @@
+/* global console, process */
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+const ROOT = process.cwd();
+const WRANGLER_ENTRY = path.join(ROOT, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
+const DB_NAME = 'hsr_green_energy_prod';
+const REQUIRED_TRIGGERS = [
+  'trg_stations_governance_insert',
+  'trg_stations_governance_update',
+  'trg_audit_logs_prevent_update',
+  'trg_audit_logs_prevent_delete',
+];
+
+function runWrangler(args) {
+  return execFileSync(process.execPath, [WRANGLER_ENTRY, ...args], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+}
+
+function assertInvariants(label, persistDir) {
+  const raw = runWrangler([
+    'd1',
+    'execute',
+    DB_NAME,
+    '--local',
+    '--persist-to',
+    persistDir,
+    '--json',
+    '--command',
+    "PRAGMA foreign_key_check; SELECT id, onboarding_status, booking_consent FROM stations WHERE id = 'hsr-primary'; SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name; SELECT contact_email, grievance_officer_email FROM business_settings WHERE id = 1; SELECT grievance_officer_email FROM platform_settings WHERE id = 1; SELECT COUNT(*) AS legacy_cnt FROM localized_content WHERE body LIKE '%contact@hsrgreenenergy.com%';",
+  ]);
+  const parsed = JSON.parse(raw);
+  const fkRows = parsed[0]?.results ?? [];
+  if (fkRows.length > 0) {
+    throw new Error(`[${label}] PRAGMA foreign_key_check non-empty: ${JSON.stringify(fkRows)}`);
+  }
+
+  const primary = parsed[1]?.results?.[0];
+  if (!primary || primary.onboarding_status !== 'DRAFT' || primary.booking_consent !== 'LISTED_ONLY') {
+    throw new Error(`[${label}] Invalid hsr-primary governance state: ${JSON.stringify(primary)}`);
+  }
+
+  const triggers = new Set((parsed[2]?.results ?? []).map((r) => r.name));
+  for (const trg of REQUIRED_TRIGGERS) {
+    if (!triggers.has(trg)) {
+      throw new Error(`[${label}] Missing required SQLite trigger: ${trg}`);
+    }
+  }
+
+  const bizEmail = parsed[3]?.results?.[0];
+  const platEmail = parsed[4]?.results?.[0];
+  const legacyContentCount = Number(parsed[5]?.results?.[0]?.legacy_cnt ?? 0);
+  if (
+    bizEmail?.contact_email !== 'contact@hsrcng.app' ||
+    bizEmail?.grievance_officer_email !== 'contact@hsrcng.app' ||
+    platEmail?.grievance_officer_email !== 'contact@hsrcng.app' ||
+    legacyContentCount !== 0
+  ) {
+    throw new Error(
+      `[${label}] Legacy email remains after migration 0030: ${JSON.stringify({ bizEmail, platEmail, legacyContentCount })}`
+    );
+  }
+
+  console.log(
+    JSON.stringify({
+      stage: label,
+      foreignKeyCheck: fkRows,
+      hsrPrimary: primary,
+      verifiedTriggers: REQUIRED_TRIGGERS,
+      networkEmails: {
+        contactEmail: bizEmail.contact_email,
+        grievanceOfficerEmail: platEmail.grievance_officer_email,
+        legacyLocalizedContentCount: legacyContentCount,
+      },
+    })
+  );
+}
+
+const cleanPersist = path.join(ROOT, '.wrangler', 'tmp-d1-clean');
+const upgradePersist = path.join(ROOT, '.wrangler', 'tmp-d1-upgrade');
+const baselineMigDir = path.join(ROOT, '.wrangler', 'tmp-migrations-0028');
+const baselineConfigPath = path.join(ROOT, '.wrangler', 'tmp-wrangler-0028.jsonc');
+
+function cleanupTemps() {
+  for (const p of [cleanPersist, upgradePersist, baselineMigDir, baselineConfigPath]) {
+    fs.rmSync(p, { recursive: true, force: true });
+  }
+}
+
+cleanupTemps();
+try {
+  // 1) Clean migration check: 0001 -> latest
+  fs.mkdirSync(cleanPersist, { recursive: true });
+  runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', cleanPersist]);
+  assertInvariants('clean-0001-to-latest', cleanPersist);
+
+  // 2) Upgrade migration check: 0001..0028 -> latest
+  fs.mkdirSync(upgradePersist, { recursive: true });
+  fs.mkdirSync(baselineMigDir, { recursive: true });
+  const migFiles = fs
+    .readdirSync(path.join(ROOT, 'migrations'))
+    .filter((f) => /^\d{4}_.*\.sql$/.test(f) && f.slice(0, 4) <= '0028')
+    .sort();
+  if (migFiles.length === 0) {
+    throw new Error('Expected baseline migrations 0001..0028 in migrations/');
+  }
+  for (const file of migFiles) {
+    fs.copyFileSync(path.join(ROOT, 'migrations', file), path.join(baselineMigDir, file));
+  }
+
+  const baseConfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'wrangler.jsonc'), 'utf8'));
+  baseConfig.d1_databases = baseConfig.d1_databases.map((db) =>
+    db.database_name === DB_NAME ? { ...db, migrations_dir: path.relative(path.dirname(baselineConfigPath), baselineMigDir) } : db
+  );
+  fs.writeFileSync(baselineConfigPath, JSON.stringify(baseConfig, null, 2));
+
+  runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', upgradePersist, '--config', baselineConfigPath]);
+  runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', upgradePersist]);
+  assertInvariants('upgrade-0028-to-latest', upgradePersist);
+} finally {
+  cleanupTemps();
+}

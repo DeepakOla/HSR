@@ -94,21 +94,35 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (!messageObj || messageObj.type !== 'text') continue;
 
     const messageId = typeof messageObj.id === 'string' ? messageObj.id.trim() : '';
-    if (messageId && db) {
-      try {
-        await db
-          .prepare("DELETE FROM whatsapp_webhook_dedup WHERE created_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days')")
-          .run();
-        const dedupRes = await db
-          .prepare('INSERT OR IGNORE INTO whatsapp_webhook_dedup (message_id) VALUES (?)')
-          .bind(messageId)
-          .run();
-        if ((dedupRes.meta?.changes ?? 0) === 0) {
-          continue;
-        }
-      } catch {
-        // Proceed cleanly if dedup table is temporarily unavailable in minimal mocks
+    if (!messageId) {
+      console.warn(JSON.stringify({ event: 'whatsapp_missing_message_id' }));
+      continue;
+    }
+    if (!db) {
+      console.error(JSON.stringify({ event: 'whatsapp_dedup_db_unavailable', messageId }));
+      return textResponse('Service temporarily unavailable', 503);
+    }
+
+    try {
+      await db
+        .prepare("DELETE FROM whatsapp_webhook_dedup WHERE created_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days')")
+        .run();
+      const dedupRes = await db
+        .prepare('INSERT OR IGNORE INTO whatsapp_webhook_dedup (message_id) VALUES (?)')
+        .bind(messageId)
+        .run();
+      if ((dedupRes.meta?.changes ?? 0) === 0) {
+        continue;
       }
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          event: 'whatsapp_dedup_failed',
+          messageId,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      );
+      return textResponse('Service temporarily unavailable', 503);
     }
 
     const senderWaDigits = String(messageObj.from || '').replace(/\D/g, '');
@@ -116,7 +130,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const incomingText = String(messageObj.text?.body || '');
 
     const bookingMatch = incomingText.match(/\b(sb_[a-zA-Z0-9_-]+)\b/i);
-    if (!bookingMatch || !db || !senderLast10) {
+    if (!bookingMatch || !senderLast10) {
       continue;
     }
 

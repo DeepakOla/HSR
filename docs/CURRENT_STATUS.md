@@ -29,3 +29,22 @@ Updated: 2026-12-07
 ## Remaining Deferred Phases
 
 - **Phases B–D (Deferred beyond Phase A):** Commercial Rules UI, configurable referral accounting, promotions, bank UPI auto-reconciler for `station_bookings`, 4-role station RBAC, payment gateway/CA tax separation, Cloudflare Queues, Telegram bot/Mini App, WhatsApp booking chatbot, and voice AI.
+
+
+## Milestone A4 Pre-Merge Hardening & Desktop Drawer (Local Feature Branch)
+- **Branch**: `marketplace-v2/phase-1-capacity-workflow` (pre-merge local verification; `hsr-primary` remains `DRAFT`, remote D1 and Production are untouched).
+- **Pre-Merge Blockers Resolved**:
+  1. `src/pages/booking-status/[token].astro` + `src/lib/booking-status.ts`: strict `sha256(token)` match against `status_token_hash` only; raw `booking_code` lookup removed.
+  2. `src/pages/api/staff/certificates/upload.ts`: synthetic `PESO_PARTNER` cylinder creation and default `testedAt` fallback removed; genuine `PASS` records matching `booked_cylinder_count` and distinct cylinders required before certificate upload (`COMPLETED`).
+  3. `src/lib/auth.ts`, `src/pages/api/auth/staff/login.ts`, `src/pages/api/admin/auth/session.ts`: fail-closed `500` responses when D1 lockout state (`locked_until`, `failed_login_attempts`) cannot be read or updated.
+  4. `src/pages/api/public/directory.ts`, `src/pages/api/public/search-cng.ts`: D1 failures return HTTP `503`/`500` with `Cache-Control: no-store` instead of cached empty `200` payloads.
+  5. `src/pages/api/webhooks/whatsapp.ts`, `src/lib/zero-cost-messaging.ts`, `src/env.d.ts`: dedup write/DB errors fail closed (`503`) before outbound WhatsApp replies; `WHATSAPP_ACCESS_TOKEN` canonicalized (`META_WA_ACCESS_TOKEN` removed).
+  6. `scripts/verify-d1-migrations.mjs` + `.github/workflows/ci.yml`: automated clean (`0001 -> latest`) and upgrade (`0001..0028 -> latest`) local D1 checks with `PRAGMA foreign_key_check`, governance/audit trigger checks, `hsr-primary` `DRAFT` gate, and migration `0030` contact-email checks.
+- **Desktop Drawer, Headings & Contact Email**:
+  - `src/components/stations/StationFinder.tsx` / `StationFinder.css`: `More Details` opens `#hsr-station-detail-drawer` (`role="dialog" aria-modal="true"`) on viewports `>= 1024px` (preserving inline mobile accordion `< 1024px`, Escape/close focus return, and WCAG AA contrast).
+  - Homepage (`src/components/HomePage.astro`) and `/stations/` (`src/pages/stations/index.astro`) heading updated to `"Search Verified CNG Hydrotesting Centres"`.
+  - Migration `0030_update_network_contact_email.sql`: updates `business_settings`, `platform_settings`, and `localized_content` records from `contact@hsrgreenenergy.com` to `contact@hsrcng.app`.
+- **Verification Scope Distinction**:
+  - **Local branch**: verified after final edit via `verify-d1-migrations.mjs`, `vitest`, `typecheck`, `lint`, `build`, `wrangler deploy --dry-run`, and Playwright E2E.
+  - **Cloud CI (GitHub Actions)**: pending PR/push on branch.
+  - **Production readiness**: pending owner-configured Worker secrets (`SESSION_SECRET`, WhatsApp credentials) and explicit owner approval for remote D1 migrations and `main` deployment.

@@ -14,6 +14,8 @@ import { dispatchWhatsAppNotification, WHATSAPP_GRAPH_API_VERSION } from '../src
 import { POST as staffLoginPost } from '../src/pages/api/auth/staff/login';
 import { POST as adminSessionPost } from '../src/pages/api/admin/auth/session';
 import { POST as changePinPost } from '../src/pages/api/admin/auth/change-pin';
+import { lookupBookingStatusByToken } from '../src/lib/booking-status';
+import { sha256 } from '../src/lib/utils';
 import { POST as partnerPost } from '../src/pages/api/partner/schedule';
 import { POST as adminStationsPost, PATCH as adminStationsPatch } from '../src/pages/api/admin/stations';
 import { POST as adminControlsPost } from '../src/pages/api/admin/platform-controls';
@@ -339,6 +341,132 @@ describe('Milestone A4: Pre-Launch Security, Integrity, Governance & WhatsApp Ha
       expect(resetRow?.failed_login_attempts).toBe(0);
       expect(resetRow?.locked_until).toBeNull();
     });
+
+    it('fails closed with HTTP 500 when D1 fails on lockout read, increment, or reset (no fallback SELECT or session issued)', async () => {
+      const db = createMockD1();
+      const pwHash = await hashStaffPassword('FailClosed#2026');
+      await db
+        .prepare(
+          `INSERT INTO staff_users (email, full_name, role, staff_role, account_scope, password_hash, is_active)
+           VALUES ('fail-closed@hsr.test', 'Fail Closed User', 'OWNER', 'ADMIN_OWNER', 'INTERNAL', ?, 1)`
+        )
+        .bind(pwHash)
+        .run();
+
+      // 1) Simulate D1 failure when reading staff_users with locked_until
+      const readFailDb = {
+        prepare(sql: string) {
+          if (/FROM staff_users/i.test(sql)) {
+            return {
+              bind() {
+                return this;
+              },
+              async first() {
+                throw new Error('D1_READ_LOCKOUT_FAILED');
+              },
+              async all() {
+                throw new Error('D1_READ_LOCKOUT_FAILED');
+              },
+              async run() {
+                throw new Error('D1_READ_LOCKOUT_FAILED');
+              },
+            };
+          }
+          return db.prepare(sql);
+        },
+        batch: db.batch.bind(db),
+      } as any;
+
+      const loginReadFail = await staffLoginPost({
+        request: new Request('https://hsrcng.app/api/auth/staff/login/', {
+          method: 'POST',
+          headers: { origin: 'https://hsrcng.app', 'content-type': 'application/json', 'x-forwarded-for': '10.8.0.1' },
+          body: JSON.stringify({ usernameOrEmail: 'fail-closed@hsr.test', password: 'FailClosed#2026' }),
+        }),
+        locals: { runtime: { env: makeEnv(readFailDb) } },
+      } as any);
+      expect(loginReadFail.status).toBe(500);
+      expect(loginReadFail.headers.get('set-cookie')).toBeNull();
+
+      const sessionReadFail = await adminSessionPost({
+        request: new Request('https://hsrcng.app/api/admin/auth/session/', {
+          method: 'POST',
+          headers: { origin: 'https://hsrcng.app', 'content-type': 'application/json', 'x-forwarded-for': '10.8.0.2' },
+          body: JSON.stringify({ email: 'fail-closed@hsr.test', password: 'FailClosed#2026' }),
+        }),
+        locals: { runtime: { env: makeEnv(readFailDb) } },
+      } as any);
+      expect(sessionReadFail.status).toBe(500);
+      expect(sessionReadFail.headers.get('set-cookie')).toBeNull();
+
+      // 2) Simulate D1 failure when incrementing failed_login_attempts (recordFailedStaffLogin)
+      const incrementFailDb = {
+        prepare: db.prepare.bind(db),
+        async batch() {
+          throw new Error('D1_LOCKOUT_INCREMENT_FAILED');
+        },
+      } as any;
+
+      const loginIncFail = await staffLoginPost({
+        request: new Request('https://hsrcng.app/api/auth/staff/login/', {
+          method: 'POST',
+          headers: { origin: 'https://hsrcng.app', 'content-type': 'application/json', 'x-forwarded-for': '10.8.0.3' },
+          body: JSON.stringify({ usernameOrEmail: 'fail-closed@hsr.test', password: 'WrongPassword!' }),
+        }),
+        locals: { runtime: { env: makeEnv(incrementFailDb) } },
+      } as any);
+      expect(loginIncFail.status).toBe(500);
+
+      const sessionIncFail = await adminSessionPost({
+        request: new Request('https://hsrcng.app/api/admin/auth/session/', {
+          method: 'POST',
+          headers: { origin: 'https://hsrcng.app', 'content-type': 'application/json', 'x-forwarded-for': '10.8.0.4' },
+          body: JSON.stringify({ email: 'fail-closed@hsr.test', password: 'WrongPassword!' }),
+        }),
+        locals: { runtime: { env: makeEnv(incrementFailDb) } },
+      } as any);
+      expect(sessionIncFail.status).toBe(500);
+
+      // 3) Simulate D1 failure when resetting lockout counters (resetStaffLoginLockout)
+      const resetFailDb = {
+        prepare(sql: string) {
+          if (/UPDATE staff_users/i.test(sql)) {
+            return {
+              bind() {
+                return this;
+              },
+              async run() {
+                throw new Error('D1_LOCKOUT_RESET_FAILED');
+              },
+            };
+          }
+          return db.prepare(sql);
+        },
+        batch: db.batch.bind(db),
+      } as any;
+
+      const loginResetFail = await staffLoginPost({
+        request: new Request('https://hsrcng.app/api/auth/staff/login/', {
+          method: 'POST',
+          headers: { origin: 'https://hsrcng.app', 'content-type': 'application/json', 'x-forwarded-for': '10.8.0.5' },
+          body: JSON.stringify({ usernameOrEmail: 'fail-closed@hsr.test', password: 'FailClosed#2026' }),
+        }),
+        locals: { runtime: { env: makeEnv(resetFailDb) } },
+      } as any);
+      expect(loginResetFail.status).toBe(500);
+      expect(loginResetFail.headers.get('set-cookie')).toBeNull();
+
+      const sessionResetFail = await adminSessionPost({
+        request: new Request('https://hsrcng.app/api/admin/auth/session/', {
+          method: 'POST',
+          headers: { origin: 'https://hsrcng.app', 'content-type': 'application/json', 'x-forwarded-for': '10.8.0.6' },
+          body: JSON.stringify({ email: 'fail-closed@hsr.test', password: 'FailClosed#2026' }),
+        }),
+        locals: { runtime: { env: makeEnv(resetFailDb) } },
+      } as any);
+      expect(sessionResetFail.status).toBe(500);
+      expect(sessionResetFail.headers.get('set-cookie')).toBeNull();
+    });
   });
 
   describe('A4.2 Mobile Lookup PII Masking', () => {
@@ -564,8 +692,25 @@ describe('Milestone A4: Pre-Launch Security, Integrity, Governance & WhatsApp Ha
         locals: { runtime: { env } },
       } as any);
       expect(invRes.status).toBe(200);
+
+      const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02]).toString('base64');
+      const neckRes = await certUploadPost({
+        request: new Request('https://hsrcng.app/api/staff/certificates/upload/', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            bookingId: '8103',
+            docType: 'NECK_MARKING_PHOTO',
+            fileBase64: pngBytes,
+          }),
+        }),
+        locals: { runtime: { env } },
+      } as any);
+      expect(neckRes.status).toBe(200);
       const b8103BeforeRelease = await db.prepare('SELECT booking_status FROM bookings WHERE id = 8103').first<any>();
       expect(b8103BeforeRelease.booking_status).toBe('IN_PROGRESS');
+      const v8103BeforeRelease = await db.prepare('SELECT next_test_due_date FROM vehicles WHERE id = 8103').first<any>();
+      expect(v8103BeforeRelease?.next_test_due_date).toBe('2025-01-01');
 
       // 5) Valid release on 8103 calculates +3 years from tested_at IST ('2026-12-06T20:00:00Z' -> '2026-12-07' -> '2029-12-07')
       const passRes = await certUploadPost({
@@ -588,20 +733,70 @@ describe('Milestone A4: Pre-Launch Security, Integrity, Governance & WhatsApp Ha
       const v8103 = await db.prepare('SELECT last_test_date, next_test_due_date FROM vehicles WHERE id = 8103').first<any>();
       expect(v8103).toEqual({ last_test_date: '2026-12-07', next_test_due_date: '2029-12-07' });
 
-      // 6) Marketplace sb_... release links vehicles, persists PASS cylinder_test_records & rolls back R2 if batch fails
+      // 6) Marketplace sb_... release requires genuine PASS cylinder_test_records:
+      // 6a) 0 test records on sb_... MUST be blocked (never fabricate PESO_PARTNER or PASS records)
       await db.exec(`
-        INSERT INTO vehicles (id, registration_normalized, registration_display, normalized_reg_no, display_reg_no)
-        VALUES (8200, 'HR26SB8200', 'HR-26-SB-8200', 'HR26SB8200', 'HR-26-SB-8200');
+        INSERT INTO vehicles (id, registration_normalized, registration_display, normalized_reg_no, display_reg_no, last_test_date, next_test_due_date)
+        VALUES (8200, 'HR26SB8200', 'HR-26-SB-8200', 'HR26SB8200', 'HR-26-SB-8200', '2024-01-01', '2027-01-01'),
+               (8201, 'HR26SB8201', 'HR-26-SB-8201', 'HR26SB8201', 'HR-26-SB-8201', '2024-01-01', '2027-01-01'),
+               (8202, 'HR26SB8202', 'HR-26-SB-8202', 'HR26SB8202', 'HR-26-SB-8202', '2024-01-01', '2027-01-01'),
+               (8203, 'HR26SB8203', 'HR-26-SB-8203', 'HR26SB8203', 'HR-26-SB-8203', '2024-01-01', '2027-01-01'),
+               (8204, 'HR26SB8204', 'HR-26-SB-8204', 'HR26SB8204', 'HR-26-SB-8204', '2024-01-01', '2027-01-01');
         INSERT INTO station_bookings (
           id, station_id, slot_date, slot_code, booking_source, customer_mobile,
           vehicle_registration, vehicle_class, booked_cylinder_count, uses_hsr_allocation,
           station_payable_inr, platform_fee_inr, status, booking_state, partner_commitment_state, payment_state
-        ) VALUES (
-          'sb_a4_rel_8200', 'stn-cert', '2026-12-07', 'AM_1100_CAR', 'DIRECT_WEB', '+919800008200',
-          'HR-26-SB-8200', 'CAR', 1, 0, 1600, 0, 'CONFIRMED', 'CONFIRMED', 'PREALLOCATED', 'NOT_REQUIRED'
-        );
+        ) VALUES
+        ('sb_a4_rel_8200', 'stn-cert', '2026-12-07', 'AM_1100_CAR', 'DIRECT_WEB', '+919800008200',
+         'HR-26-SB-8200', 'CAR', 1, 0, 1600, 0, 'CONFIRMED', 'CONFIRMED', 'PREALLOCATED', 'NOT_REQUIRED'),
+        ('sb_a4_rel_8201', 'stn-cert', '2026-12-07', 'AM_1100_CAR', 'DIRECT_WEB', '+919800008201',
+         'HR-26-SB-8201', 'CAR', 2, 0, 1600, 0, 'CONFIRMED', 'CONFIRMED', 'PREALLOCATED', 'NOT_REQUIRED'),
+        ('sb_a4_rel_8202', 'stn-cert', '2026-12-07', 'AM_1100_CAR', 'DIRECT_WEB', '+919800008202',
+         'HR-26-SB-8202', 'CAR', 1, 0, 1600, 0, 'CONFIRMED', 'CONFIRMED', 'PREALLOCATED', 'NOT_REQUIRED'),
+        ('sb_a4_rel_8203', 'stn-cert', '2026-12-07', 'AM_1100_CAR', 'DIRECT_WEB', '+919800008203',
+         'HR-26-SB-8203', 'CAR', 1, 0, 1600, 0, 'CONFIRMED', 'CONFIRMED', 'PREALLOCATED', 'NOT_REQUIRED');
       `);
 
+      const sbUntestedRes = await certUploadPost({
+        request: new Request('https://hsrcng.app/api/staff/certificates/upload/', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            bookingId: 'sb_a4_rel_8200',
+            pesoCertificateNumber: 'PESO/SB/FAKE/8200',
+            testedAt: '2026-11-15',
+            testOutcome: 'PASS',
+            fileBase64: pdfB64,
+          }),
+        }),
+        locals: { runtime: { env } },
+      } as any);
+      expect(sbUntestedRes.status).toBe(409);
+      expect(((await sbUntestedRes.json()) as any).error?.code).toBe('TEST_PASS_REQUIRED');
+      const pesoPartnerRows = await db.prepare("SELECT COUNT(*) AS cnt FROM cylinders WHERE manufacturer = 'PESO_PARTNER'").first<{ cnt: number }>();
+      expect(pesoPartnerRows?.cnt).toBe(0);
+
+      // Seed 1 genuine PASS test record for 1-cyl sb_a4_rel_8200 (2026-11-15T18:45:00Z -> '2026-11-16' IST)
+      await db.exec(`
+        INSERT INTO cylinders (id, vehicle_id, serial_number, manufacturer, current_status)
+        VALUES ('cyl_sb_8200_1', '8200', 'SER-SB-8200-1', 'EKC', 'ACTIVE'),
+               ('cyl_sb_8201_1', '8201', 'SER-SB-8201-1', 'EKC', 'ACTIVE'),
+               ('cyl_sb_8201_2', '8201', 'SER-SB-8201-2', 'EKC', 'ACTIVE'),
+               ('cyl_sb_8202_1', '8202', 'SER-SB-8202-1', 'EKC', 'ACTIVE');
+        INSERT INTO cylinder_test_records (
+          id, booking_id, cylinder_id, tested_by_staff_id, visual_check, thread_check, internal_check, valve_check,
+          observed_weight_kg, weight_loss_pct, min_wall_thickness_mm, max_wall_thickness_mm, base_thickness_mm,
+          applied_test_pressure_bar, total_expansion_cc, permanent_expansion_cc, permanent_expansion_pct, test_outcome, tested_at
+        ) VALUES
+        ('ctr_sb_8200_1', 'sb_a4_rel_8200', 'cyl_sb_8200_1', 'cert-staff@hsr.test', 'SATISFACTORY', 'SATISFACTORY', 'SATISFACTORY', 'SATISFACTORY',
+         52.0, 0.4, 3.6, 3.8, 3.6, 300.0, 110.0, 1.0, 0.9, 'PASS', '2026-11-15T18:45:00Z'),
+        ('ctr_sb_8201_1', 'sb_a4_rel_8201', 'cyl_sb_8201_1', 'cert-staff@hsr.test', 'SATISFACTORY', 'SATISFACTORY', 'SATISFACTORY', 'SATISFACTORY',
+         51.0, 0.3, 3.6, 3.8, 3.6, 300.0, 108.0, 1.0, 0.9, 'PASS', '2026-11-20T05:00:00Z'),
+        ('ctr_sb_8202_1', 'sb_a4_rel_8202', 'cyl_sb_8202_1', 'cert-staff@hsr.test', 'SATISFACTORY', 'SATISFACTORY', 'SATISFACTORY', 'SATISFACTORY',
+         51.0, 0.3, 3.6, 3.8, 3.6, 300.0, 108.0, 1.0, 0.9, 'PASS', '');
+      `);
+
+      // 6b) 1-cyl marketplace booking with 1 genuine PASS -> 200 COMPLETED, vehicle_id linked, IST +3y due date from tested_at (overriding browser testedAt)
       const sbRes = await certUploadPost({
         request: new Request('https://hsrcng.app/api/staff/certificates/upload/', {
           method: 'POST',
@@ -609,21 +804,103 @@ describe('Milestone A4: Pre-Launch Security, Integrity, Governance & WhatsApp Ha
           body: JSON.stringify({
             bookingId: 'sb_a4_rel_8200',
             pesoCertificateNumber: 'PESO/SB/2026/8200',
-            testedAt: '2026-11-15',
+            testedAt: '2026-01-01',
             fileBase64: pdfB64,
           }),
         }),
         locals: { runtime: { env } },
       } as any);
       expect(sbRes.status).toBe(200);
+      const sbJson = ((await sbRes.json()) as any).data;
+      expect(sbJson.testedDateIst).toBe('2026-11-16');
+      expect(sbJson.nextDueDate).toBe('2029-11-16');
       const sbLinked = await db
         .prepare("SELECT status, vehicle_id FROM station_bookings WHERE id = 'sb_a4_rel_8200'")
         .first<any>();
       expect(sbLinked).toEqual({ status: 'COMPLETED', vehicle_id: 8200 });
       const sbVeh = await db.prepare('SELECT last_test_date, next_test_due_date FROM vehicles WHERE id = 8200').first<any>();
-      expect(sbVeh).toEqual({ last_test_date: '2026-11-15', next_test_due_date: '2029-11-15' });
+      expect(sbVeh).toEqual({ last_test_date: '2026-11-16', next_test_due_date: '2029-11-16' });
 
-      // Simulate batch failure -> R2 delete compensation cleans up newly put object
+      // 6c) 2-cyl booking with only 1 PASS record -> blocked 409 INCOMPLETE_TEST_RECORDS
+      const sbTwoCylBlocked = await certUploadPost({
+        request: new Request('https://hsrcng.app/api/staff/certificates/upload/', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            bookingId: 'sb_a4_rel_8201',
+            pesoCertificateNumber: 'PESO/SB/2026/8201',
+            fileBase64: pdfB64,
+          }),
+        }),
+        locals: { runtime: { env } },
+      } as any);
+      expect(sbTwoCylBlocked.status).toBe(409);
+      expect(((await sbTwoCylBlocked.json()) as any).error?.code).toBe('INCOMPLETE_TEST_RECORDS');
+
+      // 6d) Adding 2nd genuine PASS record unlocks 2-cyl release -> 200 COMPLETED
+      await db.exec(`
+        INSERT INTO cylinder_test_records (
+          id, booking_id, cylinder_id, tested_by_staff_id, visual_check, thread_check, internal_check, valve_check,
+          observed_weight_kg, weight_loss_pct, min_wall_thickness_mm, max_wall_thickness_mm, base_thickness_mm,
+          applied_test_pressure_bar, total_expansion_cc, permanent_expansion_cc, permanent_expansion_pct, test_outcome, tested_at
+        ) VALUES (
+          'ctr_sb_8201_2', 'sb_a4_rel_8201', 'cyl_sb_8201_2', 'cert-staff@hsr.test', 'SATISFACTORY', 'SATISFACTORY', 'SATISFACTORY', 'SATISFACTORY',
+          52.5, 0.3, 3.6, 3.8, 3.6, 300.0, 109.0, 1.0, 0.9, 'PASS', '2026-11-20T06:00:00Z'
+        );
+      `);
+      const sbTwoCylOk = await certUploadPost({
+        request: new Request('https://hsrcng.app/api/staff/certificates/upload/', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            bookingId: 'sb_a4_rel_8201',
+            pesoCertificateNumber: 'PESO/SB/2026/8201',
+            fileBase64: pdfB64,
+          }),
+        }),
+        locals: { runtime: { env } },
+      } as any);
+      expect(sbTwoCylOk.status).toBe(200);
+      const sbVeh8201 = await db.prepare('SELECT next_test_due_date FROM vehicles WHERE id = 8201').first<any>();
+      expect(sbVeh8201?.next_test_due_date).toBe('2029-11-20');
+
+      // 6e) Server PASS record with missing tested_at MUST be blocked (never default to current date)
+      const missingDateRes = await certUploadPost({
+        request: new Request('https://hsrcng.app/api/staff/certificates/upload/', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            bookingId: 'sb_a4_rel_8202',
+            pesoCertificateNumber: 'PESO/SB/2026/8202',
+            fileBase64: pdfB64,
+          }),
+        }),
+        locals: { runtime: { env } },
+      } as any);
+      expect(missingDateRes.status).toBe(409);
+      expect(((await missingDateRes.json()) as any).error?.code).toBe('MISSING_TEST_DATE');
+      const v8202After = await db.prepare('SELECT next_test_due_date FROM vehicles WHERE id = 8202').first<any>();
+      expect(v8202After?.next_test_due_date).toBe('2027-01-01');
+
+      // 6f) Partner operational COMPLETED via schedule.ts MUST NOT advance vehicle due date
+      const partnerCompleteRes = await partnerPost({
+        request: new Request('https://hsrcng.app/api/partner/schedule/', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            action: 'UPDATE_BOOKING_STATUS',
+            stationId: 'stn-cert',
+            bookingId: 'sb_a4_rel_8203',
+            status: 'COMPLETED',
+          }),
+        }),
+        locals: { runtime: { env } },
+      } as any);
+      expect(partnerCompleteRes.status).toBe(200);
+      const v8203After = await db.prepare('SELECT last_test_date, next_test_due_date FROM vehicles WHERE id = 8203').first<any>();
+      expect(v8203After).toEqual({ last_test_date: '2024-01-01', next_test_due_date: '2027-01-01' });
+
+      // 6g) Simulate batch failure -> R2 delete compensation cleans up newly put object
       const r2CountBefore = r2.objects.size;
       const failDb = {
         prepare: db.prepare.bind(db),
@@ -961,6 +1238,88 @@ describe('Milestone A4: Pre-Launch Security, Integrity, Governance & WhatsApp Ha
       expect(getSettingsRes.status).toBe(200);
       expect(((await getSettingsRes.json()) as any).data.settings.whatsapp_api_key).toBeUndefined();
     });
+
+    it('fails closed without sending reply if whatsapp_webhook_dedup throws and removes META_WA_ACCESS_TOKEN alias', async () => {
+      const db = createMockD1();
+      await seedStation(db, 'stn-wa-fail');
+      const appSecret = 'wa_app_secret_dedup_fail_2026';
+      const fetchCalls: any[] = [];
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      vi.stubGlobal('fetch', async (url: any, init: any) => {
+        fetchCalls.push({ url: String(url), init });
+        return new Response(JSON.stringify({ messages: [{ id: 'wamid.should.not.send' }] }), { status: 200 });
+      });
+
+      await db
+        .prepare(
+          `INSERT INTO station_bookings (
+             id, station_id, slot_date, slot_code, booking_source, customer_mobile,
+             vehicle_registration, vehicle_class, booked_cylinder_count, uses_hsr_allocation,
+             station_payable_inr, platform_fee_inr, status, partner_commitment_state, payment_state
+           ) VALUES (
+             'sb_wa_dedup_fail', 'stn-wa-fail', '2026-12-12', 'AM_1100_CAR', 'DIRECT_WEB', '+919844445556',
+             'HR26WA5556', 'CAR', 1, 0, 1600, 0, 'CONFIRMED', 'PREALLOCATED', 'NOT_REQUIRED'
+           )`
+        )
+        .run();
+
+      const dedupFailDb = {
+        prepare(sql: string) {
+          if (/whatsapp_webhook_dedup/i.test(sql)) {
+            return {
+              bind() {
+                return this;
+              },
+              async run() {
+                throw new Error('D1_DEDUP_TABLE_ERROR');
+              },
+            };
+          }
+          return db.prepare(sql);
+        },
+      } as any;
+
+      const body = JSON.stringify({
+        entry: [{ changes: [{ value: { messages: [{ id: 'wamid.dedup.err', type: 'text', from: '919844445556', text: { body: 'status sb_wa_dedup_fail' } }] } }] }],
+      });
+      const res = await whatsappPost({
+        request: new Request('https://hsrcng.app/api/webhooks/whatsapp/', {
+          method: 'POST',
+          headers: { 'x-hub-signature-256': await signMetaPayload(body, appSecret) },
+          body,
+        }),
+        locals: {
+          runtime: {
+            env: makeEnv(dedupFailDb, {
+              WHATSAPP_APP_SECRET: appSecret,
+              WHATSAPP_ACCESS_TOKEN: 'wa_canon_token',
+              WHATSAPP_PHONE_NUMBER_ID: '10987654321',
+            }),
+          },
+        },
+      } as any);
+
+      expect(res.status).toBe(503);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(fetchCalls.length).toBe(0);
+      expect(errorSpy).toHaveBeenCalled();
+      errorSpy.mockRestore();
+
+      // Legacy META_WA_ACCESS_TOKEN alone must NOT enable CLOUD_API dispatch
+      const legacyOnlyDispatch = await dispatchWhatsAppNotification(
+        { whatsapp_mode: 'CLOUD_API', whatsapp_phone_number_id: '10987654321' } as any,
+        { toPhoneE164: '+919844445556', messageText: 'Test' },
+        { DB: db, META_WA_ACCESS_TOKEN: 'legacy_alias_should_be_removed', WHATSAPP_PHONE_NUMBER_ID: '10987654321' } as any
+      );
+      expect(legacyOnlyDispatch.mode).toBe('STANDARD');
+      expect(fetchCalls.length).toBe(0);
+
+      const envDef = fs.readFileSync(path.resolve(process.cwd(), 'src/env.d.ts'), 'utf8');
+      const messagingLib = fs.readFileSync(path.resolve(process.cwd(), 'src/lib/zero-cost-messaging.ts'), 'utf8');
+      expect(envDef).not.toContain('META_WA_ACCESS_TOKEN');
+      expect(messagingLib).not.toContain('META_WA_ACCESS_TOKEN');
+    });
   });
 
   describe('A4.6 Cache Headers, /booking-status Headers & Dead Code Cleanup', () => {
@@ -984,6 +1343,121 @@ describe('Milestone A4: Pre-Launch Security, Integrity, Governance & WhatsApp Ha
       } as any);
       expect(dirOk.status).toBe(200);
       expect(dirOk.headers.get('cache-control')).toBe('public, s-maxage=120, stale-while-revalidate=300');
+
+      const brokenDb = {
+        prepare() {
+          return {
+            bind() {
+              return this;
+            },
+            async all() {
+              throw new Error('D1_QUERY_FAILED');
+            },
+            async first() {
+              throw new Error('D1_QUERY_FAILED');
+            },
+            async run() {
+              throw new Error('D1_QUERY_FAILED');
+            },
+          };
+        },
+      } as any;
+
+      const dirErr = await directoryGet({
+        request: new Request('https://hsrcng.app/api/public/directory/'),
+        locals: { runtime: { env: makeEnv(brokenDb) } },
+      } as any);
+      expect(dirErr.status).toBe(500);
+      expect(dirErr.headers.get('cache-control')).toBe('no-store');
+
+      const searchErr = await searchCngGet({
+        url: new URL('https://hsrcng.app/api/public/search-cng/'),
+        request: new Request('https://hsrcng.app/api/public/search-cng/'),
+        locals: { runtime: { env: makeEnv(brokenDb) } },
+      } as any);
+      expect(searchErr.status).toBe(500);
+      expect(searchErr.headers.get('cache-control')).toBe('no-store');
+
+      const statusPageSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/pages/booking-status/[token].astro'), 'utf8');
+      const statusLibSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/lib/booking-status.ts'), 'utf8');
+      expect(statusPageSrc).not.toContain('OR b.booking_code =');
+      expect(statusPageSrc).not.toContain('b.booking_token =');
+      expect(statusLibSrc).not.toContain('OR b.booking_code =');
+      expect(statusLibSrc).not.toContain('b.booking_token =');
+
+      // Migration 0030 & UI/D1 email hygiene check: zero contact@hsrgreenenergy.com
+      const bizRow = await db
+        .prepare('SELECT contact_email, grievance_officer_email FROM business_settings WHERE id = 1')
+        .first<{ contact_email: string; grievance_officer_email: string }>();
+      const platRow = await db
+        .prepare('SELECT grievance_officer_email FROM platform_settings WHERE id = 1')
+        .first<{ grievance_officer_email: string }>();
+      const legacyLocCnt = await db
+        .prepare("SELECT COUNT(*) AS cnt FROM localized_content WHERE body LIKE '%contact@hsrgreenenergy.com%'")
+        .first<{ cnt: number }>();
+      expect(bizRow).toEqual({ contact_email: 'contact@hsrcng.app', grievance_officer_email: 'contact@hsrcng.app' });
+      expect(platRow).toEqual({ grievance_officer_email: 'contact@hsrcng.app' });
+      expect(legacyLocCnt?.cnt).toBe(0);
+
+      // Lookup regression checks: opaque status tokens only, never booking_code alone
+      const dbStatus = createMockD1();
+      await seedStation(dbStatus, 'stn-tok');
+      const legacyToken = 'opaque_legacy_tok_sec_2026';
+      const legacyHash = sha256(legacyToken);
+      const sbToken = 'opaque_sb_tok_sec_2026';
+      const sbHash = sha256(sbToken);
+
+      await dbStatus.exec(`
+        INSERT OR IGNORE INTO weekly_schedule (weekday, is_open, open_time, close_time, daily_capacity, slot_duration_minutes, config_version)
+        VALUES (1, 1, '09:00', '17:00', 10, 60, 79);
+        INSERT OR IGNORE INTO slot_templates (id, config_version, slot_label_en, slot_label_hi, start_time, end_time, slot_capacity, sort_order, interval_minutes)
+        VALUES (7901, 79, '09:00 AM', '09:00 AM', '09:00', '09:20', 4, 1, 20);
+        INSERT OR IGNORE INTO daily_slot_snapshots (id, service_date, weekday, slot_template_id, config_version, slot_label_en, slot_label_hi, start_time, end_time, slot_capacity, daily_capacity, is_closed, interval_minutes, is_public)
+        VALUES (7901, '2026-12-14', 1, 7901, 79, '09:00 AM', '09:00 AM', '09:00', '09:20', 4, 10, 0, 20, 1);
+        INSERT INTO customers (id, name, mobile_e164) VALUES (7901, 'Token Owner', '+919877770001');
+        INSERT INTO vehicles (id, registration_normalized, registration_display, normalized_reg_no, display_reg_no)
+        VALUES (7901, 'HR26TK7901', 'HR-26-TK-7901', 'HR26TK7901', 'HR-26-TK-7901');
+        INSERT INTO bookings (
+          id, booking_code, booking_token, status_token_hash, source, reservation_state, payment_state, service_date, slot_snapshot_id,
+          customer_id, vehicle_id, category_id, category_name_en_snapshot, category_name_hi_snapshot, cylinder_count_snapshot,
+          base_price_paise_snapshot, gst_rate_bps_snapshot, gst_amount_paise_snapshot, total_price_paise_snapshot,
+          advance_paise_snapshot, balance_paise_snapshot, slot_label_en_snapshot, slot_label_hi_snapshot,
+          slot_start_snapshot, slot_end_snapshot, slot_capacity_snapshot, daily_capacity_snapshot, config_version_snapshot
+        ) VALUES (
+          7901, 'HSR-261214-SEC791', 'legacy_plain_decoy', '${legacyHash}', 'WEB', 'CONFIRMED', 'ADVANCE_VERIFIED', '2026-12-14', 7901,
+          7901, 7901, 4, 'Car', 'Car', 1, 180000, 0, 0, 180000, 50000, 130000, '09:00 AM', '09:00 AM', '09:00', '09:20', 4, 10, 79
+        );
+        INSERT INTO station_bookings (
+          id, station_id, slot_date, slot_code, booking_source, customer_mobile,
+          vehicle_registration, vehicle_class, booked_cylinder_count, uses_hsr_allocation,
+          station_payable_inr, platform_fee_inr, status, booking_state, partner_commitment_state, payment_state, status_token_hash
+        ) VALUES (
+          'sb_tok_sec_791', 'stn-tok', '2026-12-14', 'AM_0900_CAR', 'DIRECT_WEB', '+919877770002',
+          'HR26SB7901', 'CAR', 1, 0, 1600, 199, 'CONFIRMED', 'CONFIRMED', 'PREALLOCATED', 'VERIFIED', '${sbHash}'
+        );
+      `);
+
+      const validLegacy = await lookupBookingStatusByToken(dbStatus as unknown as D1Database, legacyToken);
+      expect(validLegacy.booking?.bookingCode).toBe('HSR-261214-SEC791');
+      expect(validLegacy.booking?.displayRegNo).toBe('HR-26-TK-7901');
+      expect(validLegacy.stationBooking).toBeNull();
+
+      const byBookingCodeAlone = await lookupBookingStatusByToken(dbStatus as unknown as D1Database, 'HSR-261214-SEC791');
+      expect(byBookingCodeAlone).toEqual({ booking: null, stationBooking: null });
+
+      const byPlaintextDecoy = await lookupBookingStatusByToken(dbStatus as unknown as D1Database, 'legacy_plain_decoy');
+      expect(byPlaintextDecoy).toEqual({ booking: null, stationBooking: null });
+
+      const byInvalidToken = await lookupBookingStatusByToken(dbStatus as unknown as D1Database, 'invalid-random-token');
+      expect(byInvalidToken).toEqual({ booking: null, stationBooking: null });
+
+      const validMarketplace = await lookupBookingStatusByToken(dbStatus as unknown as D1Database, sbToken);
+      expect(validMarketplace.booking).toBeNull();
+      expect(validMarketplace.stationBooking?.id).toBe('sb_tok_sec_791');
+      expect(validMarketplace.stationBooking?.vehicleReg).toBe('HR26SB7901');
+
+      const bySbIdAlone = await lookupBookingStatusByToken(dbStatus as unknown as D1Database, 'sb_tok_sec_791');
+      expect(bySbIdAlone).toEqual({ booking: null, stationBooking: null });
 
       const fbErr = await feedbackPost({
         request: new Request('https://hsrcng.app/api/feedback/', {

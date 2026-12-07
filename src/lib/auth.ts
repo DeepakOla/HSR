@@ -103,67 +103,55 @@ export async function recordFailedStaffLogin(
 ): Promise<{ attempts: number; lockedUntil: string | null }> {
   const nowIso = new Date(nowMs).toISOString();
   const nextLockIso = new Date(nowMs + STAFF_LOCKOUT_DURATION_MS).toISOString();
-  try {
-    const results = await db.batch([
-      db
-        .prepare(
-          `UPDATE staff_users
-           SET failed_login_attempts = CASE
-                 WHEN locked_until IS NOT NULL AND locked_until <= ? THEN 1
-                 ELSE COALESCE(failed_login_attempts, 0) + 1
-               END,
-               locked_until = CASE
-                 WHEN (
-                   CASE
-                     WHEN locked_until IS NOT NULL AND locked_until <= ? THEN 1
-                     ELSE COALESCE(failed_login_attempts, 0) + 1
-                   END
-                 ) >= ? THEN ?
-                 WHEN locked_until IS NOT NULL AND locked_until <= ? THEN NULL
-                 ELSE locked_until
-               END
-           WHERE id = ?`
-        )
-        .bind(nowIso, nowIso, STAFF_LOCKOUT_MAX_ATTEMPTS, nextLockIso, nowIso, staffUserId),
-      db.prepare('SELECT failed_login_attempts, locked_until FROM staff_users WHERE id = ?').bind(staffUserId),
-    ]);
-    const row = (results[1]?.results?.[0] ?? null) as
-      | { failed_login_attempts?: number; locked_until?: string | null }
-      | null;
-    return {
-      attempts: Number(row?.failed_login_attempts ?? 1),
-      lockedUntil: row?.locked_until ?? null,
-    };
-  } catch {
-    return { attempts: 1, lockedUntil: null };
+  const results = await db.batch([
+    db
+      .prepare(
+        `UPDATE staff_users
+         SET failed_login_attempts = CASE
+               WHEN locked_until IS NOT NULL AND locked_until <= ? THEN 1
+               ELSE COALESCE(failed_login_attempts, 0) + 1
+             END,
+             locked_until = CASE
+               WHEN (
+                 CASE
+                   WHEN locked_until IS NOT NULL AND locked_until <= ? THEN 1
+                   ELSE COALESCE(failed_login_attempts, 0) + 1
+                 END
+               ) >= ? THEN ?
+               WHEN locked_until IS NOT NULL AND locked_until <= ? THEN NULL
+               ELSE locked_until
+             END
+         WHERE id = ?`
+      )
+      .bind(nowIso, nowIso, STAFF_LOCKOUT_MAX_ATTEMPTS, nextLockIso, nowIso, staffUserId),
+    db.prepare('SELECT failed_login_attempts, locked_until FROM staff_users WHERE id = ?').bind(staffUserId),
+  ]);
+  const row = (results[1]?.results?.[0] ?? null) as
+    | { failed_login_attempts?: number; locked_until?: string | null }
+    | null;
+  if (!row) {
+    throw new Error('Failed to persist staff login attempt state');
   }
+  return {
+    attempts: Number(row.failed_login_attempts ?? 1),
+    lockedUntil: row.locked_until ?? null,
+  };
 }
 
 export async function resetStaffLoginLockout(
   db: D1Database,
   staffUserId: number | string
 ): Promise<void> {
-  try {
-    await db
-      .prepare(
-        `UPDATE staff_users
-         SET failed_login_attempts = 0,
-             locked_until = NULL,
-             last_login_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-         WHERE id = ?`
-      )
-      .bind(staffUserId)
-      .run();
-  } catch {
-    try {
-      await db
-        .prepare("UPDATE staff_users SET last_login_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?")
-        .bind(staffUserId)
-        .run();
-    } catch {
-      // Partial test schemas may omit lockout/timestamp columns
-    }
-  }
+  await db
+    .prepare(
+      `UPDATE staff_users
+       SET failed_login_attempts = 0,
+           locked_until = NULL,
+           last_login_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+       WHERE id = ?`
+    )
+    .bind(staffUserId)
+    .run();
 }
 
 export function isHttpsRequest(request: Request): boolean {
