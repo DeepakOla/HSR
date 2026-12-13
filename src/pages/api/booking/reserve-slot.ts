@@ -10,6 +10,12 @@ import { validateOrigin } from '../../../lib/security';
 import { errorResponse, jsonResponse, normalizePhoneIndian, nowIso, sha256 } from '../../../lib/utils';
 import { validateVehicleRegistration } from '../../../lib/vehicle-registration';
 
+function isValidIndianMobile(raw: string): boolean {
+  const digits = raw.replace(/\D/g, '');
+  const tenDigit = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+  return /^[6-9]\d{9}$/.test(tenDigit);
+}
+
 const postSchema = z.object({
   stationId: z.string().trim().min(2).max(64),
   slotDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -19,7 +25,13 @@ const postSchema = z.object({
   bookedCylinderCount: z.number().int().min(1).max(12),
   cylinderLengthMm: z.number().positive().max(10000).optional().nullable(),
   customerName: z.string().trim().max(120).optional().nullable(),
-  customerMobile: z.string().trim().max(20).optional().nullable(),
+  customerMobile: z
+    .string({ message: 'Please enter a valid 10-digit Indian mobile number starting with 6–9.' })
+    .trim()
+    .max(20)
+    .refine(isValidIndianMobile, {
+      message: 'Please enter a valid 10-digit Indian mobile number starting with 6–9.',
+    }),
   fleetPartyId: z.string().trim().max(80).optional().nullable(),
   ownerLegalName: z.string().trim().max(120).optional().nullable(),
   driverName: z.string().trim().max(120).optional().nullable(),
@@ -284,6 +296,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const rawBody = await request.json().catch(() => null);
   const parsed = postSchema.safeParse(rawBody);
   if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    if (firstIssue?.path?.[0] === 'customerMobile') {
+      return errorResponse(
+        'Please enter a valid 10-digit Indian mobile number starting with 6–9.',
+        400,
+        'INVALID_PHONE'
+      );
+    }
     return errorResponse('Invalid multi-station reservation payload', 400, 'VALIDATION_ERROR');
   }
 

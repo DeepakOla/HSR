@@ -295,7 +295,7 @@ export async function fetchStationTileConfig(db: D1Database): Promise<StationTil
 
 export async function fetchPublicStations(
   db: D1Database,
-  settings?: Partial<BusinessSettings> | null
+  _settings?: Partial<BusinessSettings> | null
 ): Promise<PublicStationItem[]> {
   const todayIst = todayInIndia();
   const endDate14 = addDays(todayIst, 13);
@@ -403,15 +403,6 @@ export async function fetchPublicStations(
     }
   }
 
-  const deskPhone =
-    settings?.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED'
-      ? settings.contact_phone
-      : null;
-  const deskWhatsapp =
-    settings?.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED'
-      ? settings.whatsapp_number
-      : null;
-
   const items: PublicStationItem[] = stationRows.map((row) => {
     const pesoValid = Boolean(
       row.peso_license_no && row.peso_valid_until && String(row.peso_valid_until) >= todayIst
@@ -473,8 +464,8 @@ export async function fetchPublicStations(
       latitude: lat,
       longitude: lng,
       googleMapsUrl,
-      contactPhone: row.contact_phone_e164 || deskPhone,
-      whatsappPhone: row.whatsapp_phone_e164 || deskWhatsapp,
+      contactPhone: row.contact_phone_e164 || null,
+      whatsappPhone: row.whatsapp_phone_e164 || null,
       supportsCars: Number(row.supports_cars ?? 1) === 1,
       supportsHeavyTrucks: Number(row.supports_heavy_trucks_buses ?? 0) === 1,
       maxCylinderLengthMm:

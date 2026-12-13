@@ -87,18 +87,63 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
     guard.assertClean();
   });
 
-  test('mobile 390x844 expands inline panel instead of desktop slide-over drawer', async ({ page }) => {
+  test('mobile 390x844 expands inline panel, enforces >=44px tap targets, WhatsApp/Call labeling, and DPDP consent', async ({
+    page,
+  }) => {
     const guard = attachStrictRuntimeGuard(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/stations/', { waitUntil: 'networkidle' });
     await expect(page.locator('.hsr-finder-wrap[data-hydrated="true"]')).toBeVisible({ timeout: 15_000 });
 
     const firstCard = page.locator('.hsr-station-card').first();
+    // Directory stations without own WA number label fallback clearly as WhatsApp HSR Desk; own phone shows Call Station
+    await expect(firstCard.locator('.hsr-card-row3')).toContainText('WhatsApp HSR Desk');
+    const row3Buttons = firstCard.locator('.hsr-card-row3 a, .hsr-card-row3 button');
+    const btnCount = await row3Buttons.count();
+    expect(btnCount).toBeGreaterThanOrEqual(2);
+    for (let i = 0; i < btnCount; i++) {
+      const box = await row3Buttons.nth(i).boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.height, `Mobile action button #${i} height below 44px`).toBeGreaterThanOrEqual(44);
+    }
+
     const firstTrigger = firstCard.locator('.hsr-station-trigger');
     await firstTrigger.click();
     await expect(firstTrigger).toHaveAttribute('aria-expanded', 'true');
     await expect(firstCard.locator('.hsr-station-panel')).toBeVisible();
     await expect(page.locator('#hsr-station-detail-drawer')).toHaveCount(0);
+
+    // Ask HSR Desk callback form enforces unchecked DPDP consent checkbox before submission
+    const askBtn = firstCard.locator('.hsr-station-panel button', { hasText: 'Ask HSR Desk' });
+    await askBtn.click();
+    const consentBox = firstCard.locator('.hsr-station-panel .hsr-dpdp-consent input[type="checkbox"]');
+    await expect(consentBox).not.toBeChecked();
+    await expect(firstCard.locator('.hsr-station-panel .hsr-dpdp-consent')).toContainText('contact@hsrcng.app');
+    guard.assertClean();
+  });
+
+  test('/hsr-plant/ Coming Soon form aligns with /api/public/station-demand/ and requires DPDP consent', async ({
+    page,
+  }) => {
+    const guard = attachStrictRuntimeGuard(page);
+    await page.goto('/hsr-plant/', { waitUntil: 'networkidle' });
+    await expect(page.locator('main')).toContainText('Coming Soon');
+
+    const consentCheckbox = page.locator('#prelaunch-consent');
+    await expect(consentCheckbox).not.toBeChecked();
+    await expect(page.locator('.prelaunch-consent')).toContainText('contact@hsrcng.app');
+
+    await page.locator('#prelaunch-vehicle').selectOption('CAR');
+    await page.locator('#prelaunch-wa').fill('9811554433');
+    await consentCheckbox.check();
+
+    const [res] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/public/station-demand/') && r.request().method() === 'POST'),
+      page.locator('#prelaunch-submit').click(),
+    ]);
+    expect(res.status()).toBe(201);
+    await expect(page.locator('#prelaunch-msg')).toBeVisible();
+    await expect(page.locator('#prelaunch-msg')).toHaveClass(/success/);
     guard.assertClean();
   });
 

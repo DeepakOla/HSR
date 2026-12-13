@@ -143,6 +143,9 @@ describe('StationFinder & fetchPublicStations', () => {
     expect(listedOnly.pricingDisplayMode).toBe('CALL_FOR_PRICE');
     expect(listedOnly.avgRating).toBeNull();
     expect(listedOnly.reviewCount).toBe(0);
+    // Station without its own verified phone/WhatsApp must NOT spoof HSR desk (+919910055355) as own station contact
+    expect(listedOnly.contactPhone).toBeNull();
+    expect(listedOnly.whatsappPhone).toBeNull();
 
     const expired = list[2];
     expect(expired.pesoValid).toBe(false);
@@ -303,9 +306,20 @@ describe('StationFinder & fetchPublicStations', () => {
       locals: { runtime: { env: { DB: faultDb } } },
     } as any);
     expect(errRes.status).toBe(500);
+    expect(errRes.headers.get('cache-control')).toBe('no-store');
     const errJson = (await errRes.json()) as any;
     expect(errJson.success).toBe(false);
     expect(errJson.error?.code).toBe('DB_ERROR');
+
+    const missingDbRes = await searchCngGet({
+      request: new Request('https://hsr.example/api/public/search-cng/?hub=rewari&vehicle=ALL'),
+      url: new URL('https://hsr.example/api/public/search-cng/?hub=rewari&vehicle=ALL'),
+      locals: { runtime: { env: {} } },
+    } as any);
+    expect(missingDbRes.status).toBe(503);
+    expect(missingDbRes.headers.get('cache-control')).toBe('no-store');
+    const missingDbJson = (await missingDbRes.json()) as any;
+    expect(missingDbJson.error?.code).toBe('DB_UNAVAILABLE');
 
     const missingTableDb = wrapDbWithFault(baseDb as unknown as D1Database, (sql) => {
       if (/station_date_overrides/i.test(sql)) {
@@ -318,10 +332,12 @@ describe('StationFinder & fetchPublicStations', () => {
     });
 
     const okRes = await searchCngGet({
+      request: new Request('https://hsr.example/api/public/search-cng/?hub=rewari&vehicle=ALL'),
       url: new URL('https://hsr.example/api/public/search-cng/?hub=rewari&vehicle=ALL'),
       locals: { runtime: { env: { DB: missingTableDb } } },
     } as any);
     expect(okRes.status).toBe(200);
+    expect(okRes.headers.get('cache-control')).toBe('public, s-maxage=120, stale-while-revalidate=300');
     const okJson = (await okRes.json()) as any;
     expect(okJson.success).toBe(true);
     expect(okJson.data.stations).toHaveLength(1);

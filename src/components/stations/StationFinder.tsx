@@ -161,9 +161,7 @@ export function filterStationList(
 }
 
 function mapApiStationToPublicItem(
-  raw: any,
-  deskPhone: string | null,
-  deskWhatsapp: string | null
+  raw: any
 ): PublicStationItem & { approxDistanceKm?: number | null } {
   const state = String(raw.state || 'Haryana');
   const district = String(raw.district || '');
@@ -203,8 +201,8 @@ function mapApiStationToPublicItem(
     latitude: lat,
     longitude: lng,
     googleMapsUrl,
-    contactPhone: raw.contact_phone_e164 || deskPhone,
-    whatsappPhone: raw.whatsapp_phone_e164 || deskWhatsapp,
+    contactPhone: raw.contact_phone_e164 || null,
+    whatsappPhone: raw.whatsapp_phone_e164 || null,
     supportsCars: Number(raw.accepts_maruti_eeco ?? 1) === 1,
     supportsHeavyTrucks: Number(raw.supports_heavy_trucks ?? 0) === 1,
     maxCylinderLengthMm: raw.max_cylinder_length_mm != null ? Number(raw.max_cylinder_length_mm) : null,
@@ -294,6 +292,7 @@ export default function StationFinder({
   const [assistPhone, setAssistPhone] = useState<string>('');
   const [assistVehicle, setAssistVehicle] = useState<'CAR' | 'TRUCK_BUS'>('CAR');
   const [assistSubmitting, setAssistSubmitting] = useState<boolean>(false);
+  const [assistConsentById, setAssistConsentById] = useState<Record<string, boolean>>({});
   const [assistFeedback, setAssistFeedback] = useState<Record<string, { ok: boolean; text: string }>>({});
   const [priceReportOpenId, setPriceReportOpenId] = useState<string | null>(null);
   const [priceReportVehicle, setPriceReportVehicle] = useState<string>('CAR');
@@ -405,7 +404,7 @@ export default function StationFinder({
           throw new Error('Malformed search response');
         }
         const mapped = payload.stations.map((raw: any) => {
-          const item = mapApiStationToPublicItem(raw, deskPhone, deskWhatsapp);
+          const item = mapApiStationToPublicItem(raw);
           return {
             station: item,
             approxKm: item.approxDistanceKm ?? null,
@@ -626,6 +625,18 @@ export default function StationFinder({
 
   const handleAssistanceSubmit = async (e: React.SyntheticEvent<HTMLFormElement>, st: PublicStationItem) => {
     e.preventDefault();
+    if (!assistConsentById[st.id]) {
+      setAssistFeedback((prev) => ({
+        ...prev,
+        [st.id]: {
+          ok: false,
+          text: hi
+            ? 'कृपया आगे बढ़ने से पहले सहमति चेकबॉक्स चुनें।'
+            : 'Please tick the consent box before submitting.',
+        },
+      }));
+      return;
+    }
     setAssistSubmitting(true);
     try {
       const areaTown = `${st.name} (${st.cityOrHub}, ${st.district})`;
@@ -636,6 +647,7 @@ export default function StationFinder({
           areaTown,
           vehicleType: assistVehicle,
           whatsappMobile: assistPhone.trim(),
+          consentGiven: true,
           locale: hi ? 'hi' : 'en',
         }),
       });
@@ -657,6 +669,7 @@ export default function StationFinder({
           },
         }));
         setAssistPhone('');
+        setAssistConsentById((prev) => ({ ...prev, [st.id]: false }));
       }
     } catch {
       setAssistFeedback((prev) => ({
@@ -674,9 +687,32 @@ export default function StationFinder({
   );
   const waDeskDigits = deskWhatsapp ? deskWhatsapp.replace(/\D/g, '') : '919910055355';
   const helplinePhone = deskPhone || '+919910055355';
+  const deskPhoneDigits = helplinePhone.replace(/\D/g, '');
 
   const buildStationDisplayMeta = (st: PublicStationItem, approxKm: number | null) => {
-    const waDigits = st.whatsappPhone ? st.whatsappPhone.replace(/\D/g, '') : waDeskDigits;
+    const stationWaDigits = (st.whatsappPhone || '').replace(/\D/g, '');
+    const hasOwnStationWa =
+      stationWaDigits.length >= 10 &&
+      stationWaDigits !== waDeskDigits &&
+      stationWaDigits !== '919910055355' &&
+      stationWaDigits !== '9910055355';
+    const waDigits = hasOwnStationWa ? stationWaDigits : waDeskDigits;
+    const waLabel = hasOwnStationWa
+      ? hi
+        ? 'WhatsApp स्टेशन'
+        : 'WhatsApp Station'
+      : hi
+        ? 'WhatsApp HSR डेस्क'
+        : 'WhatsApp HSR Desk';
+
+    const stationPhone = (st.contactPhone || '').trim();
+    const stationPhoneDigits = stationPhone.replace(/\D/g, '');
+    const hasOwnStationPhone =
+      stationPhoneDigits.length >= 10 &&
+      stationPhoneDigits !== deskPhoneDigits &&
+      stationPhoneDigits !== '919910055355' &&
+      stationPhoneDigits !== '9910055355';
+    const callLabel = hi ? 'कॉल स्टेशन' : 'Call Station';
     const hasVerifiedGps = st.latitude != null && st.longitude != null && approxKm !== null;
     const fullStationHref = hi ? `/stations/${st.id}/?lang=hi` : `/stations/${st.id}/`;
     const vehicleTag =
@@ -730,6 +766,11 @@ export default function StationFinder({
 
     return {
       waDigits,
+      waLabel,
+      hasOwnStationWa,
+      stationPhone,
+      hasOwnStationPhone,
+      callLabel,
       hasVerifiedGps,
       fullStationHref,
       vehicleTag,
@@ -835,13 +876,13 @@ export default function StationFinder({
                 className="hsr-btn-action"
               >
                 <MessageCircle size={14} aria-hidden="true" />
-                <span>WhatsApp</span>
+                <span>{meta.waLabel}</span>
               </a>
             )}
-            {st.contactPhone && (
-              <a href={`tel:${st.contactPhone}`} className="hsr-btn-action">
+            {meta.hasOwnStationPhone && (
+              <a href={`tel:${meta.stationPhone}`} className="hsr-btn-action">
                 <Phone size={14} aria-hidden="true" />
-                <span>{hi ? 'कॉल' : 'Call'}</span>
+                <span>{meta.callLabel}</span>
               </a>
             )}
           </div>
@@ -921,10 +962,29 @@ export default function StationFinder({
             <input
               type="tel"
               required
+              inputMode="tel"
               placeholder={hi ? '10 अंकों का WhatsApp नंबर' : '10-digit WhatsApp number'}
               value={assistPhone}
               onChange={(e) => setAssistPhone(e.target.value)}
             />
+            <label className="hsr-dpdp-consent">
+              <input
+                type="checkbox"
+                required
+                checked={Boolean(assistConsentById[st.id])}
+                onChange={(e) =>
+                  setAssistConsentById((prev) => ({
+                    ...prev,
+                    [st.id]: e.target.checked,
+                  }))
+                }
+              />
+              <span>
+                {hi
+                  ? 'मैं सहमत हूँ कि मेरा नंबर केवल HSR CNG Network द्वारा स्टेशन उपलब्धता पर कॉल/WhatsApp करने हेतु उपयोग होगा (हटाने हेतु: contact@hsrcng.app)।'
+                  : 'I consent to HSR CNG Network using my mobile only to call/WhatsApp back with station availability (withdraw/erase via contact@hsrcng.app).'}
+              </span>
+            </label>
             <button type="submit" disabled={assistSubmitting} className="hsr-btn-dark">
               {assistSubmitting ? '...' : hi ? 'सहायता भेजें' : 'Send'}
             </button>
@@ -1337,13 +1397,13 @@ export default function StationFinder({
                           className="hsr-btn-action"
                         >
                           <MessageCircle size={14} aria-hidden="true" />
-                          <span>WhatsApp</span>
+                          <span>{meta.waLabel}</span>
                         </a>
                       )}
-                      {st.contactPhone && (
-                        <a href={`tel:${st.contactPhone}`} className="hsr-btn-action">
+                      {meta.hasOwnStationPhone && (
+                        <a href={`tel:${meta.stationPhone}`} className="hsr-btn-action">
                           <Phone size={14} aria-hidden="true" />
-                          <span>{hi ? 'कॉल' : 'Call'}</span>
+                          <span>{meta.callLabel}</span>
                         </a>
                       )}
                       <button

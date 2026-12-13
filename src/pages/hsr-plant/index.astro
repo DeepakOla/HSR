@@ -67,7 +67,7 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
         <div class="prelaunch-box">
           <h2>{hi ? 'रेवाड़ी हब खुलते ही WhatsApp पर सूचना पाएँ' : 'Get Notified When Rewari Hub Opens'}</h2>
           <form id="hsr-prelaunch-form" class="prelaunch-form">
-            <select id="prelaunch-vehicle" class="prelaunch-input">
+            <select id="prelaunch-vehicle" class="prelaunch-input" aria-label={hi ? 'वाहन प्रकार' : 'Vehicle type'}>
               <option value="CAR">{hi ? 'कार / टैक्सी / वैन' : 'Car / Taxi / Van'}</option>
               <option value="TRUCK_BUS">{hi ? 'ट्रक / बस (कमर्शियल)' : 'Truck / Bus (Commercial)'}</option>
             </select>
@@ -75,6 +75,8 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
               id="prelaunch-wa"
               type="tel"
               required
+              inputmode="tel"
+              pattern="[6-9][0-9]{9}"
               maxlength="10"
               placeholder={hi ? '10-अंकों का WhatsApp नंबर' : '10-digit WhatsApp number'}
               class="prelaunch-input"
@@ -82,6 +84,14 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
             <button type="submit" id="prelaunch-submit" class="btn btn-primary">
               {hi ? 'मुझे सूचित करें' : 'Notify Me'}
             </button>
+            <label class="prelaunch-consent" for="prelaunch-consent">
+              <input id="prelaunch-consent" type="checkbox" required />
+              <span>
+                {hi
+                  ? 'मैं सहमत हूँ कि मेरा मोबाइल केवल HSR CNG Network द्वारा स्टेशन उपलब्धता पर कॉल/WhatsApp करने हेतु उपयोग होगा (हटाने हेतु: contact@hsrcng.app)।'
+                  : 'I consent to HSR CNG Network using my mobile only to call/WhatsApp back with station availability (withdraw/erase via contact@hsrcng.app).'}
+              </span>
+            </label>
           </form>
           <div id="prelaunch-msg" class="prelaunch-msg" hidden></div>
         </div>
@@ -93,16 +103,28 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
     const form = document.getElementById('hsr-prelaunch-form') as HTMLFormElement | null;
     const vehicleEl = document.getElementById('prelaunch-vehicle') as HTMLSelectElement | null;
     const waEl = document.getElementById('prelaunch-wa') as HTMLInputElement | null;
+    const consentEl = document.getElementById('prelaunch-consent') as HTMLInputElement | null;
     const msgEl = document.getElementById('prelaunch-msg') as HTMLElement | null;
     const btnEl = document.getElementById('prelaunch-submit') as HTMLButtonElement | null;
 
     form?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!msgEl || !waEl || !vehicleEl) return;
+      if (!msgEl || !waEl || !vehicleEl || !consentEl) return;
+      const isHi = document.documentElement.lang === 'hi';
       msgEl.hidden = true;
       const phone = waEl.value.replace(/\D/g, '');
-      if (phone.length !== 10) {
-        msgEl.textContent = 'Please enter a valid 10-digit WhatsApp number.';
+      if (!/^[6-9]\d{9}$/.test(phone)) {
+        msgEl.textContent = isHi
+          ? 'कृपया 6–9 से शुरू होने वाला 10-अंकों का मान्य WhatsApp नंबर दर्ज करें।'
+          : 'Please enter a valid 10-digit Indian WhatsApp number starting with 6–9.';
+        msgEl.className = 'prelaunch-msg error';
+        msgEl.hidden = false;
+        return;
+      }
+      if (!consentEl.checked) {
+        msgEl.textContent = isHi
+          ? 'कृपया आगे बढ़ने से पहले सहमति चेकबॉक्स चुनें।'
+          : 'Please tick the consent box before submitting.';
         msgEl.className = 'prelaunch-msg error';
         msgEl.hidden = false;
         return;
@@ -113,15 +135,20 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
-            requestedArea: 'Rewari Flagship Hub (Pre-Launch)',
-            vehicleClass: vehicleEl.value,
-            whatsappPhone: phone,
-            locale: document.documentElement.lang === 'hi' ? 'hi' : 'en',
+            areaTown: 'Rewari Flagship Hub (Pre-Launch)',
+            vehicleType: vehicleEl.value,
+            whatsappMobile: phone,
+            consentGiven: true,
+            locale: isHi ? 'hi' : 'en',
           }),
         });
         const raw: any = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(raw?.error?.message || 'Could not save request.');
-        msgEl.textContent = 'Saved! We will message you on WhatsApp as soon as Rewari Flagship Hub opens.';
+        msgEl.textContent =
+          raw?.data?.message ||
+          (isHi
+            ? 'दर्ज हो गया! Rewari Flagship Hub खुलते ही हम WhatsApp पर सूचित करेंगे।'
+            : 'Saved! We will message you on WhatsApp as soon as Rewari Flagship Hub opens.');
         msgEl.className = 'prelaunch-msg success';
         msgEl.hidden = false;
         form.reset();
@@ -188,6 +215,22 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
       background: #ffffff;
       color: var(--color-navy-900);
       font-size: 0.9rem;
+    }
+    .prelaunch-consent {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+      font-size: 0.8rem;
+      line-height: 1.4;
+      color: var(--color-slate-600);
+      cursor: pointer;
+    }
+    .prelaunch-consent input[type='checkbox'] {
+      flex: 0 0 auto;
+      width: 18px;
+      height: 18px;
+      margin-top: 2px;
     }
     .prelaunch-msg {
       margin-top: 0.75rem;
