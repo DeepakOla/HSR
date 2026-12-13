@@ -2,6 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import type { Locale } from '../lib/constants';
 import { getBusinessSettings, getDb, querySingle } from '../lib/db';
+import { localeHref, localizePath, otherLocale } from '../lib/i18n';
 
 export interface PolicySection {
   heading: string;
@@ -50,7 +51,7 @@ const officerEmail = settings.grievance_officer_email || platform?.grievance_off
 const officerPhone = settings.grievance_officer_phone || platform?.grievance_officer_phone || settings.contact_phone || '+919910055355';
 const nchStatus = platform?.nch_partner_status || 'Convergence registration pending launch';
 const hindi = locale === 'hi';
-const altPath = canonicalPath.startsWith('/en/') ? canonicalPath.replace('/en/', '/hi/') : canonicalPath.replace('/hi/', '/en/');
+const altPath = localizePath(canonicalPath, otherLocale(locale));
 ---
 
 <BaseLayout
@@ -64,7 +65,7 @@ const altPath = canonicalPath.startsWith('/en/') ? canonicalPath.replace('/en/',
   <section class="section" style="padding: 2.5rem 0 4rem;">
     <div class="container legal-shell">
       <div class="legal-breadcrumb">
-        <a href={`/${locale}/`}>{hindi ? 'मुख्य पृष्ठ' : 'Home'}</a> / <span>{title}</span>
+        <a href={localeHref('/', locale)}>{hindi ? 'मुख्य पृष्ठ' : 'Home'}</a> / <span>{title}</span>
         <a href={altPath} class="alt-lang-link">{hindi ? 'Read in English' : 'हिंदी में पढ़ें'}</a>
       </div>
 
@@ -109,11 +110,11 @@ const altPath = canonicalPath.startsWith('/en/') ? canonicalPath.replace('/en/',
         </div>
 
         <footer class="legal-foot-nav">
-          <a href={`/${locale}/terms/`}>{hindi ? 'नियम व शर्तें' : 'Terms & Conditions'}</a>
-          <a href={`/${locale}/privacy/`}>{hindi ? 'गोपनीयता नीति' : 'Privacy Policy'}</a>
-          <a href={`/${locale}/refund/`}>{hindi ? 'रद्दीकरण व रिफंड' : 'Cancellation & Refund'}</a>
-          <a href={`/${locale}/disclaimer/`}>{hindi ? 'कानूनी अस्वीकरण' : 'Safety Disclaimer'}</a>
-          <a href={`/${locale}/legal/grievance/`}>{hindi ? 'शिकायत अधिकारी' : 'Grievance Officer'}</a>
+          <a href={localeHref('/terms/', locale)}>{hindi ? 'नियम व शर्तें' : 'Terms & Conditions'}</a>
+          <a href={localeHref('/privacy/', locale)}>{hindi ? 'गोपनीयता नीति' : 'Privacy Policy'}</a>
+          <a href={localeHref('/refund/', locale)}>{hindi ? 'रद्दीकरण व रिफंड' : 'Cancellation & Refund'}</a>
+          <a href={localeHref('/disclaimer/', locale)}>{hindi ? 'कानूनी अस्वीकरण' : 'Safety Disclaimer'}</a>
+          <a href={localeHref('/legal/grievance/', locale)}>{hindi ? 'शिकायत अधिकारी' : 'Grievance Officer'}</a>
         </footer>
       </article>
     </div>

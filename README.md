@@ -9,7 +9,7 @@ Requirements: Node.js 22 or newer and Git.
 ```powershell
 git clone https://github.com/DeepakOla/HSR.git
 cd HSR
-git switch copilot/build-cng-cylinder-hydro-testing-website
+git switch marketplace-v2/phase-1-capacity-workflow
 npm ci
 ```
 
@@ -43,13 +43,11 @@ The customer journey is: appointment date, vehicle type and make/model, number o
 - Public availability hides staff-only units. Reception uses a role-protected availability endpoint and the same allocation engine.
 - Website, phone, WhatsApp and walk-in bookings share one D1 ledger and capacity allocator.
 
-## Pricing model
+## Pricing & Marketplace Model
 
-The initial software seed is ₹2,500 base service price per cylinder, with an 18% GST calculation as specified for this project. Each cylinder-count price from 1 to 12 can be edited independently in Owner Settings.
-
-These are configurable business defaults, not a government-prescribed tariff. The software's 18% setting is not a legal determination of the correct SAC or tax treatment; verify the applicable classification before live billing.
-
-Advance amounts are intentionally left unset in the initial seed. The owner must configure the advance for each cylinder count before that count is enabled for online UPI booking. Reception can still create phone, WhatsApp and walk-in bookings. A blank advance must not be interpreted as a verified payment.
+- **Multi-Station Marketplace (`stations` + `station_bookings`)**: Verified PESO Form GCT testing centres across NH-48 and Delhi-NCR are listed from the unified `stations` table. Each partner station sets its own independent gate tariff (`car_station_tariff_inr`, `truck_station_tariff_per_cyl_inr`) paid at the station gate (no global price floors, compliant with Competition Act, 2002 Sec 3).
+- **Platform Fee (`platform_fee_inr`)**: HSR collects only the configured online platform fee (supports ₹0 free reservation or configured Express Slot Pass fee) with dynamic G.S.R. 789(E) pre-checkout disclosures in `BookingBottomSheet.tsx` and `/book/[station]/`.
+- **Admin Governance (`/admin/stations/`, `/admin/controls/`)**: Manage `0023` verification metadata, weekday capacity quotas, consumer `station_price_reports` moderation, and closed-tile display toggles (`platform_settings.tile_show_*` in migration `0028`).
 
 ## Deploy to Cloudflare Workers Free
 
@@ -68,13 +66,12 @@ Follow [docs/deployment.md](docs/deployment.md) in order. Do not deploy while `d
 
 ## Important invariants
 
-- English and Hindi are separate route trees.
-- Homepage is a business website, not a booking form.
-- The booking wizard is a separate sequential journey.
+- Clean root URLs serve English (`/`, `/stations/`, `/cng/cylinder-test/`, `/terms/`, `/privacy/`, `/refund/`, `/disclaimer/`); `/hi/*` serves NCR Hinglish (with `hsr_lang` cookie).
+- `StationFinder.tsx` reuses `BookingBottomSheet.tsx` and centralized `--hsr-*` tokens (`src/styles/design-tokens.css`) with `align-items: start` on multi-column grids.
 - Public booking requests cannot impersonate staff booking sources.
-- Staff-only appointment units are available only through authenticated admin routes.
-- Each active booking reserves a consecutive set of cylinder work units; unique allocation constraints prevent overlapping reservations.
+- Staff-only appointment units are available only through authenticated admin/partner routes.
+- Each active booking reserves capacity atomically; unique allocation constraints prevent overlapping reservations.
 - UPI QR/link and a screenshot never mean payment is verified.
-- Only unpaid HELD bookings expire automatically. Evidence-submitted bookings remain reserved pending receptionist review.
+- Only unpaid HELD bookings expire automatically. Evidence-submitted bookings remain reserved pending review.
 - Historical booking prices, vehicle descriptions, slot times and schedule versions are snapshots.
 - Unknown business credentials must remain SETUP_REQUIRED; never invent them.

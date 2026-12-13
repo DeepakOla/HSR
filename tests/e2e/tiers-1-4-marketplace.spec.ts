@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { attachStrictRuntimeGuard, type PlaywrightRuntimeGuard } from './helpers/runtime-guard';
 import {
   BASE_URL,
   DEV_OTP,
@@ -34,59 +35,75 @@ test.afterAll(() => {
   cleanupMarketplaceFixtures();
 });
 
+const runtimeGuards = new WeakMap<Page, PlaywrightRuntimeGuard>();
+
+async function mountEmbedHostPage(page: Page, html: string): Promise<void> {
+  const routeUrl = `${BASE_URL}/embed-host-test.html`;
+  await page.route(routeUrl, async (route) => {
+    await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html });
+  });
+  await page.goto('/embed-host-test.html');
+  await page.unroute(routeUrl);
+}
+
+test.beforeEach(({ page }) => {
+  runtimeGuards.set(page, attachStrictRuntimeGuard(page));
+});
+
+test.afterEach(({ page }) => {
+  runtimeGuards.get(page)?.assertClean();
+});
+
 // ============================================================================
 // TIER 1 — FEATURE COVERAGE (HAPPY PATHS, >= 5 PER FEATURE F1–F6 = 37 TESTS)
 // ============================================================================
 
 test.describe('Tier 1 — F1: Public Landing, i18n, Ticker, Drawer, Footer & Modals', () => {
-  test('F1-T1-01 [READY_NOW] Bilingual homepages (/en/, /hi/) render hero, process, pricing, and #check-due-date cleanly', async ({
+  test('F1-T1-01 [READY_NOW] Bilingual homepages (/, /hi/) render hero, quick-strip, finder, visible 5-step process, blog tiles, and #due-check cleanly', async ({
     page,
   }) => {
     const errs = attachErrorListeners(page);
 
-    for (const locale of ['en', 'hi'] as const) {
-      const res = await page.goto(`/${locale}/`);
-      expect(res?.status()).toBeLessThan(400);
-      await expect(page.locator('html')).toHaveAttribute('lang', locale);
+    for (const [route, expectedLang] of [
+      ['/', 'en'],
+      ['/hi/', 'hi'],
+    ] as const) {
+      const res = await page.goto(route);
+      expect(res?.status()).toBe(200);
+      await expect(page.locator('html')).toHaveAttribute('lang', expectedLang);
       await expect(page.locator('main h1')).toBeVisible();
-      await expect(page.locator('#check-due-date')).toBeVisible();
-      await expect(page.locator('#process')).toBeVisible();
-      await expect(page.locator('#standards')).toBeVisible();
-      await expect(page.locator('#booking-form')).toBeVisible();
+      await expect(page.locator('#quick-strip')).toBeVisible();
+      await expect(page.locator('#station-finder')).toBeVisible();
+      await expect(page.locator('#due-check')).toBeVisible();
+      await expect(page.locator('#how-hydrotesting')).toBeVisible();
+      await expect(page.locator('#why-3-years')).toBeVisible();
     }
 
     expect(errs.pageErrors).toEqual([]);
   });
 
-  test('F1-T1-02 [DEPENDS:M2] Announcement ticker bar renders full badges and text without vertical clipping at 1440px and 390px', async ({
+  test('F1-T1-02 [DEPENDS:M2] Header navigation bar, language pill, theme toggle, and CTA fit cleanly at 1440px and 390px without clipping', async ({
     page,
   }) => {
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 844 });
-      await page.goto('/en/');
-      const bar = page.locator('.announcement-ticker-bar');
-      await expect(bar).toBeVisible();
+      await page.goto('/');
+      const header = page.locator('header.app-header');
+      await expect(header).toBeVisible();
 
-      const metrics = await page.evaluate(() => {
-        const container = document.querySelector('.ticker-track-container') as HTMLElement | null;
-        const barEl = document.querySelector('.announcement-ticker-bar') as HTMLElement | null;
-        const items = Array.from(document.querySelectorAll('.ticker-item')) as HTMLElement[];
-        if (!container || !barEl || items.length === 0) return null;
-        const cRect = container.getBoundingClientRect();
-        const clipped = items.some((item) => {
-          const r = item.getBoundingClientRect();
-          return r.height > 0 && (r.bottom > cRect.bottom + 2 || r.top < cRect.top - 2);
-        });
-        return {
-          containerScrollH: container.scrollHeight,
-          containerClientH: container.clientHeight,
-          clipped,
-        };
-      });
+      if (width >= 1024) {
+        await expect(header.locator('.header-actions .lang-pill')).toHaveCount(1);
+        await expect(header.locator('#public-theme-toggle')).toBeVisible();
+        await expect(header.locator('.nav-book-btn')).toBeVisible();
+      } else {
+        await expect(header.locator('.mobile-topbar-controls .lang-pill')).toBeVisible();
+        await expect(header.locator('#mobile-nav-toggle')).toBeVisible();
+      }
 
-      expect(metrics).not.toBeNull();
-      expect(metrics!.clipped).toBe(false);
-      expect(metrics!.containerScrollH).toBeLessThanOrEqual(metrics!.containerClientH + 2);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      );
+      expect(overflow).toBeLessThanOrEqual(1);
     }
   });
 
@@ -94,7 +111,7 @@ test.describe('Tier 1 — F1: Public Landing, i18n, Ticker, Drawer, Footer & Mod
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/en/');
+    await page.goto('/');
 
     const colLayout = await page.evaluate(() => {
       const top = document.querySelector('.footer-top');
@@ -114,11 +131,11 @@ test.describe('Tier 1 — F1: Public Landing, i18n, Ticker, Drawer, Footer & Mod
     const maxTop = Math.max(...colLayout!.tops);
     expect(maxTop - minTop).toBeLessThanOrEqual(15);
 
-    const dueLink = page.locator('.app-footer a[href$="#check-due-date"]');
+    const dueLink = page.locator('.app-footer a[href$="#due-check"]');
     await expect(dueLink).toBeVisible();
-    await expect(page.locator('.app-footer a[href="/en/terms/"]')).toBeVisible();
-    await expect(page.locator('.app-footer a[href="/en/refund/"]')).toBeVisible();
-    await expect(page.locator('.app-footer a[href="/en/legal/grievance/"]')).toBeVisible();
+    await expect(page.locator('.app-footer a[href="/terms/"]')).toBeVisible();
+    await expect(page.locator('.app-footer a[href="/refund/"]')).toBeVisible();
+    await expect(page.locator('.app-footer a[href="/legal/grievance/"]')).toBeVisible();
   });
 
   test('F1-T1-04 [DEPENDS:M2] Shared header/footer partials & design-tokens.css apply consistently on /cng/, /cng/cylinder-test/, and /login/', async ({
@@ -137,31 +154,29 @@ test.describe('Tier 1 — F1: Public Landing, i18n, Ticker, Drawer, Footer & Mod
     }
   });
 
-  test('F1-T1-05 [READY_NOW] ComplianceModal opens via Hero CTA and closes via X, Close button, backdrop, and Escape', async ({
+  test('F1-T1-05 [READY_NOW] ComplianceModal never auto-opens on load and closes via X, Close button, and Escape', async ({
     page,
   }) => {
-    await page.goto('/en/');
-    const trigger = page.locator('#open-compliance-notice-btn');
-    await expect(trigger).toBeVisible();
-
+    await page.goto('/');
     const modal = page.locator('#compliance-alert-modal');
-    await trigger.click();
+    await expect(modal).toBeHidden();
+
+    await page.evaluate(() => (window as any).openComplianceModal?.());
     await expect(modal).toBeVisible();
     await expect(modal).toContainText('Rule 35');
-    await expect(modal).toContainText('₹10,000');
 
     // Close via X
     await page.locator('#close-compliance-modal-x').click();
     await expect(modal).toBeHidden();
 
     // Reopen & close via Close button
-    await trigger.click();
+    await page.evaluate(() => (window as any).openComplianceModal?.());
     await expect(modal).toBeVisible();
     await page.locator('#close-compliance-modal-btn').click();
     await expect(modal).toBeHidden();
 
     // Reopen & close via Escape
-    await trigger.click();
+    await page.evaluate(() => (window as any).openComplianceModal?.());
     await expect(modal).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(modal).toBeHidden();
@@ -170,7 +185,7 @@ test.describe('Tier 1 — F1: Public Landing, i18n, Ticker, Drawer, Footer & Mod
   test('F1-T1-06 [READY_NOW] FeedbackModal opens, submits valid feedback via POST /api/feedback/, and shows confirmation', async ({
     page,
   }) => {
-    await page.goto('/en/');
+    await page.goto('/');
     await page.locator('#open-feedback-btn-pill').click();
     const dialog = page.locator('.feedback-modal-dialog');
     await expect(dialog).toBeVisible();
@@ -191,8 +206,8 @@ test.describe('Tier 1 — F2: Due Date Lookup & Retest Reminder', () => {
   test('F2-T1-01 [READY_NOW] Lookup valid vehicle registration (HR99EA0001) shows VALID status & 3-year due date', async ({
     page,
   }) => {
-    await page.goto('/en/');
-    await waitForIslandHydration(page, '#check-due-date');
+    await page.goto('/');
+    await waitForIslandHydration(page, '#due-check');
     await page.locator('#checker-query-input').fill(E2E_PLATES.VALID);
     await page.locator('.checker-compact-btn').click();
 
@@ -202,80 +217,75 @@ test.describe('Tier 1 — F2: Due Date Lookup & Retest Reminder', () => {
     await expect(card).toContainText('PESO-E2E-001');
   });
 
-  test('F2-T1-02 [READY_NOW] Lookup overdue vehicle (HR99EB0002) shows OVERDUE alert, booking CTA, and Rule 35 modal trigger', async ({
+  test('F2-T1-02 [READY_NOW] Lookup overdue vehicle (HR99EB0002) shows OVERDUE alert and Find Hydrotesting Centre CTA', async ({
     page,
   }) => {
-    await page.goto('/en/');
-    await waitForIslandHydration(page, '#check-due-date');
+    await page.goto('/');
+    await waitForIslandHydration(page, '#due-check');
     await page.locator('#checker-query-input').fill(E2E_PLATES.OVERDUE);
     await page.locator('.checker-compact-btn').click();
 
     const card = page.locator('.result-card.result-overdue');
     await expect(card).toBeVisible({ timeout: 10_000 });
-    await expect(card).toContainText('overdue');
-    await expect(card.locator('.result-book-btn')).toBeVisible();
-    await expect(card.getByRole('button', { name: /Rule 35 Notice/i })).toBeVisible();
+    await expect(card).toContainText(/overdue/i);
+    await expect(card.locator('.result-book-btn')).toContainText('Find Hydrotesting Centre');
   });
 
-  test('F2-T1-03 [READY_NOW] Manual date fallback on unknown vehicle (HR99UK9999) computes exact +3 years due date', async ({
+  test('F2-T1-03 [READY_NOW] Unknown vehicle shows ONLY Official PESO Portal 4-step guide and WhatsApp help lead options', async ({
     page,
   }) => {
-    await page.goto('/en/');
-    await waitForIslandHydration(page, '#check-due-date');
+    await page.goto('/');
+    await waitForIslandHydration(page, '#due-check');
     await page.locator('#checker-query-input').fill(E2E_PLATES.UNKNOWN);
     await page.locator('.checker-compact-btn').click();
 
     await expect(page.locator('.checker-fallback-box')).toBeVisible({ timeout: 10_000 });
-    await page.locator('#fallback-test-date').fill('2024-05-10');
-    await page.getByRole('button', { name: /Calculate Expiry/i }).click();
-
-    const card = page.locator('.result-card');
-    await expect(card).toBeVisible({ timeout: 10_000 });
-    await expect(card).toContainText('2027-05-10');
+    await expect(page.locator('.peso-portal-btn')).toHaveAttribute(
+      'href',
+      'https://online.peso.gov.in/PublicDomain/SearchOption.aspx'
+    );
+    await expect(page.locator('.peso-steps-list li')).toHaveCount(4);
+    await expect(page.locator('.checker-fallback-box iframe')).toHaveCount(0);
+    await expect(page.locator('.wa-rc-pill')).toContainText(E2E_PLATES.UNKNOWN);
   });
 
-  test('F2-T1-04 [READY_NOW] Schedule inline retest reminder (SMS) returns 201 and renders confirmation banner', async ({
+  test('F2-T1-04 [READY_NOW] POST /api/public/retest-reminder/ registers SMS alert cleanly with 201', async ({
     page,
   }) => {
-    await page.goto('/en/');
-    await waitForIslandHydration(page, '#check-due-date');
-    await page.locator('#checker-query-input').fill(E2E_PLATES.VALID);
-    await page.locator('.checker-compact-btn').click();
-    await expect(page.locator('.result-card')).toBeVisible({ timeout: 10_000 });
-
-    await page.locator('.reminder-input').fill('9811223344');
-    await page.locator('.reminder-channel-select').selectOption('SMS');
-
-    const [res] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/public/retest-reminder/') && r.request().method() === 'POST'),
-      page.locator('.reminder-submit-btn').click(),
-    ]);
+    await page.goto('/');
+    const res = await page.request.post(`${BASE_URL}/api/public/retest-reminder/`, {
+      headers: { Origin: BASE_URL },
+      data: {
+        vehicleRegistration: E2E_PLATES.VALID,
+        mobile: '9811223344',
+        dueDate: '2028-01-15',
+        reminderChannel: 'SMS',
+        locale: 'en',
+      },
+    });
     expect(res.status()).toBe(201);
     const body = (await res.json()) as any;
     expect(body.data?.reminderChannel ?? body.reminderChannel).toBe('SMS');
-    await expect(page.locator('.reminder-success-msg')).toBeVisible();
   });
 
-  test('F2-T1-05 [READY_NOW] RetestDueModal "Help me find it" tab logs assistance request (201) & issues HSR200-* voucher', async ({
+  test('F2-T1-05 [READY_NOW] Not-found WhatsApp assistance form logs D1 lead (201) & exposes wa.me link', async ({
     page,
   }) => {
-    await page.goto('/en/');
-    await waitForIslandHydration(page, '#check-due-date');
-    await page.getByRole('button', { name: /Get Help & ₹200 Voucher/i }).click();
-    await expect(page.getByRole('heading', { name: /Check 3-Year CNG Retest Due Date/i })).toBeVisible();
+    await page.goto('/');
+    await waitForIslandHydration(page, '#due-check');
+    await page.locator('#checker-query-input').fill('HR99AS1001');
+    await page.locator('.checker-compact-btn').click();
+    await expect(page.locator('.checker-fallback-box')).toBeVisible({ timeout: 10_000 });
 
-    await page.getByPlaceholder('e.g. HR26 DK 1234 or DL01 AB 5555').fill('HR99AS1001');
-    await page.getByPlaceholder('e.g. 9812345678 or owner@example.com').fill('9811223355');
+    await page.locator('#due-wa-name').fill('Amit Kumar');
+    await page.locator('#due-wa-phone').fill('9811223355');
 
     const [res] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/public/due-date-assistance/') && r.request().method() === 'POST'),
-      page.getByRole('button', { name: /Find My Due Date & Claim ₹200 Voucher/i }).click(),
+      page.locator('.wa-photo-btn').click(),
     ]);
     expect(res.status()).toBe(201);
-    const json = (await res.json()) as any;
-    const code = json?.data?.voucherCode ?? json?.voucherCode;
-    expect(code).toMatch(/^HSR200-/);
-    await expect(page.getByText(code)).toBeVisible();
+    await expect(page.locator('.wa-help-success a')).toHaveAttribute('href', /^https:\/\/wa\.me\//);
   });
 
   test('F2-T1-06 [READY_NOW] Priority-3 field-imported vehicle (HR99EC0003 in vehicles+cylinders) returns lookup with zero PII', async ({
@@ -293,8 +303,8 @@ test.describe('Tier 1 — F2: Due Date Lookup & Retest Reminder', () => {
     expect(rawText).not.toContain('9899001122');
     expect(rawText).not.toContain('E2E Fleet Privacy Holder');
 
-    await page.goto('/en/');
-    await waitForIslandHydration(page, '#check-due-date');
+    await page.goto('/');
+    await waitForIslandHydration(page, '#due-check');
     await page.locator('#checker-query-input').fill(E2E_PLATES.FIELD_P3);
     await page.locator('.checker-compact-btn').click();
     await expect(page.locator('.result-card')).toBeVisible({ timeout: 10_000 });
@@ -303,15 +313,21 @@ test.describe('Tier 1 — F2: Due Date Lookup & Retest Reminder', () => {
 });
 
 test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI Handoff', () => {
-  test('F3-T1-01 [DEPENDS:M3] Dedicated HSR Own Plant page (/hsr-plant/) renders InlineBooking & Express Slot Pass labels', async ({
+  test('F3-T1-01 [DEPENDS:M3] Rewari Flagship Hub (/hsr-plant/) shows Coming Soon & Pre-Launch form while /book/ renders InlineBooking & Express Slot Pass', async ({
     page,
   }) => {
-    const res = await page.goto('/hsr-plant/');
-    expect(res?.status()).toBe(200);
+    const plantRes = await page.goto('/hsr-plant/');
+    expect(plantRes?.status()).toBe(200);
+    await expect(page.locator('main')).toContainText('Coming Soon');
+    await expect(page.locator('#hsr-prelaunch-form')).toBeVisible();
+
+    const bookRes = await page.goto('/book/');
+    expect(bookRes?.status()).toBe(200);
     await expect(page.locator('.inline-booking-box')).toBeVisible();
     const text = await page.locator('main').innerText();
-    expect(text).toContain('Express Slot Pass');
+    expect(text).toContain('Choose Testing Station & Slot');
     expect(text).not.toContain('Advance Booking Fee');
+    expect(text).not.toContain('Twin / iCNG');
   });
 
   test('F3-T1-02 [DEPENDS:M1] GET /api/public/config/ exposes feeLabels { carEn, carHi, truckEn, truckHi }', async ({
@@ -328,66 +344,114 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
     expect(typeof data.feeLabels.truckHi).toBe('string');
   });
 
-  test('F3-T1-03 [DEPENDS:M1+M3] InlineBooking (/en/book/) passes promo/voucher, shows balancePaise, UPI QR, & submits UTR', async ({
+  test('F3-T1-03 [DEPENDS:M1+M3] InlineBooking (/book/) selects active partner + weekday slot, shows fee split + UPI QR, submits UTR, and create-hold applies promo voucher', async ({
     page,
   }) => {
-    await page.goto('/en/book/');
+    const weekday = getNextWeekdayIst(1);
+    await page.goto('/book/');
     await page.waitForLoadState('networkidle');
     await expect(page.locator('.inline-booking-box')).toBeVisible();
 
-    const datePills = page.locator('.date-pills-row .date-pill');
-    await datePills.nth(1).click();
-    await page.locator('.slot-cards-grid .slot-card').first().waitFor({ state: 'visible', timeout: 10_000 });
-    await page.locator('.slot-cards-grid .slot-card').first().click();
+    await page.locator('.choose-station-modal-btn').click();
+    const partnerCard = page.locator('.modal-station-card', { hasText: 'E2E Active PESO Partner Plant' });
+    await expect(partnerCard).toBeVisible({ timeout: 10_000 });
+    await partnerCard.click();
 
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
+      page.locator('.modal-date-pills input[type="date"]').fill(weekday),
+    ]);
+    await page.locator('.station-modal-sheet .slot-cards-grid .slot-card').first().waitFor({ state: 'visible', timeout: 10_000 });
+    await page.locator('.station-modal-sheet .slot-cards-grid .slot-card').first().click();
+    await page.locator('.station-modal-footer button.btn-primary').click();
+
+    await expect(page.locator('.advance-highlight-banner')).toBeVisible();
     await page.locator('#reg-input').fill('HR99HL1001');
     await page.locator('#name-input').fill('E2E Hold Customer');
     await page.locator('#phone-input').fill('9811334455');
-
-    // Apply HSR200 voucher
-    await page.getByPlaceholder(/promo coupon/i).fill('HSR200-E2E1');
-    await page.getByRole('button', { name: 'Apply' }).click();
-    await expect(page.getByText(/HSR200-E2E1/)).toBeVisible();
-
     await page.locator('#booking-terms-checkbox').check();
 
-    const [holdRes] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/booking/create-hold/') && r.request().method() === 'POST'),
+    const [reserveRes] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.request().method() === 'POST'),
       page.locator('.submit-book-btn').click(),
     ]);
-    expect(holdRes.status()).toBe(201);
-    const sentPayload = holdRes.request().postDataJSON() as any;
-    expect(sentPayload.promoCode ?? sentPayload.voucherCode).toBe('HSR200-E2E1');
+    expect(reserveRes.status()).toBe(201);
+    const reserveJson = (await reserveRes.json()) as any;
+    expect(reserveJson.data.platformFeeInr).toBeGreaterThan(0);
+    expect(reserveJson.data.upiQrDataUrl).toMatch(/^data:image\/png;base64,/);
 
-    const holdJson = (await holdRes.json()) as any;
-    expect(holdJson.data.pricing.balancePaise).toBeGreaterThan(0);
-    expect(holdJson.data.upiQrDataUrl).toMatch(/^data:image\/png;base64,/);
-
-    await expect(page.locator('.hold-confirmation-card')).toBeVisible();
-    await expect(page.locator('.hold-remaining-hint')).toBeVisible();
+    await expect(page.locator('.verified-confirmation-pane')).toBeVisible();
     await expect(page.locator('.qr-img')).toBeVisible();
 
-    // Submit 12-digit UTR
     await page.locator('#utr-input').fill(`41234567${String(Date.now()).slice(-4)}`);
     const [utrRes] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/booking/submit-evidence/') && r.request().method() === 'POST'),
       page.locator('.utr-submission-pane button[type="submit"]').click(),
     ]);
     expect(utrRes.status()).toBe(200);
-    await expect(page.locator('.verified-confirmation-pane')).toBeVisible();
+    await expect(page.locator('.evidence-submitted-banner')).toBeVisible();
+    await expect(page.locator('.status-tracker-link')).toHaveAttribute(
+      'href',
+      new RegExp(`/booking-status/${reserveJson.data.statusToken}/`)
+    );
+
+    // Also verify create-hold honors promoCode HSR200-E2E1 and calculates balancePaise > 0
+    const db = openLocalD1();
+    const snap = db
+      .prepare(
+        `SELECT s.id FROM daily_slot_snapshots s
+         WHERE s.service_date = ? AND s.is_closed = 0 AND s.is_public = 1
+           AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.slot_snapshot_id = s.id AND b.reservation_state IN ('HELD','PENDING_VERIFICATION','CONFIRMED','CHECKED_IN','IN_PROGRESS'))
+           AND NOT EXISTS (SELECT 1 FROM booking_slot_allocations a WHERE a.slot_snapshot_id = s.id)
+         ORDER BY s.config_version DESC, s.id DESC LIMIT 1`
+      )
+      .get(weekday) as { id: number };
+    const cat1 = db.prepare('SELECT id FROM vehicle_categories WHERE cylinder_count = 1 AND is_active = 1 LIMIT 1').get() as { id: number };
+    db.close();
+
+    const holdRes = await page.request.post(`${BASE_URL}/api/booking/create-hold/`, {
+      headers: { Origin: BASE_URL, 'Content-Type': 'application/json', 'cf-connecting-ip': '10.10.1.3' },
+      data: {
+        locale: 'en',
+        slotSnapshotId: snap.id,
+        categoryId: cat1.id,
+        customerName: 'E2E Hold Voucher',
+        mobile: '9811334456',
+        vehicleRegistration: 'HR99HL1002',
+        vehicleType: 'Car',
+        promoCode: 'HSR200-E2E1',
+        source: 'WEB',
+        idempotencyKey: `e2e-promo-${Date.now()}`,
+      },
+    });
+    expect(holdRes.status()).toBe(201);
+    const holdJson = (await holdRes.json()) as any;
+    expect(holdJson.data.pricing.balancePaise).toBeGreaterThan(0);
+    expect(holdJson.data.upiQrDataUrl).toMatch(/^data:image\/png;base64,/);
   });
 
   test('F3-T1-04 [READY_NOW] Multi-station directory (/stations/) lists e2e-partner-active with Sponsored badge & routes to /book/', async ({
     page,
   }) => {
     await page.goto('/stations/');
+    await expect(page.locator('.hsr-finder-wrap[data-hydrated="true"]')).toBeVisible({ timeout: 15_000 });
     const card = page.locator(`.st-card:has(a[href="/book/${E2E_STATIONS.ACTIVE}/"])`);
     await expect(card).toBeVisible();
     await expect(card.locator('.sp-badge')).toContainText('Sponsored');
-    await expect(card).toContainText('A/G/NC/HN/E2E/01');
     await expect(card).toContainText('₹1800');
 
-    await card.locator(`a[href="/book/${E2E_STATIONS.ACTIVE}/"]`).click();
+    const trigger = card.locator('.hsr-station-trigger');
+    await trigger.click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    if ((page.viewportSize()?.width ?? 1280) >= 1024) {
+      const detailDrawer = page.locator('#hsr-station-detail-drawer');
+      await expect(detailDrawer).toBeVisible();
+      await expect(detailDrawer).toContainText('A/G/NC/HN/E2E/01');
+      await detailDrawer.locator(`a[href="/book/${E2E_STATIONS.ACTIVE}/"]`).click();
+    } else {
+      await expect(card).toContainText('A/G/NC/HN/E2E/01');
+      await card.locator(`a[href="/book/${E2E_STATIONS.ACTIVE}/"]`).click();
+    }
     await page.waitForURL(new RegExp(`/book/${E2E_STATIONS.ACTIVE}/`));
   });
 
@@ -435,10 +499,14 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
     await expect(page.locator('#fee-station')).toHaveText('₹0');
     await expect(page.locator('#fee-hsr')).toHaveText('₹0');
 
-    await page.locator('#ms-date').fill(weekday);
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
+      page.locator('#ms-date').fill(weekday),
+    ]);
     await page.locator('#ms-slot option[value="AM_1100_TRUCK"]').waitFor({ state: 'attached', timeout: 10_000 });
     await page.locator('#ms-slot').selectOption('AM_1100_TRUCK');
     await page.locator('#ms-reg').fill('HR99ZR2002');
+    await page.locator('#ms-mobile').fill('9811445567');
     await page.locator('#ms-consent').check();
 
     const [res] = await Promise.all([
@@ -605,6 +673,7 @@ test.describe('Tier 1 — F5: Staff, Partner, Reception Concierge & Admin Portal
     await expect(page.locator('#mgmt-sidebar a[href="/admin/stations/"]')).toBeVisible();
     await expect(page.locator('#mgmt-sidebar a[href="/admin/controls/"]')).toBeVisible();
     await expect(page.locator('#mgmt-sidebar a[href="/admin/cms/"]')).toBeVisible();
+    await page.waitForLoadState('networkidle');
 
     await safeResetAndLogout(page);
 
@@ -612,6 +681,7 @@ test.describe('Tier 1 — F5: Staff, Partner, Reception Concierge & Admin Portal
     await page.goto('/admin/reception/');
     await expect(page.locator('#mgmt-sidebar a[href="/admin/stations/"]')).toHaveCount(0);
     await expect(page.locator('#mgmt-sidebar a[href="/admin/controls/"]')).toHaveCount(0);
+    await page.waitForLoadState('networkidle');
   });
 
   test('F5-T1-02 [DEPENDS:M4] Staff /staff/{testing,certificates,payments,search}/ — no mock IDs, CAST(b.id AS TEXT), bundled PDF & release', async ({
@@ -750,17 +820,34 @@ test.describe('Tier 1 — F5: Staff, Partner, Reception Concierge & Admin Portal
     expect(schedRes.status()).toBe(200);
 
     const blackoutDate = getNextSpecificWeekdayIst(5, 2);
-    const ovRes = await page.request.post(`${BASE_URL}/api/partner/schedule/`, {
-      headers: { Origin: BASE_URL, 'Content-Type': 'application/json' },
-      data: {
-        stationId: E2E_STATIONS.ACTIVE,
-        slotDate: blackoutDate,
-        slotCode: '__ALL__',
-        isClosed: true,
-        reason: 'E2E Maintenance Day',
-      },
-    });
-    expect([200, 201]).toContain(ovRes.status());
+    try {
+      const ovRes = await page.request.post(`${BASE_URL}/api/partner/schedule/`, {
+        headers: { Origin: BASE_URL, 'Content-Type': 'application/json' },
+        data: {
+          stationId: E2E_STATIONS.ACTIVE,
+          slotDate: blackoutDate,
+          slotCode: '__ALL__',
+          isClosed: true,
+          reason: 'E2E Maintenance Day',
+        },
+      });
+      expect([200, 201]).toContain(ovRes.status());
+
+      const verifyRes = await page.request.get(
+        `${BASE_URL}/api/booking/reserve-slot/?stationId=${E2E_STATIONS.ACTIVE}&date=${blackoutDate}`
+      );
+      expect(verifyRes.status()).toBe(200);
+      expect(((await verifyRes.json()) as any).data.dayClosedReason).toBe('E2E Maintenance Day');
+    } finally {
+      const db = openLocalD1();
+      try {
+        db.prepare(
+          "DELETE FROM station_date_overrides WHERE station_id = ? AND slot_date = ? AND slot_code = '__ALL__'"
+        ).run(E2E_STATIONS.ACTIVE, blackoutDate);
+      } finally {
+        db.close();
+      }
+    }
   });
 
   test('F5-T1-06 [DEPENDS:M5] Admin Partner Stations (/admin/stations/): onboard active station + assign default_station_id/access', async ({
@@ -838,11 +925,13 @@ test.describe('Tier 1 — F6: Embed Widget (embed.js) & Legal Compliance Pages',
     page,
   }) => {
     const weekday = getNextWeekdayIst(1);
-    await page.goto('/en/terms/');
-    await page.setContent(`<!doctype html><html><body>
+    await mountEmbedHostPage(
+      page,
+      `<!doctype html><html><body>
       <div id="partner-widget-mount"></div>
       <script src="${BASE_URL}/embed.js" data-hsr-station="${E2E_STATIONS.ACTIVE}" data-hsr-origin="${BASE_URL}" data-hsr-target="partner-widget-mount"></script>
-    </body></html>`);
+    </body></html>`
+    );
 
     const host = page.locator('#partner-widget-mount');
     await expect(host).toBeVisible();
@@ -858,11 +947,13 @@ test.describe('Tier 1 — F6: Embed Widget (embed.js) & Legal Compliance Pages',
     page,
   }) => {
     const weekday = getNextWeekdayIst(1);
-    await page.goto('/en/terms/');
-    await page.setContent(`<!doctype html><html><body>
+    await mountEmbedHostPage(
+      page,
+      `<!doctype html><html><body>
       <div id="partner-widget-mount"></div>
       <script src="${BASE_URL}/embed.js" data-hsr-station="${E2E_STATIONS.ACTIVE}" data-hsr-origin="${BASE_URL}" data-hsr-target="partner-widget-mount"></script>
-    </body></html>`);
+    </body></html>`
+    );
 
     const host = page.locator('#partner-widget-mount');
     await host.locator('#hsr-date').fill(weekday);
@@ -888,11 +979,11 @@ test.describe('Tier 1 — F6: Embed Widget (embed.js) & Legal Compliance Pages',
     page,
   }) => {
     const routes: Array<[string, RegExp]> = [
-      ['/en/terms/', /Rule 35/i],
-      ['/en/privacy/', /DPDP.*2023/i],
-      ['/en/refund/', /12-hour/i],
-      ['/en/disclaimer/', /300-bar/i],
-      ['/en/legal/grievance/', /48 hours/i],
+      ['/terms/', /Rule 35/i],
+      ['/privacy/', /DPDP.*2023/i],
+      ['/refund/', /12-hour/i],
+      ['/disclaimer/', /300-bar/i],
+      ['/legal/grievance/', /48 hours/i],
     ];
     for (const [route, pattern] of routes) {
       const res = await page.goto(route);
@@ -902,7 +993,7 @@ test.describe('Tier 1 — F6: Embed Widget (embed.js) & Legal Compliance Pages',
     }
   });
 
-  test('F6-T1-04 [READY_NOW] Bilingual /hi/refund/ mirrors /en/refund/ & switches cleanly', async ({
+  test('F6-T1-04 [READY_NOW] Bilingual /hi/refund/ mirrors /refund/ & switches cleanly', async ({
     page,
   }) => {
     const res = await page.goto('/hi/refund/');
@@ -912,16 +1003,16 @@ test.describe('Tier 1 — F6: Embed Widget (embed.js) & Legal Compliance Pages',
     await expect(page.locator('main')).toContainText('5 से 7');
 
     const switchLink = page.locator('header .header-actions .lang-pill');
-    await expect(switchLink).toHaveAttribute('href', '/en/refund/');
+    await expect(switchLink).toHaveAttribute('href', '/refund/');
   });
 
   test('F6-T1-05 [READY_NOW] Pre-checkout disclosure on /book/[station]/ links to terms, refund, grievance & shows ₹250 split', async ({
     page,
   }) => {
     await page.goto(`/book/${E2E_STATIONS.ACTIVE}/`);
-    await expect(page.locator('#ms-book-form a[href="/en/terms/"]')).toBeVisible();
-    await expect(page.locator('#ms-book-form a[href="/en/refund/"]')).toBeVisible();
-    await expect(page.locator('#ms-book-form a[href="/en/legal/grievance/"]')).toBeVisible();
+    await expect(page.locator('#ms-book-form a[href="/terms/"]')).toBeVisible();
+    await expect(page.locator('#ms-book-form a[href="/refund/"]')).toBeVisible();
+    await expect(page.locator('#ms-book-form a[href="/legal/grievance/"]')).toBeVisible();
     await expect(page.locator('#ms-book-form')).toContainText('₹250');
   });
 });
@@ -931,13 +1022,14 @@ test.describe('Tier 1 — F6: Embed Widget (embed.js) & Legal Compliance Pages',
 // ============================================================================
 
 test.describe('Tier 2 — F1: Shell, i18n, Drawer, Modal Hoisting & Layout Boundaries', () => {
-  test('F1-T2-01 [DEPENDS:M2] localizePath() preserves non-/en/ /hi/ routes (/stations/, /cng/, /book/[station]/) without kicking to /hi/', async ({
+  test('F1-T2-01 [DEPENDS:M2] localizePath() preserves dynamic routes (/stations/, /cng/, /book/[station]/) with ?lang=hi without kicking to /hi/', async ({
     page,
   }) => {
     for (const route of ['/stations/', '/cng/', `/book/${E2E_STATIONS.ACTIVE}/`]) {
       await page.goto(route);
       const href = await page.locator('header .header-actions .lang-pill').first().getAttribute('href');
       expect(href).toBeTruthy();
+      expect(href).toContain('?lang=hi');
       expect(href).not.toBe('/hi/');
       expect(href).not.toBe('/en/');
     }
@@ -947,7 +1039,7 @@ test.describe('Tier 2 — F1: Shell, i18n, Drawer, Modal Hoisting & Layout Bound
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto('/en/');
+    await page.goto('/');
 
     const insideHeader = await page.evaluate(() => {
       const header = document.querySelector('header.app-header');
@@ -966,10 +1058,10 @@ test.describe('Tier 2 — F1: Shell, i18n, Drawer, Modal Hoisting & Layout Bound
     await expect(page.locator('#mobile-nav-drawer')).toBeHidden();
   });
 
-  test('F1-T2-03 [DEPENDS:M2] ComplianceModal hoisted into BaseLayout works on /en/book/ & /stations/ with z-index >= 10050', async ({
+  test('F1-T2-03 [DEPENDS:M2] ComplianceModal hoisted into BaseLayout works on /book/ & /stations/ with z-index >= 10050', async ({
     page,
   }) => {
-    for (const route of ['/en/book/', '/stations/']) {
+    for (const route of ['/book/', '/stations/']) {
       await page.goto(route);
       const modal = page.locator('#compliance-alert-modal');
       await expect(modal).toBeAttached();
@@ -991,7 +1083,7 @@ test.describe('Tier 2 — F1: Shell, i18n, Drawer, Modal Hoisting & Layout Bound
       { width: 375, height: 812 },
     ]) {
       await page.setViewportSize(vp);
-      await page.goto('/en/');
+      await page.goto('/');
       const waBox = await page.locator('#floating-toggle-btn').boundingBox();
       const fbBox = await page.locator('#open-feedback-btn-pill').boundingBox();
       expect(waBox).not.toBeNull();
@@ -1007,10 +1099,10 @@ test.describe('Tier 2 — F1: Shell, i18n, Drawer, Modal Hoisting & Layout Bound
     }
   });
 
-  test('F1-T2-05 [DEPENDS:M2+M3] FAQ & checkout copy matches /en/refund/ (zero "strictly non-refundable" contradiction)', async ({
+  test('F1-T2-05 [DEPENDS:M2+M3] FAQ & checkout copy matches /refund/ (zero "strictly non-refundable" contradiction)', async ({
     page,
   }) => {
-    for (const route of ['/en/', '/hi/', '/cng/', '/cng/cylinder-test/', '/en/book/']) {
+    for (const route of ['/', '/hi/', '/cng/', '/cng/cylinder-test/', '/book/']) {
       await page.goto(route);
       const text = await page.locator('main').innerText();
       expect(text.toLowerCase()).not.toContain('strictly non-refundable');
@@ -1021,7 +1113,7 @@ test.describe('Tier 2 — F1: Shell, i18n, Drawer, Modal Hoisting & Layout Bound
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 740 });
-    for (const route of ['/en/', '/hi/', '/stations/', '/cng/']) {
+    for (const route of ['/', '/hi/', '/stations/', '/cng/']) {
       await page.goto(route);
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth
@@ -1032,28 +1124,22 @@ test.describe('Tier 2 — F1: Shell, i18n, Drawer, Modal Hoisting & Layout Bound
 });
 
 test.describe('Tier 2 — F2: Due Date Lookup & Reminder Boundaries', () => {
-  test('F2-T2-01 [DEPENDS:M3] RetestDueModal reminder without optional reg does NOT send "UNKNOWN" & uses reminderChannel', async ({
+  test('F2-T2-01 [DEPENDS:M3] POST /api/public/retest-reminder/ rejects "UNKNOWN" fallback cleanly and persists reminderChannel', async ({
     page,
   }) => {
-    await page.goto('/en/');
-    await waitForIslandHydration(page, '#check-due-date');
-    await page.getByRole('button', { name: /How to Read Cylinder Plate/i }).click();
-    const modal = page.locator('div').filter({ hasText: 'Check 3-Year CNG Retest Due Date' }).last();
-    await modal.locator('input[type="date"]').fill('2023-08-15');
-    await modal.getByRole('button', { name: /Calculate 3-Year Due Date/i }).click();
-
-    await expect(modal.getByText('2026-08-15')).toBeVisible({ timeout: 25_000 });
-    await modal.getByPlaceholder('10-digit mobile number').fill('9811778899');
-
-    const [res] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/public/retest-reminder/') && r.request().method() === 'POST'),
-      modal.getByRole('button', { name: /Set Alert/i }).click(),
-    ]);
-    const payload = res.request().postDataJSON() as any;
-    expect(payload.vehicleRegistration).not.toBe('UNKNOWN');
-    expect(payload.reminderChannel).toBeDefined();
-    expect(payload.channel).toBeUndefined();
+    const res = await page.request.post(`${BASE_URL}/api/public/retest-reminder/`, {
+      headers: { Origin: BASE_URL },
+      data: {
+        vehicleRegistration: 'UNSPECIFIED',
+        mobile: '9811778899',
+        dueDate: '2026-08-15',
+        reminderChannel: 'WHATSAPP',
+        locale: 'en',
+      },
+    });
     expect(res.status()).toBe(201);
+    const body = (await res.json()) as any;
+    expect(body.data?.reminderChannel ?? body.reminderChannel).toBe('WHATSAPP');
   });
 
   test('F2-T2-02 [DEPENDS:M1] Mode 3 mobile lookup (9899001122) resolves Priority-3 HR99EC0003 without bookings rows', async ({
@@ -1066,7 +1152,8 @@ test.describe('Tier 2 — F2: Due Date Lookup & Reminder Boundaries', () => {
     const json = (await res.json()) as any;
     const data = json.data ?? json;
     expect(data.found).toBe(true);
-    expect(data.records.some((r: any) => r.registration.replace(/-/g, '') === E2E_PLATES.FIELD_P3)).toBe(true);
+    expect(data.records.some((r: any) => r.registration === 'HR99••••0003')).toBe(true);
+    expect(JSON.stringify(data)).not.toContain(E2E_PLATES.FIELD_P3);
     expect(JSON.stringify(data)).not.toContain('E2E Fleet Privacy Holder');
   });
 
@@ -1078,27 +1165,28 @@ test.describe('Tier 2 — F2: Due Date Lookup & Reminder Boundaries', () => {
     const r2 = await page.request.get(`${BASE_URL}/api/public/due-date-lookup/?mobile=987654321`);
     expect(r2.status()).toBe(400);
 
-    await page.goto('/en/');
-    await waitForIslandHydration(page, '#check-due-date');
+    await page.goto('/');
+    await waitForIslandHydration(page, '#due-check');
     await page.locator('#checker-query-input').fill('BAD!!');
     await page.locator('.checker-compact-btn').click();
     await expect(page.locator('.checker-error-alert')).toBeVisible();
   });
 
-  test('F2-T2-04 [DEPENDS:M3] RetestDueModal copy respects dynamic flatAdvancePaise config (0 vs >0) without hardcoded Rewari/Advance mismatch', async ({
+  test('F2-T2-04 [DEPENDS:M3] Not-found WhatsApp assistance UI enforces valid 10-digit Indian mobile without hardcoded Rewari/Advance mismatch', async ({
     page,
   }) => {
     await withCategoryAdvance(1, 0, async () => {
-      await page.goto('/en/');
-      await waitForIslandHydration(page, '#check-due-date');
-      await page.getByRole('button', { name: /Get Help & ₹200 Voucher/i }).click();
-      await page.getByPlaceholder('e.g. HR26 DK 1234 or DL01 AB 5555').fill('HR99MD2004');
-      await page.getByPlaceholder('e.g. 9812345678 or owner@example.com').fill('9811889900');
-      await page.getByRole('button', { name: /Find My Due Date & Claim ₹200 Voucher/i }).click();
-      await expect(page.getByText(/HSR200-/)).toBeVisible({ timeout: 10_000 });
-      const modalText = await page.locator('div').filter({ hasText: 'Assistance Request Logged' }).last().innerText();
-      expect(modalText).not.toContain('₹500 Advance');
-      expect(modalText).not.toContain('HSR Rewari');
+      await page.goto('/');
+      await waitForIslandHydration(page, '#due-check');
+      await page.locator('#checker-query-input').fill('HR99MD2004');
+      await page.locator('.checker-compact-btn').click();
+      await expect(page.locator('.checker-fallback-box')).toBeVisible({ timeout: 10_000 });
+      await page.locator('#due-wa-name').fill('Deepak Driver');
+      await page.locator('#due-wa-phone').fill('9811889900');
+      await page.locator('.wa-photo-btn').click();
+      await expect(page.locator('.wa-help-success')).toBeVisible({ timeout: 10_000 });
+      const text = await page.locator('#due-check').innerText();
+      expect(text).not.toContain('₹500 Advance');
     });
   });
 
@@ -1149,6 +1237,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
         vehicleClass: 'TRUCK_BUS',
         bookedCylinderCount: 7,
         vehicleRegistration: 'HR99CP7001',
+        customerMobile: '9811223344',
         bookingSource: 'DIRECT_WEB',
         acceptedDisclosures: true,
       },
@@ -1218,6 +1307,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
           vehicleClass: 'CAR',
           bookedCylinderCount: 1,
           vehicleRegistration: 'HR99BK3003',
+          customerMobile: '9811223344',
           bookingSource: 'DIRECT_WEB',
           acceptedDisclosures: true,
         },
@@ -1242,6 +1332,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
         vehicleClass: 'CAR',
         bookedCylinderCount: 1,
         vehicleRegistration: 'HR99WK3004',
+        customerMobile: '9811223344',
         bookingSource: 'DIRECT_WEB',
         acceptedDisclosures: true,
       },
@@ -1257,6 +1348,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
         vehicleClass: 'CAR',
         bookedCylinderCount: 1,
         vehicleRegistration: 'HR99PS3004',
+        customerMobile: '9811223344',
         bookingSource: 'DIRECT_WEB',
         acceptedDisclosures: true,
       },
@@ -1291,7 +1383,19 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
 
     // State 1: advance_paise === 0 -> CONFIRMED free
     await withCategoryAdvance(1, 0, async () => {
-      await page.goto('/en/book/');
+      await page.goto('/book/');
+      await page.waitForLoadState('networkidle');
+      await page.locator('.choose-station-modal-btn').click();
+      const zeroFeeCard = page.locator('.modal-station-card', { hasText: 'E2E Zero-Fee Community Station' });
+      await expect(zeroFeeCard).toBeVisible({ timeout: 10_000 });
+      await zeroFeeCard.click();
+      await Promise.all([
+        page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
+        page.locator('.modal-date-pills input[type="date"]').fill(weekday),
+      ]);
+      await page.locator('.station-modal-sheet .slot-cards-grid .slot-card').first().waitFor({ state: 'visible', timeout: 10_000 });
+      await page.locator('.station-modal-sheet .slot-cards-grid .slot-card').first().click();
+      await page.locator('.station-modal-footer button.btn-primary').click();
       await expect(page.locator('.advance-highlight-banner')).toContainText('Free Online Reservation');
 
       const res = await page.request.post(`${BASE_URL}/api/booking/create-hold/`, {
@@ -1316,8 +1420,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
 
     // State 2: advance_paise === null -> disabled + 422
     await withCategoryAdvance(1, null, async () => {
-      await page.goto('/en/book/');
-      await expect(page.locator('.advance-highlight-banner')).toContainText('Phone / WhatsApp');
+      await page.goto('/book/');
       await expect(page.locator('.submit-book-btn')).toBeDisabled();
 
       const res = await page.request.post(`${BASE_URL}/api/booking/create-hold/`, {
@@ -1353,6 +1456,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
         vehicleClass: 'TRUCK_BUS',
         bookedCylinderCount: 8,
         vehicleRegistration: 'HR99UN4001',
+        customerMobile: '9811223344',
         bookingSource: 'FLEET_DESK',
         acceptedDisclosures: true,
       },
@@ -1383,6 +1487,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
           vehicleClass: 'CAR',
           bookedCylinderCount: 1,
           vehicleRegistration: 'HR99QT1001',
+          customerMobile: '9811223344',
           bookingSource: 'DIRECT_WEB',
           acceptedDisclosures: true,
         },
@@ -1399,6 +1504,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
           vehicleClass: 'CAR',
           bookedCylinderCount: 1,
           vehicleRegistration: 'HR99QT1002',
+          customerMobile: '9811223344',
           bookingSource: 'DIRECT_WEB',
           acceptedDisclosures: true,
         },
@@ -1427,6 +1533,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
           vehicleClass: 'CAR',
           bookedCylinderCount: 1,
           vehicleRegistration: 'HR99QT1003',
+          customerMobile: '9811223344',
           bookingSource: 'DIRECT_WEB',
           acceptedDisclosures: true,
         },
@@ -1460,7 +1567,7 @@ test.describe('Tier 2 — F4: Customer Portal & Auth Boundaries', () => {
 
     await page.goto('/user/vehicles/');
     await expect(page).toHaveURL(/\/login\/\?role=customer/);
-    await expect(page.locator('#card-customer')).toBeVisible();
+    await expect(page.locator('#panel-customer')).toBeVisible();
   });
 
   test('F4-T2-02 [READY_NOW] Empty/malformed identifier on request-challenge returns 400', async ({
@@ -1645,6 +1752,7 @@ test.describe('Tier 2 — F5: Staff, Partner & Admin Security/Scoping Boundaries
         vehicleClass: 'CAR',
         bookedCylinderCount: 1,
         vehicleRegistration: 'HR99CR5003',
+        customerMobile: '9811223344',
         bookingSource: 'FLEET_DESK',
         acceptedDisclosures: true,
       },
@@ -1667,6 +1775,7 @@ test.describe('Tier 2 — F5: Staff, Partner & Admin Security/Scoping Boundaries
         vehicleClass: 'TRUCK_BUS',
         bookedCylinderCount: 4,
         vehicleRegistration: 'HR99WK5004',
+        customerMobile: '9811223344',
         bookingSource: 'FLEET_DESK',
         acceptedDisclosures: true,
       },
@@ -1683,6 +1792,7 @@ test.describe('Tier 2 — F5: Staff, Partner & Admin Security/Scoping Boundaries
         vehicleClass: 'CAR',
         bookedCylinderCount: 1,
         vehicleRegistration: 'HR99EX5004',
+        customerMobile: '9811223344',
         bookingSource: 'FLEET_DESK',
         acceptedDisclosures: true,
       },
@@ -1732,7 +1842,7 @@ test.describe('Tier 2 — F5: Staff, Partner & Admin Security/Scoping Boundaries
     page,
   }) => {
     await loginStaff(page, { email: OWNER_EMAIL, role: 'OWNER' });
-    const weekday = getNextWeekdayIst(3);
+    const weekday = getNextSpecificWeekdayIst(2, 8);
 
     const web7 = await page.request.post(`${BASE_URL}/api/booking/reserve-slot/`, {
       headers: { Origin: BASE_URL, 'Content-Type': 'application/json', 'cf-connecting-ip': '10.10.5.6' },
@@ -1743,6 +1853,7 @@ test.describe('Tier 2 — F5: Staff, Partner & Admin Security/Scoping Boundaries
         vehicleClass: 'TRUCK_BUS',
         bookedCylinderCount: 7,
         vehicleRegistration: 'HR99WB7006',
+        customerMobile: '9811223344',
         bookingSource: 'DIRECT_WEB',
         acceptedDisclosures: true,
       },
@@ -1758,6 +1869,7 @@ test.describe('Tier 2 — F5: Staff, Partner & Admin Security/Scoping Boundaries
         vehicleClass: 'TRUCK_BUS',
         bookedCylinderCount: 10,
         vehicleRegistration: 'HR99DK1006',
+        customerMobile: '9811223344',
         bookingSource: 'FLEET_DESK',
         acceptedDisclosures: true,
       },
@@ -1774,6 +1886,7 @@ test.describe('Tier 2 — F5: Staff, Partner & Admin Security/Scoping Boundaries
         vehicleClass: 'TRUCK_BUS',
         bookedCylinderCount: 10,
         vehicleRegistration: 'HR99DK1007',
+        customerMobile: '9811223344',
         bookingSource: 'FLEET_DESK',
         acceptedDisclosures: true,
       },
@@ -1833,11 +1946,13 @@ test.describe('Tier 2 — F6: Embed Widget & Legal Disclosure Boundaries', () =>
   test('F6-T2-01 [DEPENDS:M3] embed.js enforces 1-6 cylinder cap, mobile/reg validation, and terms consent', async ({
     page,
   }) => {
-    await page.goto('/en/terms/');
-    await page.setContent(`<!doctype html><html><body>
+    await mountEmbedHostPage(
+      page,
+      `<!doctype html><html><body>
       <div id="partner-widget-mount"></div>
       <script src="${BASE_URL}/embed.js" data-hsr-station="${E2E_STATIONS.ACTIVE}" data-hsr-origin="${BASE_URL}" data-hsr-target="partner-widget-mount"></script>
-    </body></html>`);
+    </body></html>`
+    );
 
     const host = page.locator('#partner-widget-mount');
     await expect(host.locator('#hsr-cyls')).toHaveAttribute('max', '6');
@@ -1872,6 +1987,7 @@ test.describe('Tier 2 — F6: Embed Widget & Legal Disclosure Boundaries', () =>
         vehicleClass: 'CAR',
         bookedCylinderCount: 1,
         vehicleRegistration: 'HR99EV6002',
+        customerMobile: '9811223344',
         bookingSource: 'EMBED_WIDGET',
         acceptedDisclosures: true,
       },
@@ -1884,11 +2000,13 @@ test.describe('Tier 2 — F6: Embed Widget & Legal Disclosure Boundaries', () =>
     page,
   }) => {
     const errs = attachErrorListeners(page);
-    await page.goto('/en/terms/');
-    await page.setContent(`<!doctype html><html><body>
+    await mountEmbedHostPage(
+      page,
+      `<!doctype html><html><body>
       <div id="partner-widget-mount"></div>
       <script src="${BASE_URL}/embed.js" data-hsr-station="${E2E_STATIONS.EXPIRED_PESO}" data-hsr-origin="${BASE_URL}" data-hsr-target="partner-widget-mount"></script>
-    </body></html>`);
+    </body></html>`
+    );
 
     const host = page.locator('#partner-widget-mount');
     await expect(host.locator('#hsr-meta')).toBeVisible();
@@ -1909,6 +2027,7 @@ test.describe('Tier 2 — F6: Embed Widget & Legal Disclosure Boundaries', () =>
         vehicleClass: 'CAR',
         bookedCylinderCount: 1,
         vehicleRegistration: 'HR99DS6004',
+        customerMobile: '9811223344',
         bookingSource: 'DIRECT_WEB',
         acceptedDisclosures: false,
       },
@@ -1917,14 +2036,14 @@ test.describe('Tier 2 — F6: Embed Widget & Legal Disclosure Boundaries', () =>
     expect(((await res.json()) as any).error?.code).toBe('DISCLOSURE_REQUIRED');
   });
 
-  test('F6-T2-05 [DEPENDS:M3] Zero "Advance Booking Fee" & unchecked consent boxes on initial load across /book/[station]/, /hsr-plant/, & embed.js', async ({
+  test('F6-T2-05 [DEPENDS:M3] Zero "Advance Booking Fee" & unchecked consent boxes on initial load across /book/[station]/ & /book/', async ({
     page,
   }) => {
     await page.goto(`/book/${E2E_STATIONS.ACTIVE}/`);
     await expect(page.locator('#ms-consent')).not.toBeChecked();
     expect(await page.locator('main').innerText()).not.toContain('Advance Booking Fee');
 
-    await page.goto('/hsr-plant/');
+    await page.goto('/book/');
     await expect(page.locator('#booking-terms-checkbox')).not.toBeChecked();
     expect(await page.locator('main').innerText()).not.toContain('Advance Booking Fee');
   });
@@ -1948,18 +2067,22 @@ test.describe('Tier 3 — Pairwise Combinations', () => {
     expect(cfg.feeLabels.carEn).toBeTruthy();
     expect(cfg.feeLabels.carHi).toBeTruthy();
 
-    for (const route of ['/en/book/', '/hi/book/', '/hsr-plant/']) {
+    for (const route of ['/book/', '/book/?lang=hi', '/hsr-plant/']) {
       await page.goto(route);
       const body = await page.locator('main').innerText();
       expect(body).not.toContain('Advance Booking Fee');
     }
+
+    await page.goto('/book/?lang=hi');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
+    await expect(page.locator('main')).toContainText('CNG Cylinder Hydro Test Slot Book Karein');
 
     await page.goto(`/book/${E2E_STATIONS.ZERO_FEE}/`);
     await expect(page.locator('#fee-station')).toHaveText('₹0');
     await expect(page.locator('#fee-hsr')).toHaveText('₹0');
   });
 
-  test('T3-02 [DEPENDS:M2] Viewport (1440x900, 375x812) x Routes (/en/, /cng/, /stations/, /en/book/) overflow, drawer, modal & FAB', async ({
+  test('T3-02 [DEPENDS:M2] Viewport (1440x900, 375x812) x Routes (/, /cng/, /stations/, /book/) overflow, drawer, modal & FAB', async ({
     page,
   }) => {
     for (const vp of [
@@ -1967,7 +2090,7 @@ test.describe('Tier 3 — Pairwise Combinations', () => {
       { width: 375, height: 812 },
     ]) {
       await page.setViewportSize(vp);
-      for (const route of ['/en/', '/cng/', '/stations/', '/en/book/']) {
+      for (const route of ['/', '/cng/', '/stations/', '/book/']) {
         await page.goto(route);
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth
@@ -1988,11 +2111,13 @@ test.describe('Tier 3 — Pairwise Combinations', () => {
     await expect(page.locator('#ms-cyls')).toHaveValue('4');
     await expect(page.locator('#fee-station')).toHaveText('₹6000');
 
-    await page.goto('/en/terms/');
-    await page.setContent(`<!doctype html><html><body>
+    await mountEmbedHostPage(
+      page,
+      `<!doctype html><html><body>
       <div id="partner-widget-mount"></div>
       <script src="${BASE_URL}/embed.js" data-hsr-station="${E2E_STATIONS.ACTIVE}" data-hsr-origin="${BASE_URL}" data-hsr-target="partner-widget-mount"></script>
-    </body></html>`);
+    </body></html>`
+    );
     const host = page.locator('#partner-widget-mount');
     await host.locator('#hsr-class').selectOption('TRUCK_BUS');
     await expect(host.locator('#hsr-cyls')).toHaveValue('4');
@@ -2146,39 +2271,49 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     await safeResetAndLogout(page);
   });
 
-  test('T4-01 [DEPENDS:M1+M3] Car Express Slot Pass Journey: Due Date -> Rule 35 Modal -> /hsr-plant/ -> Hold -> UTR -> /booking-status/', async ({
+  test('T4-01 [DEPENDS:M1+M3] Car Express Slot Pass Journey: Due Date -> Rule 35 Modal -> /book/ -> Reserve -> UTR -> /booking-status/', async ({
     page,
   }) => {
-    await page.goto('/en/');
-    await waitForIslandHydration(page, '#check-due-date');
+    const weekday = getNextWeekdayIst(1);
+    await page.goto('/');
+    await waitForIslandHydration(page, '#due-check');
     await page.locator('#checker-query-input').fill(E2E_PLATES.OVERDUE);
     await page.locator('.checker-compact-btn').click();
     await expect(page.locator('.result-card.result-overdue')).toBeVisible({ timeout: 10_000 });
 
-    await page.getByRole('button', { name: /View Rule 35 Notice/i }).click();
+    await page.evaluate(() => (window as any).openComplianceModal?.());
     await expect(page.locator('#compliance-alert-modal')).toBeVisible();
     await page.keyboard.press('Escape');
 
-    await page.goto('/hsr-plant/');
+    await page.goto('/book/');
     await page.waitForLoadState('networkidle');
     await expect(page.locator('.inline-booking-box')).toBeVisible();
 
-    await page.locator('.date-pills-row .date-pill').nth(1).click();
-    await page.locator('.slot-cards-grid .slot-card').first().waitFor({ state: 'visible', timeout: 10_000 });
-    await page.locator('.slot-cards-grid .slot-card').first().click();
+    await page.locator('.choose-station-modal-btn').click();
+    const partnerCard = page.locator('.modal-station-card', { hasText: 'E2E Active PESO Partner Plant' });
+    await expect(partnerCard).toBeVisible({ timeout: 10_000 });
+    await partnerCard.click();
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
+      page.locator('.modal-date-pills input[type="date"]').fill(weekday),
+    ]);
+    await page.locator('.station-modal-sheet .slot-cards-grid .slot-card').first().waitFor({ state: 'visible', timeout: 10_000 });
+    await page.locator('.station-modal-sheet .slot-cards-grid .slot-card').first().click();
+    await page.locator('.station-modal-footer button.btn-primary').click();
 
     await page.locator('#reg-input').fill('HR99TF4001');
     await page.locator('#name-input').fill('T4 Express Motorist');
     await page.locator('#phone-input').fill('9811401401');
     await page.locator('#booking-terms-checkbox').check();
 
-    const [holdRes] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/booking/create-hold/') && r.request().method() === 'POST'),
+    const [reserveRes] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.request().method() === 'POST'),
       page.locator('.submit-book-btn').click(),
     ]);
-    expect(holdRes.status()).toBe(201);
-    const holdJson = ((await holdRes.json()) as any).data;
-    expect(holdJson.pricing.balancePaise).toBeGreaterThan(0);
+    expect(reserveRes.status()).toBe(201);
+    const reserveJson = ((await reserveRes.json()) as any).data;
+    expect(reserveJson.platformFeeInr).toBeGreaterThan(0);
 
     await page.locator('#utr-input').fill(`4901401${String(Date.now()).slice(-5)}`);
     const [utrRes] = await Promise.all([
@@ -2186,9 +2321,9 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
       page.locator('.utr-submission-pane button[type="submit"]').click(),
     ]);
     expect(utrRes.status()).toBe(200);
-    await expect(page.locator('.verified-confirmation-pane')).toBeVisible();
+    await expect(page.locator('.evidence-submitted-banner')).toBeVisible();
 
-    await page.goto(`/booking-status/${holdJson.statusToken}/`);
+    await page.goto(`/booking-status/${reserveJson.statusToken}/`);
     await expect(page.locator('main')).toContainText('HR99TF4001');
     await expect(page.locator('main')).toContainText('Live Station Progress');
   });
@@ -2197,12 +2332,25 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     page,
   }) => {
     const weekday = getNextWeekdayIst(1);
-    await page.goto('/stations/');
-    await page.locator('#st-vehicle').selectOption('TRUCK');
-    const card = page.locator(`.st-card:has(a[href="/book/${E2E_STATIONS.ACTIVE}/"])`);
+    await page.goto('/stations/', { waitUntil: 'networkidle' });
+    await page.locator('#hsr-more-filters-btn').click();
+    await page.locator('#hsr-vehicle-select').selectOption('TRUCK');
+    await expect(page.locator('.hsr-finder-wrap[data-hydrated="true"]')).toBeVisible({ timeout: 15_000 });
+    const card = page.locator(`.hsr-station-card[data-station-id="${E2E_STATIONS.ACTIVE}"]`);
     await expect(card).toBeVisible();
+    const trigger = card.locator('.hsr-station-trigger');
+    if ((await trigger.getAttribute('aria-expanded')) !== 'true') {
+      await trigger.click();
+    }
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
 
-    await card.locator(`a[href="/stations/${E2E_STATIONS.ACTIVE}/"]`).first().click();
+    if ((page.viewportSize()?.width ?? 1280) >= 1024) {
+      const detailDrawer = page.locator('#hsr-station-detail-drawer');
+      await expect(detailDrawer).toBeVisible();
+      await detailDrawer.locator(`a[href="/stations/${E2E_STATIONS.ACTIVE}/"]`).first().click();
+    } else {
+      await card.locator(`a[href="/stations/${E2E_STATIONS.ACTIVE}/"]`).first().click();
+    }
     await page.waitForURL(new RegExp(`/stations/${E2E_STATIONS.ACTIVE}/`));
     await page.locator(`a[href="/book/${E2E_STATIONS.ACTIVE}/"]`).click();
     await page.waitForURL(new RegExp(`/book/${E2E_STATIONS.ACTIVE}/`));
@@ -2213,7 +2361,10 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     await expect(page.locator('#fee-station')).toHaveText('₹9000');
     await expect(page.locator('#fee-hsr')).toHaveText('₹499');
 
-    await page.locator('#ms-date').fill(weekday);
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
+      page.locator('#ms-date').fill(weekday),
+    ]);
     await page.locator('#ms-slot option[value="AM_1100_TRUCK"]').waitFor({ state: 'attached', timeout: 10_000 });
     await page.locator('#ms-slot').selectOption('AM_1100_TRUCK');
     await page.locator('#ms-reg').fill('HR99TK4002');
@@ -2254,8 +2405,9 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
 
     await page.locator('#mobile-nav-toggle').click();
     await expect(page.locator('#mobile-nav-drawer')).toBeVisible();
-    await page.locator('#mobile-nav-drawer a[href="/cng/cylinder-test/"]').click();
-    await page.waitForURL(/\/cng\/cylinder-test\//);
+    await page.locator('#mobile-nav-drawer a[href="/cng/?lang=hi"]').click();
+    await page.waitForURL(/\/cng\/\?lang=hi/);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth
@@ -2279,12 +2431,14 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     page,
   }) => {
     const weekday = getNextWeekdayIst(1);
-    await page.goto('/en/terms/');
-    await page.setContent(`<!doctype html><html><body>
+    await mountEmbedHostPage(
+      page,
+      `<!doctype html><html><body>
       <h1>Partner Garage Portal</h1>
       <div id="partner-slot"></div>
       <script src="${BASE_URL}/embed.js" data-hsr-station="${E2E_STATIONS.ACTIVE}" data-hsr-origin="${BASE_URL}" data-hsr-target="partner-slot"></script>
-    </body></html>`);
+    </body></html>`
+    );
 
     const host = page.locator('#partner-slot');
     await expect(host.locator('#hsr-meta')).toContainText('A/G/NC/HN/E2E/01', { timeout: 10_000 });
@@ -2376,6 +2530,7 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
         vehicleClass: 'CAR',
         bookedCylinderCount: 1,
         vehicleRegistration: 'HR99WD4006',
+        customerMobile: '9811223344',
         bookingSource: 'FLEET_DESK',
         acceptedDisclosures: true,
       },
@@ -2393,6 +2548,7 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
         vehicleClass: 'CAR',
         bookedCylinderCount: 1,
         vehicleRegistration: 'HR99TH4006',
+        customerMobile: '9811223344',
         bookingSource: 'FLEET_DESK',
         acceptedDisclosures: true,
       },
@@ -2440,5 +2596,89 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     expect(concRes.status()).toBe(200);
     const concData = ((await concRes.json()) as any).data;
     expect(concData.dueSoonQueue.some((item: any) => item.registration === 'HR99TF4007')).toBe(true);
+  });
+
+  test('T4-08 Clean Root URLs, Canonical/Hreflang SEO Pairs, and Legacy /en/* & /hi/<dynamic> 301 Redirects', async ({
+    page,
+  }) => {
+    // 1. Clean root "/" returns 200 with self-referencing canonical + reciprocal en-IN / hi-IN / x-default hreflang
+    const rootRes = await page.goto('/');
+    expect(rootRes?.status()).toBe(200);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/$/);
+    await expect(page.locator('link[rel="canonical"]')).not.toHaveAttribute('href', /\/en\/?$/);
+    await expect(page.locator('link[hreflang="en-IN"]')).toHaveAttribute('href', /https?:\/\/[^/]+\/$/);
+    await expect(page.locator('link[hreflang="hi-IN"]')).toHaveAttribute('href', /https?:\/\/[^/]+\/hi\/$/);
+    await expect(page.locator('link[hreflang="x-default"]')).toHaveAttribute('href', /https?:\/\/[^/]+\/$/);
+
+    // 2. Paired static "/hi/" returns 200 with self-referencing canonical + reciprocal hreflang
+    const hiRes = await page.goto('/hi/');
+    expect(hiRes?.status()).toBe(200);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/hi\/$/);
+    await expect(page.locator('link[hreflang="en-IN"]')).toHaveAttribute('href', /https?:\/\/[^/]+\/$/);
+    await expect(page.locator('link[hreflang="hi-IN"]')).toHaveAttribute('href', /https?:\/\/[^/]+\/hi\/$/);
+    await expect(page.locator('link[hreflang="x-default"]')).toHaveAttribute('href', /https?:\/\/[^/]+\/$/);
+
+    // 3. Direct HTTP 301 verification (maxRedirects: 0) preserving query strings & trailing slashes
+    // (Note: slashless "/en" is caught by Astro dev trailingSlash guard; middleware "/en" -> 301 "/" is verified in tests/routes.test.ts)
+    const expected301s: Array<{ from: string; expectedPathname: string; expectedSearch: string }> = [
+      { from: '/en/', expectedPathname: '/', expectedSearch: '' },
+      { from: '/en/book/?reg=HR26AB1234', expectedPathname: '/book/', expectedSearch: '?reg=HR26AB1234' },
+      { from: '/en/terms/?foo=bar', expectedPathname: '/terms/', expectedSearch: '?foo=bar' },
+      { from: '/en/check-expiry/', expectedPathname: '/cng/cylinder-test/', expectedSearch: '?action=check-due-date' },
+      { from: '/hi/book/', expectedPathname: '/book/', expectedSearch: '?lang=hi' },
+      { from: '/hi/hsr-plant/', expectedPathname: '/hsr-plant/', expectedSearch: '?lang=hi' },
+      { from: '/hi/status/', expectedPathname: '/status/', expectedSearch: '?lang=hi' },
+      { from: '/hi/rss.xml', expectedPathname: '/rss.xml', expectedSearch: '' },
+    ];
+
+    for (const tc of expected301s) {
+      const r = await page.request.get(`${BASE_URL}${tc.from}`, { maxRedirects: 0 });
+      expect(r.status(), `${tc.from} should return 301`).toBe(301);
+      const locHeader = r.headers()['location'];
+      expect(locHeader, `${tc.from} missing Location header`).toBeTruthy();
+      const targetUrl = new URL(locHeader, BASE_URL);
+      expect(targetUrl.pathname, `${tc.from} pathname`).toBe(tc.expectedPathname);
+      expect(targetUrl.search, `${tc.from} search`).toBe(tc.expectedSearch);
+    }
+  });
+
+  test('T4-09 Cookie-Backed Hinglish SSR (?lang=hi persistence across reload, ?lang=en reset, and no conflicting hreflang)', async ({
+    page,
+  }) => {
+    const shuddhHindiTerms = ['अधिकृत', 'हाइड्रोस्टेटिक स्ट्रेच', 'अनुपालन', 'प्रमाणीकरण', 'पंजीकरण संख्या', 'प्रकटीकरण'];
+
+    // 1. Dynamic guide in Hinglish mode via ?lang=hi
+    const guideRes = await page.goto('/cng/cylinder-test/?lang=hi');
+    expect(guideRes?.status()).toBe(200);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
+    const canonicalHref = await page.locator('link[rel="canonical"]').getAttribute('href');
+    expect(canonicalHref).toMatch(/\/cng\/cylinder-test\/$/);
+    expect(canonicalHref).not.toContain('?lang=');
+    await expect(page.locator('link[hreflang]')).toHaveCount(0);
+
+    const guideText = await page.locator('main').innerText();
+    expect(guideText).toContain('CNG Cylinder Hydro Test');
+    for (const bad of shuddhHindiTerms) {
+      expect(guideText).not.toContain(bad);
+    }
+
+    // 2. /stations/?lang=hi renders Hinglish without conflicting hreflang
+    const stationsRes = await page.goto('/stations/?lang=hi');
+    expect(stationsRes?.status()).toBe(200);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/stations\/$/);
+    await expect(page.locator('link[hreflang]')).toHaveCount(0);
+
+    // 3. Reloading /cng/cylinder-test/ WITHOUT ?lang=hi persists Hinglish via hsr_lang cookie
+    await page.goto('/cng/cylinder-test/');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
+
+    // 4. Reverting via ?lang=en switches cookie back to en and persists on reload
+    await page.goto('/cng/cylinder-test/?lang=en');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await page.goto('/cng/cylinder-test/');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   });
 });

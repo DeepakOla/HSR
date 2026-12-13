@@ -217,6 +217,9 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
 
   it('Stage C: Multi-station onboarding guardrails, weekday quotas, race-safe limits, expired PESO block, double-cancel lock & cron expiry', async () => {
     const db = createMockD1({ applyMigrations: true });
+    await db
+      .prepare("UPDATE business_settings SET vpa_id = 'hsr@upi', vpa_payee_name = 'HSR Green Energy' WHERE id = 1")
+      .run();
     activeServer = await setupMockJwksServer();
     const auth = await seedStaffAndCreateAuth(db, 'OWNER', 'owner@hsrgreenenergy.com', activeServer);
 
@@ -310,6 +313,55 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
     } as any);
     expect(createStRes.status).toBe(201);
 
+    const manualModeBeforeTimeout = await stationsPatch({
+      request: new Request('https://hsr.example/api/admin/stations/', {
+        method: 'PATCH',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          action: 'UPDATE_CAPACITY_MODE',
+          stationId: 'vsm-bilaspur',
+          bookingCapacityMode: 'MANUAL_APPROVAL',
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(manualModeBeforeTimeout.status).toBe(409);
+
+    const timeoutRes = await platformControlsPost({
+      request: new Request('https://hsr.example/api/admin/platform-controls/', {
+        method: 'POST',
+        headers: ownerHeaders,
+        body: JSON.stringify({ partner_approval_timeout_minutes: 45 }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(timeoutRes.status).toBe(200);
+    const manualModeWithTimeout = await stationsPatch({
+      request: new Request('https://hsr.example/api/admin/stations/', {
+        method: 'PATCH',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          action: 'UPDATE_CAPACITY_MODE',
+          stationId: 'vsm-bilaspur',
+          bookingCapacityMode: 'MANUAL_APPROVAL',
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+    expect(manualModeWithTimeout.status).toBe(200);
+    await stationsPatch({
+      request: new Request('https://hsr.example/api/admin/stations/', {
+        method: 'PATCH',
+        headers: ownerHeaders,
+        body: JSON.stringify({
+          action: 'UPDATE_CAPACITY_MODE',
+          stationId: 'vsm-bilaspur',
+          bookingCapacityMode: 'PREALLOCATED_HSR_QUOTA',
+        }),
+      }),
+      locals: makeLocals(db, activeServer),
+    } as any);
+
     const listRes = await stationsGet({
       request: new Request('https://hsr.example/api/admin/stations/', { headers: ownerHeaders }),
       locals: makeLocals(db, activeServer),
@@ -329,6 +381,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
           vehicleRegistration: 'HR26AA1001',
           vehicleClass: 'CAR',
           bookedCylinderCount: 1,
+          customerMobile: '9811223344',
           acceptedDisclosures: true,
         }),
       }),
@@ -350,6 +403,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
           vehicleClass: 'CAR',
           bookedCylinderCount: 1,
           cylinderLengthMm: 1920,
+          customerMobile: '9811223344',
           acceptedDisclosures: true,
         }),
       }),
@@ -369,6 +423,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
           vehicleRegistration: 'HR26AA1003',
           vehicleClass: 'CAR',
           bookedCylinderCount: 1,
+          customerMobile: '9811223344',
           acceptedDisclosures: true,
         }),
       }),
@@ -392,6 +447,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
           vehicleRegistration: 'HR26AA1004',
           vehicleClass: 'CAR',
           bookedCylinderCount: 1,
+          customerMobile: '9811223344',
           acceptedDisclosures: true,
         }),
       }),
@@ -426,7 +482,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
     } as any);
     expect(del2.status).toBe(409);
 
-    // Re-book freed slot, then backdate created_at by 30m and verify cron releases it + sets fee FAILED
+    // Re-book freed slot, then move its snapshotted deadline into the past.
     const thirdRes = await reserveSlotPost({
       request: new Request('https://hsr.example/api/booking/reserve-slot/', {
         method: 'POST',
@@ -438,6 +494,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
           vehicleRegistration: 'HR26AA1005',
           vehicleClass: 'CAR',
           bookedCylinderCount: 1,
+          customerMobile: '9811223344',
           acceptedDisclosures: true,
         }),
       }),
@@ -446,7 +503,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
     expect(thirdRes.status).toBe(201);
     const thirdJson = (await thirdRes.json()) as any;
     await db
-      .prepare(`UPDATE station_bookings SET created_at = datetime('now', '-30 minutes') WHERE id = ?`)
+      .prepare(`UPDATE station_bookings SET hold_expires_at = datetime('now', '-1 minute') WHERE id = ?`)
       .bind(thirdJson.data.bookingId)
       .run();
 
@@ -472,6 +529,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
           vehicleRegistration: 'HR26AA1006',
           vehicleClass: 'CAR',
           bookedCylinderCount: 1,
+          customerMobile: '9811223344',
           acceptedDisclosures: true,
         }),
       }),
@@ -610,6 +668,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
           areaTown: 'Farrukhnagar',
           vehicleType: 'TRUCK_BUS',
           whatsappMobile: '9811776655',
+          consentGiven: true,
           locale: 'en',
         }),
       }),
@@ -619,5 +678,82 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
     const demandJson = (await demandRes.json()) as any;
     expect(demandJson.data.saved).toBe(true);
     expect(demandJson.data.areaTown).toBe('Farrukhnagar');
+
+    // 3. station-demand rejects explicit DPDP consentGiven: false and oversized bogus phone
+    const noConsentDemand = await stationDemandPost({
+      request: new Request('https://hsr.example/api/public/station-demand/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://hsr.example', 'cf-connecting-ip': '10.30.0.2' },
+        body: JSON.stringify({
+          areaTown: 'Rewari Flagship Hub (Pre-Launch)',
+          vehicleType: 'CAR',
+          whatsappMobile: '9811776655',
+          consentGiven: false,
+          locale: 'en',
+        }),
+      }),
+      locals: makeLocals(db),
+    } as any);
+    expect(noConsentDemand.status).toBe(400);
+    expect(((await noConsentDemand.json()) as any).error?.code).toBe('CONSENT_REQUIRED');
+
+    const badLenDemand = await stationDemandPost({
+      request: new Request('https://hsr.example/api/public/station-demand/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://hsr.example', 'cf-connecting-ip': '10.30.0.3' },
+        body: JSON.stringify({
+          areaTown: 'Rewari Flagship Hub (Pre-Launch)',
+          vehicleType: 'CAR',
+          whatsappMobile: '123459811776655',
+          consentGiven: true,
+          locale: 'en',
+        }),
+      }),
+      locals: makeLocals(db),
+    } as any);
+    expect(badLenDemand.status).toBe(400);
+    expect(((await badLenDemand.json()) as any).error?.code).toBe('INVALID_PHONE');
+
+    // 4. reserve-slot enforces valid 10-digit Indian mobile number (HTTP 400 INVALID_PHONE)
+    const missingMobileRes = await reserveSlotPost({
+      request: new Request('https://hsr.example/api/booking/reserve-slot/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://hsr.example', 'cf-connecting-ip': '10.30.0.4' },
+        body: JSON.stringify({
+          stationId: 'vsm-bilaspur',
+          slotDate: getNextWeekdayDate(2),
+          slotCode: 'AM_1100_CAR',
+          vehicleRegistration: 'HR26AA1099',
+          vehicleClass: 'CAR',
+          bookedCylinderCount: 1,
+          acceptedDisclosures: true,
+        }),
+      }),
+      locals: makeLocals(db),
+    } as any);
+    expect(missingMobileRes.status).toBe(400);
+    const missingMobileJson = (await missingMobileRes.json()) as any;
+    expect(missingMobileJson.error?.code).toBe('INVALID_PHONE');
+    expect(missingMobileJson.error?.message).toMatch(/10-digit Indian mobile/i);
+
+    const invalidPrefixRes = await reserveSlotPost({
+      request: new Request('https://hsr.example/api/booking/reserve-slot/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'https://hsr.example', 'cf-connecting-ip': '10.30.0.5' },
+        body: JSON.stringify({
+          stationId: 'vsm-bilaspur',
+          slotDate: getNextWeekdayDate(2),
+          slotCode: 'AM_1100_CAR',
+          vehicleRegistration: 'HR26AA1098',
+          vehicleClass: 'CAR',
+          bookedCylinderCount: 1,
+          customerMobile: '1234567890',
+          acceptedDisclosures: true,
+        }),
+      }),
+      locals: makeLocals(db),
+    } as any);
+    expect(invalidPrefixRes.status).toBe(400);
+    expect(((await invalidPrefixRes.json()) as any).error?.code).toBe('INVALID_PHONE');
   });
 });

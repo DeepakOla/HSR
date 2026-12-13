@@ -81,7 +81,7 @@ describe('Phase 3: Unified Auth Identify, Partner Team RBAC & Cloudflare Email D
           action: 'UPSERT_STAFF',
           stationId: 'stn-p3',
           email: 'rogue@station.in',
-          pin: '1234',
+          pin: '123456',
         }),
       }),
       locals: { runtime: { env } },
@@ -101,7 +101,7 @@ describe('Phase 3: Unified Auth Identify, Partner Team RBAC & Cloudflare Email D
           action: 'UPSERT_STAFF',
           stationId: 'stn-p3',
           email: 'new-op@station.in',
-          pin: '5678',
+          pin: '567890',
           stationRole: 'STATION_OWNER', // Should downgrade to STATION_OPERATOR for non-platform-owner
         }),
       }),

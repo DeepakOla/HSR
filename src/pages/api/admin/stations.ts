@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
-import { hashStaffPassword, requireRole } from '../../../lib/auth';
+import { hashStaffPassword, requireRole, validateStaffCredentialPolicy } from '../../../lib/auth';
+import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
 import { getDb, queryAll } from '../../../lib/db';
 import { todayInIndia } from '../../../lib/expiry';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
@@ -66,6 +67,7 @@ const stationUpsertSchema = z
     verificationNotes: z.string().trim().max(500).nullable().optional(),
     pesoVerified: z.boolean().default(false),
     feeModel: z.enum(['CUSTOMER_PLATFORM_FEE', 'WHOLESALE_SPREAD', 'SAAS_SUBSCRIPTION']).default('CUSTOMER_PLATFORM_FEE'),
+    bookingCapacityMode: z.enum(['PREALLOCATED_HSR_QUOTA', 'LIVE_INVENTORY', 'MANUAL_APPROVAL']).optional(),
     defaultCarPlatformFeeInr: z.number().int().min(0).max(5000).nullable().optional(),
     defaultTruckPlatformFeePerCylInr: z.number().int().min(0).max(5000).nullable().optional(),
     defaultTruckFlatPlatformFeeInr: z.number().int().min(0).max(10000).nullable().optional(),
@@ -73,6 +75,21 @@ const stationUpsertSchema = z
     embedAllowedOrigins: z.string().trim().max(500).nullable().optional(),
     onboardingStatus: z.enum(['DRAFT', 'LISTED_UNCLAIMED', 'PARTNER_ACTIVE', 'PAUSED', 'SUSPENDED']).default('DRAFT'),
     isOwnedByHsr: z.boolean().default(false),
+    pesoDocNo: z.string().trim().max(80).nullable().optional(),
+    corridorZone: z.string().trim().max(120).nullable().optional(),
+    highwayLandmark: z.string().trim().max(200).nullable().optional(),
+    tradeAliases: z.string().trim().max(240).nullable().optional(),
+    verificationBadge: z
+      .enum(['VERIFIED_ACTIVE_2027_2028', 'RENEWAL_CHECK_REQUIRED', 'AUDIT_ALERT_UNLISTED_SEP2026'])
+      .nullable()
+      .optional(),
+    partnerBookingMode: z.enum(['NONE', 'QUOTA_SLOTS', 'FULL_CRM']).optional(),
+    officePlantSeparated: z.boolean().optional(),
+    registeredOrBookingOffice: z.string().trim().max(240).nullable().optional(),
+    operationalAlert: z.string().trim().max(300).nullable().optional(),
+    carPriceInrMin: z.number().int().min(0).max(100_000).nullable().optional(),
+    carPriceInrMax: z.number().int().min(0).max(100_000).nullable().optional(),
+    lastVerifiedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
     quotas: z.array(quotaItemSchema).optional(),
     seedDefaultWeekdayQuotas: z.boolean().optional(),
   })
@@ -83,15 +100,21 @@ const patchSchema = z
     action: z.enum([
       'UPDATE_STATUS',
       'UPDATE_TARIFF',
+      'UPDATE_CAPACITY_MODE',
       'UPSERT_QUOTAS',
       'UPSERT_OVERRIDE',
       'ASSIGN_STAFF',
       'REVOKE_STAFF',
       'UPDATE_STAFF_PREFERENCES',
       'GENERATE_INVITE',
+      'MODERATE_PRICE_REPORT',
     ]),
     stationId: z.string().trim().min(2).max(64).optional(),
+    reportId: z.string().trim().min(4).max(120).optional(),
+    decision: z.enum(['APPROVED', 'REJECTED']).optional(),
     onboardingStatus: z.enum(['DRAFT', 'LISTED_UNCLAIMED', 'PARTNER_ACTIVE', 'PAUSED', 'SUSPENDED']).optional(),
+    bookingConsent: z.enum(['LISTED_ONLY', 'BOOKING_ENABLED']).optional(),
+    bookingCapacityMode: z.enum(['PREALLOCATED_HSR_QUOTA', 'LIVE_INVENTORY', 'MANUAL_APPROVAL']).optional(),
     pesoLicenseNo: z.string().trim().max(80).nullable().optional(),
     pesoValidUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
     carStationTariffInr: z.number().int().min(0).max(100_000).optional(),
@@ -111,7 +134,7 @@ const patchSchema = z
     canAccessAllStations: z.boolean().optional(),
     canVerifyPayments: z.boolean().optional(),
     isActive: z.boolean().optional(),
-    password: z.string().min(4).max(128).optional(),
+    password: z.string().max(128).optional(),
   })
   .strict();
 
@@ -137,7 +160,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
   if (!auth.ok) return auth.response;
 
   const db = getDb({ locals } as any);
-  const [stations, quotas, overrides, staffAccess, staffUsers] = await Promise.all([
+  const [stations, quotas, overrides, staffAccess, staffUsers, priceReports] = await Promise.all([
     queryAll(db, 'SELECT * FROM stations ORDER BY is_owned_by_hsr DESC, created_at ASC'),
     queryAll(db, 'SELECT * FROM station_weekday_quotas ORDER BY station_id, day_of_week, slot_start_time'),
     queryAll(db, 'SELECT * FROM station_date_overrides ORDER BY slot_date DESC LIMIT 100'),
@@ -149,9 +172,17 @@ export const GET: APIRoute = async ({ request, locals }) => {
        FROM staff_users
        ORDER BY id ASC`
     ),
+    queryAll(
+      db,
+      `SELECT r.*, s.name AS station_name
+       FROM station_price_reports r
+       LEFT JOIN stations s ON s.id = r.station_id
+       ORDER BY CASE WHEN r.status = 'PENDING' THEN 0 ELSE 1 END, r.created_at DESC
+       LIMIT 100`
+    ).catch(() => []),
   ]);
 
-  return jsonResponse({ stations, quotas, overrides, staffAccess, staffUsers });
+  return jsonResponse({ stations, quotas, overrides, staffAccess, staffUsers, priceReports });
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -177,6 +208,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   const s = parsed.data;
+  if (s.bookingCapacityMode === 'MANUAL_APPROVAL') {
+    const approvalTimeout = await getDb({ locals } as any)
+      .prepare('SELECT partner_approval_timeout_minutes FROM platform_settings WHERE id = 1')
+      .first<{ partner_approval_timeout_minutes: number }>();
+    if (!approvalTimeout || approvalTimeout.partner_approval_timeout_minutes <= 0) {
+      return errorResponse(
+        'Configure a positive manual-approval response timeout before enabling this mode.',
+        409,
+        'MANUAL_APPROVAL_NOT_CONFIGURED'
+      );
+    }
+  }
   const todayIst = todayInIndia();
   if (s.onboardingStatus === 'PARTNER_ACTIVE') {
     if (!s.pesoLicenseNo || !s.pesoValidUntil || s.pesoValidUntil < todayIst) {
@@ -190,6 +233,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const resolvedPricingMode = s.pricingDisplayMode ?? (s.carStationTariffInr == null ? 'CALL_FOR_PRICE' : 'FIXED');
   const resolvedBookingConsent = s.bookingConsent ?? (s.onboardingStatus === 'PARTNER_ACTIVE' ? 'BOOKING_ENABLED' : 'LISTED_ONLY');
+  if (
+    resolvedBookingConsent === 'BOOKING_ENABLED' &&
+    (s.onboardingStatus === 'DRAFT' || s.onboardingStatus === 'LISTED_UNCLAIMED')
+  ) {
+    return errorResponse(
+      'Cannot enable online bookings (BOOKING_ENABLED) while station onboardingStatus is DRAFT or LISTED_UNCLAIMED.',
+      400,
+      'INVALID_BOOKING_GOVERNANCE'
+    );
+  }
   const dailyPesoCapConfirmed = s.dailyPesoCapCylinders != null ? 1 : 0;
   // Satisfy legacy NOT NULL CHECK (> 0) constraint without silently assuming 25; daily_peso_cap_confirmed tracks confirmation.
   const persistedDailyPesoCap = s.dailyPesoCapCylinders ?? 1;
@@ -199,7 +252,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const persistedTruckFlatFee = s.defaultTruckFlatPlatformFeeInr ?? 0;
 
   const db = getDb({ locals } as any);
-  await db
+  const ipAddress = extractAuditIp(request);
+  const stationUpsertStmt = db
     .prepare(
       `INSERT INTO stations (
         id, name, legal_entity_name, peso_license_no, peso_station_code, peso_valid_until,
@@ -210,8 +264,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
         car_station_tariff_inr, truck_station_tariff_per_cyl_inr, pricing_display_mode,
         booking_consent, google_maps_url, operating_hours_notes, verification_notes, peso_verified,
         fee_model, default_car_platform_fee_inr, default_truck_platform_fee_per_cyl_inr, default_truck_flat_platform_fee_inr,
-        is_sponsored, embed_allowed_origins, onboarding_status, is_owned_by_hsr, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        is_sponsored, embed_allowed_origins, onboarding_status, is_owned_by_hsr, booking_capacity_mode,
+        peso_doc_no, corridor_zone, highway_landmark, trade_aliases, verification_badge,
+        partner_booking_mode, office_plant_separated, registered_or_booking_office,
+        operational_alert, car_price_inr_min, car_price_inr_max, last_verified_date, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         legal_entity_name = excluded.legal_entity_name,
@@ -251,6 +308,19 @@ export const POST: APIRoute = async ({ request, locals }) => {
         embed_allowed_origins = excluded.embed_allowed_origins,
         onboarding_status = excluded.onboarding_status,
         is_owned_by_hsr = excluded.is_owned_by_hsr,
+        booking_capacity_mode = COALESCE(?, booking_capacity_mode),
+        peso_doc_no = COALESCE(excluded.peso_doc_no, peso_doc_no),
+        corridor_zone = COALESCE(excluded.corridor_zone, corridor_zone),
+        highway_landmark = COALESCE(excluded.highway_landmark, highway_landmark),
+        trade_aliases = COALESCE(excluded.trade_aliases, trade_aliases),
+        verification_badge = excluded.verification_badge,
+        partner_booking_mode = COALESCE(excluded.partner_booking_mode, partner_booking_mode),
+        office_plant_separated = excluded.office_plant_separated,
+        registered_or_booking_office = excluded.registered_or_booking_office,
+        operational_alert = excluded.operational_alert,
+        car_price_inr_min = excluded.car_price_inr_min,
+        car_price_inr_max = excluded.car_price_inr_max,
+        last_verified_date = COALESCE(excluded.last_verified_date, last_verified_date),
         updated_at = datetime('now')`
     )
     .bind(
@@ -292,9 +362,22 @@ export const POST: APIRoute = async ({ request, locals }) => {
       s.isSponsored ? 1 : 0,
       s.embedAllowedOrigins ?? null,
       s.onboardingStatus,
-      s.isOwnedByHsr ? 1 : 0
-    )
-    .run();
+      s.isOwnedByHsr ? 1 : 0,
+      s.bookingCapacityMode ?? 'PREALLOCATED_HSR_QUOTA',
+      s.pesoDocNo ?? null,
+      s.corridorZone ?? null,
+      s.highwayLandmark ?? null,
+      s.tradeAliases ?? null,
+      s.verificationBadge ?? null,
+      s.partnerBookingMode ?? (s.onboardingStatus === 'PARTNER_ACTIVE' ? 'QUOTA_SLOTS' : 'NONE'),
+      s.officePlantSeparated ? 1 : 0,
+      s.registeredOrBookingOffice ?? null,
+      s.operationalAlert ?? null,
+      s.carPriceInrMin ?? null,
+      s.carPriceInrMax ?? null,
+      s.lastVerifiedDate ?? null,
+      s.bookingCapacityMode ?? null
+    );
 
   const quotasToInsert: z.infer<typeof quotaItemSchema>[] = s.quotas
     ? s.quotas
@@ -309,7 +392,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
                   slotEndTime: '11:00',
                   vehicleClass: 'TRUCK_BUS' as const,
                   maxVehicles: 1,
-                  maxCylinders: 10,
+                  maxCylinders: 12,
                   isEnabled: true,
                 },
               ]
@@ -337,38 +420,57 @@ export const POST: APIRoute = async ({ request, locals }) => {
         ])
       : [];
 
-  if (quotasToInsert.length > 0) {
-    await db.batch(
-      quotasToInsert.map((q) =>
-        db
-          .prepare(
-            `INSERT INTO station_weekday_quotas (
-              station_id, day_of_week, slot_code, slot_start_time, slot_end_time,
-              vehicle_class, max_vehicles, max_cylinders, is_enabled, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-            ON CONFLICT(station_id, day_of_week, slot_code) DO UPDATE SET
-              slot_start_time = excluded.slot_start_time,
-              slot_end_time = excluded.slot_end_time,
-              vehicle_class = excluded.vehicle_class,
-              max_vehicles = excluded.max_vehicles,
-              max_cylinders = excluded.max_cylinders,
-              is_enabled = excluded.is_enabled,
-              updated_at = datetime('now')`
-          )
-          .bind(
-            s.id,
-            q.dayOfWeek,
-            q.slotCode,
-            q.slotStartTime,
-            q.slotEndTime,
-            q.vehicleClass,
-            q.maxVehicles,
-            q.maxCylinders,
-            q.isEnabled ? 1 : 0
-          )
+  const quotaStmts = quotasToInsert.map((q) =>
+    db
+      .prepare(
+        `INSERT INTO station_weekday_quotas (
+          station_id, day_of_week, slot_code, slot_start_time, slot_end_time,
+          vehicle_class, max_vehicles, max_cylinders, is_enabled, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        ON CONFLICT(station_id, day_of_week, slot_code) DO UPDATE SET
+          slot_start_time = excluded.slot_start_time,
+          slot_end_time = excluded.slot_end_time,
+          vehicle_class = excluded.vehicle_class,
+          max_vehicles = excluded.max_vehicles,
+          max_cylinders = excluded.max_cylinders,
+          is_enabled = excluded.is_enabled,
+          updated_at = datetime('now')`
       )
-    );
-  }
+      .bind(
+        s.id,
+        q.dayOfWeek,
+        q.slotCode,
+        q.slotStartTime,
+        q.slotEndTime,
+        q.vehicleClass,
+        q.maxVehicles,
+        q.maxCylinders,
+        q.isEnabled ? 1 : 0
+      )
+  );
+
+  await db.batch([
+    stationUpsertStmt,
+    ...quotaStmts,
+    prepareAuditLogStatement(db, {
+      actorType: 'ADMIN',
+      actorId: String(auth.staff.id),
+      actionName: 'STATION_UPSERT',
+      entityTable: 'stations',
+      entityId: s.id,
+      after: {
+        stationId: s.id,
+        name: s.name,
+        onboardingStatus: s.onboardingStatus,
+        bookingConsent: resolvedBookingConsent,
+        pesoValidUntil: s.pesoValidUntil ?? null,
+        carStationTariffInr: persistedCarTariff,
+        isSponsored: s.isSponsored,
+        quotasSaved: quotasToInsert.length,
+      },
+      ipAddress,
+    }),
+  ]);
 
   return jsonResponse({ saved: true, stationId: s.id, quotasSaved: quotasToInsert.length }, 201);
 };
@@ -395,6 +497,46 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
 
   const p = parsed.data;
   const db = getDb({ locals } as any);
+  const ipAddress = extractAuditIp(request);
+
+  if (p.action === 'MODERATE_PRICE_REPORT') {
+    if (!p.reportId || !p.decision) {
+      return errorResponse('reportId and decision are required', 400, 'VALIDATION_ERROR');
+    }
+    const existingReport = await db
+      .prepare('SELECT id, station_id, status FROM station_price_reports WHERE id = ?')
+      .bind(p.reportId)
+      .first<{ id: string; station_id: string; status: string }>();
+    if (!existingReport) {
+      return errorResponse('Price report not found', 404, 'NOT_FOUND');
+    }
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE station_price_reports
+           SET status = ?,
+               reviewed_by = ?,
+               reviewed_at = datetime('now')
+           WHERE id = ?`
+        )
+        .bind(p.decision, auth.staff.email, p.reportId),
+      prepareAuditLogStatement(db, {
+        actorType: 'ADMIN',
+        actorId: String(auth.staff.id),
+        actionName: 'PRICE_REPORT_MODERATED',
+        entityTable: 'station_price_reports',
+        entityId: p.reportId,
+        before: { status: existingReport.status, stationId: existingReport.station_id },
+        after: { status: p.decision, stationId: existingReport.station_id },
+        ipAddress,
+      }),
+    ]);
+    return jsonResponse({ updated: true, reportId: p.reportId, status: p.decision });
+  }
+
+  if (p.action !== 'UPDATE_STAFF_PREFERENCES' && !p.stationId) {
+    return errorResponse('stationId is required for this action', 400, 'VALIDATION_ERROR');
+  }
 
   if (p.action === 'UPDATE_STAFF_PREFERENCES') {
     if (!p.staffUserId && !p.staffEmailOrPhone) {
@@ -424,7 +566,14 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
       }
     }
 
-    const nextPasswordHash = p.password ? await hashStaffPassword(p.password) : null;
+    let nextPasswordHash: string | null = null;
+    if (p.password !== undefined) {
+      const policy = validateStaffCredentialPolicy(p.password);
+      if (!policy.ok) {
+        return errorResponse(policy.message, 400, 'VALIDATION_ERROR');
+      }
+      nextPasswordHash = await hashStaffPassword(policy.value);
+    }
     const nextDefaultStation = p.defaultStationId !== undefined ? p.defaultStationId : staffRow.default_station_id;
 
     let nextRoleUpdate: 'OWNER' | 'RECEPTIONIST' | null = null;
@@ -445,30 +594,31 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
     const effectiveRole = nextRoleUpdate ?? staffRow.role;
     const effectiveUnifiedRole = nextUnifiedRoleUpdate ?? staffRow.staff_role;
 
-    await db
-      .prepare(
-        `UPDATE staff_users
-         SET default_station_id = ?,
-             can_access_all_stations = COALESCE(?, can_access_all_stations),
-             staff_role = COALESCE(?, staff_role),
-             role = COALESCE(?, role),
-             can_verify_payments = COALESCE(?, can_verify_payments),
-             is_active = COALESCE(?, is_active),
-             password_hash = COALESCE(?, password_hash),
-             updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-         WHERE id = ?`
-      )
-      .bind(
-        nextDefaultStation ?? null,
-        p.canAccessAllStations !== undefined ? (p.canAccessAllStations ? 1 : 0) : null,
-        nextUnifiedRoleUpdate,
-        nextRoleUpdate,
-        p.canVerifyPayments !== undefined ? (p.canVerifyPayments ? 1 : 0) : null,
-        p.isActive !== undefined ? (p.isActive ? 1 : 0) : null,
-        nextPasswordHash,
-        staffRow.id
-      )
-      .run();
+    const staffUpdateStmts = [
+      db
+        .prepare(
+          `UPDATE staff_users
+           SET default_station_id = ?,
+               can_access_all_stations = COALESCE(?, can_access_all_stations),
+               staff_role = COALESCE(?, staff_role),
+               role = COALESCE(?, role),
+               can_verify_payments = COALESCE(?, can_verify_payments),
+               is_active = COALESCE(?, is_active),
+               password_hash = COALESCE(?, password_hash),
+               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+           WHERE id = ?`
+        )
+        .bind(
+          nextDefaultStation ?? null,
+          p.canAccessAllStations !== undefined ? (p.canAccessAllStations ? 1 : 0) : null,
+          nextUnifiedRoleUpdate,
+          nextRoleUpdate,
+          p.canVerifyPayments !== undefined ? (p.canVerifyPayments ? 1 : 0) : null,
+          p.isActive !== undefined ? (p.isActive ? 1 : 0) : null,
+          nextPasswordHash,
+          staffRow.id
+        ),
+    ];
 
     if (p.defaultStationId) {
       const accessRole =
@@ -476,17 +626,43 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
         (effectiveRole === 'OWNER' || effectiveUnifiedRole === 'ADMIN_OWNER' ? 'SUPER_ADMIN' : 'STATION_OPERATOR');
       const conflictRoleUpdate =
         p.staffRole ?? (nextRoleUpdate !== null || nextUnifiedRoleUpdate !== null ? accessRole : null);
-      await db
-        .prepare(
-          `INSERT INTO station_staff_access (station_id, user_identifier, role, is_active)
-           VALUES (?, ?, ?, 1)
-           ON CONFLICT(station_id, user_identifier) DO UPDATE SET
-             role = COALESCE(?, role),
-             is_active = 1`
-        )
-        .bind(p.defaultStationId, staffRow.email.toLowerCase(), accessRole, conflictRoleUpdate)
-        .run();
+      staffUpdateStmts.push(
+        db
+          .prepare(
+            `INSERT INTO station_staff_access (station_id, user_identifier, role, is_active)
+             VALUES (?, ?, ?, 1)
+             ON CONFLICT(station_id, user_identifier) DO UPDATE SET
+               role = COALESCE(?, role),
+               is_active = 1`
+          )
+          .bind(p.defaultStationId, staffRow.email.toLowerCase(), accessRole, conflictRoleUpdate)
+      );
     }
+
+    staffUpdateStmts.push(
+      prepareAuditLogStatement(db, {
+        actorType: 'ADMIN',
+        actorId: String(auth.staff.id),
+        actionName: 'STAFF_PREFERENCES_UPDATED',
+        entityTable: 'staff_users',
+        entityId: String(staffRow.id),
+        before: {
+          defaultStationId: staffRow.default_station_id,
+          role: staffRow.role,
+          staffRole: staffRow.staff_role,
+        },
+        after: {
+          defaultStationId: nextDefaultStation ?? null,
+          role: effectiveRole,
+          staffRole: effectiveUnifiedRole,
+          passwordUpdated: Boolean(nextPasswordHash),
+          isActive: p.isActive ?? null,
+        },
+        ipAddress,
+      })
+    );
+
+    await db.batch(staffUpdateStmts);
 
     return jsonResponse({
       updated: true,
@@ -503,6 +679,37 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
   const current = await db.prepare('SELECT * FROM stations WHERE id = ?').bind(p.stationId).first<any>();
   if (!current) return errorResponse('Station not found', 404, 'STATION_NOT_FOUND');
 
+  if (p.action === 'UPDATE_CAPACITY_MODE' && p.bookingCapacityMode) {
+    if (p.bookingCapacityMode === 'MANUAL_APPROVAL') {
+      const settings = await db
+        .prepare('SELECT partner_approval_timeout_minutes FROM platform_settings WHERE id = 1')
+        .first<{ partner_approval_timeout_minutes: number }>();
+      if (!settings || settings.partner_approval_timeout_minutes <= 0) {
+        return errorResponse(
+          'Configure a positive manual-approval response timeout before enabling this mode.',
+          409,
+          'MANUAL_APPROVAL_NOT_CONFIGURED'
+        );
+      }
+    }
+    await db.batch([
+      db
+        .prepare("UPDATE stations SET booking_capacity_mode = ?, updated_at = datetime('now') WHERE id = ?")
+        .bind(p.bookingCapacityMode, p.stationId),
+      prepareAuditLogStatement(db, {
+        actorType: 'ADMIN',
+        actorId: String(auth.staff.id),
+        actionName: 'STATION_CAPACITY_MODE_UPDATED',
+        entityTable: 'stations',
+        entityId: p.stationId,
+        before: { bookingCapacityMode: current.booking_capacity_mode },
+        after: { bookingCapacityMode: p.bookingCapacityMode },
+        ipAddress,
+      }),
+    ]);
+    return jsonResponse({ updated: true, stationId: p.stationId, bookingCapacityMode: p.bookingCapacityMode });
+  }
+
   if (p.action === 'UPDATE_STATUS' && p.onboardingStatus) {
     const licNo = p.pesoLicenseNo !== undefined ? p.pesoLicenseNo : current.peso_license_no;
     const validUntil = p.pesoValidUntil !== undefined ? p.pesoValidUntil : current.peso_valid_until;
@@ -516,44 +723,113 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
         );
       }
     }
-    await db
-      .prepare(
-        `UPDATE stations
-         SET onboarding_status = ?, peso_license_no = ?, peso_valid_until = ?, updated_at = datetime('now')
-         WHERE id = ?`
-      )
-      .bind(p.onboardingStatus, licNo ?? null, validUntil ?? null, p.stationId)
-      .run();
-    return jsonResponse({ updated: true, stationId: p.stationId, onboardingStatus: p.onboardingStatus });
+    const nextBookingConsent =
+      p.bookingConsent !== undefined
+        ? p.bookingConsent
+        : p.onboardingStatus === 'DRAFT' || p.onboardingStatus === 'LISTED_UNCLAIMED'
+          ? 'LISTED_ONLY'
+          : current.booking_consent;
+
+    if (
+      nextBookingConsent === 'BOOKING_ENABLED' &&
+      (p.onboardingStatus === 'DRAFT' || p.onboardingStatus === 'LISTED_UNCLAIMED')
+    ) {
+      return errorResponse(
+        'Cannot enable online bookings (BOOKING_ENABLED) while station onboardingStatus is DRAFT or LISTED_UNCLAIMED.',
+        400,
+        'INVALID_BOOKING_GOVERNANCE'
+      );
+    }
+
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE stations
+           SET onboarding_status = ?, booking_consent = ?, peso_license_no = ?, peso_valid_until = ?, updated_at = datetime('now')
+           WHERE id = ?`
+        )
+        .bind(p.onboardingStatus, nextBookingConsent, licNo ?? null, validUntil ?? null, p.stationId),
+      prepareAuditLogStatement(db, {
+        actorType: 'ADMIN',
+        actorId: String(auth.staff.id),
+        actionName: 'STATION_STATUS_UPDATED',
+        entityTable: 'stations',
+        entityId: p.stationId,
+        before: {
+          onboardingStatus: current.onboarding_status,
+          bookingConsent: current.booking_consent,
+          pesoValidUntil: current.peso_valid_until,
+        },
+        after: {
+          onboardingStatus: p.onboardingStatus,
+          bookingConsent: nextBookingConsent,
+          pesoValidUntil: validUntil ?? null,
+        },
+        ipAddress,
+      }),
+    ]);
+    return jsonResponse({
+      updated: true,
+      stationId: p.stationId,
+      onboardingStatus: p.onboardingStatus,
+      bookingConsent: nextBookingConsent,
+    });
   }
 
   if (p.action === 'UPDATE_TARIFF') {
-    await db
-      .prepare(
-        `UPDATE stations
-         SET car_station_tariff_inr = COALESCE(?, car_station_tariff_inr),
-             truck_station_tariff_per_cyl_inr = COALESCE(?, truck_station_tariff_per_cyl_inr),
-             default_car_platform_fee_inr = COALESCE(?, default_car_platform_fee_inr),
-             default_truck_flat_platform_fee_inr = COALESCE(?, default_truck_flat_platform_fee_inr),
-             is_sponsored = COALESCE(?, is_sponsored),
-             updated_at = datetime('now')
-         WHERE id = ?`
-      )
-      .bind(
-        p.carStationTariffInr ?? null,
-        p.truckStationTariffPerCylInr !== undefined ? p.truckStationTariffPerCylInr : null,
-        p.defaultCarPlatformFeeInr ?? null,
-        p.defaultTruckFlatPlatformFeeInr ?? null,
-        p.isSponsored !== undefined ? (p.isSponsored ? 1 : 0) : null,
-        p.stationId
-      )
-      .run();
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE stations
+           SET car_station_tariff_inr = COALESCE(?, car_station_tariff_inr),
+               truck_station_tariff_per_cyl_inr = COALESCE(?, truck_station_tariff_per_cyl_inr),
+               default_car_platform_fee_inr = COALESCE(?, default_car_platform_fee_inr),
+               default_truck_flat_platform_fee_inr = COALESCE(?, default_truck_flat_platform_fee_inr),
+               is_sponsored = COALESCE(?, is_sponsored),
+               updated_at = datetime('now')
+           WHERE id = ?`
+        )
+        .bind(
+          p.carStationTariffInr ?? null,
+          p.truckStationTariffPerCylInr !== undefined ? p.truckStationTariffPerCylInr : null,
+          p.defaultCarPlatformFeeInr ?? null,
+          p.defaultTruckFlatPlatformFeeInr ?? null,
+          p.isSponsored !== undefined ? (p.isSponsored ? 1 : 0) : null,
+          p.stationId
+        ),
+      prepareAuditLogStatement(db, {
+        actorType: 'ADMIN',
+        actorId: String(auth.staff.id),
+        actionName: 'STATION_TARIFF_UPDATED',
+        entityTable: 'stations',
+        entityId: p.stationId,
+        before: {
+          carStationTariffInr: current.car_station_tariff_inr,
+          truckStationTariffPerCylInr: current.truck_station_tariff_per_cyl_inr,
+          defaultCarPlatformFeeInr: current.default_car_platform_fee_inr,
+          defaultTruckFlatPlatformFeeInr: current.default_truck_flat_platform_fee_inr,
+          isSponsored: current.is_sponsored,
+        },
+        after: {
+          carStationTariffInr: p.carStationTariffInr ?? current.car_station_tariff_inr,
+          truckStationTariffPerCylInr:
+            p.truckStationTariffPerCylInr !== undefined
+              ? p.truckStationTariffPerCylInr
+              : current.truck_station_tariff_per_cyl_inr,
+          defaultCarPlatformFeeInr: p.defaultCarPlatformFeeInr ?? current.default_car_platform_fee_inr,
+          defaultTruckFlatPlatformFeeInr:
+            p.defaultTruckFlatPlatformFeeInr ?? current.default_truck_flat_platform_fee_inr,
+          isSponsored: p.isSponsored !== undefined ? (p.isSponsored ? 1 : 0) : current.is_sponsored,
+        },
+        ipAddress,
+      }),
+    ]);
     return jsonResponse({ updated: true, stationId: p.stationId });
   }
 
   if (p.action === 'UPSERT_QUOTAS' && p.quotas?.length) {
-    await db.batch(
-      p.quotas.map((q) =>
+    await db.batch([
+      ...p.quotas.map((q) =>
         db
           .prepare(
             `INSERT INTO station_weekday_quotas (
@@ -580,51 +856,66 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
             q.maxCylinders,
             q.isEnabled ? 1 : 0
           )
-      )
-    );
+      ),
+      prepareAuditLogStatement(db, {
+        actorType: 'ADMIN',
+        actorId: String(auth.staff.id),
+        actionName: 'STATION_QUOTAS_UPDATED',
+        entityTable: 'stations',
+        entityId: p.stationId,
+        after: { quotasUpdated: p.quotas.length },
+        ipAddress,
+      }),
+    ]);
     return jsonResponse({ updated: true, stationId: p.stationId, quotasUpdated: p.quotas.length });
   }
 
   if (p.action === 'UPSERT_OVERRIDE' && p.override) {
     const ov = p.override;
-    await db
-      .prepare(
-        `INSERT INTO station_date_overrides (
-          station_id, slot_date, slot_code, is_closed, override_max_vehicles, override_max_cylinders, reason
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(station_id, slot_date, slot_code) DO UPDATE SET
-          is_closed = excluded.is_closed,
-          override_max_vehicles = excluded.override_max_vehicles,
-          override_max_cylinders = excluded.override_max_cylinders,
-          reason = excluded.reason`
-      )
-      .bind(
-        p.stationId,
-        ov.slotDate,
-        ov.slotCode,
-        ov.isClosed ? 1 : 0,
-        ov.overrideMaxVehicles ?? null,
-        ov.overrideMaxCylinders ?? null,
-        ov.reason ?? null
-      )
-      .run();
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO station_date_overrides (
+            station_id, slot_date, slot_code, is_closed, override_max_vehicles, override_max_cylinders, reason
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(station_id, slot_date, slot_code) DO UPDATE SET
+            is_closed = excluded.is_closed,
+            override_max_vehicles = excluded.override_max_vehicles,
+            override_max_cylinders = excluded.override_max_cylinders,
+            reason = excluded.reason`
+        )
+        .bind(
+          p.stationId,
+          ov.slotDate,
+          ov.slotCode,
+          ov.isClosed ? 1 : 0,
+          ov.overrideMaxVehicles ?? null,
+          ov.overrideMaxCylinders ?? null,
+          ov.reason ?? null
+        ),
+      prepareAuditLogStatement(db, {
+        actorType: 'ADMIN',
+        actorId: String(auth.staff.id),
+        actionName: 'STATION_OVERRIDE_UPSERTED',
+        entityTable: 'station_date_overrides',
+        entityId: `${p.stationId}:${ov.slotDate}:${ov.slotCode}`,
+        after: {
+          stationId: p.stationId,
+          slotDate: ov.slotDate,
+          slotCode: ov.slotCode,
+          isClosed: ov.isClosed,
+          overrideMaxVehicles: ov.overrideMaxVehicles ?? null,
+          overrideMaxCylinders: ov.overrideMaxCylinders ?? null,
+        },
+        ipAddress,
+      }),
+    ]);
     return jsonResponse({ updated: true, stationId: p.stationId, overrideDate: ov.slotDate });
   }
 
   if (p.action === 'ASSIGN_STAFF' && p.staffEmailOrPhone) {
     const identifier = p.staffEmailOrPhone.toLowerCase();
     const isActive = p.isActive ?? true;
-    await db
-      .prepare(
-        `INSERT INTO station_staff_access (station_id, user_identifier, role, is_active)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT(station_id, user_identifier) DO UPDATE SET
-           role = excluded.role,
-           is_active = excluded.is_active`
-      )
-      .bind(p.stationId, identifier, p.staffRole ?? 'STATION_OPERATOR', isActive ? 1 : 0)
-      .run();
-
     const matchingStaff = await db
       .prepare(
         `SELECT id, default_station_id
@@ -634,27 +925,67 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
       .bind(identifier, identifier, identifier)
       .first<{ id: number; default_station_id: string | null }>();
 
-    if (matchingStaff) {
-      const nextPasswordHash = p.password ? await hashStaffPassword(p.password) : null;
-      const shouldSetDefault = p.setAsDefault === true || (isActive && !matchingStaff.default_station_id);
-      await db
-        .prepare(
-          `UPDATE staff_users
-           SET default_station_id = CASE WHEN ? = 1 THEN ? ELSE default_station_id END,
-               can_access_all_stations = COALESCE(?, can_access_all_stations),
-               password_hash = COALESCE(?, password_hash),
-               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-           WHERE id = ?`
-        )
-        .bind(
-          shouldSetDefault ? 1 : 0,
-          p.stationId,
-          p.canAccessAllStations !== undefined ? (p.canAccessAllStations ? 1 : 0) : null,
-          nextPasswordHash,
-          matchingStaff.id
-        )
-        .run();
+    let nextPasswordHash: string | null = null;
+    if (matchingStaff && p.password !== undefined) {
+      const policy = validateStaffCredentialPolicy(p.password);
+      if (!policy.ok) {
+        return errorResponse(policy.message, 400, 'VALIDATION_ERROR');
+      }
+      nextPasswordHash = await hashStaffPassword(policy.value);
     }
+
+    const assignStmts = [
+      db
+        .prepare(
+          `INSERT INTO station_staff_access (station_id, user_identifier, role, is_active)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(station_id, user_identifier) DO UPDATE SET
+             role = excluded.role,
+             is_active = excluded.is_active`
+        )
+        .bind(p.stationId, identifier, p.staffRole ?? 'STATION_OPERATOR', isActive ? 1 : 0),
+    ];
+
+    if (matchingStaff) {
+      const shouldSetDefault = p.setAsDefault === true || (isActive && !matchingStaff.default_station_id);
+      assignStmts.push(
+        db
+          .prepare(
+            `UPDATE staff_users
+             SET default_station_id = CASE WHEN ? = 1 THEN ? ELSE default_station_id END,
+                 can_access_all_stations = COALESCE(?, can_access_all_stations),
+                 password_hash = COALESCE(?, password_hash),
+                 updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+             WHERE id = ?`
+          )
+          .bind(
+            shouldSetDefault ? 1 : 0,
+            p.stationId,
+            p.canAccessAllStations !== undefined ? (p.canAccessAllStations ? 1 : 0) : null,
+            nextPasswordHash,
+            matchingStaff.id
+          )
+      );
+    }
+
+    assignStmts.push(
+      prepareAuditLogStatement(db, {
+        actorType: 'ADMIN',
+        actorId: String(auth.staff.id),
+        actionName: 'STATION_STAFF_ASSIGNED',
+        entityTable: 'station_staff_access',
+        entityId: `${p.stationId}:${identifier}`,
+        after: {
+          stationId: p.stationId,
+          staffRole: p.staffRole ?? 'STATION_OPERATOR',
+          isActive,
+          passwordUpdated: Boolean(nextPasswordHash),
+        },
+        ipAddress,
+      })
+    );
+
+    await db.batch(assignStmts);
 
     return jsonResponse({
       updated: true,
@@ -666,25 +997,33 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
 
   if (p.action === 'REVOKE_STAFF' && p.staffEmailOrPhone) {
     const identifier = p.staffEmailOrPhone.toLowerCase();
-    await db
-      .prepare(
-        `UPDATE station_staff_access
-         SET is_active = 0
-         WHERE station_id = ? AND lower(user_identifier) = ?`
-      )
-      .bind(p.stationId, identifier)
-      .run();
-
-    await db
-      .prepare(
-        `UPDATE staff_users
-         SET default_station_id = NULL,
-             updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-         WHERE (lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ? OR lower(phone_e164) = ?)
-           AND default_station_id = ?`
-      )
-      .bind(identifier, identifier, identifier, p.stationId)
-      .run();
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE station_staff_access
+           SET is_active = 0
+           WHERE station_id = ? AND lower(user_identifier) = ?`
+        )
+        .bind(p.stationId, identifier),
+      db
+        .prepare(
+          `UPDATE staff_users
+           SET default_station_id = NULL,
+               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+           WHERE (lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ? OR lower(phone_e164) = ?)
+             AND default_station_id = ?`
+        )
+        .bind(identifier, identifier, identifier, p.stationId),
+      prepareAuditLogStatement(db, {
+        actorType: 'ADMIN',
+        actorId: String(auth.staff.id),
+        actionName: 'STATION_STAFF_REVOKED',
+        entityTable: 'station_staff_access',
+        entityId: `${p.stationId}:${identifier}`,
+        after: { stationId: p.stationId, isActive: false },
+        ipAddress,
+      }),
+    ]);
 
     return jsonResponse({ updated: true, stationId: p.stationId, revoked: identifier });
   }
@@ -692,17 +1031,27 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
   if (p.action === 'GENERATE_INVITE') {
     const rawToken = generateOpaqueToken(32);
     const tokenHash = sha256(rawToken);
-    await db
-      .prepare(
-        `UPDATE stations
-         SET invite_token_hash = ?,
-             invite_token_expires_at = datetime('now', '+7 days'),
-             invite_claimed_at = NULL,
-             updated_at = datetime('now')
-         WHERE id = ?`
-      )
-      .bind(tokenHash, p.stationId)
-      .run();
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE stations
+           SET invite_token_hash = ?,
+               invite_token_expires_at = datetime('now', '+7 days'),
+               invite_claimed_at = NULL,
+               updated_at = datetime('now')
+           WHERE id = ?`
+        )
+        .bind(tokenHash, p.stationId),
+      prepareAuditLogStatement(db, {
+        actorType: 'ADMIN',
+        actorId: String(auth.staff.id),
+        actionName: 'PARTNER_INVITE_GENERATED',
+        entityTable: 'stations',
+        entityId: p.stationId,
+        after: { stationId: p.stationId, inviteGenerated: true },
+        ipAddress,
+      }),
+    ]);
 
     const updated = await db
       .prepare('SELECT invite_token_expires_at FROM stations WHERE id = ?')

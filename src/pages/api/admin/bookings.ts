@@ -129,7 +129,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     ),
   ]);
 
-  if ((results[0]?.meta.changes ?? 0) !== 1) {
+  if ((results[0]?.meta.changes ?? 0) < 1) {
     return errorResponse('Booking cannot make this status transition. Refresh the booking and check its current status.', 409, 'INVALID_STATE_TRANSITION');
   }
 
