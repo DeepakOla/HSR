@@ -2,6 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getBusinessSettings, getDb } from '../../lib/db';
 import { todayInIndia } from '../../lib/expiry';
+import { resolveEffectiveFeeRefundPolicy, resolveStationPricingSummary } from '../../lib/station-pricing';
 
 const stationSlug = Astro.params.station || '';
 const db = getDb(Astro);
@@ -59,6 +60,33 @@ const effectiveNoshowShare =
     ? Math.min(effectiveTruckFee, configuredNoshowShare)
     : 0;
 const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
+const effectiveRefundPolicy = resolveEffectiveFeeRefundPolicy(
+  station.fee_refund_policy,
+  platform?.fee_refund_policy
+);
+const pricingSummary = resolveStationPricingSummary(
+  {
+    priceVisibility: station.price_visibility,
+    priceDisplayMode: station.price_display_mode,
+    carBaseInr: station.car_base_inr != null ? Number(station.car_base_inr) : null,
+    carGstMode: station.car_gst_mode,
+    carExactTotalInr: station.car_exact_total_inr != null ? Number(station.car_exact_total_inr) : null,
+    truckBaseInr: station.truck_base_inr != null ? Number(station.truck_base_inr) : null,
+    truckGstMode: station.truck_gst_mode,
+    truckExactTotalInr: station.truck_exact_total_inr != null ? Number(station.truck_exact_total_inr) : null,
+    busBaseInr: station.bus_base_inr != null ? Number(station.bus_base_inr) : null,
+    busGstMode: station.bus_gst_mode,
+    busExactTotalInr: station.bus_exact_total_inr != null ? Number(station.bus_exact_total_inr) : null,
+    legacyCarTariffInr: station.car_station_tariff_inr != null ? Number(station.car_station_tariff_inr) : null,
+    legacyTruckTariffInr:
+      station.truck_station_tariff_per_cyl_inr != null ? Number(station.truck_station_tariff_per_cyl_inr) : null,
+    legacyPricingDisplayMode: station.pricing_display_mode,
+  },
+  hi
+);
+const resolvedCarTariff = pricingSummary.classes.CAR.exactTotalInr ?? station.car_station_tariff_inr ?? 0;
+const resolvedTruckTariff =
+  pricingSummary.classes.TRUCK.exactTotalInr ?? station.truck_station_tariff_per_cyl_inr ?? resolvedCarTariff;
 ---
 
 <BaseLayout
@@ -112,12 +140,13 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
           class="checkout-card"
           data-locale={locale}
           data-station={station.id}
-          data-car-tariff={station.car_station_tariff_inr}
-          data-truck-tariff={station.truck_station_tariff_per_cyl_inr ?? station.car_station_tariff_inr}
+          data-car-tariff={resolvedCarTariff}
+          data-truck-tariff={resolvedTruckTariff}
           data-car-fee={effectiveCarFee}
           data-truck-fee={effectiveTruckFee}
           data-car-fee-label={carFeeLabel}
           data-truck-fee-label={truckFeeLabel}
+          data-refund-policy={effectiveRefundPolicy}
           data-noshow={effectiveNoshowShare}
         >
           <div class="stepper-progress" aria-label={hi ? 'बुकिंग चरण' : 'Booking progress'}>
@@ -171,7 +200,7 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
               </div>
               <span class="step-summary" id="step-2-summary"></span>
             </div>
-            <div class="grid-2">
+            <div class="grid-3">
               <label class="field">
                 <span>{hi ? 'पसंदीदा तारीख (केवल सोम–शुक्र) *' : 'Preferred Date (Mon–Fri Only) *'}</span>
                 <input type="date" id="ms-date" min={todayIst} value={todayIst} required class="input" />
@@ -182,7 +211,18 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
                   <option value="">{hi ? 'कार्यदिवस स्लॉट लोड हो रहे हैं...' : 'Loading weekday quotas...'}</option>
                 </select>
               </label>
+              <label class="field">
+                <span>{hi ? '1-घंटे का रिपोर्टिंग समय *' : '1-Hr Arrival Time *'}</span>
+                <select id="ms-reporting-hour" required class="input">
+                  <option value="09:00 AM">09:00 AM</option>
+                </select>
+              </label>
             </div>
+            <p id="ms-arrival-note" class="sub" style="margin-top: 0.5rem; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 0.45rem 0.7rem; border-radius: 8px; font-weight: 600;">
+              {hi
+                ? '09:00 AM par pahunchein (45-min grace; late hone par 3:30 PM se pehle daylight line mein number aayega).'
+                : 'Report at 09:00 AM (45-min grace; late arrivals join the daylight queue before 3:30 PM).'}
+            </p>
             <div class="step-footer">
               <button type="button" class="btn-step-next" data-next-step="3">{hi ? 'विवरण और पुष्टि पर जाएँ →' : 'Continue to Details & Confirm →'}</button>
             </div>
@@ -211,7 +251,7 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
             </div>
 
             <div class="fare-split" style="margin-top: 0.75rem;">
-              <div><span>{hi ? 'स्टेशन गेट पर देय:' : 'Paid at Station Gate:'}</span> <strong id="fee-station">&#8377;{station.car_station_tariff_inr}</strong></div>
+              <div><span>{hi ? 'स्टेशन गेट पर देय:' : 'Paid at Station Gate:'}</span> <strong id="fee-station">&#8377;{resolvedCarTariff}</strong></div>
               <div><span id="fee-hsr-label">{hi ? `अलग ${carFeeLabel}:` : `Separate ${carFeeLabel}:`}</span> <strong id="fee-hsr">&#8377;{effectiveCarFee}</strong></div>
             </div>
 
@@ -222,7 +262,11 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
                   <>
                     मैं कन्फर्म करता हूँ कि मेरी गाड़ी खाली CNG टैंक (&lt;10% प्रेशर — आखिरी 5 किमी पेट्रोल पर) और असली RC के साथ आएगी, और मैं{' '}
                     <a href="/hi/terms/">नियम व शर्तें</a>,{' '}
-                    <a href="/hi/refund/">12 घंटे पहले फ्री कैंसिलेशन और स्टेशन की गलती पर 100% रिफंड पॉलिसी</a>{' '}
+                    {effectiveRefundPolicy === 'NON_REFUNDABLE_NO_SHOW' && (effectiveCarFee > 0 || effectiveTruckFee > 0) ? (
+                      <a href="/hi/refund/">नॉन-रिफंडेबल नो-शो पॉलिसी और स्टेशन की गलती पर 100% रिफंड</a>
+                    ) : (
+                      <a href="/hi/refund/">12 घंटे पहले फ्री कैंसिलेशन और स्टेशन की गलती पर 100% रिफंड पॉलिसी</a>
+                    )}{' '}
                     {hasPaidTruckFee ? (
                       <>(पेड हेवी ट्रक Slot पर लागू होने पर &#8377;{effectiveNoshowShare} लेट नो-शो स्टेशन हिस्सा सहित)</>
                     ) : (
@@ -234,7 +278,11 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
                   <>
                     I confirm my vehicle tank will arrive nearly empty (&lt;10% CNG pressure) with original RC, accept the{' '}
                     <a href="/terms/">Terms</a>,{' '}
-                    <a href="/refund/">12-hour free cancellation &amp; reciprocal 100% station-fault refund policy</a>{' '}
+                    {effectiveRefundPolicy === 'NON_REFUNDABLE_NO_SHOW' && (effectiveCarFee > 0 || effectiveTruckFee > 0) ? (
+                      <a href="/refund/">non-refundable no-show fee terms &amp; 100% station-fault refund policy</a>
+                    ) : (
+                      <a href="/refund/">12-hour free cancellation &amp; reciprocal 100% station-fault refund policy</a>
+                    )}{' '}
                     {hasPaidTruckFee ? (
                       <>(and &#8377;{effectiveNoshowShare} late heavy-truck no-show station split where applicable on paid truck slots)</>
                     ) : (
@@ -263,8 +311,29 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
     const dateInput = document.getElementById('ms-date') as HTMLInputElement | null;
     const classSel = document.getElementById('ms-class') as HTMLSelectElement | null;
     const slotSel = document.getElementById('ms-slot') as HTMLSelectElement | null;
+    const reportSel = document.getElementById('ms-reporting-hour') as HTMLSelectElement | null;
+    const arrivalNoteEl = document.getElementById('ms-arrival-note') as HTMLElement | null;
     const cylInput = document.getElementById('ms-cyls') as HTMLInputElement | null;
     const statusBox = document.getElementById('ms-status') as HTMLElement | null;
+    let loadedSlotMap = new Map<string, any>();
+
+    const syncArrivalNote = () => {
+      if (!arrivalNoteEl || !reportSel) return;
+      const hr = reportSel.value || '09:00 AM';
+      arrivalNoteEl.textContent = isHi
+        ? `${hr} par pahunchein (45-min grace; late hone par 3:30 PM se pehle daylight line mein number aayega).`
+        : `Report at ${hr} (45-min grace; late arrivals join the daylight queue before 3:30 PM).`;
+    };
+
+    const syncReportingOptions = () => {
+      if (!slotSel || !reportSel) return;
+      const slot = loadedSlotMap.get(slotSel.value);
+      const hours: string[] = Array.isArray(slot?.reportingHours) && slot.reportingHours.length
+        ? slot.reportingHours
+        : [slot?.defaultReportingSlotTime || '09:00 AM'];
+      reportSel.innerHTML = hours.map((hr) => `<option value="${hr}">${hr}</option>`).join('');
+      syncArrivalNote();
+    };
 
     const parseNumAttr = (raw: string | undefined, fallback: number): number => {
       if (raw === undefined || raw === null || raw.trim() === '') return fallback;
@@ -339,13 +408,16 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
           Number(s.remainingCylinders ?? 0) >= reqCyls
       );
       if (!matching.length) {
+        loadedSlotMap = new Map();
         slotSel.innerHTML = `<option value="">${
           isHi
             ? 'इस तारीख पर स्लॉट उपलब्ध नहीं हैं (सोम–शुक्र चुनें)'
             : 'Closed / No open slots on this date (Try Mon–Fri)'
         }</option>`;
+        syncReportingOptions();
         return;
       }
+      loadedSlotMap = new Map(matching.map((s) => [s.slotCode, s]));
       slotSel.innerHTML = matching
         .map(
           (s) =>
@@ -354,6 +426,7 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
             } / ${s.remainingCylinders} ${isHi ? 'सिलेंडर शेष' : 'cyl left'})</option>`
         )
         .join('');
+      syncReportingOptions();
     };
 
     if (form) {
@@ -420,7 +493,11 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
       dateInput?.addEventListener('change', () => {
         loadSlots().then(() => activateStep(2));
       });
-      slotSel?.addEventListener('change', () => activateStep(slotSel.value ? 3 : 2));
+      slotSel?.addEventListener('change', () => {
+        syncReportingOptions();
+        activateStep(slotSel.value ? 3 : 2);
+      });
+      reportSel?.addEventListener('change', syncArrivalNote);
       classSel?.addEventListener('change', () => {
         if (cylInput) {
           cylInput.value = classSel.value === 'TRUCK_BUS' ? '4' : '1';
@@ -462,6 +539,7 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
           stationId: form.dataset.station,
           slotDate: dateInput?.value,
           slotCode: slotSel?.value,
+          reportingSlotTime: reportSel?.value || null,
           vehicleClass: classSel?.value,
           bookedCylinderCount: Number(cylInput?.value || 1),
           cylinderLengthMm: lenVal ? Number(lenVal) : null,

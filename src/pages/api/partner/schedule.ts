@@ -6,6 +6,12 @@ import { getDb, queryAll } from '../../../lib/db';
 import { todayInIndia } from '../../../lib/expiry';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { validateOrigin } from '../../../lib/security';
+import {
+  computeClassPricing,
+  normalizeGstMode,
+  normalizePriceDisplayMode,
+  normalizePriceVisibility,
+} from '../../../lib/station-pricing';
 import { errorResponse, jsonResponse } from '../../../lib/utils';
 
 const partnerPostSchema = z.discriminatedUnion('action', [
@@ -23,7 +29,7 @@ const partnerPostSchema = z.discriminatedUnion('action', [
     action: z.literal('UPDATE_BOOKING_STATUS'),
     stationId: z.string().trim().min(2).max(64),
     bookingId: z.string().trim().min(3).max(80),
-    status: z.enum(['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'NO_SHOW', 'CANCELLED']),
+    status: z.enum(['CONFIRMED', 'ARRIVED', 'CHECKED_IN', 'COMPLETED', 'NO_SHOW', 'CANCELLED']),
   }),
   z.object({
     action: z.literal('ACCEPT_BOOKING'),
@@ -48,6 +54,19 @@ const partnerPostSchema = z.discriminatedUnion('action', [
     stationId: z.string().trim().min(2).max(64),
     email: z.string().trim().email().max(160),
     isActive: z.boolean(),
+  }),
+  z.object({
+    action: z.literal('REQUEST_PRICE_UPDATE'),
+    stationId: z.string().trim().min(2).max(64).optional(),
+    priceVisibility: z.enum(['CONFIRMED', 'INDICATIVE', 'ON_REQUEST']).default('CONFIRMED'),
+    priceDisplayMode: z.enum(['ROUNDED_100', 'EXACT']).default('ROUNDED_100'),
+    carBaseInr: z.number().int().nullable().optional(),
+    carGstMode: z.enum(['EXCL_GST', 'INCL_GST', 'UNCONFIRMED']).default('UNCONFIRMED'),
+    truckBaseInr: z.number().int().nullable().optional(),
+    truckGstMode: z.enum(['EXCL_GST', 'INCL_GST', 'UNCONFIRMED']).default('UNCONFIRMED'),
+    busBaseInr: z.number().int().nullable().optional(),
+    busGstMode: z.enum(['EXCL_GST', 'INCL_GST', 'UNCONFIRMED']).default('UNCONFIRMED'),
+    note: z.string().trim().max(300).optional().nullable(),
   }),
 ]);
 
@@ -87,7 +106,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   const windowDates = Array.from({ length: 7 }, (_, i) => addDaysIso(fromDate, i));
   const summaryEndDate = windowDates[windowDates.length - 1];
 
-  const [station, quotas, overrides, allocations, bookings, summaryRows] = await Promise.all([
+  const [station, quotas, overrides, allocations, bookings, summaryRows, priceChangeRequests] = await Promise.all([
     db.prepare('SELECT * FROM stations WHERE id = ?').bind(targetStationId).first<any>(),
     queryAll(
       db,
@@ -132,6 +151,14 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
        GROUP BY slot_date
        ORDER BY slot_date ASC`,
       [targetStationId, fromDate, summaryEndDate]
+    ).catch(() => []),
+    queryAll(
+      db,
+      `SELECT * FROM station_price_change_requests
+       WHERE station_id = ?
+       ORDER BY created_at DESC
+       LIMIT 20`,
+      [targetStationId]
     ).catch(() => []),
   ]);
 
@@ -185,6 +212,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     arrivalSummary,
     canManageTeam,
     teamMembers,
+    priceChangeRequests,
   });
 };
 
@@ -267,6 +295,105 @@ export const POST: APIRoute = async ({ request, locals }) => {
       slotCode: data.slotCode,
       isClosed: data.isClosed,
     });
+  }
+
+  if (data.action === 'REQUEST_PRICE_UPDATE') {
+    const visibility = normalizePriceVisibility(data.priceVisibility);
+    const displayMode = normalizePriceDisplayMode(data.priceDisplayMode);
+
+    const carCheck = computeClassPricing(
+      { baseInr: data.carBaseInr ?? null, gstMode: normalizeGstMode(data.carGstMode) },
+      'Car/Auto per-cylinder rate'
+    );
+    if (!carCheck.ok) {
+      return errorResponse(carCheck.error, 400, 'INVALID_PRICE_RANGE');
+    }
+    const truckCheck = computeClassPricing(
+      { baseInr: data.truckBaseInr ?? null, gstMode: normalizeGstMode(data.truckGstMode) },
+      'Truck per-cylinder rate'
+    );
+    if (!truckCheck.ok) {
+      return errorResponse(truckCheck.error, 400, 'INVALID_PRICE_RANGE');
+    }
+    const busCheck = computeClassPricing(
+      { baseInr: data.busBaseInr ?? null, gstMode: normalizeGstMode(data.busGstMode) },
+      'Bus per-cylinder rate'
+    );
+    if (!busCheck.ok) {
+      return errorResponse(busCheck.error, 400, 'INVALID_PRICE_RANGE');
+    }
+
+    if (
+      visibility !== 'ON_REQUEST' &&
+      carCheck.value.exactTotalInr === null &&
+      truckCheck.value.exactTotalInr === null &&
+      busCheck.value.exactTotalInr === null
+    ) {
+      return errorResponse(
+        'Enter at least one valid Car, Truck, or Bus rate (₹1,000–₹5,000) or select Confirm on Call.',
+        400,
+        'MISSING_PRICE_RATE'
+      );
+    }
+
+    const requestId = `pcr_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO station_price_change_requests (
+            id, station_id, requested_by_staff_id, requested_by_email,
+            price_visibility, price_display_mode,
+            car_base_inr, car_gst_mode, car_exact_total_inr,
+            truck_base_inr, truck_gst_mode, truck_exact_total_inr,
+            bus_base_inr, bus_gst_mode, bus_exact_total_inr,
+            note, status
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')`
+        )
+        .bind(
+          requestId,
+          targetStationId,
+          scoped.staff.id,
+          scoped.staff.email,
+          visibility,
+          displayMode,
+          carCheck.value.baseInr,
+          carCheck.value.gstMode,
+          carCheck.value.exactTotalInr,
+          truckCheck.value.baseInr,
+          truckCheck.value.gstMode,
+          truckCheck.value.exactTotalInr,
+          busCheck.value.baseInr,
+          busCheck.value.gstMode,
+          busCheck.value.exactTotalInr,
+          data.note || null
+        ),
+      prepareAuditLogStatement(db, {
+        actorType: scoped.staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+        actorId: String(scoped.staff.id),
+        actionName: 'PARTNER_PRICE_UPDATE_REQUESTED',
+        entityTable: 'station_price_change_requests',
+        entityId: requestId,
+        after: {
+          stationId: targetStationId,
+          priceVisibility: visibility,
+          priceDisplayMode: displayMode,
+          carExactTotalInr: carCheck.value.exactTotalInr,
+          truckExactTotalInr: truckCheck.value.exactTotalInr,
+          busExactTotalInr: busCheck.value.exactTotalInr,
+        },
+        ipAddress: extractAuditIp(request),
+      }),
+    ]);
+
+    return jsonResponse(
+      {
+        requested: true,
+        requestId,
+        stationId: targetStationId,
+        status: 'PENDING',
+      },
+      201
+    );
   }
 
   if (data.action === 'UPSERT_STAFF' || data.action === 'TOGGLE_STAFF') {
@@ -461,10 +588,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
     EXPIRED: ['CONFIRMED'],
   };
 
+  const nextBookingStatus =
+    data.action === 'UPDATE_BOOKING_STATUS' && data.status === 'ARRIVED'
+      ? 'CHECKED_IN'
+      : data.action === 'UPDATE_BOOKING_STATUS'
+        ? data.status
+        : null;
+
   if (
-    data.action === 'UPDATE_BOOKING_STATUS' &&
+    nextBookingStatus &&
     ['CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED'].includes(existingBooking.status) &&
-    data.status !== existingBooking.status
+    nextBookingStatus !== existingBooking.status
   ) {
     return errorResponse(
       'Booking was already declined, expired, or finalized; slot capacity unchanged.',
@@ -474,18 +608,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   if (
-    data.action === 'UPDATE_BOOKING_STATUS' &&
-    existingBooking.status !== data.status &&
-    !allowedStatusTransitions[existingBooking.status]?.includes(data.status)
+    nextBookingStatus &&
+    existingBooking.status !== nextBookingStatus &&
+    !allowedStatusTransitions[existingBooking.status]?.includes(nextBookingStatus)
   ) {
     return errorResponse(
-      `Booking cannot move from ${existingBooking.status} to ${data.status}.`,
+      `Booking cannot move from ${existingBooking.status} to ${nextBookingStatus}.`,
       409,
       'INVALID_BOOKING_TRANSITION'
     );
   }
 
-  if (data.action === 'UPDATE_BOOKING_STATUS' && data.status === 'CONFIRMED') {
+  if (nextBookingStatus === 'CONFIRMED') {
     if (
       existingBooking.partner_commitment_state === 'MANUAL_PENDING' ||
       existingBooking.partner_commitment_state === 'MANUAL_DECLINED'
@@ -701,10 +835,19 @@ export const POST: APIRoute = async ({ request, locals }) => {
       });
     }
 
+    const targetStatus = nextBookingStatus!;
     const updateBookingStmt = db
       .prepare(
         `UPDATE station_bookings
          SET status = ?,
+             checked_in_at = CASE
+               WHEN ? = 'CHECKED_IN' THEN COALESCE(checked_in_at, datetime('now'))
+               ELSE checked_in_at
+             END,
+             cancellation_fault_type = CASE
+               WHEN ? = 'NO_SHOW' THEN 'NO_SHOW'
+               ELSE cancellation_fault_type
+             END,
              payment_state = CASE
                WHEN ? = 'CANCELLED' AND payment_state = 'PENDING' THEN 'FAILED'
                WHEN ? = 'CANCELLED' AND payment_state = 'VERIFIED' THEN 'REFUND_PENDING'
@@ -713,21 +856,29 @@ export const POST: APIRoute = async ({ request, locals }) => {
              updated_at = datetime('now')
          WHERE id = ? AND station_id = ? AND status NOT IN ('CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED')`
       )
-      .bind(data.status, data.status, data.status, data.bookingId, targetStationId);
+      .bind(
+        targetStatus,
+        targetStatus,
+        targetStatus,
+        targetStatus,
+        targetStatus,
+        data.bookingId,
+        targetStationId
+      );
 
     const statusStmts = [updateBookingStmt];
-    if (data.status === 'CANCELLED') {
+    if (targetStatus === 'CANCELLED') {
       statusStmts.push(cancelFeeStatement(data.bookingId));
     }
     statusStmts.push(
       prepareAuditLogStatement(db, {
         actorType: scoped.staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
         actorId: String(scoped.staff.id),
-        actionName: `PARTNER_BOOKING_${data.status}`,
+        actionName: `PARTNER_BOOKING_${targetStatus}`,
         entityTable: 'station_bookings',
         entityId: data.bookingId,
         before: { status: existingBooking.status, paymentState: existingBooking.payment_state },
-        after: { stationId: targetStationId, status: data.status },
+        after: { stationId: targetStationId, status: targetStatus },
         ipAddress: extractAuditIp(request),
       })
     );
@@ -747,7 +898,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       updated: true,
       bookingId: data.bookingId,
       stationId: targetStationId,
-      status: data.status,
+      status: targetStatus,
     });
   } catch (error) {
     return mapScheduleMutationError(error);

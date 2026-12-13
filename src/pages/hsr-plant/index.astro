@@ -136,6 +136,8 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             areaTown: 'Rewari Flagship Hub (Pre-Launch)',
+            source: 'PRELAUNCH_HUB',
+            sourcePath: window.location.pathname,
             vehicleType: vehicleEl.value,
             whatsappMobile: phone,
             consentGiven: true,
@@ -208,13 +210,13 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
       gap: 0.65rem;
     }
     .prelaunch-input {
-      height: 44px;
+      min-height: 44px;
       padding: 0 0.8rem;
       border: 1px solid var(--border-default);
       border-radius: 8px;
       background: #ffffff;
       color: var(--color-navy-900);
-      font-size: 0.9rem;
+      font-size: max(16px, 1rem);
     }
     .prelaunch-consent {
       grid-column: 1 / -1;

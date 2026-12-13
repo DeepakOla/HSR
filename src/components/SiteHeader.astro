@@ -329,6 +329,27 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...guideSearchEnt
       </button>
     </div>
   </div>
+  <div class="mobile-topbar-search-row" role="search">
+    <label class="sr-only" for="topbar-mobile-search-input">
+      {locale === 'en' ? 'Search stations, towns, or guides' : 'केंद्र, शहर या गाइड खोजें'}
+    </label>
+    <span class="header-search-icon" aria-hidden="true">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+    </span>
+    <input
+      id="topbar-mobile-search-input"
+      type="search"
+      role="combobox"
+      class="header-search-input mobile-topbar-search-input"
+      autocomplete="off"
+      spellcheck="false"
+      placeholder={locale === 'en' ? 'Search city, station, Form GCT…' : 'शहर, केंद्र या Form GCT खोजें…'}
+      aria-expanded="false"
+      aria-controls="topbar-mobile-search-results"
+      aria-autocomplete="list"
+    />
+    <div id="topbar-mobile-search-results" class="header-search-results mobile-topbar-search-results" role="listbox" hidden></div>
+  </div>
 </header>
 
 <script
@@ -442,6 +463,10 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...guideSearchEnt
       {
         input: document.getElementById('header-search-input') as HTMLInputElement | null,
         results: document.getElementById('header-search-results') as HTMLElement | null,
+      },
+      {
+        input: document.getElementById('topbar-mobile-search-input') as HTMLInputElement | null,
+        results: document.getElementById('topbar-mobile-search-results') as HTMLElement | null,
       },
       {
         input: document.getElementById('mobile-header-search-input') as HTMLInputElement | null,
@@ -828,12 +853,39 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...guideSearchEnt
     font-size: 0.8rem;
   }
 
+  .mobile-topbar-search-row {
+    display: none;
+    position: relative;
+    padding: 0 1rem 0.55rem;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .mobile-topbar-search-row .header-search-icon {
+    left: 1.7rem;
+    top: calc(50% - 0.27rem);
+  }
+
+  .mobile-topbar-search-input {
+    font-size: 16px;
+    min-height: 44px;
+    padding-left: 2.2rem;
+  }
+
+  .mobile-topbar-search-results {
+    width: calc(100% - 2rem);
+    left: 1rem;
+  }
+
   @media (max-width: 1120px) {
     .header-search-wrap {
       display: none;
     }
     .mobile-topbar-controls {
       display: flex;
+    }
+    .mobile-topbar-search-row {
+      display: block;
     }
     .brand-logo-svg {
       height: 36px;

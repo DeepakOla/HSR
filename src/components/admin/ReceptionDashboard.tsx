@@ -37,9 +37,11 @@ type DueSoonItem = {
 };
 type StationBookingItem = {
   id: string; station_id: string; station_name: string; slot_date: string; slot_code: string;
+  reporting_slot_time?: string | null;
   vehicle_class: string; booked_cylinder_count: number; vehicle_registration: string;
   customer_name: string | null; customer_mobile: string | null;
   station_payable_inr: number; platform_fee_inr: number; platformFeeLabel: string; status: string;
+  payment_state?: string | null;
   driverMessage: string; driverWhatsappUrl: string | null;
   ownerMessage: string; ownerWhatsappUrl: string | null;
 };
@@ -477,6 +479,27 @@ export default function ReceptionDashboard() {
     } finally { setBusy(false); }
   };
 
+  const actStationBooking = async (bookingId: string, status: 'ARRIVED' | 'NO_SHOW' | 'STATION_FAULT_REFUND') => {
+    setBusy(true); setMessage(''); setError('');
+    try {
+      const response = await fetch('/api/admin/concierge/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'UPDATE_BOOKING_STATUS', bookingId, status }),
+      });
+      const payload: any = await readApiJson(response);
+      if (!response.ok) throw new Error(payload.error?.message ?? t.loadFail);
+      setMessage(
+        status === 'STATION_FAULT_REFUND'
+          ? `${bookingId}: Station-Fault Refund marked REFUND_PENDING`
+          : `${bookingId}: ${payload.data?.status || status}`
+      );
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t.loadFail);
+    } finally { setBusy(false); }
+  };
+
   const actionsFor = (booking: Booking) => {
     if (booking.reservationState === 'PENDING_VERIFICATION') return [
       { key: 'VERIFY_PAYMENT', text: t.verify, cls: 'admin-button' },
@@ -737,7 +760,7 @@ export default function ReceptionDashboard() {
                       <tr key={cb.id}>
                         <td><code>{cb.id}</code><div className="admin-note">{cb.station_name}</div></td>
                         <td><strong>{cb.vehicle_registration}</strong><div className="admin-note">{cb.vehicle_class} ({cb.booked_cylinder_count} cyl)</div></td>
-                        <td>{cb.slot_date}<div className="admin-note">{cb.slot_code}</div></td>
+                        <td>{cb.slot_date}<div className="admin-note">{cb.reporting_slot_time || cb.slot_code}</div></td>
                         <td>Gate ₹{cb.station_payable_inr}<div className="admin-note">{cb.platformFeeLabel}: ₹{cb.platform_fee_inr}</div></td>
                         <td><span className="admin-status">{cb.status}</span></td>
                         <td>
@@ -754,6 +777,18 @@ export default function ReceptionDashboard() {
                               </a>
                             )}
                             <button type="button" className="admin-button secondary" onClick={() => copyText(cb.ownerMessage, 'Station')}>Copy Station</button>
+                            {['CONFIRMED', 'PENDING'].includes(cb.status) && (
+                              <button type="button" className="admin-button secondary" disabled={busy} onClick={() => void actStationBooking(cb.id, 'ARRIVED')}>Mark Arrived</button>
+                            )}
+                            {['CONFIRMED', 'PENDING', 'CHECKED_IN'].includes(cb.status) && (
+                              <button type="button" className="admin-button danger" disabled={busy} onClick={() => void actStationBooking(cb.id, 'NO_SHOW')}>No-Show</button>
+                            )}
+                            {['CONFIRMED', 'PENDING', 'CHECKED_IN'].includes(cb.status) && Number(cb.platform_fee_inr || 0) > 0 && (
+                              <button type="button" className="admin-button danger" disabled={busy} onClick={() => void actStationBooking(cb.id, 'STATION_FAULT_REFUND')}>Station-Fault Refund</button>
+                            )}
+                            {Number(cb.platform_fee_inr || 0) > 0 && cb.payment_state && cb.payment_state !== 'NOT_REQUIRED' && cb.payment_state !== 'NOT_REQUESTED' && (
+                              <button type="button" className="admin-button secondary" onClick={() => window.open(`/api/admin/evidence/?bookingCode=${encodeURIComponent(cb.id)}`, '_blank', 'noopener,noreferrer')}>Screenshot</button>
+                            )}
                           </div>
                         </td>
                       </tr>

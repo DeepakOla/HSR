@@ -1,0 +1,372 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { requireRole } from '../../lib/auth';
+import { getRuntimeEnv } from '../../lib/runtime-env';
+
+const env = getRuntimeEnv(Astro.locals);
+const auth = await requireRole(Astro.request, env, ['OWNER', 'RECEPTIONIST']);
+if (!auth.ok) return auth.response;
+if (auth.staff.accountScope === 'PARTNER') {
+  return Astro.redirect('/partner/');
+}
+const isOwner = auth.staff.role === 'OWNER';
+---
+
+<AdminLayout title="Enquiries & Demand CRM" activeNav="enquiries">
+  <div class="crm-wrap">
+    <header class="crm-head">
+      <div>
+        <p class="eyebrow">PHASE B1 / D1 CORE CRM &amp; OUTBOUND ANALYTICS</p>
+        <h1>Customer Enquiries, Call / WhatsApp Log &amp; Station Demand</h1>
+        <p class="sub">
+          Track website callbacks (Ref <code>HSR-DDMon-XXX</code>), log telephone / WhatsApp enquiries in 10 seconds, monitor station click demand, and process DPDP erasure requests.
+        </p>
+      </div>
+      <div class="crm-kpis" id="crm-kpis">
+        <span class="kpi-pill">Loading metrics…</span>
+      </div>
+    </header>
+
+    <div id="crm-alert" class="msg" hidden></div>
+
+    <div class="crm-grid">
+      <section class="card">
+        <h2>+ Log Call / WhatsApp Enquiry (10s Manual Intake)</h2>
+        <form id="manual-enq-form" class="stack">
+          <div class="grid-2">
+            <label class="field">
+              <span>Source *</span>
+              <select id="enq-source" class="input" required>
+                <option value="PHONE_CALL">Phone Call to HSR Desk</option>
+                <option value="WHATSAPP_INBOUND">Inbound WhatsApp Message</option>
+                <option value="WEB_CALLBACK">Website Callback Request</option>
+                <option value="STATION_SUGGESTION">Missing Station Suggestion</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Preferred Station</span>
+              <select id="enq-station" class="input">
+                <option value="">Not Station-Specific / General NCR</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid-2">
+            <label class="field">
+              <span>Customer / Driver Mobile (10 digits) *</span>
+              <input id="enq-mobile" type="tel" inputmode="numeric" maxlength="13" required placeholder="9876543210" class="input" />
+            </label>
+            <label class="field">
+              <span>Customer Name</span>
+              <input id="enq-name" type="text" placeholder="Optional driver/fleet name" class="input" />
+            </label>
+          </div>
+          <div class="grid-3">
+            <label class="field">
+              <span>Vehicle Class *</span>
+              <select id="enq-vehicle" class="input" required>
+                <option value="CAR">Car / Taxi / Eeco</option>
+                <option value="AUTO">Auto / 3-Wheeler</option>
+                <option value="LCV">Mini-Truck / LCV</option>
+                <option value="TRUCK">Truck</option>
+                <option value="BUS">Bus</option>
+                <option value="FLEET">Fleet (Multiple Vehicles)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Cylinders (1–12)</span>
+              <input id="enq-cylinders" type="number" min="1" max="12" placeholder="1" class="input" />
+            </label>
+            <label class="field">
+              <span>Area / Town</span>
+              <input id="enq-area" type="text" placeholder="e.g. Manesar, Rewari" class="input" />
+            </label>
+          </div>
+          <div class="grid-2">
+            <label class="field">
+              <span>Follow-Up Date/Time (Optional)</span>
+              <input id="enq-followup" type="datetime-local" class="input" />
+            </label>
+            <label class="field">
+              <span>Desk Notes</span>
+              <input id="enq-notes" type="text" placeholder="Called about weekend slot / quote..." class="input" />
+            </label>
+          </div>
+          <button type="submit" class="btn-primary">Log Enquiry &amp; Generate Ref Code</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Station Demand Leaderboard</h2>
+        <p class="sub" style="margin-bottom: 0.65rem;">Aggregates WhatsApp clicks, Call taps, Directions, Enquiries &amp; Arrived Check-Ins (proof for pilot partner onboarding).</p>
+        <div class="table-wrap">
+          <table class="crm-table">
+            <thead>
+              <tr>
+                <th>Station</th>
+                <th>WA</th>
+                <th>Call</th>
+                <th>Maps</th>
+                <th>Enquiries</th>
+                <th>Arrived</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboard-body">
+              <tr><td colspan="6" class="sub">Loading station demand…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <section class="card" style="margin-top: 1.25rem;">
+      <div class="pipeline-head">
+        <h2>Enquiries Pipeline</h2>
+        <div class="pipeline-filters">
+          <input id="filter-q" type="search" placeholder="Search Ref, mobile, area…" class="input" style="max-width: 240px;" />
+          <select id="filter-status" class="input" style="max-width: 170px;">
+            <option value="">All Statuses</option>
+            <option value="NEW">NEW</option>
+            <option value="CONTACTED">CONTACTED</option>
+            <option value="BOOKED">BOOKED</option>
+            <option value="LOST">LOST</option>
+          </select>
+          <button type="button" id="refresh-crm-btn" class="btn-outline">Refresh</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="crm-table">
+          <thead>
+            <tr>
+              <th>Ref &amp; Source</th>
+              <th>Customer &amp; Mobile</th>
+              <th>Vehicle / Area</th>
+              <th>Station</th>
+              <th>Status &amp; Notes</th>
+              <th>Update</th>
+            </tr>
+          </thead>
+          <tbody id="enquiries-body">
+            <tr><td colspan="6" class="sub">Loading enquiries…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    {isOwner && (
+      <section class="card" style="margin-top: 1.25rem; border-color: #fca5a5;">
+        <h2>DPDP Act 2023 — Mobile Erasure &amp; Suppression</h2>
+        <p class="sub">
+          Permanently redacts mobile numbers &amp; customer names from matching CRM enquiries while adding a SHA-256 suppression hash so staff cannot re-log opted-out numbers. Consent logs remain append-only proof.
+        </p>
+        <form id="erasure-form" class="erasure-row" style="margin-top: 0.75rem;">
+          <input id="erase-mobile" type="tel" required placeholder="10-digit mobile to erase" class="input" style="max-width: 220px;" />
+          <input id="erase-reason" type="text" value="Customer DPDP erasure request via contact@hsrcng.app" class="input" />
+          <button type="submit" class="btn-danger">Erase PII &amp; Suppress</button>
+        </form>
+      </section>
+    )}
+  </div>
+
+  <script is:inline>
+    (function () {
+      const alertEl = document.getElementById('crm-alert');
+      const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+      function showAlert(msg, isErr) {
+        if (!alertEl) return;
+        alertEl.hidden = false;
+        alertEl.className = isErr ? 'msg err' : 'msg ok';
+        alertEl.textContent = msg;
+      }
+
+      async function loadCrm() {
+        const status = document.getElementById('filter-status')?.value || '';
+        const q = document.getElementById('filter-q')?.value.trim() || '';
+        const params = new URLSearchParams();
+        if (status) params.set('status', status);
+        if (q) params.set('q', q);
+
+        const res = await fetch('/api/admin/enquiries/?' + params.toString());
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showAlert(json?.error?.message || 'Unable to load CRM pipeline', true);
+          return;
+        }
+        const d = json.data || {};
+        const counts = d.counts || {};
+        const kpiEl = document.getElementById('crm-kpis');
+        if (kpiEl) {
+          kpiEl.innerHTML =
+            '<span class="kpi-pill">Total: <strong>' + Number(counts.total || 0) + '</strong></span>' +
+            '<span class="kpi-pill kpi-new">NEW: <strong>' + Number(counts.newCount || 0) + '</strong></span>' +
+            '<span class="kpi-pill">CONTACTED: <strong>' + Number(counts.contactedCount || 0) + '</strong></span>' +
+            '<span class="kpi-pill kpi-booked">BOOKED: <strong>' + Number(counts.bookedCount || 0) + '</strong></span>';
+        }
+
+        const stSelect = document.getElementById('enq-station');
+        if (stSelect && stSelect.options.length <= 1) {
+          (d.stations || []).forEach(function (st) {
+            const opt = document.createElement('option');
+            opt.value = st.id;
+            opt.textContent = st.name + ' (' + st.city_or_hub + ')';
+            stSelect.appendChild(opt);
+          });
+        }
+
+        const lbBody = document.getElementById('leaderboard-body');
+        if (lbBody) {
+          const lb = d.leaderboard || [];
+          lbBody.innerHTML = lb.length
+            ? lb.slice(0, 12).map(function (row) {
+                return '<tr>' +
+                  '<td><strong>' + esc(row.station_name) + '</strong><div class="sub">' + esc(row.city_or_hub) + ', ' + esc(row.district) + '</div></td>' +
+                  '<td>' + Number(row.whatsapp_clicks || 0) + '</td>' +
+                  '<td>' + Number(row.call_clicks || 0) + '</td>' +
+                  '<td>' + Number(row.directions_clicks || 0) + '</td>' +
+                  '<td>' + Number(row.enquiries_count || 0) + '</td>' +
+                  '<td><strong>' + Number(row.arrived_checkins || 0) + '</strong></td>' +
+                '</tr>';
+              }).join('')
+            : '<tr><td colspan="6" class="sub">No station outbound activity recorded yet.</td></tr>';
+        }
+
+        const enqBody = document.getElementById('enquiries-body');
+        if (enqBody) {
+          const rows = d.enquiries || [];
+          enqBody.innerHTML = rows.length
+            ? rows.map(function (row) {
+                return '<tr data-enq-id="' + esc(row.id) + '">' +
+                  '<td><code class="mono">' + esc(row.ref_code) + '</code><div class="sub">' + esc(row.source) + '</div><div class="sub">' + esc((row.created_at || '').slice(0, 16)) + '</div></td>' +
+                  '<td><strong>' + esc(row.customer_name || 'Driver / Owner') + '</strong><div class="mono">' + esc(row.customer_mobile) + '</div></td>' +
+                  '<td>' + esc(row.vehicle_class) + (row.cylinder_count ? ' (' + row.cylinder_count + ' cyl)' : '') + '<div class="sub">' + esc(row.area_town || '—') + '</div></td>' +
+                  '<td>' + esc(row.station_name || row.station_id || 'Unassigned') + '</td>' +
+                  '<td>' +
+                    '<select class="input enq-status-sel" style="min-width:125px; margin-bottom:0.3rem;">' +
+                      ['NEW', 'CONTACTED', 'BOOKED', 'LOST'].map(function (s) {
+                        return '<option value="' + s + '"' + (row.status === s ? ' selected' : '') + '>' + s + '</option>';
+                      }).join('') +
+                    '</select>' +
+                    '<input type="text" class="input enq-notes-inp" value="' + esc(row.notes || '') + '" placeholder="Add note..." />' +
+                  '</td>' +
+                  '<td><button type="button" class="btn-outline enq-save-btn">Save</button></td>' +
+                '</tr>';
+              }).join('')
+            : '<tr><td colspan="6" class="sub">No enquiries match this filter.</td></tr>';
+
+          enqBody.querySelectorAll('.enq-save-btn').forEach(function (btn) {
+            btn.addEventListener('click', async function () {
+              const tr = btn.closest('tr');
+              if (!tr) return;
+              const id = tr.getAttribute('data-enq-id');
+              const nextStatus = tr.querySelector('.enq-status-sel')?.value;
+              const notes = tr.querySelector('.enq-notes-inp')?.value.trim();
+              const r = await fetch('/api/admin/enquiries/', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ action: 'UPDATE_STATUS', id, status: nextStatus, notes }),
+              });
+              const rj = await r.json().catch(() => ({}));
+              if (!r.ok) {
+                showAlert(rj?.error?.message || 'Could not update enquiry', true);
+                return;
+              }
+              showAlert('Updated enquiry -> ' + nextStatus, false);
+              await loadCrm();
+            });
+          });
+        }
+      }
+
+      document.getElementById('manual-enq-form')?.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const cylVal = document.getElementById('enq-cylinders')?.value;
+        const r = await fetch('/api/admin/enquiries/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            action: 'CREATE_MANUAL',
+            source: document.getElementById('enq-source')?.value,
+            stationId: document.getElementById('enq-station')?.value || null,
+            customerMobile: document.getElementById('enq-mobile')?.value.trim(),
+            customerName: document.getElementById('enq-name')?.value.trim() || null,
+            vehicleClass: document.getElementById('enq-vehicle')?.value,
+            cylinderCount: cylVal ? Number(cylVal) : null,
+            areaTown: document.getElementById('enq-area')?.value.trim() || null,
+            followUpAt: document.getElementById('enq-followup')?.value || null,
+            notes: document.getElementById('enq-notes')?.value.trim() || null,
+          }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          showAlert(j?.error?.message || 'Failed to log enquiry', true);
+          return;
+        }
+        document.getElementById('manual-enq-form')?.reset();
+        showAlert('Logged enquiry ' + (j?.data?.refCode || '') + ' cleanly.', false);
+        await loadCrm();
+      });
+
+      document.getElementById('erasure-form')?.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const mobile = document.getElementById('erase-mobile')?.value.trim();
+        const reason = document.getElementById('erase-reason')?.value.trim();
+        const r = await fetch('/api/admin/enquiries/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'ERASE_MOBILE', mobile, reason }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          showAlert(j?.error?.message || 'DPDP erasure failed', true);
+          return;
+        }
+        document.getElementById('erase-mobile').value = '';
+        showAlert('DPDP erasure completed and mobile suppression hash stored.', false);
+        await loadCrm();
+      });
+
+      document.getElementById('refresh-crm-btn')?.addEventListener('click', loadCrm);
+      document.getElementById('filter-status')?.addEventListener('change', loadCrm);
+      document.getElementById('filter-q')?.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') loadCrm();
+      });
+
+      loadCrm();
+    })();
+  </script>
+
+  <style>
+    .crm-wrap { max-width: 1280px; margin: 0 auto; }
+    .crm-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .eyebrow { font-size: 0.72rem; font-weight: 800; color: #0284c7; margin: 0 0 0.25rem; }
+    .crm-head h1 { margin: 0; font-size: 1.55rem; color: var(--hsr-brand-navy, #0f172a); }
+    .sub { color: #64748b; font-size: 0.84rem; margin: 0.2rem 0 0; }
+    .crm-kpis { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .kpi-pill { background: var(--hsr-surface-card, #fff); border: 1px solid var(--hsr-border-card, #cbd5e1); border-radius: 999px; padding: 0.35rem 0.75rem; font-size: 0.82rem; }
+    .kpi-new { background: #fff7ed; border-color: #fdba74; color: #c2410c; }
+    .kpi-booked { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+    .crm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1rem; align-items: start; }
+    .card { background: var(--hsr-surface-card, #fff); border: 1px solid var(--hsr-border-card, #cbd5e1); border-radius: 12px; padding: 1.15rem; }
+    .card h2 { margin: 0 0 0.7rem; font-size: 1.08rem; }
+    .stack { display: flex; flex-direction: column; gap: 0.65rem; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.65rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.65rem; }
+    .field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.78rem; font-weight: 600; }
+    .input { width: 100%; box-sizing: border-box; padding: 0.5rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; background: #fff; color: #0f172a; }
+    .btn-primary { background: var(--hsr-cta-primary, #ea580c); color: #fff; border: none; border-radius: 8px; padding: 0.65rem 1rem; font-weight: 700; cursor: pointer; min-height: 44px; }
+    .btn-outline { border: 1px solid #0f172a; background: transparent; color: #0f172a; padding: 0.45rem 0.8rem; border-radius: 8px; font-weight: 700; cursor: pointer; min-height: 40px; }
+    .btn-danger { background: #dc2626; color: #fff; border: none; border-radius: 8px; padding: 0.55rem 0.9rem; font-weight: 700; cursor: pointer; min-height: 44px; }
+    .pipeline-head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+    .pipeline-filters { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    .erasure-row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    .table-wrap { overflow-x: auto; }
+    .crm-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    .crm-table th, .crm-table td { text-align: left; padding: 0.55rem; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+    .crm-table th { background: #f8fafc; font-weight: 700; }
+    .msg { padding: 0.6rem 0.85rem; border-radius: 8px; margin-bottom: 0.85rem; font-weight: 600; font-size: 0.86rem; }
+    .msg.ok { background: #dcfce7; color: #166534; }
+    .msg.err { background: #fee2e2; color: #991b1b; }
+    .mono { font-family: monospace; }
+  </style>
+</AdminLayout>

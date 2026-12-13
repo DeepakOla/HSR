@@ -4,8 +4,15 @@ import { hashStaffPassword, requireRole, validateStaffCredentialPolicy } from '.
 import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
 import { getDb, queryAll } from '../../../lib/db';
 import { todayInIndia } from '../../../lib/expiry';
+import { buildHourlyQuotaSeeds } from '../../../lib/reporting-slots';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { validateOrigin } from '../../../lib/security';
+import {
+  computeClassPricing,
+  normalizeGstMode,
+  normalizePriceDisplayMode,
+  normalizePriceVisibility,
+} from '../../../lib/station-pricing';
 import { errorResponse, generateOpaqueToken, jsonResponse, sha256 } from '../../../lib/utils';
 
 const quotaItemSchema = z.object({
@@ -90,8 +97,18 @@ const stationUpsertSchema = z
     carPriceInrMin: z.number().int().min(0).max(100_000).nullable().optional(),
     carPriceInrMax: z.number().int().min(0).max(100_000).nullable().optional(),
     lastVerifiedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    priceVisibility: z.enum(['CONFIRMED', 'INDICATIVE', 'ON_REQUEST']).optional(),
+    priceDisplayMode: z.enum(['ROUNDED_100', 'EXACT']).optional(),
+    carBaseInr: z.number().int().nullable().optional(),
+    carGstMode: z.enum(['EXCL_GST', 'INCL_GST', 'UNCONFIRMED']).optional(),
+    truckBaseInr: z.number().int().nullable().optional(),
+    truckGstMode: z.enum(['EXCL_GST', 'INCL_GST', 'UNCONFIRMED']).optional(),
+    busBaseInr: z.number().int().nullable().optional(),
+    busGstMode: z.enum(['EXCL_GST', 'INCL_GST', 'UNCONFIRMED']).optional(),
+    feeRefundPolicy: z.enum(['FREE_12H_CANCEL', 'NON_REFUNDABLE_NO_SHOW']).nullable().optional(),
     quotas: z.array(quotaItemSchema).optional(),
     seedDefaultWeekdayQuotas: z.boolean().optional(),
+    seedHourlyQuotas: z.boolean().optional(),
   })
   .strict();
 
@@ -102,15 +119,19 @@ const patchSchema = z
       'UPDATE_TARIFF',
       'UPDATE_CAPACITY_MODE',
       'UPSERT_QUOTAS',
+      'SEED_HOURLY_QUOTAS',
       'UPSERT_OVERRIDE',
       'ASSIGN_STAFF',
       'REVOKE_STAFF',
       'UPDATE_STAFF_PREFERENCES',
       'GENERATE_INVITE',
       'MODERATE_PRICE_REPORT',
+      'MODERATE_PRICE_CHANGE_REQUEST',
     ]),
     stationId: z.string().trim().min(2).max(64).optional(),
     reportId: z.string().trim().min(4).max(120).optional(),
+    changeRequestId: z.string().trim().min(4).max(120).optional(),
+    reviewNote: z.string().trim().max(300).optional(),
     decision: z.enum(['APPROVED', 'REJECTED']).optional(),
     onboardingStatus: z.enum(['DRAFT', 'LISTED_UNCLAIMED', 'PARTNER_ACTIVE', 'PAUSED', 'SUSPENDED']).optional(),
     bookingConsent: z.enum(['LISTED_ONLY', 'BOOKING_ENABLED']).optional(),
@@ -121,6 +142,15 @@ const patchSchema = z
     truckStationTariffPerCylInr: z.number().int().min(0).max(100_000).nullable().optional(),
     defaultCarPlatformFeeInr: z.number().int().min(0).max(5000).optional(),
     defaultTruckFlatPlatformFeeInr: z.number().int().min(0).max(10000).optional(),
+    priceVisibility: z.enum(['CONFIRMED', 'INDICATIVE', 'ON_REQUEST']).optional(),
+    priceDisplayMode: z.enum(['ROUNDED_100', 'EXACT']).optional(),
+    carBaseInr: z.number().int().nullable().optional(),
+    carGstMode: z.enum(['EXCL_GST', 'INCL_GST', 'UNCONFIRMED']).optional(),
+    truckBaseInr: z.number().int().nullable().optional(),
+    truckGstMode: z.enum(['EXCL_GST', 'INCL_GST', 'UNCONFIRMED']).optional(),
+    busBaseInr: z.number().int().nullable().optional(),
+    busGstMode: z.enum(['EXCL_GST', 'INCL_GST', 'UNCONFIRMED']).optional(),
+    feeRefundPolicy: z.enum(['FREE_12H_CANCEL', 'NON_REFUNDABLE_NO_SHOW']).nullable().optional(),
     isSponsored: z.boolean().optional(),
     quotas: z.array(quotaItemSchema).optional(),
     override: dateOverrideSchema.optional(),
@@ -160,7 +190,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
   if (!auth.ok) return auth.response;
 
   const db = getDb({ locals } as any);
-  const [stations, quotas, overrides, staffAccess, staffUsers, priceReports] = await Promise.all([
+  const [stations, quotas, overrides, staffAccess, staffUsers, priceReports, priceChangeRequests] = await Promise.all([
     queryAll(db, 'SELECT * FROM stations ORDER BY is_owned_by_hsr DESC, created_at ASC'),
     queryAll(db, 'SELECT * FROM station_weekday_quotas ORDER BY station_id, day_of_week, slot_start_time'),
     queryAll(db, 'SELECT * FROM station_date_overrides ORDER BY slot_date DESC LIMIT 100'),
@@ -180,9 +210,17 @@ export const GET: APIRoute = async ({ request, locals }) => {
        ORDER BY CASE WHEN r.status = 'PENDING' THEN 0 ELSE 1 END, r.created_at DESC
        LIMIT 100`
     ).catch(() => []),
+    queryAll(
+      db,
+      `SELECT pcr.*, s.name AS station_name
+       FROM station_price_change_requests pcr
+       LEFT JOIN stations s ON s.id = pcr.station_id
+       ORDER BY CASE WHEN pcr.status = 'PENDING' THEN 0 ELSE 1 END, pcr.created_at DESC
+       LIMIT 100`
+    ).catch(() => []),
   ]);
 
-  return jsonResponse({ stations, quotas, overrides, staffAccess, staffUsers, priceReports });
+  return jsonResponse({ stations, quotas, overrides, staffAccess, staffUsers, priceReports, priceChangeRequests });
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -231,7 +269,59 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
   }
 
-  const resolvedPricingMode = s.pricingDisplayMode ?? (s.carStationTariffInr == null ? 'CALL_FOR_PRICE' : 'FIXED');
+  const carBaseInput =
+    s.carBaseInr !== undefined
+      ? s.carBaseInr
+      : s.carStationTariffInr != null && s.carStationTariffInr >= 1000 && s.carStationTariffInr <= 5000
+        ? s.carStationTariffInr
+        : null;
+  const truckBaseInput =
+    s.truckBaseInr !== undefined
+      ? s.truckBaseInr
+      : s.truckStationTariffPerCylInr != null &&
+          s.truckStationTariffPerCylInr >= 1000 &&
+          s.truckStationTariffPerCylInr <= 5000
+        ? s.truckStationTariffPerCylInr
+        : null;
+  const busBaseInput = s.busBaseInr !== undefined ? s.busBaseInr : null;
+
+  const carCheck = computeClassPricing(
+    {
+      baseInr: carBaseInput,
+      gstMode: carBaseInput != null ? normalizeGstMode(s.carGstMode ?? 'INCL_GST') : 'UNCONFIRMED',
+    },
+    'Car/Auto per-cylinder rate'
+  );
+  if (!carCheck.ok) return errorResponse(carCheck.error, 400, 'INVALID_PRICE_RANGE');
+
+  const truckCheck = computeClassPricing(
+    {
+      baseInr: truckBaseInput,
+      gstMode: truckBaseInput != null ? normalizeGstMode(s.truckGstMode ?? 'INCL_GST') : 'UNCONFIRMED',
+    },
+    'Truck per-cylinder rate'
+  );
+  if (!truckCheck.ok) return errorResponse(truckCheck.error, 400, 'INVALID_PRICE_RANGE');
+
+  const busCheck = computeClassPricing(
+    {
+      baseInr: busBaseInput,
+      gstMode: busBaseInput != null ? normalizeGstMode(s.busGstMode ?? 'INCL_GST') : 'UNCONFIRMED',
+    },
+    'Bus per-cylinder rate'
+  );
+  if (!busCheck.ok) return errorResponse(busCheck.error, 400, 'INVALID_PRICE_RANGE');
+
+  const resolvedPriceVisibility = normalizePriceVisibility(
+    s.priceVisibility,
+    s.pricingDisplayMode ?? (carCheck.value.exactTotalInr != null || (s.carStationTariffInr ?? 0) > 0 ? 'FIXED' : 'CALL_FOR_PRICE')
+  );
+  const resolvedPriceDisplayMode = normalizePriceDisplayMode(s.priceDisplayMode);
+  const resolvedPricingMode =
+    s.pricingDisplayMode ??
+    (resolvedPriceVisibility === 'CONFIRMED' && (carCheck.value.exactTotalInr != null || (s.carStationTariffInr ?? 0) > 0)
+      ? 'FIXED'
+      : 'CALL_FOR_PRICE');
   const resolvedBookingConsent = s.bookingConsent ?? (s.onboardingStatus === 'PARTNER_ACTIVE' ? 'BOOKING_ENABLED' : 'LISTED_ONLY');
   if (
     resolvedBookingConsent === 'BOOKING_ENABLED' &&
@@ -246,7 +336,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const dailyPesoCapConfirmed = s.dailyPesoCapCylinders != null ? 1 : 0;
   // Satisfy legacy NOT NULL CHECK (> 0) constraint without silently assuming 25; daily_peso_cap_confirmed tracks confirmation.
   const persistedDailyPesoCap = s.dailyPesoCapCylinders ?? 1;
-  const persistedCarTariff = s.carStationTariffInr ?? 0;
+  const persistedCarTariff = s.carStationTariffInr ?? carCheck.value.exactTotalInr ?? 0;
+  const persistedTruckTariff = s.truckStationTariffPerCylInr !== undefined ? s.truckStationTariffPerCylInr : truckCheck.value.exactTotalInr;
   const persistedCarFee = s.defaultCarPlatformFeeInr ?? 0;
   const persistedTruckPerCylFee = s.defaultTruckPlatformFeePerCylInr ?? 0;
   const persistedTruckFlatFee = s.defaultTruckFlatPlatformFeeInr ?? 0;
@@ -267,8 +358,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
         is_sponsored, embed_allowed_origins, onboarding_status, is_owned_by_hsr, booking_capacity_mode,
         peso_doc_no, corridor_zone, highway_landmark, trade_aliases, verification_badge,
         partner_booking_mode, office_plant_separated, registered_or_booking_office,
-        operational_alert, car_price_inr_min, car_price_inr_max, last_verified_date, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        operational_alert, car_price_inr_min, car_price_inr_max, last_verified_date,
+        price_visibility, price_display_mode,
+        car_base_inr, car_gst_mode, car_exact_total_inr,
+        truck_base_inr, truck_gst_mode, truck_exact_total_inr,
+        bus_base_inr, bus_gst_mode, bus_exact_total_inr,
+        fee_refund_policy,
+        updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         legal_entity_name = excluded.legal_entity_name,
@@ -321,6 +418,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
         car_price_inr_min = excluded.car_price_inr_min,
         car_price_inr_max = excluded.car_price_inr_max,
         last_verified_date = COALESCE(excluded.last_verified_date, last_verified_date),
+        price_visibility = excluded.price_visibility,
+        price_display_mode = excluded.price_display_mode,
+        car_base_inr = excluded.car_base_inr,
+        car_gst_mode = excluded.car_gst_mode,
+        car_exact_total_inr = excluded.car_exact_total_inr,
+        truck_base_inr = excluded.truck_base_inr,
+        truck_gst_mode = excluded.truck_gst_mode,
+        truck_exact_total_inr = excluded.truck_exact_total_inr,
+        bus_base_inr = excluded.bus_base_inr,
+        bus_gst_mode = excluded.bus_gst_mode,
+        bus_exact_total_inr = excluded.bus_exact_total_inr,
+        fee_refund_policy = COALESCE(excluded.fee_refund_policy, fee_refund_policy),
         updated_at = datetime('now')`
     )
     .bind(
@@ -348,7 +457,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       persistedDailyPesoCap,
       dailyPesoCapConfirmed,
       persistedCarTariff,
-      s.truckStationTariffPerCylInr ?? null,
+      persistedTruckTariff ?? null,
       resolvedPricingMode,
       resolvedBookingConsent,
       s.googleMapsUrl || null,
@@ -376,12 +485,35 @@ export const POST: APIRoute = async ({ request, locals }) => {
       s.carPriceInrMin ?? null,
       s.carPriceInrMax ?? null,
       s.lastVerifiedDate ?? null,
+      resolvedPriceVisibility,
+      resolvedPriceDisplayMode,
+      carCheck.value.baseInr,
+      carCheck.value.gstMode,
+      carCheck.value.exactTotalInr,
+      truckCheck.value.baseInr,
+      truckCheck.value.gstMode,
+      truckCheck.value.exactTotalInr,
+      busCheck.value.baseInr,
+      busCheck.value.gstMode,
+      busCheck.value.exactTotalInr,
+      s.feeRefundPolicy ?? null,
       s.bookingCapacityMode ?? null
     );
 
   const quotasToInsert: z.infer<typeof quotaItemSchema>[] = s.quotas
     ? s.quotas
-    : s.seedDefaultWeekdayQuotas
+    : s.seedHourlyQuotas
+      ? buildHourlyQuotaSeeds(s.supportsHeavyTrucksBuses).map((hr) => ({
+          dayOfWeek: hr.dayOfWeek,
+          slotCode: hr.slotCode,
+          slotStartTime: hr.slotStartTime,
+          slotEndTime: hr.slotEndTime,
+          vehicleClass: hr.vehicleScope === 'ALL_VEHICLES' ? 'ANY' : 'CAR',
+          maxVehicles: hr.maxVehicles,
+          maxCylinders: hr.maxCylinders,
+          isEnabled: true,
+        }))
+      : s.seedDefaultWeekdayQuotas
       ? [1, 2, 3, 4, 5].flatMap((dow) => [
           ...(s.supportsHeavyTrucksBuses
             ? [
@@ -532,6 +664,124 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
       }),
     ]);
     return jsonResponse({ updated: true, reportId: p.reportId, status: p.decision });
+  }
+
+  if (p.action === 'MODERATE_PRICE_CHANGE_REQUEST') {
+    if (!p.changeRequestId || !p.decision) {
+      return errorResponse('changeRequestId and decision are required', 400, 'VALIDATION_ERROR');
+    }
+    const existingReq = await db
+      .prepare('SELECT * FROM station_price_change_requests WHERE id = ?')
+      .bind(p.changeRequestId)
+      .first<any>();
+    if (!existingReq) {
+      return errorResponse('Price change request not found', 404, 'NOT_FOUND');
+    }
+    if (existingReq.status !== 'PENDING') {
+      return errorResponse(`Price change request is already ${existingReq.status}.`, 409, 'ALREADY_MODERATED');
+    }
+
+    if (p.decision === 'APPROVED') {
+      const legacyDisplay = existingReq.price_visibility === 'CONFIRMED' ? 'FIXED' : 'CALL_FOR_PRICE';
+      await db.batch([
+        db
+          .prepare(
+            `UPDATE stations
+             SET price_visibility = ?,
+                 price_display_mode = ?,
+                 car_base_inr = ?,
+                 car_gst_mode = ?,
+                 car_exact_total_inr = ?,
+                 truck_base_inr = ?,
+                 truck_gst_mode = ?,
+                 truck_exact_total_inr = ?,
+                 bus_base_inr = ?,
+                 bus_gst_mode = ?,
+                 bus_exact_total_inr = ?,
+                 car_station_tariff_inr = COALESCE(?, car_station_tariff_inr),
+                 truck_station_tariff_per_cyl_inr = COALESCE(?, truck_station_tariff_per_cyl_inr),
+                 pricing_display_mode = ?,
+                 last_verified_date = ?,
+                 updated_at = datetime('now')
+             WHERE id = ?`
+          )
+          .bind(
+            existingReq.price_visibility,
+            existingReq.price_display_mode,
+            existingReq.car_base_inr ?? null,
+            existingReq.car_gst_mode ?? 'UNCONFIRMED',
+            existingReq.car_exact_total_inr ?? null,
+            existingReq.truck_base_inr ?? null,
+            existingReq.truck_gst_mode ?? 'UNCONFIRMED',
+            existingReq.truck_exact_total_inr ?? null,
+            existingReq.bus_base_inr ?? null,
+            existingReq.bus_gst_mode ?? 'UNCONFIRMED',
+            existingReq.bus_exact_total_inr ?? null,
+            existingReq.car_exact_total_inr ?? null,
+            existingReq.truck_exact_total_inr ?? null,
+            legacyDisplay,
+            todayInIndia(),
+            existingReq.station_id
+          ),
+        db
+          .prepare(
+            `UPDATE station_price_change_requests
+             SET status = 'APPROVED',
+                 reviewed_by = ?,
+                 reviewed_at = datetime('now'),
+                 review_note = ?
+             WHERE id = ? AND status = 'PENDING'`
+          )
+          .bind(auth.staff.email, p.reviewNote || null, p.changeRequestId),
+        prepareAuditLogStatement(db, {
+          actorType: 'ADMIN',
+          actorId: String(auth.staff.id),
+          actionName: 'PRICE_CHANGE_REQUEST_APPROVED',
+          entityTable: 'station_price_change_requests',
+          entityId: p.changeRequestId,
+          before: { status: 'PENDING', stationId: existingReq.station_id },
+          after: {
+            status: 'APPROVED',
+            stationId: existingReq.station_id,
+            priceVisibility: existingReq.price_visibility,
+            carExactTotalInr: existingReq.car_exact_total_inr,
+            truckExactTotalInr: existingReq.truck_exact_total_inr,
+            busExactTotalInr: existingReq.bus_exact_total_inr,
+          },
+          ipAddress,
+        }),
+      ]);
+    } else {
+      await db.batch([
+        db
+          .prepare(
+            `UPDATE station_price_change_requests
+             SET status = 'REJECTED',
+                 reviewed_by = ?,
+                 reviewed_at = datetime('now'),
+                 review_note = ?
+             WHERE id = ? AND status = 'PENDING'`
+          )
+          .bind(auth.staff.email, p.reviewNote || null, p.changeRequestId),
+        prepareAuditLogStatement(db, {
+          actorType: 'ADMIN',
+          actorId: String(auth.staff.id),
+          actionName: 'PRICE_CHANGE_REQUEST_REJECTED',
+          entityTable: 'station_price_change_requests',
+          entityId: p.changeRequestId,
+          before: { status: 'PENDING', stationId: existingReq.station_id },
+          after: { status: 'REJECTED', stationId: existingReq.station_id, reviewNote: p.reviewNote || null },
+          ipAddress,
+        }),
+      ]);
+    }
+
+    return jsonResponse({
+      updated: true,
+      changeRequestId: p.changeRequestId,
+      stationId: existingReq.station_id,
+      status: p.decision,
+    });
   }
 
   if (p.action !== 'UPDATE_STAFF_PREFERENCES' && !p.stationId) {
@@ -777,6 +1027,59 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
   }
 
   if (p.action === 'UPDATE_TARIFF') {
+    const carStructuredCheck =
+      p.carBaseInr !== undefined
+        ? computeClassPricing(
+            { baseInr: p.carBaseInr, gstMode: normalizeGstMode(p.carGstMode ?? 'INCL_GST') },
+            'Car/Auto per-cylinder rate'
+          )
+        : null;
+    if (carStructuredCheck && !carStructuredCheck.ok) {
+      return errorResponse(carStructuredCheck.error, 400, 'INVALID_PRICE_RANGE');
+    }
+
+    const truckStructuredCheck =
+      p.truckBaseInr !== undefined
+        ? computeClassPricing(
+            { baseInr: p.truckBaseInr, gstMode: normalizeGstMode(p.truckGstMode ?? 'INCL_GST') },
+            'Truck per-cylinder rate'
+          )
+        : null;
+    if (truckStructuredCheck && !truckStructuredCheck.ok) {
+      return errorResponse(truckStructuredCheck.error, 400, 'INVALID_PRICE_RANGE');
+    }
+
+    const busStructuredCheck =
+      p.busBaseInr !== undefined
+        ? computeClassPricing(
+            { baseInr: p.busBaseInr, gstMode: normalizeGstMode(p.busGstMode ?? 'INCL_GST') },
+            'Bus per-cylinder rate'
+          )
+        : null;
+    if (busStructuredCheck && !busStructuredCheck.ok) {
+      return errorResponse(busStructuredCheck.error, 400, 'INVALID_PRICE_RANGE');
+    }
+
+    const nextVisibility = p.priceVisibility ?? current.price_visibility ?? 'ON_REQUEST';
+    const nextDisplayMode = p.priceDisplayMode ?? current.price_display_mode ?? 'ROUNDED_100';
+    const nextCarBase = carStructuredCheck ? carStructuredCheck.value.baseInr : current.car_base_inr;
+    const nextCarGstMode = carStructuredCheck ? carStructuredCheck.value.gstMode : current.car_gst_mode ?? 'UNCONFIRMED';
+    const nextCarExact = carStructuredCheck ? carStructuredCheck.value.exactTotalInr : current.car_exact_total_inr;
+    const nextTruckBase = truckStructuredCheck ? truckStructuredCheck.value.baseInr : current.truck_base_inr;
+    const nextTruckGstMode = truckStructuredCheck ? truckStructuredCheck.value.gstMode : current.truck_gst_mode ?? 'UNCONFIRMED';
+    const nextTruckExact = truckStructuredCheck ? truckStructuredCheck.value.exactTotalInr : current.truck_exact_total_inr;
+    const nextBusBase = busStructuredCheck ? busStructuredCheck.value.baseInr : current.bus_base_inr;
+    const nextBusGstMode = busStructuredCheck ? busStructuredCheck.value.gstMode : current.bus_gst_mode ?? 'UNCONFIRMED';
+    const nextBusExact = busStructuredCheck ? busStructuredCheck.value.exactTotalInr : current.bus_exact_total_inr;
+
+    const syncedCarTariff = p.carStationTariffInr ?? nextCarExact ?? null;
+    const syncedTruckTariff =
+      p.truckStationTariffPerCylInr !== undefined ? p.truckStationTariffPerCylInr : nextTruckExact ?? null;
+    const syncedLegacyMode =
+      p.priceVisibility !== undefined ? (nextVisibility === 'CONFIRMED' ? 'FIXED' : 'CALL_FOR_PRICE') : null;
+    const nextFeeRefundPolicy =
+      p.feeRefundPolicy !== undefined ? p.feeRefundPolicy : current.fee_refund_policy ?? null;
+
     await db.batch([
       db
         .prepare(
@@ -786,15 +1089,41 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
                default_car_platform_fee_inr = COALESCE(?, default_car_platform_fee_inr),
                default_truck_flat_platform_fee_inr = COALESCE(?, default_truck_flat_platform_fee_inr),
                is_sponsored = COALESCE(?, is_sponsored),
+               price_visibility = ?,
+               price_display_mode = ?,
+               car_base_inr = ?,
+               car_gst_mode = ?,
+               car_exact_total_inr = ?,
+               truck_base_inr = ?,
+               truck_gst_mode = ?,
+               truck_exact_total_inr = ?,
+               bus_base_inr = ?,
+               bus_gst_mode = ?,
+               bus_exact_total_inr = ?,
+               pricing_display_mode = COALESCE(?, pricing_display_mode),
+               fee_refund_policy = ?,
                updated_at = datetime('now')
            WHERE id = ?`
         )
         .bind(
-          p.carStationTariffInr ?? null,
-          p.truckStationTariffPerCylInr !== undefined ? p.truckStationTariffPerCylInr : null,
+          syncedCarTariff,
+          syncedTruckTariff,
           p.defaultCarPlatformFeeInr ?? null,
           p.defaultTruckFlatPlatformFeeInr ?? null,
           p.isSponsored !== undefined ? (p.isSponsored ? 1 : 0) : null,
+          nextVisibility,
+          nextDisplayMode,
+          nextCarBase,
+          nextCarGstMode,
+          nextCarExact,
+          nextTruckBase,
+          nextTruckGstMode,
+          nextTruckExact,
+          nextBusBase,
+          nextBusGstMode,
+          nextBusExact,
+          syncedLegacyMode,
+          nextFeeRefundPolicy,
           p.stationId
         ),
       prepareAuditLogStatement(db, {
@@ -806,25 +1135,74 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
         before: {
           carStationTariffInr: current.car_station_tariff_inr,
           truckStationTariffPerCylInr: current.truck_station_tariff_per_cyl_inr,
+          priceVisibility: current.price_visibility,
+          carExactTotalInr: current.car_exact_total_inr,
           defaultCarPlatformFeeInr: current.default_car_platform_fee_inr,
           defaultTruckFlatPlatformFeeInr: current.default_truck_flat_platform_fee_inr,
+          feeRefundPolicy: current.fee_refund_policy ?? null,
           isSponsored: current.is_sponsored,
         },
         after: {
-          carStationTariffInr: p.carStationTariffInr ?? current.car_station_tariff_inr,
-          truckStationTariffPerCylInr:
-            p.truckStationTariffPerCylInr !== undefined
-              ? p.truckStationTariffPerCylInr
-              : current.truck_station_tariff_per_cyl_inr,
+          carStationTariffInr: syncedCarTariff ?? current.car_station_tariff_inr,
+          truckStationTariffPerCylInr: syncedTruckTariff ?? current.truck_station_tariff_per_cyl_inr,
+          priceVisibility: nextVisibility,
+          priceDisplayMode: nextDisplayMode,
+          carExactTotalInr: nextCarExact,
+          truckExactTotalInr: nextTruckExact,
+          busExactTotalInr: nextBusExact,
           defaultCarPlatformFeeInr: p.defaultCarPlatformFeeInr ?? current.default_car_platform_fee_inr,
           defaultTruckFlatPlatformFeeInr:
             p.defaultTruckFlatPlatformFeeInr ?? current.default_truck_flat_platform_fee_inr,
+          feeRefundPolicy: nextFeeRefundPolicy,
           isSponsored: p.isSponsored !== undefined ? (p.isSponsored ? 1 : 0) : current.is_sponsored,
         },
         ipAddress,
       }),
     ]);
     return jsonResponse({ updated: true, stationId: p.stationId });
+  }
+
+  if (p.action === 'SEED_HOURLY_QUOTAS') {
+    const hourlyRows = buildHourlyQuotaSeeds(Boolean(current.supports_heavy_trucks_buses));
+    await db.batch([
+      ...hourlyRows.map((hr) =>
+        db
+          .prepare(
+            `INSERT INTO station_weekday_quotas (
+              station_id, day_of_week, slot_code, slot_start_time, slot_end_time,
+              vehicle_class, max_vehicles, max_cylinders, is_enabled, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, datetime('now'))
+            ON CONFLICT(station_id, day_of_week, slot_code) DO UPDATE SET
+              slot_start_time = excluded.slot_start_time,
+              slot_end_time = excluded.slot_end_time,
+              vehicle_class = excluded.vehicle_class,
+              max_vehicles = excluded.max_vehicles,
+              max_cylinders = excluded.max_cylinders,
+              is_enabled = 1,
+              updated_at = datetime('now')`
+          )
+          .bind(
+            p.stationId,
+            hr.dayOfWeek,
+            hr.slotCode,
+            hr.slotStartTime,
+            hr.slotEndTime,
+            hr.vehicleScope === 'ALL_VEHICLES' ? 'ANY' : 'CAR',
+            hr.maxVehicles,
+            hr.maxCylinders
+          )
+      ),
+      prepareAuditLogStatement(db, {
+        actorType: 'ADMIN',
+        actorId: String(auth.staff.id),
+        actionName: 'STATION_HOURLY_QUOTAS_SEEDED',
+        entityTable: 'station_weekday_quotas',
+        entityId: p.stationId,
+        after: { stationId: p.stationId, quotasSeeded: hourlyRows.length },
+        ipAddress,
+      }),
+    ]);
+    return jsonResponse({ updated: true, stationId: p.stationId, quotasSaved: hourlyRows.length });
   }
 
   if (p.action === 'UPSERT_QUOTAS' && p.quotas?.length) {

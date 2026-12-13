@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { localeHref } from '../../lib/i18n';
 import { todayInIndia } from '../../lib/expiry';
+import {
+  deriveDefaultReportingSlotTime,
+  formatArrivalNote,
+  getAllowedReportingHoursForQuota,
+} from '../../lib/reporting-slots';
 import type { PublicStationItem } from '../../lib/stations-public';
 
 interface Props {
@@ -19,12 +24,15 @@ interface Slot {
   isAvailable: boolean;
   remainingVehicles: number;
   remainingCylinders: number;
+  reportingHours?: string[];
+  defaultReportingSlotTime?: string;
 }
 
 interface PlatformMeta {
   r2UploadAvailable?: boolean;
   pendingSlotExpiryMinutes?: number;
   truckNoshowStationShareInr?: number;
+  feeRefundPolicy?: 'FREE_12H_CANCEL' | 'NON_REFUNDABLE_NO_SHOW';
   gstEnabled?: boolean;
   gstRateBps?: number;
   carFeeLabelEn?: string;
@@ -60,6 +68,7 @@ export default function BookingBottomSheet({
   const [ownerName, setOwnerName] = useState('');
   const [mobile, setMobile] = useState('');
   const [slotCode, setSlotCode] = useState('');
+  const [reportingSlotTime, setReportingSlotTime] = useState('');
   const [slots, setSlots] = useState<Slot[]>([]);
   const [platformMeta, setPlatformMeta] = useState<PlatformMeta | null>(null);
   const [loadingSlots, setLoadingSlots] = useState(false);
@@ -174,6 +183,36 @@ export default function BookingBottomSheet({
     setSlotCode((prev) => (availableSlots.some((s) => s.slotCode === prev) ? prev : availableSlots[0]?.slotCode || ''));
   }, [availableSlots]);
 
+  const selectedSlotObj = availableSlots.find((s) => s.slotCode === slotCode) || null;
+  const reportingHourOptions = useMemo(() => {
+    if (!selectedSlotObj) return [];
+    if (Array.isArray(selectedSlotObj.reportingHours) && selectedSlotObj.reportingHours.length > 0) {
+      return selectedSlotObj.reportingHours;
+    }
+    return getAllowedReportingHoursForQuota(
+      selectedSlotObj.slotStartTime,
+      selectedSlotObj.slotEndTime,
+      selectedSlotObj.slotCode
+    );
+  }, [selectedSlotObj]);
+
+  useEffect(() => {
+    const defaultHr =
+      selectedSlotObj?.defaultReportingSlotTime ||
+      reportingHourOptions[0] ||
+      deriveDefaultReportingSlotTime(selectedSlotObj?.slotCode, selectedSlotObj?.slotStartTime);
+    setReportingSlotTime((prev) => (prev && reportingHourOptions.includes(prev) ? prev : defaultHr));
+  }, [selectedSlotObj, reportingHourOptions]);
+
+  const activeReportingHour =
+    reportingSlotTime ||
+    reportingHourOptions[0] ||
+    deriveDefaultReportingSlotTime(selectedSlotObj?.slotCode, selectedSlotObj?.slotStartTime);
+  const effectiveRefundPolicy =
+    platformMeta?.feeRefundPolicy ||
+    station.feeRefundPolicy ||
+    'FREE_12H_CANCEL';
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError('');
@@ -211,6 +250,7 @@ export default function BookingBottomSheet({
           stationId: station.id,
           slotDate: date,
           slotCode,
+          reportingSlotTime: activeReportingHour,
           vehicleRegistration,
           vehicleClass,
           bookedCylinderCount: cylinders,
@@ -322,7 +362,12 @@ export default function BookingBottomSheet({
                     : `Slot Held (${confirmation.status}) — Pay Fee to Confirm`}
             </h3>
             <p><strong>{confirmation.bookingId}</strong></p>
-            <p>{confirmation.stationName} · {confirmation.slotDate} ({confirmation.slotTimeWindow})</p>
+            <p>{confirmation.stationName} · {confirmation.slotDate} ({confirmation.reportingSlotTime || confirmation.slotTimeWindow})</p>
+            {confirmation.arrivalNote && (
+              <p className="hsr-arrival-banner" style={{ fontSize: '0.8rem', color: '#065f46', background: '#ecfdf5', padding: '0.45rem 0.65rem', borderRadius: '8px', border: '1px solid #a7f3d0' }}>
+                {confirmation.arrivalNote}
+              </p>
+            )}
             <p>{hi ? 'वाहन:' : 'Vehicle:'} {confirmation.vehicleRegistration}</p>
             <div className="hsr-sheet-disclosure" style={{ textAlign: 'left' }}>
               <div>
@@ -335,14 +380,18 @@ export default function BookingBottomSheet({
                 {confirmation.platformFeeInr === 0
                   ? (hi
                       ? '₹0 ऑनलाइन शुल्क — स्लॉट से 12 घंटे पहले तक निःशुल्क रद्दीकरण; कोई नो-शो शुल्क कटौती नहीं।'
-                      : '₹0 HSR online fee — 12-hour free cancellation; no online no-show fee deduction applies.')
-                  : Number(confirmation.truckNoshowStationShareInr ?? 0) > 0
+                      : '₹0 HSR online fee — free cancellation & zero online deduction; station fee paid directly at gate.')
+                  : confirmation.feeRefundPolicy === 'NON_REFUNDABLE_NO_SHOW'
                     ? (hi
-                        ? `12 घंटे पहले निःशुल्क रद्दीकरण व स्टेशन त्रुटि पर 100% रिफंड (5–7 कार्यदिवस)। भारी ट्रक लेट नो-शो विभाजन: ₹${confirmation.truckNoshowStationShareInr}।`
-                        : `12-hour free cancellation & 100% refund on station fault (5–7 business days). Heavy-truck late no-show station split: ₹${confirmation.truckNoshowStationShareInr}.`)
-                    : (hi
-                        ? '12 घंटे पहले निःशुल्क रद्दीकरण व स्टेशन त्रुटि पर 100% रिफंड (5–7 कार्यदिवस)।'
-                        : '12-hour free cancellation & 100% refund on station fault (5–7 business days).')}
+                        ? 'ग्राहक नो-शो / लेट कैंसिलेशन पर ऑनलाइन पास शुल्क रिफंड नहीं होगा (स्टेशन की गलती पर 100% रिफंड लागू)।'
+                        : 'Platform convenience fee is non-refundable on no-show or late cancellation (100% refundable if station fault).')
+                    : Number(confirmation.truckNoshowStationShareInr ?? 0) > 0
+                      ? (hi
+                          ? `12 घंटे पहले निःशुल्क रद्दीकरण व स्टेशन त्रुटि पर 100% रिफंड (5–7 कार्यदिवस)। भारी ट्रक लेट नो-शो विभाजन: ₹${confirmation.truckNoshowStationShareInr}।`
+                          : `12-hour free cancellation & 100% refund on station fault (5–7 business days). Heavy-truck late no-show station split: ₹${confirmation.truckNoshowStationShareInr}.`)
+                      : (hi
+                          ? '12 घंटे पहले निःशुल्क रद्दीकरण व स्टेशन त्रुटि पर 100% रिफंड (5–7 कार्यदिवस)।'
+                          : '12-hour free cancellation & 100% refund on station fault (5–7 business days).')}
               </div>
             </div>
 
@@ -496,7 +545,25 @@ export default function BookingBottomSheet({
                   ))}
                 </select>
               </label>
+              <label htmlFor="bs-reporting-hour">{hi ? '1-घंटे का रिपोर्टिंग समय *' : '1-Hr Arrival Time *'}
+                <select
+                  id="bs-reporting-hour"
+                  required
+                  value={activeReportingHour}
+                  onChange={(e) => setReportingSlotTime(e.target.value)}
+                  disabled={loadingSlots || !slotCode}
+                >
+                  {reportingHourOptions.map((hr) => (
+                    <option key={hr} value={hr}>{hr}</option>
+                  ))}
+                </select>
+              </label>
             </div>
+            {slotCode && activeReportingHour && (
+              <p className="hsr-arrival-note" style={{ margin: '0 0 0.65rem', padding: '0.45rem 0.65rem', borderRadius: '8px', background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', fontSize: '0.78rem', fontWeight: 600 }}>
+                {formatArrivalNote(activeReportingHour, hi)}
+              </p>
+            )}
             <div className="hsr-booking-fees">
               <span>
                 {hi ? 'स्टेशन गेट पर देय:' : 'Paid at Station Gate:'}{' '}
@@ -522,15 +589,19 @@ export default function BookingBottomSheet({
               <div style={{ fontSize: '0.76rem', color: '#334155', lineHeight: 1.45 }}>
                 {slotPassFee === 0
                   ? (hi
-                      ? '₹0 HSR ऑनलाइन शुल्क — स्लॉट समय से 12 घंटे पहले तक निःशुल्क रद्दीकरण; कोई ऑनलाइन नो-शो कटौती नहीं। स्टेशन गेट पर टेस्टिंग शुल्क दें।'
-                      : '₹0 HSR platform fee — 12-hour free cancellation & no online no-show fee deduction. Pay station gate tariff directly at the station.')
-                  : dynamicNoshowPenalty > 0
+                      ? '₹0 HSR ऑनलाइन शुल्क — निःशुल्क ऑनलाइन बुकिंग व कोई नो-शो कटौती नहीं। स्टेशन गेट पर टेस्टिंग शुल्क दें।'
+                      : '₹0 HSR platform fee — free online reservation with zero online deduction. Pay station gate tariff directly at the station.')
+                  : effectiveRefundPolicy === 'NON_REFUNDABLE_NO_SHOW'
                     ? (hi
-                        ? `12 घंटे पहले तक निःशुल्क रद्दीकरण और स्टेशन रद्द होने पर 100% रिफंड (5–7 कार्यदिवस)। पेड भारी ट्रक लेट नो-शो स्टेशन विभाजन: ₹${dynamicNoshowPenalty}।`
-                        : `12-hour free cancellation & reciprocal 100% refund on station fault (5–7 business days). Paid heavy-truck late no-show station split: ₹${dynamicNoshowPenalty}.`)
-                    : (hi
-                        ? '12 घंटे पहले तक निःशुल्क रद्दीकरण और स्टेशन रद्द होने पर 100% रिफंड (5–7 कार्यदिवस)।'
-                        : '12-hour free cancellation & reciprocal 100% refund on station fault (5–7 business days).')}
+                        ? 'पेड ऑनलाइन स्लॉट पास ग्राहक नो-शो या देर से रद्द करने पर नॉन-रिफंडेबल है (स्टेशन की गलती पर 100% रिफंड लागू रहेगा)।'
+                        : 'Platform pass fee is non-refundable on customer no-show or late cancellation (100% refundable if station fault or cancellation).')
+                    : dynamicNoshowPenalty > 0
+                      ? (hi
+                          ? `12 घंटे पहले तक निःशुल्क रद्दीकरण और स्टेशन रद्द होने पर 100% रिफंड (5–7 कार्यदिवस)। पेड भारी ट्रक लेट नो-शो स्टेशन विभाजन: ₹${dynamicNoshowPenalty}।`
+                          : `12-hour free cancellation & reciprocal 100% refund on station fault (5–7 business days). Paid heavy-truck late no-show station split: ₹${dynamicNoshowPenalty}.`)
+                      : (hi
+                          ? '12 घंटे पहले तक निःशुल्क रद्दीकरण और स्टेशन रद्द होने पर 100% रिफंड (5–7 कार्यदिवस)।'
+                          : '12-hour free cancellation & reciprocal 100% refund on station fault (5–7 business days).')}
                 <div style={{ marginTop: '0.3rem', color: '#475569' }}>
                   {hi ? 'शिकायत अधिकारी:' : 'Grievance Officer:'} {grievanceName} ({grievanceEmail}, {grievancePhone})
                 </div>

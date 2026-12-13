@@ -1,6 +1,6 @@
 # Current Status
 
-Updated: 2026-12-07
+Updated: 2026-12-13
 
 ## Marketplace V2
 
@@ -48,3 +48,20 @@ Updated: 2026-12-07
   - **Local branch**: verified after final edit via `verify-d1-migrations.mjs`, `vitest`, `typecheck`, `lint`, `build`, `wrangler deploy --dry-run`, and Playwright E2E.
   - **Cloud CI (GitHub Actions)**: pending PR/push on branch.
   - **Production readiness**: pending owner-configured Worker secrets (`SESSION_SECRET`, WhatsApp credentials) and explicit owner approval for remote D1 migrations and `main` deployment.
+
+## Phase B — Milestone B1 (Structured Pricing/GST, Mandatory 1-Hour Slots, Rural UX & Core D1 CRM — Complete on Feature Branch)
+- **Branch**: `feat/phase-b1-pricing-slots-crm` (off merged `main`, with `hsr-primary` remaining `DRAFT`).
+- **PR #4 Codex Follow-ups**:
+  - `src/pages/api/admin/evidence.ts`: Serves marketplace `station_payment_evidence` screenshots for `sb_...` bookings with `assertStationAccess(...)` scoping while preserving legacy `bookings`/`payment_evidence`.
+  - `src/components/booking/InlineBooking.tsx`: Removed redundant Step 2 `"Choose Testing Station & Slot in Step 4"` prompt box.
+- **Structured Pricing, GST & Partner Moderation (`0031_phase_b1_pricing_slots_and_crm.sql`)**:
+  - Per-class structured pricing (`car_base_inr`/`car_gst_mode`/`car_exact_total_inr`, `truck_*`, `bus_*`), `price_visibility` (`CONFIRMED` | `INDICATIVE` | `ON_REQUEST`), and `price_display_mode` (`ROUNDED_100` | `EXACT`) with `1000..5000` validation and automatic 18% GST calculation (`EXCL_GST` -> `Math.round(base * 1.18)`).
+  - WCAG AA confidence badges (`✓ Confirmed Price`, `~ Indicative Estimate`, `Confirm on Call`), 1-line price display on closed cards (switching when `Truck / Bus` toggled), full 3-row Car/Truck/Bus + GST breakdown in `More Details` drawer & `/stations/<slug>/`.
+  - Partner **"Request Price Update"** workflow (`POST /api/partner/schedule/` -> `station_price_change_requests`) + 1-tap Admin Approve/Reject (`PATCH /api/admin/stations/`) logged atomically in `audit_logs`, plus updated Driver price report (`₹1,000–₹5,000`, `Car / Truck / Bus`).
+- **Mandatory 1-Hour Reporting Slots, Check-In & Fee Policy**:
+  - Mandatory 1-hour reporting slots (`09:00 AM`–`03:00 PM`, `HR_0900`–`HR_1500` seeders) persisted in `station_bookings.reporting_slot_time` with arrival grace notice across `BookingBottomSheet.tsx` and `/book/[station]/`.
+  - Check-In (`ARRIVED` -> `CHECKED_IN` + `checked_in_at`) and `NO_SHOW` actions added in `/partner/` & `/admin/reception/`, working cleanly on ₹0 bookings.
+  - Platform fee stays ₹0 by default; `fee_refund_policy` toggle (`FREE_12H_CANCEL` | `NON_REFUNDABLE_NO_SHOW`) dynamically updates checkout disclosures while preserving Owner `STATION_FAULT_REFUND` override capability (`PAID` -> `REFUND_PENDING`).
+- **Rural-First UX, iOS Safari Hygiene & Core D1 CRM**:
+  - Hero CTA honestly labeled `"Find Hydrotesting Centre"` scrolling smoothly to `#station-finder`; visible mobile top-bar search outside drawer in `SiteHeader.astro`; 3 cascading controls directly under GPS (`State` -> filtered `District / Town` -> `Vehicle` toggle); `Directions` buttons strictly for non-null verified coords; `16px` input font-size, `100dvh`, and `env(safe-area-inset-bottom)`.
+  - D1 tables `station_outbound_events`, `enquiries`, append-only `consent_records` (`BEFORE UPDATE`/`DELETE` abort triggers), and `erasure_suppressions`; ref-tagged `HSR-DDMon-XXX` WhatsApp enquiry messages (`sendBeacon` outbound tracking); `/admin/enquiries/` CRM pipeline + Station Demand Leaderboard + DPDP Mobile Erasure; fail-soft redacted Admin alert emails; optional Cloudflare Turnstile verification (`TURNSTILE_SECRET_KEY`/`PUBLIC_TURNSTILE_SITE_KEY`); `observability.issues.enabled = true`.

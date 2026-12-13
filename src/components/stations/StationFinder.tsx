@@ -16,8 +16,14 @@ import {
   Truck,
   X,
 } from 'lucide-react';
+import { buildStationWhatsAppEnquiryMessage, generateEnquiryRefCode } from '../../lib/crm-refs';
+import {
+  resolveStationPricingSummary,
+  validateCylinderRateRange,
+} from '../../lib/station-pricing';
 import {
   DEFAULT_TILE_CONFIG,
+  formatAreaDistrictLabel,
   formatDeduplicatedAddress,
   type StationTileConfig,
 } from '../../lib/stations-shared';
@@ -48,20 +54,6 @@ interface Props {
 }
 
 const SERVER_PAGE_SIZE = 30;
-
-const TOWN_PILLS = [
-  { value: '', labelEn: 'All NCR', labelHi: 'सभी NCR' },
-  { value: 'delhi', labelEn: 'Delhi', labelHi: 'दिल्ली' },
-  { value: 'gurugram', labelEn: 'Gurugram', labelHi: 'गुरुग्राम' },
-  { value: 'manesar', labelEn: 'Manesar', labelHi: 'मानेसर' },
-  { value: 'dharuhera', labelEn: 'Dharuhera', labelHi: 'धारूहेड़ा' },
-  { value: 'rewari', labelEn: 'Rewari', labelHi: 'रेवाड़ी' },
-  { value: 'bawal', labelEn: 'Bawal', labelHi: 'बावल' },
-  { value: 'faridabad', labelEn: 'Faridabad', labelHi: 'फरीदाबाद' },
-  { value: 'palwal', labelEn: 'Palwal', labelHi: 'पलवल' },
-  { value: 'neemrana', labelEn: 'Neemrana', labelHi: 'नीमराना' },
-] as const;
-
 const HIGHWAY_CORRIDORS = [
   {
     id: 'nh48-delhi-jaipur',
@@ -144,9 +136,10 @@ export function filterStationList(
   return stations.filter((st) => {
     const stState = (st.state || 'Haryana').trim().toLowerCase();
     const stDistrict = (st.district || '').trim().toLowerCase();
+    const stCity = (st.cityOrHub || '').trim().toLowerCase();
     const matchSearch = tokens.length === 0 || tokens.every((tok) => st.searchText.includes(tok));
     const matchState = !s || stState === s;
-    const matchDistrict = !d || stDistrict === d;
+    const matchDistrict = !d || stDistrict === d || stCity === d;
     const matchArea = !a || st.searchText.includes(a);
     const matchCorridor =
       !corridor ||
@@ -171,11 +164,12 @@ function mapApiStationToPublicItem(
     raw.peso_approval_no && raw.peso_approval_no !== 'PENDING_VERIFICATION'
       ? String(raw.peso_approval_no)
       : null;
-  const lat = raw.lat != null ? Number(raw.lat) : null;
-  const lng = raw.lng != null ? Number(raw.lng) : null;
-  const googleMapsUrl =
-    raw.google_maps_url ||
+  const lat = raw.lat != null && !Number.isNaN(Number(raw.lat)) ? Number(raw.lat) : null;
+  const lng = raw.lng != null && !Number.isNaN(Number(raw.lng)) ? Number(raw.lng) : null;
+  const directionsUrl =
+    raw.directions_url ||
     (lat != null && lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}` : null);
+  const googleMapsUrl = raw.google_maps_url || directionsUrl;
   const reviewCount = Number(raw.review_count ?? 0);
   const avgRating = reviewCount > 0 && raw.avg_rating != null ? Number(raw.avg_rating) : null;
   const pricingDisplayMode = raw.pricing_display_mode === 'CALL_FOR_PRICE' ? 'CALL_FOR_PRICE' : 'FIXED';
@@ -183,6 +177,24 @@ function mapApiStationToPublicItem(
     pricingDisplayMode === 'FIXED' && raw.car_price_inr != null ? Number(raw.car_price_inr) : null;
   const truckTariffPerCylInr =
     pricingDisplayMode === 'FIXED' && raw.truck_price_inr != null ? Number(raw.truck_price_inr) : null;
+  const pricingSummary =
+    raw.pricing_summary ||
+    resolveStationPricingSummary({
+      priceVisibility: raw.price_visibility,
+      priceDisplayMode: raw.price_display_mode,
+      carBaseInr: raw.car_base_inr != null ? Number(raw.car_base_inr) : null,
+      carGstMode: raw.car_gst_mode,
+      carExactTotalInr: raw.car_exact_total_inr != null ? Number(raw.car_exact_total_inr) : null,
+      truckBaseInr: raw.truck_base_inr != null ? Number(raw.truck_base_inr) : null,
+      truckGstMode: raw.truck_gst_mode,
+      truckExactTotalInr: raw.truck_exact_total_inr != null ? Number(raw.truck_exact_total_inr) : null,
+      busBaseInr: raw.bus_base_inr != null ? Number(raw.bus_base_inr) : null,
+      busGstMode: raw.bus_gst_mode,
+      busExactTotalInr: raw.bus_exact_total_inr != null ? Number(raw.bus_exact_total_inr) : null,
+      legacyCarTariffInr: carTariffInr,
+      legacyTruckTariffInr: truckTariffPerCylInr,
+      legacyPricingDisplayMode: pricingDisplayMode,
+    });
 
   return {
     id: String(raw.id),
@@ -201,6 +213,7 @@ function mapApiStationToPublicItem(
     latitude: lat,
     longitude: lng,
     googleMapsUrl,
+    directionsUrl,
     contactPhone: raw.contact_phone_e164 || null,
     whatsappPhone: raw.whatsapp_phone_e164 || null,
     supportsCars: Number(raw.accepts_maruti_eeco ?? 1) === 1,
@@ -209,6 +222,19 @@ function mapApiStationToPublicItem(
     carTariffInr,
     truckTariffPerCylInr,
     pricingDisplayMode,
+    priceVisibility: pricingSummary.priceVisibility,
+    priceDisplayMode: pricingSummary.priceDisplayMode,
+    carBaseInr: pricingSummary.classes.CAR.baseInr,
+    carGstMode: pricingSummary.classes.CAR.gstMode,
+    carExactTotalInr: pricingSummary.classes.CAR.exactTotalInr,
+    truckBaseInr: pricingSummary.classes.TRUCK.baseInr,
+    truckGstMode: pricingSummary.classes.TRUCK.gstMode,
+    truckExactTotalInr: pricingSummary.classes.TRUCK.exactTotalInr,
+    busBaseInr: pricingSummary.classes.BUS.baseInr,
+    busGstMode: pricingSummary.classes.BUS.gstMode,
+    busExactTotalInr: pricingSummary.classes.BUS.exactTotalInr,
+    pricingSummary,
+    feeRefundPolicy: raw.fee_refund_policy || null,
     carPlatformFeeInr: Number(raw.car_platform_fee_inr ?? 0),
     truckPlatformFeeInr: Number(raw.truck_platform_fee_inr ?? 0),
     isSponsored: Number(raw.is_sponsored ?? 0) === 1,
@@ -303,7 +329,29 @@ export default function StationFinder({
   const [bookableOnly, setBookableOnly] = useState<boolean>(false);
 
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'locating' | 'active'>('idle');
+  const [gpsNotice, setGpsNotice] = useState<string>('');
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number; label: string } | null>(null);
+  const [waRefByStation, setWaRefByStation] = useState<Record<string, string>>({});
+
+  const availableStates = useMemo(() => {
+    const preferred = ['Haryana', 'Delhi', 'Rajasthan'];
+    const found = new Set(stations.map((s) => (s.state || 'Haryana').trim()).filter(Boolean));
+    const extras = Array.from(found).filter((st) => !preferred.includes(st)).sort((a, b) => a.localeCompare(b));
+    return [...preferred.filter((st) => found.has(st) || st === 'Haryana' || st === 'Delhi' || st === 'Rajasthan'), ...extras];
+  }, [stations]);
+
+  const availableDistrictOptions = useMemo(() => {
+    const set = new Set<string>();
+    stations.forEach((st) => {
+      const stState = (st.state || 'Haryana').trim().toLowerCase();
+      if (selectedState && stState !== selectedState.trim().toLowerCase()) return;
+      if (st.district) set.add(st.district.trim());
+      if (st.cityOrHub && st.cityOrHub.trim().toLowerCase() !== st.district.trim().toLowerCase()) {
+        set.add(st.cityOrHub.trim());
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [stations, selectedState]);
 
   const [hasServerSync, setHasServerSync] = useState<boolean>(false);
   const [serverLoading, setServerLoading] = useState<boolean>(false);
@@ -567,10 +615,13 @@ export default function StationFinder({
 
   const handleUseMyLocation = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      alert(hi ? 'इस ब्राउज़र में GPS उपलब्ध नहीं है।' : 'GPS location is unavailable in this browser.');
+      setGpsNotice(
+        hi ? 'लोकेशन बंद है — नीचे राज्य और ज़िला चुनें।' : 'Location off — pick your State & District below.'
+      );
       return;
     }
     setGpsStatus('locating');
+    setGpsNotice('');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setGpsCoords({
@@ -579,23 +630,62 @@ export default function StationFinder({
           label: hi ? 'आपकी GPS लोकेशन' : 'your GPS Location',
         });
         setGpsStatus('active');
+        setGpsNotice('');
         setShowAllCards(false);
         if (enableServerPagination) setHasServerSync(true);
       },
       () => {
         setGpsStatus('idle');
-        alert(
-          hi
-            ? 'लोकेशन अनुमति नहीं मिली। शहर के अनुसार केंद्र दिखाए जा रहे हैं।'
-            : 'Location access denied. Showing stations by selected town.'
+        setGpsNotice(
+          hi ? 'लोकेशन बंद है — नीचे राज्य और ज़िला चुनें।' : 'Location off — pick your State & District below.'
         );
       },
       { enableHighAccuracy: true, timeout: 8000 }
     );
   };
 
+  const trackOutboundClick = (
+    stationId: string,
+    channel: 'WHATSAPP' | 'CALL' | 'DIRECTIONS' | 'BOOK_NOW',
+    refCode: string
+  ) => {
+    if (typeof window === 'undefined') return;
+    try {
+      const payload = JSON.stringify({
+        refCode,
+        stationId,
+        channel,
+        vehicleFilter: selectedVehicle,
+        pagePath: window.location.pathname,
+      });
+      if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+        navigator.sendBeacon('/api/public/track-outbound/', new Blob([payload], { type: 'application/json' }));
+      } else {
+        fetch('/api/public/track-outbound/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: payload,
+          keepalive: true,
+        }).catch(() => {});
+      }
+    } catch {
+      // Non-blocking telemetry
+    }
+  };
+
   const handlePriceReportSubmit = async (e: React.SyntheticEvent<HTMLFormElement>, st: PublicStationItem) => {
     e.preventDefault();
+    const priceNum = Math.round(Number(priceReportPrice));
+    const check = validateCylinderRateRange(priceNum, hi ? 'प्रति सिलेंडर दर' : 'Per-cylinder final amount');
+    if (!check.ok) {
+      setPriceReportFeedback((prev) => ({
+        ...prev,
+        [st.id]: hi
+          ? 'प्रति सिलेंडर अंतिम शुल्क ₹1,000 से ₹5,000 के बीच दर्ज करें (सामान्य NCR दर: ₹1,500–₹3,500)।'
+          : check.error,
+      }));
+      return;
+    }
     try {
       const res = await fetch('/api/public/station-price-report/', {
         method: 'POST',
@@ -603,7 +693,7 @@ export default function StationFinder({
         body: JSON.stringify({
           stationId: st.id,
           vehicleClass: priceReportVehicle,
-          reportedPriceInr: Number(priceReportPrice),
+          reportedPriceInr: priceNum,
           includesPlateCert: true,
           reporterNote: priceReportNote,
         }),
@@ -612,8 +702,10 @@ export default function StationFinder({
       if (!res.ok) throw new Error((json as any)?.error?.message || 'Price report could not be submitted');
       setPriceReportFeedback((prev) => ({
         ...prev,
-        [st.id]: hi ? 'दर रिपोर्ट समीक्षा के लिए भेज दी गई।' : 'Price report submitted for review.',
+        [st.id]: hi ? 'दर रिपोर्ट समीक्षा के लिए भेज दी गई।' : 'Price report submitted for Admin moderation.',
       }));
+      setPriceReportPrice('');
+      setPriceReportNote('');
       setPriceReportOpenId(null);
     } catch (err) {
       setPriceReportFeedback((prev) => ({
@@ -645,6 +737,9 @@ export default function StationFinder({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           areaTown,
+          stationId: st.id,
+          source: 'WEB_CALLBACK',
+          sourcePath: typeof window !== 'undefined' ? window.location.pathname : '/',
           vehicleType: assistVehicle,
           whatsappMobile: assistPhone.trim(),
           consentGiven: true,
@@ -736,7 +831,7 @@ export default function StationFinder({
           : 'amber';
     const trustLabel =
       trustState === 'green'
-        ? '✓ Govt Approved'
+        ? '✓ PESO Approved'
         : trustState === 'amber'
           ? hi
             ? 'नवीनीकरण जांचें'
@@ -745,23 +840,54 @@ export default function StationFinder({
             ? 'लाइसेंस सत्यापित करें'
             : 'Verify Licence';
 
-    const priceDisplay = st.approvedPriceReport
-      ? `₹${st.approvedPriceReport.reportedPriceInr}${hi ? ' (सत्यापित)' : ' · Verified'}`
-      : selectedVehicle === 'TRUCK' && st.truckTariffPerCylInr != null
-        ? `₹${st.truckTariffPerCylInr}/cyl`
-        : st.carTariffInr != null && st.carTariffInr > 0
-          ? `₹${st.carTariffInr}/visit`
-          : st.carPriceInrMin != null && st.carPriceInrMax != null
-            ? st.carPriceInrMax > st.carPriceInrMin
-              ? `₹${st.carPriceInrMin}–₹${st.carPriceInrMax}`
-              : `₹${st.carPriceInrMin}`
-            : hi
-              ? 'कॉल पर दर'
-              : 'Call for Price';
+    const summary =
+      st.pricingSummary ||
+      resolveStationPricingSummary(
+        {
+          priceVisibility: st.priceVisibility,
+          priceDisplayMode: st.priceDisplayMode,
+          carBaseInr: st.carBaseInr,
+          carGstMode: st.carGstMode,
+          carExactTotalInr: st.carExactTotalInr,
+          truckBaseInr: st.truckBaseInr,
+          truckGstMode: st.truckGstMode,
+          truckExactTotalInr: st.truckExactTotalInr,
+          busBaseInr: st.busBaseInr,
+          busGstMode: st.busGstMode,
+          busExactTotalInr: st.busExactTotalInr,
+          legacyCarTariffInr: st.carTariffInr,
+          legacyTruckTariffInr: st.truckTariffPerCylInr,
+          legacyPricingDisplayMode: st.pricingDisplayMode,
+        },
+        hi
+      );
 
-    const prefilledWaText = `Hi, I found ${st.name} (${st.cityOrHub || st.district}) on HSR${
-      st.pesoLicense ? ` (Form GCT: ${st.pesoLicense})` : ''
-    }. I need CNG cylinder hydrotesting for my ${selectedCylinders >= 4 || selectedVehicle === 'TRUCK' ? 'Truck/Bus' : 'Car/Auto'}.`;
+    const activeClassPrice =
+      selectedVehicle === 'TRUCK' ? summary.classes.TRUCK : summary.classes.CAR;
+
+    const priceDisplay =
+      st.approvedPriceReport && summary.priceVisibility !== 'CONFIRMED'
+        ? `₹${st.approvedPriceReport.reportedPriceInr}/cyl${hi ? ' (सत्यापित)' : ' · Verified Report'}`
+        : activeClassPrice.detailLabel;
+
+    const areaDistrictLabel = formatAreaDistrictLabel(st.cityOrHub, st.district, st.state);
+    const waRefCode = waRefByStation[st.id] || generateEnquiryRefCode();
+    const directionsUrl =
+      st.directionsUrl ||
+      (st.latitude != null && st.longitude != null
+        ? `https://www.google.com/maps/dir/?api=1&destination=${st.latitude},${st.longitude}`
+        : null);
+
+    const prefilledWaText = st.canBookOnline
+      ? `Hi, I would like to book CNG hydrotesting at ${st.name} (${areaDistrictLabel}${st.pesoLicense ? `, Form GCT ${st.pesoLicense}` : ''}) for my ${selectedCylinders >= 4 || selectedVehicle === 'TRUCK' ? 'Truck/Bus' : 'Car/Auto'}.\n— Ref: ${waRefCode}\nHSR CNG Testing Network`
+      : buildStationWhatsAppEnquiryMessage({
+          stationName: st.name,
+          townOrArea: areaDistrictLabel,
+          pesoLicenseNo: st.pesoLicense,
+          vehicleLabel: selectedVehicle === 'TRUCK' ? 'Truck/Bus' : 'Car/Auto',
+          refCode: waRefCode,
+          hindi: hi,
+        });
     const cleanAddress = formatDeduplicatedAddress(st.addressLine, st.district, st.state, st.pincode);
 
     return {
@@ -776,7 +902,12 @@ export default function StationFinder({
       vehicleTag,
       trustState,
       trustLabel,
+      summary,
+      activeClassPrice,
       priceDisplay,
+      areaDistrictLabel,
+      waRefCode,
+      directionsUrl,
       prefilledWaText,
       cleanAddress,
     };
@@ -819,6 +950,48 @@ export default function StationFinder({
         {st.operationalAlert && (
           <p className="hsr-operational-alert">{st.operationalAlert}</p>
         )}
+
+        <div className="hsr-drawer-price-card">
+          <div className="hsr-drawer-price-head">
+            <strong>{hi ? 'गाड़ी के अनुसार हाइड्रोटेस्टिंग रेट (GST विवरण)' : 'Class Pricing & GST Breakdown'}</strong>
+            <span
+              className="hsr-confidence-badge"
+              style={{
+                backgroundColor: meta.summary.badge.bgColor,
+                color: meta.summary.badge.textColor,
+                borderColor: meta.summary.badge.borderColor,
+              }}
+            >
+              {hi ? meta.summary.badge.labelHi : meta.summary.badge.label}
+            </span>
+          </div>
+          <table className="hsr-drawer-price-table">
+            <thead>
+              <tr>
+                <th>{hi ? 'गाड़ी' : 'Class'}</th>
+                <th>{hi ? 'GST सहित दर' : 'Per Cylinder'}</th>
+                <th>{hi ? 'विवरण' : 'GST Info'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Car / Auto</strong></td>
+                <td><strong>{meta.summary.classes.CAR.primaryLabel}</strong></td>
+                <td>{meta.summary.classes.CAR.noteLabel}</td>
+              </tr>
+              <tr>
+                <td><strong>Truck</strong></td>
+                <td><strong>{meta.summary.classes.TRUCK.primaryLabel}</strong></td>
+                <td>{meta.summary.classes.TRUCK.noteLabel}</td>
+              </tr>
+              <tr>
+                <td><strong>Bus</strong></td>
+                <td><strong>{meta.summary.classes.BUS.primaryLabel}</strong></td>
+                <td>{meta.summary.classes.BUS.noteLabel}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
 
         <div className="hsr-decision-grid">
           <div className="hsr-meta-box">
@@ -874,15 +1047,36 @@ export default function StationFinder({
                 target="_blank"
                 rel="noreferrer"
                 className="hsr-btn-action"
+                onClick={() => {
+                  const ref = meta.waRefCode;
+                  setWaRefByStation((prev) => ({ ...prev, [st.id]: generateEnquiryRefCode() }));
+                  trackOutboundClick(st.id, 'WHATSAPP', ref);
+                }}
               >
                 <MessageCircle size={14} aria-hidden="true" />
                 <span>{meta.waLabel}</span>
               </a>
             )}
             {meta.hasOwnStationPhone && (
-              <a href={`tel:${meta.stationPhone}`} className="hsr-btn-action">
+              <a
+                href={`tel:${meta.stationPhone}`}
+                className="hsr-btn-action"
+                onClick={() => trackOutboundClick(st.id, 'CALL', meta.waRefCode)}
+              >
                 <Phone size={14} aria-hidden="true" />
                 <span>{meta.callLabel}</span>
+              </a>
+            )}
+            {meta.directionsUrl && (
+              <a
+                href={meta.directionsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="hsr-btn-action"
+                onClick={() => trackOutboundClick(st.id, 'DIRECTIONS', meta.waRefCode)}
+              >
+                <MapPin size={14} aria-hidden="true" />
+                <span>{hi ? 'रास्ता (Maps)' : 'Directions'}</span>
               </a>
             )}
           </div>
@@ -914,22 +1108,26 @@ export default function StationFinder({
 
         {priceReportOpenId === st.id && (
           <form className="hsr-price-report-form" onSubmit={(e) => handlePriceReportSubmit(e, st)}>
+            <label className="hsr-price-report-label" style={{ gridColumn: '1 / -1', fontSize: '0.78rem', fontWeight: 700 }}>
+              {hi
+                ? 'प्रति सिलेंडर अंतिम भुगतान की गई राशि (GST सहित) ₹ में (₹1,000–₹5,000)'
+                : 'Final amount paid per cylinder (with GST) in ₹'}
+            </label>
             <select
               aria-label={hi ? 'वाहन श्रेणी' : 'Vehicle class'}
               value={priceReportVehicle}
               onChange={(e) => setPriceReportVehicle(e.target.value)}
             >
-              <option value="CAR">Car</option>
-              <option value="AUTO">Auto</option>
-              <option value="LCV">LCV</option>
-              <option value="TRUCK_BUS">Truck / Bus</option>
+              <option value="CAR">Car / Auto</option>
+              <option value="TRUCK">Truck</option>
+              <option value="BUS">Bus</option>
             </select>
             <input
               type="number"
-              min={300}
-              max={15000}
+              min={1000}
+              max={5000}
               required
-              placeholder={hi ? 'दी गई दर ₹' : 'Reported price ₹'}
+              placeholder={hi ? '₹1,000–₹5,000' : '₹1,000–₹5,000'}
               value={priceReportPrice}
               onChange={(e) => setPriceReportPrice(e.target.value)}
             />
@@ -1112,22 +1310,65 @@ export default function StationFinder({
         </button>
       </div>
 
-      {/* SINGLE-ROW SCROLLABLE TOWN PILLS */}
-      <div className="hsr-town-pills-row" role="group" aria-label={hi ? 'शहर चुनें' : 'Select town'}>
-        {TOWN_PILLS.map((pill) => {
-          const active = selectedArea === pill.value && !selectedCorridor;
-          return (
+      {gpsNotice && (
+        <p className="hsr-gps-inline-notice" role="status">
+          {gpsNotice}
+        </p>
+      )}
+
+      {/* 3 CLEAN VISIBLE CONTROLS DIRECTLY BELOW GPS: STATE -> DISTRICT -> VEHICLE TOGGLE */}
+      <div className="hsr-rural-controls-bar" role="group" aria-label={hi ? 'राज्य, ज़िला और वाहन फ़िल्टर' : 'Location and vehicle filters'}>
+        <label className="hsr-rural-control" htmlFor={enableFilterIds ? 'hsr-state-select' : undefined}>
+          <span className="hsr-rural-label">{hi ? 'राज्य (State)' : 'State'}</span>
+          <select
+            id={enableFilterIds ? 'hsr-state-select' : undefined}
+            className="hsr-select"
+            value={selectedState}
+            onChange={(e) => applyFilters(searchQuery, e.target.value, '', '', selectedVehicle, '')}
+          >
+            <option value="">{hi ? 'सभी NCR' : 'All NCR'}</option>
+            {availableStates.map((stName) => (
+              <option key={stName} value={stName}>{stName}</option>
+            ))}
+          </select>
+        </label>
+
+        <label className="hsr-rural-control" htmlFor={enableFilterIds ? 'hsr-district-select' : undefined}>
+          <span className="hsr-rural-label">{hi ? 'ज़िला / शहर (District)' : 'District / Town'}</span>
+          <select
+            id={enableFilterIds ? 'hsr-district-select' : undefined}
+            className="hsr-select"
+            value={selectedDistrict}
+            onChange={(e) => applyFilters(searchQuery, selectedState, e.target.value, '', selectedVehicle, '')}
+          >
+            <option value="">{hi ? 'सभी शहर / ज़िले' : 'All Districts / Towns'}</option>
+            {availableDistrictOptions.map((dist) => (
+              <option key={dist} value={dist}>{dist}</option>
+            ))}
+          </select>
+        </label>
+
+        <div className="hsr-rural-control hsr-rural-vehicle-box">
+          <span className="hsr-rural-label">{hi ? 'वाहन (Vehicle)' : 'Vehicle'}</span>
+          <div className="hsr-vehicle-toggle" role="group" aria-label={hi ? 'वाहन प्रकार चुनें' : 'Select vehicle type'}>
             <button
-              key={pill.value || 'all'}
               type="button"
-              className={`hsr-town-pill ${active ? 'is-active' : ''}`}
-              aria-pressed={active}
-              onClick={() => applyFilters(searchQuery, '', '', pill.value, selectedVehicle, '')}
+              className={`hsr-veh-pill ${selectedVehicle !== 'TRUCK' ? 'is-active' : ''}`}
+              aria-pressed={selectedVehicle !== 'TRUCK'}
+              onClick={() => applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, 'ALL', selectedCorridor)}
             >
-              {hi ? pill.labelHi : pill.labelEn}
+              {hi ? 'सभी / कार' : 'All / Car'}
             </button>
-          );
-        })}
+            <button
+              type="button"
+              className={`hsr-veh-pill ${selectedVehicle === 'TRUCK' ? 'is-active' : ''}`}
+              aria-pressed={selectedVehicle === 'TRUCK'}
+              onClick={() => applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, 'TRUCK', selectedCorridor)}
+            >
+              {hi ? 'ट्रक / बस' : 'Truck / Bus'}
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* COLLAPSED MORE FILTERS & HIGHWAY ROUTES PANEL */}
@@ -1328,13 +1569,13 @@ export default function StationFinder({
                   className={`st-card hsr-station-card ${isInlineOpen ? 'is-expanded' : ''}`}
                   data-station-id={st.id}
                 >
-                  {/* COMPACT 3-LINE CLOSED CARD */}
+                  {/* COMPACT 4-LINE CLOSED CARD */}
                   <div className="hsr-card-closed">
-                    {/* Row 1: Plain-language Trust Badge + Town (+ GPS distance) + Online Booking Pill */}
+                    {/* Line 1: PESO Badge + Area, District (+ GPS km) + Partner Pill */}
                     <div className="hsr-card-row1">
                       <span className={`hsr-trust-badge is-${meta.trustState}`}>{meta.trustLabel}</span>
                       <span className="hsr-town-text">
-                        {st.cityOrHub || st.district}
+                        {meta.areaDistrictLabel}
                         {meta.hasVerifiedGps ? ` • ${approxKm} km` : ''}
                       </span>
                       {st.canBookOnline && (
@@ -1345,7 +1586,7 @@ export default function StationFinder({
                       {st.isSponsored && <span className="sp-badge">Sponsored</span>}
                     </div>
 
-                    {/* Row 2: Crawlable Station Name + Clear Price + Vehicle Tag */}
+                    {/* Line 2 & 3: Clickable Station Name + 1-Line Price & Confidence Badge */}
                     <div className="hsr-card-row2">
                       <h3 className="hsr-station-name">
                         <a
@@ -1362,17 +1603,21 @@ export default function StationFinder({
                       </h3>
                       <div className="hsr-row2-meta">
                         {tileConfig.showPrice && <span className="hsr-price-chip">{meta.priceDisplay}</span>}
+                        <span
+                          className="hsr-confidence-badge"
+                          style={{
+                            backgroundColor: meta.summary.badge.bgColor,
+                            color: meta.summary.badge.textColor,
+                            borderColor: meta.summary.badge.borderColor,
+                          }}
+                        >
+                          {hi ? meta.summary.badge.labelHi : meta.summary.badge.label}
+                        </span>
                         {tileConfig.showVehicleTag && <span className="hsr-vehicle-chip">{meta.vehicleTag}</span>}
-                        {tileConfig.showLicenceCode && st.pesoLicense && (
-                          <span className="hsr-mono-chip">{st.pesoLicense}</span>
-                        )}
-                        {tileConfig.showLandmark && st.highwayLandmark && (
-                          <span className="hsr-landmark-clamp">{st.highwayLandmark}</span>
-                        )}
                       </div>
                     </div>
 
-                    {/* Row 3: Thumb-Friendly Actions */}
+                    {/* Line 4: Thumb-Friendly Actions */}
                     <div className="hsr-card-row3">
                       {st.canBookOnline && (
                         enableInPageBooking ? (
@@ -1395,15 +1640,36 @@ export default function StationFinder({
                           target="_blank"
                           rel="noreferrer"
                           className="hsr-btn-action"
+                          onClick={() => {
+                            const ref = meta.waRefCode;
+                            setWaRefByStation((prev) => ({ ...prev, [st.id]: generateEnquiryRefCode() }));
+                            trackOutboundClick(st.id, 'WHATSAPP', ref);
+                          }}
                         >
                           <MessageCircle size={14} aria-hidden="true" />
                           <span>{meta.waLabel}</span>
                         </a>
                       )}
                       {meta.hasOwnStationPhone && (
-                        <a href={`tel:${meta.stationPhone}`} className="hsr-btn-action">
+                        <a
+                          href={`tel:${meta.stationPhone}`}
+                          className="hsr-btn-action"
+                          onClick={() => trackOutboundClick(st.id, 'CALL', meta.waRefCode)}
+                        >
                           <Phone size={14} aria-hidden="true" />
                           <span>{meta.callLabel}</span>
+                        </a>
+                      )}
+                      {meta.directionsUrl && (
+                        <a
+                          href={meta.directionsUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="hsr-btn-action"
+                          onClick={() => trackOutboundClick(st.id, 'DIRECTIONS', meta.waRefCode)}
+                        >
+                          <MapPin size={14} aria-hidden="true" />
+                          <span>{hi ? 'रास्ता' : 'Directions'}</span>
                         </a>
                       )}
                       <button

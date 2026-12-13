@@ -1200,24 +1200,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   </div>
                 </div>
 
-                {!selectedStation ? (
-                  <div className="select-date-prompt" style={{ padding: '1.1rem', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1', textAlign: 'center', margin: '0.5rem 0' }}>
-                    <p style={{ margin: '0 0 0.6rem 0', color: '#334155', fontSize: '0.88rem', fontWeight: 600 }}>
-                      {hindi
-                        ? 'लाइव स्लॉट और शुल्क देखने के लिए चरण 4 में प्रमाणित टेस्टिंग स्टेशन चुनें।'
-                        : 'Choose a verified Testing Station & Slot in Step 4 below to view live timings and exact fees.'}
-                    </p>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      style={{ fontSize: '0.84rem', padding: '0.45rem 1.1rem', minHeight: '40px' }}
-                      onClick={() => setStationModalOpen(true)}
-                    >
-                      <MapPin size={15} strokeWidth={2} aria-hidden="true" />
-                      <span>{hindi ? 'स्टेशन और स्लॉट चुनें' : 'Choose Testing Station & Slot'}</span>
-                    </button>
-                  </div>
-                ) : !hasUserSelectedDate && !hasSelectedSlot ? (
+                {!selectedStation ? null : !hasUserSelectedDate && !hasSelectedSlot ? (
                   <div className="select-date-prompt" style={{ padding: '1.1rem', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1', textAlign: 'center', margin: '0.5rem 0' }}>
                     <p style={{ margin: '0 0 0.6rem 0', color: '#334155', fontSize: '0.88rem', fontWeight: 600 }}>
                       {hindi

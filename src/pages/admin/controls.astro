@@ -119,10 +119,23 @@ const fees = await queryAll<any>(
           </label>
         </div>
 
-        <label class="field">
-          <span>National Consumer Helpline (NCH) Convergence Status</span>
-          <input id="pc-nch" value={settings?.nch_partner_status ?? 'Convergence registration pending launch'} class="input" />
-        </label>
+        <div class="grid-2" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem;">
+          <label class="field">
+            <span>Fee Refund Policy Toggle (Convenience Fee)</span>
+            <select id="pc-refund-policy" class="input">
+              <option value="FREE_12H_CANCEL" selected={(settings?.fee_refund_policy || 'FREE_12H_CANCEL') === 'FREE_12H_CANCEL'}>
+                FREE_12H_CANCEL (Customer gets full refund within 12-hr window; station fault always refunds)
+              </option>
+              <option value="NON_REFUNDABLE_NO_SHOW" selected={settings?.fee_refund_policy === 'NON_REFUNDABLE_NO_SHOW'}>
+                NON_REFUNDABLE_NO_SHOW (No-show / late cancel non-refundable; Owner Station-Fault override always active)
+              </option>
+            </select>
+          </label>
+          <label class="field">
+            <span>National Consumer Helpline (NCH) Convergence Status</span>
+            <input id="pc-nch" value={settings?.nch_partner_status ?? 'Convergence registration pending launch'} class="input" />
+          </label>
+        </div>
 
         <button type="submit" class="btn-primary">Save Governance &amp; Tax Settings</button>
         <div id="pc-msg" class="msg" hidden></div>
@@ -191,6 +204,7 @@ const fees = await queryAll<any>(
         car_fee_label_hi: (document.getElementById('pc-car-label-hi') as HTMLInputElement).value.trim(),
         truck_fee_label_en: (document.getElementById('pc-truck-label-en') as HTMLInputElement).value.trim(),
         truck_fee_label_hi: (document.getElementById('pc-truck-label-hi') as HTMLInputElement).value.trim(),
+        fee_refund_policy: (document.getElementById('pc-refund-policy') as unknown as HTMLSelectElement | null)?.value,
         nch_partner_status: (document.getElementById('pc-nch') as HTMLInputElement).value.trim(),
       };
 

@@ -1,8 +1,33 @@
 import type { APIRoute } from 'astro';
+import {
+  generateEnquiryRefCode,
+  hashMobileSha256,
+  normalizeIndianMobileDigits,
+} from '../../../lib/crm-refs';
 import { getDb } from '../../../lib/db';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
+import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { validateOrigin } from '../../../lib/security';
-import { errorResponse, jsonResponse } from '../../../lib/utils';
+import { verifyTurnstileRequest } from '../../../lib/turnstile';
+import { errorResponse, jsonResponse, sha256 } from '../../../lib/utils';
+import { sendTransactionalEmail } from '../../../lib/zero-cost-messaging';
+
+const VALID_SOURCES = new Set([
+  'WEB_CALLBACK',
+  'PRELAUNCH_HUB',
+  'STATION_SUGGESTION',
+]);
+
+function mapEnquiryVehicleClass(raw?: string | null): 'CAR' | 'TRUCK_BUS' | 'AUTO' | 'LCV' | 'TRUCK' | 'BUS' | 'FLEET' {
+  const upper = String(raw || 'CAR').trim().toUpperCase();
+  if (upper === 'BUS') return 'BUS';
+  if (upper === 'TRUCK') return 'TRUCK';
+  if (upper === 'TRUCK_BUS') return 'TRUCK_BUS';
+  if (upper === 'LCV') return 'LCV';
+  if (upper === 'AUTO') return 'AUTO';
+  if (upper === 'FLEET') return 'FLEET';
+  return 'CAR';
+}
 
 export const POST: APIRoute = async ({ request, locals }) => {
   const originError = validateOrigin(request);
@@ -16,21 +41,23 @@ export const POST: APIRoute = async ({ request, locals }) => {
     areaTown?: string;
     vehicleType?: string;
     whatsappMobile?: string;
+    customerName?: string;
+    stationId?: string;
+    cylinderCount?: number;
+    source?: string;
+    sourcePath?: string;
     consentGiven?: boolean;
+    consentText?: string;
+    turnstileToken?: string;
     locale?: string;
   } | null;
 
   if (!body) return errorResponse('Invalid request payload', 400);
 
   const areaTown = (body.areaTown || '').trim().slice(0, 120);
-  const vehicleType = (body.vehicleType || 'CAR').trim().slice(0, 40);
-  const rawDigits = (body.whatsappMobile || '').replace(/\D/g, '');
-  const cleanPhone =
-    rawDigits.length === 10
-      ? rawDigits
-      : rawDigits.length === 12 && rawDigits.startsWith('91')
-        ? rawDigits.slice(2)
-        : '';
+  const rawVehicleType = (body.vehicleType || 'CAR').trim().slice(0, 40);
+  const vehicleClass = mapEnquiryVehicleClass(rawVehicleType);
+  const cleanPhone = normalizeIndianMobileDigits(body.whatsappMobile || '');
   const hindi = body.locale === 'hi';
 
   if (areaTown.length < 2) {
@@ -43,13 +70,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
     return errorResponse(
-      hindi ? 'कृपया 10-अंकों का मान्य भारतीय मोबाइल / व्हाट्सएप नंबर दर्ज करें।' : 'Please enter a valid 10-digit Indian mobile / WhatsApp number.',
+      hindi
+        ? 'कृपया 10-अंकों का मान्य भारतीय मोबाइल / व्हाट्सएप नंबर दर्ज करें।'
+        : 'Please enter a valid 10-digit Indian mobile / WhatsApp number.',
       400,
       'INVALID_PHONE'
     );
   }
 
-  if (body.consentGiven === false) {
+  if (body.consentGiven !== true) {
     return errorResponse(
       hindi
         ? 'आगे बढ़ने के लिए कृपया DPDP संपर्क सहमति चेकबॉक्स चुनें।'
@@ -59,34 +88,113 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
+  const env = getRuntimeEnv(locals);
+  const turnstile = await verifyTurnstileRequest({
+    request,
+    env,
+    token: body.turnstileToken,
+    expectedAction: 'station_demand',
+  });
+  if (!turnstile.ok) {
+    return errorResponse(turnstile.error || 'Verification check failed', turnstile.status || 403, 'TURNSTILE_FAILED');
+  }
+
+  const source =
+    body.source && VALID_SOURCES.has(body.source.trim().toUpperCase())
+      ? body.source.trim().toUpperCase()
+      : body.sourcePath?.includes('hsr-plant')
+        ? 'PRELAUNCH_HUB'
+        : 'WEB_CALLBACK';
+
+  const stationIdRaw = (body.stationId || '').trim();
+  const cylinderCount =
+    typeof body.cylinderCount === 'number' && Number.isInteger(body.cylinderCount) && body.cylinderCount >= 1 && body.cylinderCount <= 12
+      ? body.cylinderCount
+      : null;
+  const customerName = (body.customerName || '').trim().slice(0, 120) || null;
+  const consentText =
+    (body.consentText || '').trim().slice(0, 300) ||
+    'Mobile used only by HSR CNG Network to call/WhatsApp back with station availability; withdraw/erase via contact@hsrcng.app';
+  const sourcePath = (body.sourcePath || '/').trim().slice(0, 160);
+  const ip = request.headers.get('cf-connecting-ip') || 'local';
+
   try {
     const db = getDb({ locals } as any);
-    await db
-      .prepare(
-        `INSERT INTO booking_audit_events (booking_id, event_type, actor_type, actor_id, event_payload_json)
-         VALUES (NULL, 'STATION_DEMAND', 'CUSTOMER', ?, ?)`
-      )
-      .bind(
-        cleanPhone,
-        JSON.stringify({
+    let validStationId: string | null = null;
+    if (stationIdRaw) {
+      const st = await db
+        .prepare('SELECT id FROM stations WHERE id = ?')
+        .bind(stationIdRaw)
+        .first<{ id: string }>()
+        .catch(() => null);
+      if (st?.id) validStationId = st.id;
+    }
+
+    const enquiryId = `enq_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    const consentId = `cns_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    const refCode = generateEnquiryRefCode();
+    const mobileHash = await hashMobileSha256(cleanPhone);
+
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO enquiries (
+            id, ref_code, source, station_id, area_town, customer_name, customer_mobile,
+            vehicle_class, cylinder_count, status, notes
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?)`
+        )
+        .bind(
+          enquiryId,
+          refCode,
+          source,
+          validStationId,
           areaTown,
-          vehicleType,
-          whatsappMobile: cleanPhone,
-          consentGiven: body.consentGiven === true,
-          locale: hindi ? 'hi' : 'en',
-          submittedAt: new Date().toISOString(),
-        })
-      )
-      .run();
+          customerName,
+          `+91${cleanPhone}`,
+          vehicleClass,
+          cylinderCount,
+          `Locale: ${hindi ? 'hi' : 'en'} | Raw vehicle: ${rawVehicleType}`
+        ),
+      db
+        .prepare(
+          `INSERT INTO consent_records (
+            id, subject_mobile_hash, enquiry_id, purpose_code, consent_version, consent_text, source_path, ip_hash
+          ) VALUES (?, ?, ?, 'CALLBACK_STATION_AVAILABILITY', 'v1.0', ?, ?, ?)`
+        )
+        .bind(consentId, mobileHash, enquiryId, consentText, sourcePath, sha256(ip)),
+    ]);
+
+    try {
+      const alertEmail = env?.ADMIN_ALERT_EMAIL?.trim() || 'contact@hsrcng.app';
+      const siteBase = (env?.PUBLIC_SITE_URL || env?.APP_BASE_URL || 'https://hsrcng.app').replace(/\/$/, '');
+      await sendTransactionalEmail(env, {
+        to: alertEmail,
+        subject: `[HSR CRM] New ${source} Enquiry ${refCode} (${areaTown})`,
+        text: [
+          `Ref Code: ${refCode}`,
+          `Source: ${source}`,
+          `Area / Town: ${areaTown}`,
+          `Vehicle Class: ${vehicleClass}`,
+          ...(validStationId ? [`Station ID: ${validStationId}`] : []),
+          `Mobile Suffix: ****${cleanPhone.slice(-4)}`,
+          `Review in CRM: ${siteBase}/admin/enquiries/`,
+        ].join('\n'),
+        idempotencyKey: `crm-alert-${enquiryId}`,
+      });
+    } catch {
+      // Fail-soft alert delivery so user callback submission always succeeds
+    }
 
     return jsonResponse(
       {
         saved: true,
+        enquiryId,
+        refCode,
         areaTown,
-        vehicleType,
+        vehicleType: rawVehicleType,
         message: hindi
-          ? `धन्यवाद! हमने ${areaTown} के लिए आपकी मांग दर्ज कर ली है। जैसे ही वहां प्रमाणित केंद्र सक्रिय होगा, हम व्हाट्सएप पर सूचित करेंगे।`
-          : `Recorded! We have logged your request for ${areaTown} and will notify you on WhatsApp once a verified centre is available.`,
+          ? `धन्यवाद! Ref ${refCode} के साथ हमने ${areaTown} के लिए आपकी मांग दर्ज कर ली है। हम जल्द ही व्हाट्सएप / कॉल पर सूचित करेंगे।`
+          : `Recorded (${refCode})! We have logged your request for ${areaTown} and will contact you on WhatsApp/call with station availability.`,
       },
       201
     );

@@ -1802,6 +1802,14 @@ html.dark .theme-pill {
   }
 }
 
+@media (max-width: 768px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='hidden']),
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}
+
 @media (max-width: 640px) {
   .footer-top {
     grid-template-columns: 1fr;

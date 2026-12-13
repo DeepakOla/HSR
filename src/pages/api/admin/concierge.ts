@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { assertStationAccess, getStaffContext } from '../../../lib/auth';
+import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
 import { getBusinessSettings, getDb, queryAll } from '../../../lib/db';
 import { calculateNextRetestDate, isValidIsoDate, todayInIndia } from '../../../lib/expiry';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
@@ -36,6 +37,13 @@ const buildWhatsappSchema = z.object({
   platformFeeInr: z.number().int().min(0).default(0),
   platformFeeLabel: z.string().trim().optional().nullable(),
   upiUri: z.string().trim().optional().nullable(),
+});
+
+const updateBookingStatusSchema = z.object({
+  action: z.literal('UPDATE_BOOKING_STATUS'),
+  bookingId: z.string().trim().min(3).max(80),
+  status: z.enum(['ARRIVED', 'CHECKED_IN', 'NO_SHOW', 'STATION_FAULT_REFUND']),
+  reason: z.string().trim().max(240).optional().nullable(),
 });
 
 function buildConciergeWhatsappPack(params: {
@@ -375,6 +383,139 @@ export const POST: APIRoute = async ({ request, locals }) => {
       upiUri: d.upiUri,
     });
     return jsonResponse(pack);
+  }
+
+  if (rawBody?.action === 'UPDATE_BOOKING_STATUS') {
+    const parsedStatus = updateBookingStatusSchema.safeParse(rawBody);
+    if (!parsedStatus.success) {
+      return errorResponse('Invalid booking status update payload', 400, 'VALIDATION_ERROR');
+    }
+    const { bookingId, status, reason } = parsedStatus.data;
+    const existing = await db
+      .prepare('SELECT id, station_id, status, payment_state, cancellation_fault_type FROM station_bookings WHERE id = ?')
+      .bind(bookingId)
+      .first<{
+        id: string;
+        station_id: string;
+        status: string;
+        payment_state: string;
+        cancellation_fault_type: string | null;
+      }>();
+    if (!existing) {
+      return errorResponse('Booking not found', 404, 'NOT_FOUND');
+    }
+    if (!assertStationAccess(staff, existing.station_id)) {
+      return errorResponse('Forbidden: station access denied', 403, 'STATION_FORBIDDEN');
+    }
+
+    const ipAddress = extractAuditIp(request);
+
+    if (status === 'STATION_FAULT_REFUND') {
+      if (staff.role !== 'OWNER') {
+        return errorResponse(
+          'Only Owner/Admin can execute a Station-Fault Refund override.',
+          403,
+          'OWNER_REQUIRED'
+        );
+      }
+      if (existing.status === 'COMPLETED' || (existing.status === 'CANCELLED' && existing.cancellation_fault_type === 'STATION_FAULT_REFUND')) {
+        return errorResponse(`Booking ${bookingId} cannot be refunded in state ${existing.status}.`, 409, 'ALREADY_FINALIZED');
+      }
+
+      await db.batch([
+        db
+          .prepare(
+            `UPDATE station_bookings
+             SET status = 'CANCELLED',
+                 cancellation_fault_type = 'STATION_FAULT_REFUND',
+                 cancellation_reason = ?,
+                 payment_state = CASE
+                   WHEN payment_state = 'VERIFIED' THEN 'REFUND_PENDING'
+                   WHEN payment_state = 'PENDING' THEN 'FAILED'
+                   ELSE payment_state
+                 END,
+                 updated_at = datetime('now')
+             WHERE id = ? AND status != 'COMPLETED'`
+          )
+          .bind(reason?.trim() || 'Admin override: Station-side fault refund', bookingId),
+        db
+          .prepare(
+            `UPDATE booking_platform_fees
+             SET payment_status = CASE
+                   WHEN payment_status = 'PAID' THEN 'REFUND_PENDING'
+                   WHEN payment_status = 'PENDING' THEN 'FAILED'
+                   WHEN payment_status = 'WAIVED' AND gross_fee_inr > 0 THEN 'FAILED'
+                   ELSE payment_status
+                 END,
+                 updated_at = datetime('now')
+             WHERE booking_id = ? AND payment_status IN ('PENDING', 'PAID', 'WAIVED')`
+          )
+          .bind(bookingId),
+        prepareAuditLogStatement(db, {
+          actorType: 'ADMIN',
+          actorId: String(staff.id),
+          actionName: 'ADMIN_STATION_FAULT_REFUND',
+          entityTable: 'station_bookings',
+          entityId: bookingId,
+          before: { status: existing.status, paymentState: existing.payment_state },
+          after: {
+            stationId: existing.station_id,
+            status: 'CANCELLED',
+            cancellationFaultType: 'STATION_FAULT_REFUND',
+            refundInitiated: true,
+          },
+          ipAddress,
+        }),
+      ]);
+
+      return jsonResponse({
+        updated: true,
+        bookingId,
+        status: 'CANCELLED',
+        cancellationFaultType: 'STATION_FAULT_REFUND',
+        refundPending: true,
+      });
+    }
+
+    const mappedStatus = status === 'ARRIVED' ? 'CHECKED_IN' : status;
+    if (['CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED'].includes(existing.status)) {
+      return errorResponse(`Booking is already ${existing.status}.`, 409, 'ALREADY_FINALIZED');
+    }
+
+    const updateRes = await db.batch([
+      db
+        .prepare(
+          `UPDATE station_bookings
+           SET status = ?,
+               checked_in_at = CASE
+                 WHEN ? = 'CHECKED_IN' THEN COALESCE(checked_in_at, datetime('now'))
+                 ELSE checked_in_at
+               END,
+               cancellation_fault_type = CASE
+                 WHEN ? = 'NO_SHOW' THEN 'NO_SHOW'
+                 ELSE cancellation_fault_type
+               END,
+               updated_at = datetime('now')
+           WHERE id = ? AND status NOT IN ('CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED')`
+        )
+        .bind(mappedStatus, mappedStatus, mappedStatus, bookingId),
+      prepareAuditLogStatement(db, {
+        actorType: 'ADMIN',
+        actorId: String(staff.id),
+        actionName: `ADMIN_BOOKING_${mappedStatus}`,
+        entityTable: 'station_bookings',
+        entityId: bookingId,
+        before: { status: existing.status },
+        after: { stationId: existing.station_id, status: mappedStatus },
+        ipAddress,
+      }),
+    ]);
+
+    if ((updateRes[0]?.meta?.changes ?? 0) < 1) {
+      return errorResponse('Booking was concurrently finalized.', 409, 'ALREADY_FINALIZED');
+    }
+
+    return jsonResponse({ updated: true, bookingId, status: mappedStatus });
   }
 
   const parsedAdd = quickAddSchema.safeParse(rawBody);
