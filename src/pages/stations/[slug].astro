@@ -1,8 +1,11 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { buildStationWhatsAppEnquiryMessage, generateEnquiryRefCode } from '../../lib/crm-refs';
 import { getBusinessSettings, getDb, queryAll } from '../../lib/db';
 import { todayInIndia } from '../../lib/expiry';
 import { localeHref, resolveRequestLocale } from '../../lib/i18n';
+import { resolveStationPricingSummary } from '../../lib/station-pricing';
+import { formatAreaDistrictLabel } from '../../lib/stations-shared';
 
 const locale = resolveRequestLocale(Astro.url, Astro.cookies);
 const hi = locale === 'hi';
@@ -43,13 +46,48 @@ const canBook =
   station.onboarding_status === 'PARTNER_ACTIVE' &&
   pesoValid &&
   station.booking_consent !== 'LISTED_ONLY';
-const showPrice = station.pricing_display_mode !== 'CALL_FOR_PRICE' && Number(station.car_station_tariff_inr) > 0;
-const whatsappDigits = station.whatsapp_phone_e164 ? String(station.whatsapp_phone_e164).replace(/\D/g, '') : '';
+const pricingSummary = resolveStationPricingSummary(
+  {
+    priceVisibility: station.price_visibility,
+    priceDisplayMode: station.price_display_mode,
+    carBaseInr: station.car_base_inr != null ? Number(station.car_base_inr) : null,
+    carGstMode: station.car_gst_mode,
+    carExactTotalInr: station.car_exact_total_inr != null ? Number(station.car_exact_total_inr) : null,
+    truckBaseInr: station.truck_base_inr != null ? Number(station.truck_base_inr) : null,
+    truckGstMode: station.truck_gst_mode,
+    truckExactTotalInr: station.truck_exact_total_inr != null ? Number(station.truck_exact_total_inr) : null,
+    busBaseInr: station.bus_base_inr != null ? Number(station.bus_base_inr) : null,
+    busGstMode: station.bus_gst_mode,
+    busExactTotalInr: station.bus_exact_total_inr != null ? Number(station.bus_exact_total_inr) : null,
+    legacyCarTariffInr: station.car_station_tariff_inr != null ? Number(station.car_station_tariff_inr) : null,
+    legacyTruckTariffInr:
+      station.truck_station_tariff_per_cyl_inr != null ? Number(station.truck_station_tariff_per_cyl_inr) : null,
+    legacyPricingDisplayMode: station.pricing_display_mode,
+  },
+  hi
+);
+const whatsappDigits = station.whatsapp_phone_e164
+  ? String(station.whatsapp_phone_e164).replace(/\D/g, '')
+  : String(settings.whatsapp_number || '919910055355').replace(/\D/g, '');
+const hasOwnWa =
+  Boolean(station.whatsapp_phone_e164) &&
+  whatsappDigits !== String(settings.whatsapp_number || '919910055355').replace(/\D/g, '') &&
+  whatsappDigits !== '919910055355';
+const lat = station.latitude != null && !Number.isNaN(Number(station.latitude)) ? Number(station.latitude) : null;
+const lng = station.longitude != null && !Number.isNaN(Number(station.longitude)) ? Number(station.longitude) : null;
 const mapsHref =
-  station.google_maps_url ||
-  (station.latitude != null && station.longitude != null
-    ? `https://www.google.com/maps/dir/?api=1&destination=${station.latitude},${station.longitude}`
-    : null);
+  lat != null && lng != null
+    ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
+    : station.google_maps_url || null;
+const areaDistrict = formatAreaDistrictLabel(station.city_or_hub, station.district, station.state);
+const waRefCode = generateEnquiryRefCode();
+const waEnquiryText = buildStationWhatsAppEnquiryMessage({
+  stationName: station.name,
+  townOrArea: areaDistrict,
+  pesoLicenseNo: station.peso_license_no,
+  refCode: waRefCode,
+  hindi: hi,
+});
 const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 ---
 
@@ -84,8 +122,53 @@ const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
           <div><span>Valid Until</span><strong>{station.peso_valid_until || 'Pending'}</strong></div>
           <div><span>GSTIN / Udyam</span><strong class="mono">{station.gstin || station.msme_udyam_no || 'Disclosed on Invoice'}</strong></div>
           <div><span>Daily PESO Cap</span><strong>{station.daily_peso_cap_confirmed ? `${station.daily_peso_cap_cylinders} cylinders/day` : 'Confirm with station'}</strong></div>
-          <div><span>Car Gate Tariff</span><strong>{showPrice ? `₹${station.car_station_tariff_inr}` : 'Call for Price'}</strong></div>
+          <div>
+            <span>Car / Auto Tariff</span>
+            <strong>{pricingSummary.classes.CAR.detailLabel}</strong>
+            <div style={`margin-top:0.2rem;display:inline-block;padding:0.12rem 0.45rem;border-radius:999px;font-size:0.72rem;font-weight:700;background:${pricingSummary.badge.bgColor};color:${pricingSummary.badge.textColor};border:1px solid ${pricingSummary.badge.borderColor};`}>
+              {hi ? pricingSummary.badge.labelHi : pricingSummary.badge.label}
+            </div>
+          </div>
           <div><span>Truck / Bus Support</span><strong>{station.supports_heavy_trucks_buses ? `Yes (${station.max_cylinder_length_mm ? `up to ${station.max_cylinder_length_mm} mm` : 'Confirm cylinder length'})` : 'Cars / LCV Only'}</strong></div>
+        </div>
+
+        <div class="class-pricing-box" style="margin-bottom: 1rem; border: 1px solid #e2e8f0; border-radius: 12px; padding: 0.9rem; background: #fff;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.55rem;">
+            <strong style="font-size:0.9rem;color:#0f172a;">{hi ? 'गाड़ी के अनुसार हाइड्रोटेस्टिंग रेट (GST सहित)' : 'Per-Cylinder Hydrotesting Rates & GST Breakdown'}</strong>
+            <span style={`padding:0.15rem 0.55rem;border-radius:999px;font-size:0.74rem;font-weight:700;background:${pricingSummary.badge.bgColor};color:${pricingSummary.badge.textColor};border:1px solid ${pricingSummary.badge.borderColor};`}>
+              {hi ? pricingSummary.badge.labelHi : pricingSummary.badge.label}
+            </span>
+          </div>
+          <table class="q-table">
+            <thead>
+              <tr>
+                <th>{hi ? 'वाहन श्रेणी' : 'Vehicle Class'}</th>
+                <th>{hi ? 'बेस रेट' : 'Base Rate'}</th>
+                <th>{hi ? 'GST विवरण' : 'GST Breakdown'}</th>
+                <th>{hi ? 'कुल अनुमान / पक्का रेट' : 'Published / Est. Total'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Car / Auto</strong></td>
+                <td class="mono">{pricingSummary.classes.CAR.baseInr ? `₹${pricingSummary.classes.CAR.baseInr}` : '—'}</td>
+                <td>{pricingSummary.classes.CAR.noteLabel}</td>
+                <td><strong>{pricingSummary.classes.CAR.detailLabel}</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Truck</strong></td>
+                <td class="mono">{pricingSummary.classes.TRUCK.baseInr ? `₹${pricingSummary.classes.TRUCK.baseInr}` : '—'}</td>
+                <td>{pricingSummary.classes.TRUCK.noteLabel}</td>
+                <td><strong>{pricingSummary.classes.TRUCK.detailLabel}</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Bus</strong></td>
+                <td class="mono">{pricingSummary.classes.BUS.baseInr ? `₹${pricingSummary.classes.BUS.baseInr}` : '—'}</td>
+                <td>{pricingSummary.classes.BUS.noteLabel}</td>
+                <td><strong>{pricingSummary.classes.BUS.detailLabel}</strong></td>
+              </tr>
+            </tbody>
+          </table>
         </div>
         {station.operating_hours_notes && (
           <p class="sub" style="margin-top: -0.4rem;"><strong>Hours:</strong> {station.operating_hours_notes}</p>
@@ -101,14 +184,42 @@ const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
                 : 'Online slot booking unavailable until active PESO credentials and partner booking consent are confirmed.'}
             </span>
           )}
-          {station.contact_phone_e164 && <a href={`tel:${station.contact_phone_e164}`} class="btn-outline">📞 Call {station.contact_phone_e164}</a>}
+          {station.contact_phone_e164 && (
+            <a
+              href={`tel:${station.contact_phone_e164}`}
+              class="btn-outline slug-outbound-link"
+              data-station-id={station.id}
+              data-ref-code={waRefCode}
+              data-channel="CALL"
+            >
+              📞 Call {station.contact_phone_e164}
+            </a>
+          )}
           {whatsappDigits && (
-            <a href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(`Hi, I found ${station.name} on HSR and want to enquire about CNG cylinder hydrotesting.`)}`} target="_blank" rel="noreferrer" class="btn-outline">
-              💬 WhatsApp
+            <a
+              href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(waEnquiryText)}`}
+              target="_blank"
+              rel="noreferrer"
+              class="btn-outline slug-outbound-link"
+              data-station-id={station.id}
+              data-ref-code={waRefCode}
+              data-channel="WHATSAPP"
+            >
+              💬 {hasOwnWa ? (hi ? 'WhatsApp स्टेशन' : 'WhatsApp Station') : (hi ? 'WhatsApp HSR डेस्क' : 'WhatsApp HSR Desk')}
             </a>
           )}
           {mapsHref && (
-            <a href={mapsHref} target="_blank" rel="noreferrer" class="btn-outline">🗺️ Directions</a>
+            <a
+              href={mapsHref}
+              target="_blank"
+              rel="noreferrer"
+              class="btn-outline slug-outbound-link"
+              data-station-id={station.id}
+              data-ref-code={waRefCode}
+              data-channel="DIRECTIONS"
+            >
+              🗺️ Directions
+            </a>
           )}
         </div>
       </header>
@@ -156,6 +267,33 @@ const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
       </div>
     </div>
   </section>
+
+  <script is:inline>
+    (function () {
+      document.querySelectorAll('.slug-outbound-link').forEach(function (el) {
+        el.addEventListener('click', function () {
+          try {
+            var payload = JSON.stringify({
+              refCode: el.getAttribute('data-ref-code') || 'HSR-WEB-REF',
+              stationId: el.getAttribute('data-station-id') || '',
+              channel: el.getAttribute('data-channel') || 'WHATSAPP',
+              pagePath: window.location.pathname,
+            });
+            if (navigator.sendBeacon) {
+              navigator.sendBeacon('/api/public/track-outbound/', new Blob([payload], { type: 'application/json' }));
+            } else {
+              fetch('/api/public/track-outbound/', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: payload,
+                keepalive: true,
+              }).catch(function () {});
+            }
+          } catch (e) {}
+        });
+      });
+    })();
+  </script>
 
   <style>
     .st-profile { max-width: 1020px; margin: 0 auto; }

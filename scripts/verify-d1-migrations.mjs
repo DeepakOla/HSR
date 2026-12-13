@@ -11,6 +11,15 @@ const REQUIRED_TRIGGERS = [
   'trg_stations_governance_update',
   'trg_audit_logs_prevent_update',
   'trg_audit_logs_prevent_delete',
+  'trg_consent_records_prevent_update',
+  'trg_consent_records_prevent_delete',
+];
+const REQUIRED_B1_TABLES = [
+  'station_price_change_requests',
+  'station_outbound_events',
+  'enquiries',
+  'consent_records',
+  'erasure_suppressions',
 ];
 
 function runWrangler(args) {
@@ -31,7 +40,7 @@ function assertInvariants(label, persistDir) {
     persistDir,
     '--json',
     '--command',
-    "PRAGMA foreign_key_check; SELECT id, onboarding_status, booking_consent FROM stations WHERE id = 'hsr-primary'; SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name; SELECT contact_email, grievance_officer_email FROM business_settings WHERE id = 1; SELECT grievance_officer_email FROM platform_settings WHERE id = 1; SELECT COUNT(*) AS legacy_cnt FROM localized_content WHERE body LIKE '%contact@hsrgreenenergy.com%';",
+    "PRAGMA foreign_key_check; SELECT id, onboarding_status, booking_consent FROM stations WHERE id = 'hsr-primary'; SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name; SELECT contact_email, grievance_officer_email FROM business_settings WHERE id = 1; SELECT grievance_officer_email FROM platform_settings WHERE id = 1; SELECT COUNT(*) AS legacy_cnt FROM localized_content WHERE body LIKE '%contact@hsrgreenenergy.com%'; SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name;",
   ]);
   const parsed = JSON.parse(raw);
   const fkRows = parsed[0]?.results ?? [];
@@ -48,6 +57,13 @@ function assertInvariants(label, persistDir) {
   for (const trg of REQUIRED_TRIGGERS) {
     if (!triggers.has(trg)) {
       throw new Error(`[${label}] Missing required SQLite trigger: ${trg}`);
+    }
+  }
+
+  const tables = new Set((parsed[6]?.results ?? []).map((r) => r.name));
+  for (const tbl of REQUIRED_B1_TABLES) {
+    if (!tables.has(tbl)) {
+      throw new Error(`[${label}] Missing required Phase B1 table: ${tbl}`);
     }
   }
 
@@ -71,6 +87,7 @@ function assertInvariants(label, persistDir) {
       foreignKeyCheck: fkRows,
       hsrPrimary: primary,
       verifiedTriggers: REQUIRED_TRIGGERS,
+      verifiedTables: REQUIRED_B1_TABLES,
       networkEmails: {
         contactEmail: bizEmail.contact_email,
         grievanceOfficerEmail: platEmail.grievance_officer_email,
@@ -82,8 +99,8 @@ function assertInvariants(label, persistDir) {
 
 const cleanPersist = path.join(ROOT, '.wrangler', 'tmp-d1-clean');
 const upgradePersist = path.join(ROOT, '.wrangler', 'tmp-d1-upgrade');
-const baselineMigDir = path.join(ROOT, '.wrangler', 'tmp-migrations-0028');
-const baselineConfigPath = path.join(ROOT, '.wrangler', 'tmp-wrangler-0028.jsonc');
+const baselineMigDir = path.join(ROOT, '.wrangler', 'tmp-migrations-0030');
+const baselineConfigPath = path.join(ROOT, '.wrangler', 'tmp-wrangler-0030.jsonc');
 
 function cleanupTemps() {
   for (const p of [cleanPersist, upgradePersist, baselineMigDir, baselineConfigPath]) {
@@ -93,20 +110,20 @@ function cleanupTemps() {
 
 cleanupTemps();
 try {
-  // 1) Clean migration check: 0001 -> latest
+  // 1) Clean migration check: 0001 -> latest (0031)
   fs.mkdirSync(cleanPersist, { recursive: true });
   runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', cleanPersist]);
   assertInvariants('clean-0001-to-latest', cleanPersist);
 
-  // 2) Upgrade migration check: 0001..0028 -> latest
+  // 2) Upgrade migration check: 0001..0030 -> latest (0031)
   fs.mkdirSync(upgradePersist, { recursive: true });
   fs.mkdirSync(baselineMigDir, { recursive: true });
   const migFiles = fs
     .readdirSync(path.join(ROOT, 'migrations'))
-    .filter((f) => /^\d{4}_.*\.sql$/.test(f) && f.slice(0, 4) <= '0028')
+    .filter((f) => /^\d{4}_.*\.sql$/.test(f) && f.slice(0, 4) <= '0030')
     .sort();
   if (migFiles.length === 0) {
-    throw new Error('Expected baseline migrations 0001..0028 in migrations/');
+    throw new Error('Expected baseline migrations 0001..0030 in migrations/');
   }
   for (const file of migFiles) {
     fs.copyFileSync(path.join(ROOT, 'migrations', file), path.join(baselineMigDir, file));
@@ -120,7 +137,7 @@ try {
 
   runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', upgradePersist, '--config', baselineConfigPath]);
   runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', upgradePersist]);
-  assertInvariants('upgrade-0028-to-latest', upgradePersist);
+  assertInvariants('upgrade-0030-to-latest', upgradePersist);
 } finally {
   cleanupTemps();
 }

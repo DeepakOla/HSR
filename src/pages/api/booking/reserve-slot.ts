@@ -2,11 +2,22 @@ import type { APIRoute } from 'astro';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { assertStationAccess, getStaffContext } from '../../../lib/auth';
+import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
 import { getBusinessSettings, getDb, queryAll, querySingle } from '../../../lib/db';
 import { isValidIsoDate, todayInIndia } from '../../../lib/expiry';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
+import {
+  deriveDefaultReportingSlotTime,
+  formatArrivalNote,
+  getAllowedReportingHoursForQuota,
+  normalizeReportingSlotTime,
+} from '../../../lib/reporting-slots';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { validateOrigin } from '../../../lib/security';
+import {
+  resolveEffectiveFeeRefundPolicy,
+  resolveStationPricingSummary,
+} from '../../../lib/station-pricing';
 import { errorResponse, jsonResponse, normalizePhoneIndian, nowIso, sha256 } from '../../../lib/utils';
 import { validateVehicleRegistration } from '../../../lib/vehicle-registration';
 
@@ -20,6 +31,7 @@ const postSchema = z.object({
   stationId: z.string().trim().min(2).max(64),
   slotDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   slotCode: z.string().trim().min(2).max(64),
+  reportingSlotTime: z.string().trim().max(32).optional().nullable(),
   vehicleRegistration: z.string().trim().min(4).max(20),
   vehicleClass: z.enum(['CAR', 'TRUCK_BUS']),
   bookedCylinderCount: z.number().int().min(1).max(12),
@@ -236,9 +248,33 @@ export const GET: APIRoute = async ({ url, locals }) => {
             remainingVehicles: Math.max(0, maxVehicles - bookedVehicles),
             remainingCylinders,
             isAvailable: maxVehicles - bookedVehicles > 0 && remainingCylinders >= requestedCylinders,
+            reportingHours: getAllowedReportingHoursForQuota(q.slot_start_time, q.slot_end_time, q.slot_code),
+            defaultReportingSlotTime: deriveDefaultReportingSlotTime(q.slot_code, q.slot_start_time),
           };
         })
         .filter(Boolean);
+
+  const effectiveRefundPolicy = resolveEffectiveFeeRefundPolicy(
+    station.fee_refund_policy,
+    platform?.fee_refund_policy
+  );
+  const pricingSummary = resolveStationPricingSummary({
+    priceVisibility: station.price_visibility,
+    priceDisplayMode: station.price_display_mode,
+    carBaseInr: station.car_base_inr != null ? Number(station.car_base_inr) : null,
+    carGstMode: station.car_gst_mode,
+    carExactTotalInr: station.car_exact_total_inr != null ? Number(station.car_exact_total_inr) : null,
+    truckBaseInr: station.truck_base_inr != null ? Number(station.truck_base_inr) : null,
+    truckGstMode: station.truck_gst_mode,
+    truckExactTotalInr: station.truck_exact_total_inr != null ? Number(station.truck_exact_total_inr) : null,
+    busBaseInr: station.bus_base_inr != null ? Number(station.bus_base_inr) : null,
+    busGstMode: station.bus_gst_mode,
+    busExactTotalInr: station.bus_exact_total_inr != null ? Number(station.bus_exact_total_inr) : null,
+    legacyCarTariffInr: station.car_station_tariff_inr != null ? Number(station.car_station_tariff_inr) : null,
+    legacyTruckTariffInr:
+      station.truck_station_tariff_per_cyl_inr != null ? Number(station.truck_station_tariff_per_cyl_inr) : null,
+    legacyPricingDisplayMode: station.pricing_display_mode,
+  });
 
   return jsonResponse({
     station: {
@@ -257,6 +293,8 @@ export const GET: APIRoute = async ({ url, locals }) => {
       carStationTariffInr: station.car_station_tariff_inr,
       truckStationTariffPerCylInr: station.truck_station_tariff_per_cyl_inr,
       pricingDisplayMode: station.pricing_display_mode || 'FIXED',
+      pricingSummary,
+      feeRefundPolicy: effectiveRefundPolicy,
       feeModel: station.fee_model,
       defaultCarPlatformFeeInr: station.default_car_platform_fee_inr,
       defaultTruckFlatPlatformFeeInr: station.default_truck_flat_platform_fee_inr,
@@ -269,6 +307,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       r2UploadAvailable: Boolean(env?.EVIDENCE_BUCKET),
       pendingSlotExpiryMinutes: Number(platform?.pending_slot_expiry_minutes ?? 15),
       truckNoshowStationShareInr: Number(platform?.truck_noshow_station_share_inr ?? 0),
+      feeRefundPolicy: effectiveRefundPolicy,
       gstEnabled: Boolean(platform?.gst_enabled),
       gstRateBps: platform?.gst_enabled ? platform?.gst_rate_bps ?? 1800 : 0,
       carFeeLabelEn: platform?.car_fee_label_en || 'Express Slot Pass',
@@ -483,11 +522,50 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   // Compute server-authoritative tariffs & isolated HSR platform fee
+  const resolvedReportingSlotTime = input.reportingSlotTime
+    ? normalizeReportingSlotTime(input.reportingSlotTime)
+    : deriveDefaultReportingSlotTime(input.slotCode, quota.slot_start_time);
+
+  if (!resolvedReportingSlotTime) {
+    return errWithCors(
+      'Please select a valid 1-hour reporting slot between 09:00 AM and 03:00 PM.',
+      400,
+      'INVALID_REPORTING_SLOT'
+    );
+  }
+
+  const effectiveRefundPolicy = resolveEffectiveFeeRefundPolicy(
+    station.fee_refund_policy,
+    platform?.fee_refund_policy
+  );
+  const stationPricingSummary = resolveStationPricingSummary({
+    priceVisibility: station.price_visibility,
+    priceDisplayMode: station.price_display_mode,
+    carBaseInr: station.car_base_inr != null ? Number(station.car_base_inr) : null,
+    carGstMode: station.car_gst_mode,
+    carExactTotalInr: station.car_exact_total_inr != null ? Number(station.car_exact_total_inr) : null,
+    truckBaseInr: station.truck_base_inr != null ? Number(station.truck_base_inr) : null,
+    truckGstMode: station.truck_gst_mode,
+    truckExactTotalInr: station.truck_exact_total_inr != null ? Number(station.truck_exact_total_inr) : null,
+    busBaseInr: station.bus_base_inr != null ? Number(station.bus_base_inr) : null,
+    busGstMode: station.bus_gst_mode,
+    busExactTotalInr: station.bus_exact_total_inr != null ? Number(station.bus_exact_total_inr) : null,
+    legacyCarTariffInr: station.car_station_tariff_inr != null ? Number(station.car_station_tariff_inr) : null,
+    legacyTruckTariffInr:
+      station.truck_station_tariff_per_cyl_inr != null ? Number(station.truck_station_tariff_per_cyl_inr) : null,
+    legacyPricingDisplayMode: station.pricing_display_mode,
+  });
+
   const stationPayableInr =
     input.vehicleClass === 'CAR'
-      ? Number(station.car_station_tariff_inr)
-      : Number(station.truck_station_tariff_per_cyl_inr ?? station.car_station_tariff_inr) *
-        input.bookedCylinderCount;
+      ? Number(station.car_exact_total_inr ?? station.car_station_tariff_inr ?? 0)
+      : Number(
+          station.truck_exact_total_inr ??
+            station.truck_station_tariff_per_cyl_inr ??
+            station.car_exact_total_inr ??
+            station.car_station_tariff_inr ??
+            0
+        ) * input.bookedCylinderCount;
 
   const platformFeeInr =
     station.fee_model === 'CUSTOMER_PLATFORM_FEE'
@@ -625,19 +703,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
       db
         .prepare(
           `INSERT INTO station_bookings (
-            id, station_id, slot_date, slot_code, vehicle_registration, vehicle_class,
+            id, station_id, slot_date, slot_code, reporting_slot_time, vehicle_registration, vehicle_class,
             booked_cylinder_count, customer_name, customer_mobile,
             station_payable_inr, platform_fee_inr, booking_source, status, cancel_token_hash, status_token_hash,
-            fleet_party_id, empty_tank_confirmed_at, platform_fee_label_snapshot,
+            fleet_party_id, empty_tank_confirmed_at, platform_fee_label_snapshot, fee_refund_policy_snapshot,
             partner_status, capacity_mode_snapshot, partner_commitment_state, payment_state,
             hold_expires_at, uses_hsr_allocation, idempotency_key_hash, request_fingerprint
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           bookingId,
           input.stationId,
           input.slotDate,
           input.slotCode,
+          resolvedReportingSlotTime,
           regValidation.normalized,
           input.vehicleClass,
           input.bookedCylinderCount,
@@ -652,6 +731,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           input.fleetPartyId ?? null,
           emptyTankConfirmedAt,
           platformFeeLabelSnapshot,
+          effectiveRefundPolicy,
           partnerStatus,
           capacityMode,
           partnerCommitmentState,
@@ -736,7 +816,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       pesoValidUntil: station.peso_valid_until,
       slotDate: input.slotDate,
       slotCode: input.slotCode,
+      reportingSlotTime: resolvedReportingSlotTime,
+      arrivalNote: formatArrivalNote(resolvedReportingSlotTime),
       slotTimeWindow: `${quota.slot_start_time} - ${quota.slot_end_time}`,
+      feeRefundPolicy: effectiveRefundPolicy,
+      stationPricingSummary,
       vehicleRegistration: regValidation.normalized,
       vehicleClass: input.vehicleClass,
       bookedCylinderCount: input.bookedCylinderCount,
@@ -778,11 +862,18 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
     slot_code: string;
     booked_cylinder_count: number;
     status: string;
+    payment_state: string;
     cancel_token_hash: string | null;
+    fee_refund_policy_snapshot: string | null;
+    station_fee_refund_policy: string | null;
   }>(
     db,
-    `SELECT id, station_id, slot_date, slot_code, booked_cylinder_count, status, cancel_token_hash
-     FROM station_bookings WHERE id = ?`,
+    `SELECT sb.id, sb.station_id, sb.slot_date, sb.slot_code, sb.booked_cylinder_count, sb.status,
+            sb.payment_state, sb.cancel_token_hash, sb.fee_refund_policy_snapshot,
+            s.fee_refund_policy AS station_fee_refund_policy
+     FROM station_bookings sb
+     LEFT JOIN stations s ON s.id = sb.station_id
+     WHERE sb.id = ?`,
     [bookingId]
   ).catch(() => null);
 
@@ -803,6 +894,10 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
     return errorResponse('Valid staff session or booking cancellation token is required.', 401, 'UNAUTHORIZED');
   }
 
+  if (stationFault && !staff) {
+    return errorResponse('Staff authorization is required to record a station-fault refund.', 403, 'FORBIDDEN');
+  }
+
   if (!['PENDING', 'CONFIRMED', 'CHECKED_IN'].includes(existing.status)) {
     return errorResponse(
       `Booking is already ${existing.status} and cannot be cancelled again.`,
@@ -811,26 +906,43 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
     );
   }
 
-  const cancelResults = await db.batch([
+  const platformRow = await db
+    .prepare('SELECT fee_refund_policy FROM platform_settings WHERE id = 1')
+    .first<{ fee_refund_policy?: string | null }>()
+    .catch(() => null);
+  const effectivePolicy = resolveEffectiveFeeRefundPolicy(
+    existing.fee_refund_policy_snapshot || existing.station_fee_refund_policy,
+    platformRow?.fee_refund_policy
+  );
+  const refundAllowed = Boolean(stationFault) || effectivePolicy === 'FREE_12H_CANCEL';
+  const faultType = stationFault ? 'STATION_FAULT_REFUND' : 'CUSTOMER_CANCEL';
+
+  const stmts = [
     db
       .prepare(
         `UPDATE station_bookings
          SET status = 'CANCELLED',
              payment_state = CASE
                WHEN payment_state = 'PENDING' THEN 'FAILED'
-               WHEN payment_state = 'VERIFIED' THEN 'REFUND_PENDING'
+               WHEN payment_state = 'VERIFIED' AND ? = 1 THEN 'REFUND_PENDING'
                ELSE payment_state
              END,
+             cancellation_fault_type = ?,
              cancellation_reason = ?,
              updated_at = datetime('now')
          WHERE id = ? AND status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')`
       )
-      .bind(reason ?? (stationFault ? 'Station-side fault (100% reciprocal refund)' : 'Customer cancelled'), bookingId),
+      .bind(
+        refundAllowed ? 1 : 0,
+        faultType,
+        reason ?? (stationFault ? 'Station-side fault (100% reciprocal refund)' : 'Customer cancelled'),
+        bookingId
+      ),
     db
       .prepare(
         `UPDATE booking_platform_fees
          SET payment_status = CASE
-               WHEN payment_status = 'PAID' THEN 'REFUND_PENDING'
+               WHEN payment_status = 'PAID' AND ? = 1 THEN 'REFUND_PENDING'
                WHEN payment_status = 'PENDING' THEN 'FAILED'
                WHEN payment_status = 'WAIVED' AND gross_fee_inr > 0 THEN 'FAILED'
                ELSE payment_status
@@ -844,8 +956,30 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
                AND station_bookings.status = 'CANCELLED'
            )`
       )
-      .bind(bookingId),
-  ]);
+      .bind(refundAllowed ? 1 : 0, bookingId),
+  ];
+
+  if (staff) {
+    stmts.push(
+      prepareAuditLogStatement(db, {
+        actorType: staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+        actorId: String(staff.id),
+        actionName: stationFault ? 'BOOKING_STATION_FAULT_REFUND' : 'BOOKING_CANCELLED',
+        entityTable: 'station_bookings',
+        entityId: bookingId,
+        before: { status: existing.status, paymentState: existing.payment_state },
+        after: {
+          stationId: existing.station_id,
+          status: 'CANCELLED',
+          faultType,
+          refundEligible: refundAllowed,
+        },
+        ipAddress: extractAuditIp(request),
+      })
+    );
+  }
+
+  const cancelResults = await db.batch(stmts);
 
   if ((cancelResults[0]?.meta?.changes ?? 0) < 1) {
     return errorResponse('Booking was concurrently modified and already finalized.', 409, 'ALREADY_FINALIZED');
@@ -855,6 +989,8 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
     cancelled: true,
     bookingId,
     reciprocalFullRefund: Boolean(stationFault),
+    refundEligible: refundAllowed,
+    feeRefundPolicy: effectivePolicy,
     quotaReleased: true,
   });
 };

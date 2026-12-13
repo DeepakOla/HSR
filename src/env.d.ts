@@ -21,6 +21,10 @@ interface Env {
   EMAIL_FROM?: string;
   PUBLIC_SITE_URL?: string;
   RESEND_API_KEY?: string;
+  ADMIN_ALERT_EMAIL?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  PUBLIC_TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_HOSTNAMES?: string;
   // Zoho CRM India DC — set via `wrangler secret put`
   ZOHO_CLIENT_ID?: string;
   ZOHO_CLIENT_SECRET?: string;

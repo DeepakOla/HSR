@@ -29,6 +29,7 @@ const platformUpdateSchema = z
     tile_show_vehicle_tag: z.number().int().min(0).max(1).optional(),
     tile_show_licence_code: z.number().int().min(0).max(1).optional(),
     tile_show_landmark: z.number().int().min(0).max(1).optional(),
+    fee_refund_policy: z.enum(['FREE_12H_CANCEL', 'NON_REFUNDABLE_NO_SHOW']).optional(),
   })
   .strict();
 
@@ -190,6 +191,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
              tile_show_vehicle_tag = COALESCE(?, tile_show_vehicle_tag),
              tile_show_licence_code = COALESCE(?, tile_show_licence_code),
              tile_show_landmark = COALESCE(?, tile_show_landmark),
+             fee_refund_policy = COALESCE(?, fee_refund_policy),
              updated_at = datetime('now')
          WHERE id = 1`
       )
@@ -214,7 +216,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         p.tile_show_price ?? null,
         p.tile_show_vehicle_tag ?? null,
         p.tile_show_licence_code ?? null,
-        p.tile_show_landmark ?? null
+        p.tile_show_landmark ?? null,
+        p.fee_refund_policy ?? null
       ),
     prepareAuditLogStatement(db, {
       actorType: 'ADMIN',
@@ -230,6 +233,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
             truckFlatFeeInr: current.truck_flat_fee_inr,
             gstEnabled: current.gst_enabled,
             partnerApprovalTimeoutMinutes: current.partner_approval_timeout_minutes,
+            feeRefundPolicy: current.fee_refund_policy ?? 'FREE_12H_CANCEL',
           }
         : null,
       after: {
@@ -243,6 +247,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         tileShowVehicleTag: p.tile_show_vehicle_tag ?? current?.tile_show_vehicle_tag ?? null,
         tileShowLicenceCode: p.tile_show_licence_code ?? current?.tile_show_licence_code ?? null,
         tileShowLandmark: p.tile_show_landmark ?? current?.tile_show_landmark ?? null,
+        feeRefundPolicy: p.fee_refund_policy ?? current?.fee_refund_policy ?? 'FREE_12H_CANCEL',
       },
       ipAddress: extractAuditIp(request),
     }),

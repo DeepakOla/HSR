@@ -47,23 +47,38 @@ describe('station price report API', () => {
     expect(report.includes_plate_cert).toBe(1);
   });
 
-  it('rejects reported prices outside 300..15000', async () => {
+  it('rejects reported prices outside 1000..5000 and accepts TRUCK / BUS classes', async () => {
     const db = createMockD1();
     await db.prepare(
       `INSERT INTO stations (id, name, district, city_or_hub, address_line, onboarding_status, booking_consent)
        VALUES (?, ?, 'Rewari', 'Rewari', 'NH-48 Rewari', 'LISTED_UNCLAIMED', 'LISTED_ONLY')`
     ).bind('price-range-station', 'Price Range Station').run();
 
-    const request = new Request('http://localhost/api/public/station-price-report/', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin: 'http://localhost' },
-      body: JSON.stringify({
-        stationId: 'price-range-station',
-        vehicleClass: 'CAR',
-        reportedPriceInr: 299,
-      }),
-    });
-    expect((await POST(context(db as unknown as D1Database, request))).status).toBe(400);
+    for (const badPrice of [150, 999, 5001, 25000]) {
+      const request = new Request('http://localhost/api/public/station-price-report/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'http://localhost' },
+        body: JSON.stringify({
+          stationId: 'price-range-station',
+          vehicleClass: 'CAR',
+          reportedPriceInr: badPrice,
+        }),
+      });
+      expect((await POST(context(db as unknown as D1Database, request))).status).toBe(400);
+    }
+
+    for (const cls of ['TRUCK', 'BUS'] as const) {
+      const okReq = new Request('http://localhost/api/public/station-price-report/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: 'http://localhost' },
+        body: JSON.stringify({
+          stationId: 'price-range-station',
+          vehicleClass: cls,
+          reportedPriceInr: 2500,
+        }),
+      });
+      expect((await POST(context(db as unknown as D1Database, okReq))).status).toBe(201);
+    }
   });
 
   it('rejects invalid station IDs', async () => {
@@ -74,7 +89,7 @@ describe('station price report API', () => {
       body: JSON.stringify({
         stationId: 'not-a-real-station',
         vehicleClass: 'TRUCK_BUS',
-        reportedPriceInr: 900,
+        reportedPriceInr: 1800,
       }),
     });
     expect((await POST(context(db as unknown as D1Database, request))).status).toBe(404);

@@ -1,0 +1,301 @@
+import type { APIRoute } from 'astro';
+import { z } from 'zod';
+import { requireRole } from '../../../lib/auth';
+import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
+import { generateEnquiryRefCode, hashMobileSha256, normalizeIndianMobileDigits } from '../../../lib/crm-refs';
+import { getDb, queryAll } from '../../../lib/db';
+import { getRuntimeEnv } from '../../../lib/runtime-env';
+import { validateOrigin } from '../../../lib/security';
+import { errorResponse, jsonResponse, normalizePhoneIndian } from '../../../lib/utils';
+
+const postSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('CREATE_MANUAL'),
+    source: z
+      .enum(['PHONE_CALL', 'WHATSAPP_INBOUND', 'WEB_CALLBACK', 'PRELAUNCH_HUB', 'STATION_SUGGESTION'])
+      .default('PHONE_CALL'),
+    stationId: z.string().trim().min(2).max(64).optional().nullable(),
+    areaTown: z.string().trim().max(120).optional().nullable(),
+    customerName: z.string().trim().max(120).optional().nullable(),
+    customerMobile: z.string().trim().min(10).max(20),
+    vehicleClass: z.enum(['CAR', 'TRUCK_BUS', 'AUTO', 'LCV', 'TRUCK', 'BUS', 'FLEET']).default('CAR'),
+    cylinderCount: z.number().int().min(1).max(12).optional().nullable(),
+    followUpAt: z.string().trim().max(40).optional().nullable(),
+    notes: z.string().trim().max(500).optional().nullable(),
+  }),
+  z.object({
+    action: z.literal('UPDATE_STATUS'),
+    id: z.string().trim().min(4).max(80),
+    status: z.enum(['NEW', 'CONTACTED', 'BOOKED', 'LOST']),
+    stationId: z.string().trim().min(2).max(64).optional().nullable(),
+    assignedTo: z.string().trim().max(120).optional().nullable(),
+    followUpAt: z.string().trim().max(40).optional().nullable(),
+    notes: z.string().trim().max(500).optional().nullable(),
+  }),
+  z.object({
+    action: z.literal('ERASE_MOBILE'),
+    mobile: z.string().trim().min(10).max(20),
+    reason: z.string().trim().min(3).max(240).default('Customer DPDP erasure request'),
+  }),
+]);
+
+export const GET: APIRoute = async ({ request, url, locals }) => {
+  const env = getRuntimeEnv(locals);
+  const auth = await requireRole(request, env, ['OWNER', 'RECEPTIONIST']);
+  if (!auth.ok) return auth.response;
+  if (auth.staff.accountScope === 'PARTNER') {
+    return errorResponse('Forbidden: HSR internal CRM access only.', 403, 'FORBIDDEN');
+  }
+
+  const db = getDb({ locals } as any);
+  const statusFilter = (url.searchParams.get('status') || '').trim().toUpperCase();
+  const stationFilter = (url.searchParams.get('stationId') || '').trim();
+  const qFilter = (url.searchParams.get('q') || '').trim();
+
+  const where: string[] = [];
+  const binds: unknown[] = [];
+  if (statusFilter && ['NEW', 'CONTACTED', 'BOOKED', 'LOST'].includes(statusFilter)) {
+    where.push('e.status = ?');
+    binds.push(statusFilter);
+  }
+  if (stationFilter) {
+    where.push('e.station_id = ?');
+    binds.push(stationFilter);
+  }
+  if (qFilter) {
+    const like = `%${qFilter}%`;
+    where.push('(e.ref_code LIKE ? OR COALESCE(e.customer_name, \'\') LIKE ? OR e.customer_mobile LIKE ? OR COALESCE(e.area_town, \'\') LIKE ?)');
+    binds.push(like, like, like, like);
+  }
+  const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+
+  const [enquiries, stations, leaderboardRows] = await Promise.all([
+    queryAll<any>(
+      db,
+      `SELECT e.*, s.name AS station_name, s.city_or_hub AS station_city
+       FROM enquiries e
+       LEFT JOIN stations s ON s.id = e.station_id
+       ${whereSql}
+       ORDER BY CASE e.status WHEN 'NEW' THEN 0 WHEN 'CONTACTED' THEN 1 WHEN 'BOOKED' THEN 2 ELSE 3 END,
+                e.created_at DESC
+       LIMIT 200`,
+      binds
+    ).catch(() => []),
+    queryAll<any>(
+      db,
+      `SELECT id, name, city_or_hub, district, onboarding_status
+       FROM stations
+       WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+       ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END, name ASC`
+    ).catch(() => []),
+    queryAll<any>(
+      db,
+      `SELECT s.id AS station_id,
+              s.name AS station_name,
+              s.city_or_hub,
+              s.district,
+              s.onboarding_status,
+              COALESCE((SELECT COUNT(*) FROM station_outbound_events soe WHERE soe.station_id = s.id AND soe.channel = 'WHATSAPP'), 0) AS whatsapp_clicks,
+              COALESCE((SELECT COUNT(*) FROM station_outbound_events soe WHERE soe.station_id = s.id AND soe.channel = 'CALL'), 0) AS call_clicks,
+              COALESCE((SELECT COUNT(*) FROM station_outbound_events soe WHERE soe.station_id = s.id AND soe.channel = 'DIRECTIONS'), 0) AS directions_clicks,
+              COALESCE((SELECT COUNT(*) FROM enquiries e WHERE e.station_id = s.id AND e.customer_mobile != 'ERASED'), 0) AS enquiries_count,
+              COALESCE((SELECT COUNT(*) FROM station_bookings sb WHERE sb.station_id = s.id AND sb.status IN ('CHECKED_IN', 'COMPLETED')), 0) AS arrived_checkins
+       FROM stations s
+       WHERE s.onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+       ORDER BY (
+         COALESCE((SELECT COUNT(*) FROM station_outbound_events soe WHERE soe.station_id = s.id), 0) +
+         COALESCE((SELECT COUNT(*) FROM enquiries e WHERE e.station_id = s.id AND e.customer_mobile != 'ERASED'), 0) * 2 +
+         COALESCE((SELECT COUNT(*) FROM station_bookings sb WHERE sb.station_id = s.id AND sb.status IN ('CHECKED_IN', 'COMPLETED')), 0) * 3
+       ) DESC, s.name ASC
+       LIMIT 50`
+    ).catch(() => []),
+  ]);
+
+  const counts = {
+    total: enquiries.length,
+    newCount: enquiries.filter((r) => r.status === 'NEW').length,
+    contactedCount: enquiries.filter((r) => r.status === 'CONTACTED').length,
+    bookedCount: enquiries.filter((r) => r.status === 'BOOKED').length,
+    lostCount: enquiries.filter((r) => r.status === 'LOST').length,
+  };
+
+  return jsonResponse({ enquiries, stations, leaderboard: leaderboardRows, counts });
+};
+
+export const POST: APIRoute = async ({ request, locals }) => {
+  const originErr = validateOrigin(request);
+  if (originErr) return originErr;
+
+  const env = getRuntimeEnv(locals);
+  const auth = await requireRole(request, env, ['OWNER', 'RECEPTIONIST']);
+  if (!auth.ok) return auth.response;
+  if (auth.staff.accountScope === 'PARTNER') {
+    return errorResponse('Forbidden: HSR internal CRM access only.', 403, 'FORBIDDEN');
+  }
+
+  const parsed = postSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return errorResponse('Invalid CRM request payload', 400, 'VALIDATION_ERROR');
+  }
+
+  const db = getDb({ locals } as any);
+  const ipAddress = extractAuditIp(request);
+  const d = parsed.data;
+
+  if (d.action === 'CREATE_MANUAL') {
+    let mobileE164: string;
+    try {
+      mobileE164 = normalizePhoneIndian(d.customerMobile);
+    } catch {
+      return errorResponse('Please enter a valid 10-digit Indian mobile number.', 400, 'INVALID_PHONE');
+    }
+
+    const mobileHash = await hashMobileSha256(mobileE164);
+    const suppressed = await db
+      .prepare('SELECT mobile_sha256 FROM erasure_suppressions WHERE mobile_sha256 = ?')
+      .bind(mobileHash)
+      .first<{ mobile_sha256: string }>()
+      .catch(() => null);
+    if (suppressed) {
+      return errorResponse(
+        'This mobile number is under a DPDP erasure suppression record and cannot be logged without fresh customer consent.',
+        409,
+        'DPDP_SUPPRESSED'
+      );
+    }
+
+    const id = `enq_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    const refCode = generateEnquiryRefCode();
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO enquiries (
+            id, ref_code, source, station_id, area_town, customer_name, customer_mobile,
+            vehicle_class, cylinder_count, status, assigned_to, follow_up_at, notes
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, ?, ?)`
+        )
+        .bind(
+          id,
+          refCode,
+          d.source,
+          d.stationId || null,
+          d.areaTown || null,
+          d.customerName || null,
+          mobileE164,
+          d.vehicleClass,
+          d.cylinderCount ?? null,
+          auth.staff.email,
+          d.followUpAt || null,
+          d.notes || null
+        ),
+      prepareAuditLogStatement(db, {
+        actorType: auth.staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+        actorId: String(auth.staff.id),
+        actionName: 'ADMIN_ENQUIRY_CREATED',
+        entityTable: 'enquiries',
+        entityId: id,
+        after: {
+          refCode,
+          source: d.source,
+          stationId: d.stationId || null,
+          vehicleClass: d.vehicleClass,
+          mobileSuffix: mobileE164.slice(-4),
+        },
+        ipAddress,
+      }),
+    ]);
+
+    return jsonResponse({ created: true, id, refCode, status: 'NEW' }, 201);
+  }
+
+  if (d.action === 'UPDATE_STATUS') {
+    const existing = await db.prepare('SELECT * FROM enquiries WHERE id = ?').bind(d.id).first<any>();
+    if (!existing) {
+      return errorResponse('Enquiry not found', 404, 'NOT_FOUND');
+    }
+
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE enquiries
+           SET status = ?,
+               station_id = COALESCE(?, station_id),
+               assigned_to = COALESCE(?, assigned_to),
+               follow_up_at = COALESCE(?, follow_up_at),
+               notes = COALESCE(?, notes),
+               updated_at = datetime('now')
+           WHERE id = ?`
+        )
+        .bind(
+          d.status,
+          d.stationId ?? null,
+          d.assignedTo ?? null,
+          d.followUpAt ?? null,
+          d.notes ?? null,
+          d.id
+        ),
+      prepareAuditLogStatement(db, {
+        actorType: auth.staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+        actorId: String(auth.staff.id),
+        actionName: 'ADMIN_ENQUIRY_UPDATED',
+        entityTable: 'enquiries',
+        entityId: d.id,
+        before: { status: existing.status, stationId: existing.station_id },
+        after: { status: d.status, stationId: d.stationId ?? existing.station_id },
+        ipAddress,
+      }),
+    ]);
+
+    return jsonResponse({ updated: true, id: d.id, status: d.status });
+  }
+
+  if (auth.staff.role !== 'OWNER') {
+    return errorResponse('Only Owner/Admin can execute DPDP erasure requests.', 403, 'OWNER_REQUIRED');
+  }
+
+  const tenDigits = normalizeIndianMobileDigits(d.mobile);
+  if (!/^[6-9]\d{9}$/.test(tenDigits)) {
+    return errorResponse('Please enter a valid 10-digit Indian mobile number to erase.', 400, 'INVALID_PHONE');
+  }
+  const e164 = `+91${tenDigits}`;
+  const mobileHash = await hashMobileSha256(tenDigits);
+
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO erasure_suppressions (mobile_sha256, reason, suppressed_by)
+         VALUES (?, ?, ?)
+         ON CONFLICT(mobile_sha256) DO UPDATE SET
+           reason = excluded.reason,
+           suppressed_by = excluded.suppressed_by`
+      )
+      .bind(mobileHash, d.reason, auth.staff.email),
+    db
+      .prepare(
+        `UPDATE enquiries
+         SET customer_mobile = 'ERASED',
+             customer_name = '[ERASED]',
+             notes = '[DPDP ERASURE COMPLETED]',
+             updated_at = datetime('now')
+         WHERE customer_mobile = ? OR customer_mobile = ?`
+      )
+      .bind(e164, tenDigits),
+    prepareAuditLogStatement(db, {
+      actorType: 'ADMIN',
+      actorId: String(auth.staff.id),
+      actionName: 'DPDP_MOBILE_ERASED',
+      entityTable: 'erasure_suppressions',
+      entityId: mobileHash.slice(0, 16),
+      after: {
+        mobileHashPrefix: mobileHash.slice(0, 16),
+        reason: d.reason,
+      },
+      ipAddress,
+    }),
+  ]);
+
+  return jsonResponse({
+    erased: true,
+    suppressedHashPrefix: mobileHash.slice(0, 16),
+  });
+};

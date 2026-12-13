@@ -190,7 +190,7 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/stations/', { waitUntil: 'networkidle' });
     await page.locator('#hsr-search-input').fill('New Tech');
-    await page.locator('.hsr-town-pill', { hasText: 'Manesar' }).click();
+    await page.locator('#hsr-district-select').selectOption('Manesar');
     await expect(page.locator('.hsr-match-count')).toContainText('PESO-listed station');
     guard.assertClean();
   });

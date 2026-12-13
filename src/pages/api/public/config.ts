@@ -1,8 +1,11 @@
 import type { APIRoute } from 'astro';
 import { getDb, getBusinessSettings } from '../../../lib/db';
+import { getRuntimeEnv } from '../../../lib/runtime-env';
+import { resolveEffectiveFeeRefundPolicy } from '../../../lib/station-pricing';
 import { jsonResponse } from '../../../lib/utils';
 
 export const GET: APIRoute = async ({ locals }) => {
+  const env = getRuntimeEnv(locals);
   const db = getDb({ locals } as any);
   const settings = await getBusinessSettings(db);
 
@@ -49,7 +52,8 @@ export const GET: APIRoute = async ({ locals }) => {
   const platformRow = await db
     .prepare(
       `SELECT car_fee_label_en, car_fee_label_hi, truck_fee_label_en, truck_fee_label_hi,
-              tile_show_price, tile_show_vehicle_tag, tile_show_licence_code, tile_show_landmark
+              tile_show_price, tile_show_vehicle_tag, tile_show_licence_code, tile_show_landmark,
+              fee_refund_policy
        FROM platform_settings WHERE id = 1`
     )
     .first<{
@@ -61,6 +65,7 @@ export const GET: APIRoute = async ({ locals }) => {
       tile_show_vehicle_tag?: number;
       tile_show_licence_code?: number;
       tile_show_landmark?: number;
+      fee_refund_policy?: string | null;
     }>()
     .catch(() => null);
 
@@ -130,5 +135,7 @@ export const GET: APIRoute = async ({ locals }) => {
     voucherEnabled: settings.voucher_enabled !== 0,
     feeLabels,
     tileConfig,
+    feeRefundPolicy: resolveEffectiveFeeRefundPolicy(null, platformRow?.fee_refund_policy),
+    publicTurnstileSiteKey: env?.PUBLIC_TURNSTILE_SITE_KEY?.trim() || null,
   });
 };

@@ -2,15 +2,23 @@ import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { getDb } from '../../../lib/db';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
+import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { validateOrigin } from '../../../lib/security';
+import { MAX_CYLINDER_RATE_INR, MIN_CYLINDER_RATE_INR } from '../../../lib/station-pricing';
+import { verifyTurnstileRequest } from '../../../lib/turnstile';
 import { errorResponse, jsonResponse, sha256 } from '../../../lib/utils';
 
 const reportSchema = z.object({
   stationId: z.string().trim().min(2).max(64),
-  vehicleClass: z.enum(['CAR', 'AUTO', 'TWIN_CAR', 'LCV', 'TRUCK_BUS']),
-  reportedPriceInr: z.number().int().min(300).max(15000),
+  vehicleClass: z.enum(['CAR', 'TRUCK', 'BUS', 'AUTO', 'TWIN_CAR', 'LCV', 'TRUCK_BUS']),
+  reportedPriceInr: z
+    .number()
+    .int()
+    .min(MIN_CYLINDER_RATE_INR)
+    .max(MAX_CYLINDER_RATE_INR),
   includesPlateCert: z.boolean().optional().default(true),
   reporterNote: z.string().trim().max(240).optional(),
+  turnstileToken: z.string().max(2048).optional().nullable(),
 });
 
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -23,7 +31,25 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const parsed = reportSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return errorResponse('Invalid price report', 400, 'VALIDATION_ERROR');
+    const priceIssue = parsed.error.issues.some((i) => i.path?.[0] === 'reportedPriceInr');
+    return errorResponse(
+      priceIssue
+        ? 'Per-cylinder final rate must be between ₹1,000 and ₹5,000 (typical NCR hydrotesting rate: ₹1,500–₹3,500).'
+        : 'Invalid price report',
+      400,
+      'VALIDATION_ERROR'
+    );
+  }
+
+  const env = getRuntimeEnv(locals);
+  const turnstile = await verifyTurnstileRequest({
+    request,
+    env,
+    token: parsed.data.turnstileToken,
+    expectedAction: 'price_report',
+  });
+  if (!turnstile.ok) {
+    return errorResponse(turnstile.error || 'Verification check failed', turnstile.status || 403, 'TURNSTILE_FAILED');
   }
 
   const db = getDb({ locals } as any);
@@ -70,7 +96,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       success: true,
       reportId,
       status: 'PENDING',
-      message: 'Price report submitted for review.',
+      message: 'Price report submitted for Admin moderation.',
     },
     201
   );

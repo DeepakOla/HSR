@@ -23,7 +23,10 @@
   },
   "observability": {
     "enabled": true,
-    "head_sampling_rate": 1
+    "head_sampling_rate": 1,
+    "issues": {
+      "enabled": true
+    }
   },
   "d1_databases": [
     {

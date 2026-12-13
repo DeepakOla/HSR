@@ -113,6 +113,70 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
       </div>
     </section>
 
+    <section class="admin-card" style="margin-top: 1.5rem;">
+      <h2 class="admin-section-title">Request Price Update (Admin Approval Required)</h2>
+      <p class="admin-subtitle" style="margin-top: 0.15rem;">
+        Enter your station&apos;s per-cylinder rates between ₹1,000 and ₹5,000 (typical NCR hydrotesting range: ₹1,500–₹3,500). HSR Admins review and publish approved prices.
+      </p>
+      <form id="partner-price-form" class="partner-price-form" style="margin-top: 0.9rem;">
+        <div class="partner-price-row">
+          <label class="admin-field">
+            Price Visibility
+            <select id="pp-visibility" class="admin-select">
+              <option value="CONFIRMED">Confirmed Price (Publish Rate)</option>
+              <option value="INDICATIVE">Indicative Estimate Only</option>
+              <option value="ON_REQUEST">Confirm on Call Only</option>
+            </select>
+          </label>
+          <label class="admin-field">
+            Public Display Mode
+            <select id="pp-display-mode" class="admin-select">
+              <option value="ROUNDED_100">Rounded Up (~₹1,900/cyl)</option>
+              <option value="EXACT">Exact Amount (₹1,888/cyl)</option>
+            </select>
+          </label>
+        </div>
+        <div class="partner-price-class-grid">
+          <div class="partner-price-box">
+            <strong>Car / Auto (per cylinder)</strong>
+            <input type="number" id="pp-car-base" min="1000" max="5000" placeholder="e.g. 1600" class="admin-input" />
+            <select id="pp-car-gst" class="admin-select">
+              <option value="EXCL_GST">+ 18% GST Extra</option>
+              <option value="INCL_GST">Incl. GST (Final)</option>
+              <option value="UNCONFIRMED">Unconfirmed</option>
+            </select>
+            <div id="pp-car-preview" class="admin-note">Enter ₹1,000–₹5,000</div>
+          </div>
+          <div class="partner-price-box">
+            <strong>Truck (per cylinder)</strong>
+            <input type="number" id="pp-truck-base" min="1000" max="5000" placeholder="e.g. 2200" class="admin-input" />
+            <select id="pp-truck-gst" class="admin-select">
+              <option value="EXCL_GST">+ 18% GST Extra</option>
+              <option value="INCL_GST">Incl. GST (Final)</option>
+              <option value="UNCONFIRMED">Unconfirmed</option>
+            </select>
+            <div id="pp-truck-preview" class="admin-note">Enter ₹1,000–₹5,000</div>
+          </div>
+          <div class="partner-price-box">
+            <strong>Bus (per cylinder)</strong>
+            <input type="number" id="pp-bus-base" min="1000" max="5000" placeholder="e.g. 2600" class="admin-input" />
+            <select id="pp-bus-gst" class="admin-select">
+              <option value="EXCL_GST">+ 18% GST Extra</option>
+              <option value="INCL_GST">Incl. GST (Final)</option>
+              <option value="UNCONFIRMED">Unconfirmed</option>
+            </select>
+            <div id="pp-bus-preview" class="admin-note">Enter ₹1,000–₹5,000</div>
+          </div>
+        </div>
+        <label class="admin-field">
+          Change Note (Optional)
+          <input type="text" id="pp-note" maxlength="250" placeholder="e.g. Includes Form C &amp; neck brass plate" class="admin-input" />
+        </label>
+        <button type="submit" class="admin-button">Submit Price Update for Review</button>
+      </form>
+      <div id="partner-price-requests-list" style="margin-top: 0.9rem; font-size: 0.85rem;"></div>
+    </section>
+
     <section class="admin-card" id="partner-team-card" hidden style="margin-top: 1.5rem;">
       <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem;">
         <div>
@@ -255,7 +319,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
               <tr>
                 <td><code>${esc(b.id)}</code>${intakeBadge}</td>
                 <td><strong>${esc(b.vehicle_registration)}</strong><div class="admin-note">${esc(b.vehicle_class)}</div></td>
-                <td>${esc(b.slot_date)}<div class="admin-note">${esc(b.slot_code)}</div></td>
+                <td>${esc(b.slot_date)}<div class="admin-note">${esc(b.reporting_slot_time || b.slot_code)}</div></td>
                 <td>${b.booked_cylinder_count}</td>
                 <td>${esc(b.customer_name || '—')}<div class="admin-note">${esc(b.customer_mobile || '')}</div></td>
                 <td>₹${b.station_payable_inr ?? 0}</td>
@@ -269,7 +333,8 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
                       <button type="button" class="admin-button" data-partner-act="ACCEPT_BOOKING" data-bid="${esc(b.id)}">Accept</button>
                       <button type="button" class="admin-button danger" data-partner-act="DECLINE_BOOKING" data-bid="${esc(b.id)}">Decline</button>
                     ` : ''}
-                    <button type="button" class="admin-button secondary" data-status-act="CHECKED_IN" data-bid="${esc(b.id)}">Check In</button>
+                    <button type="button" class="admin-button secondary" data-status-act="ARRIVED" data-bid="${esc(b.id)}">Mark Arrived</button>
+                    <button type="button" class="admin-button danger" data-status-act="NO_SHOW" data-bid="${esc(b.id)}">No-Show</button>
                     <button type="button" class="admin-button" data-status-act="COMPLETED" data-bid="${esc(b.id)}">Complete</button>
                   </div>
                 </td>
@@ -330,6 +395,22 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
             await loadSchedule(currentStationId);
           });
         });
+
+        const reqList = document.getElementById('partner-price-requests-list');
+        if (reqList) {
+          const reqs = d.priceChangeRequests || [];
+          reqList.innerHTML = reqs.length
+            ? '<strong>Recent Price Change Requests:</strong>' + reqs.map((req) => (
+                '<div style="padding:0.45rem 0;border-bottom:1px solid #e2e8f0;">' +
+                '<code>' + esc(req.id) + '</code> · <strong>' + esc(req.status) + '</strong> · ' +
+                (req.car_exact_total_inr ? 'Car ₹' + Number(req.car_exact_total_inr) : 'Car —') + ' / ' +
+                (req.truck_exact_total_inr ? 'Truck ₹' + Number(req.truck_exact_total_inr) : 'Truck —') + ' / ' +
+                (req.bus_exact_total_inr ? 'Bus ₹' + Number(req.bus_exact_total_inr) : 'Bus —') +
+                (req.review_note ? ' · Note: ' + esc(req.review_note) : '') +
+                '</div>'
+              )).join('')
+            : '<div class="admin-note">No price change requests submitted yet.</div>';
+        }
 
         const teamCard = document.getElementById('partner-team-card');
         const teamBody = document.getElementById('partner-team-body');
@@ -437,6 +518,78 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
         await loadSchedule(currentStationId);
       });
 
+      function updateGstPreview(baseId, gstId, outId) {
+        const baseRaw = document.getElementById(baseId)?.value.trim() || '';
+        const gstMode = document.getElementById(gstId)?.value || 'EXCL_GST';
+        const outEl = document.getElementById(outId);
+        if (!outEl) return;
+        if (!baseRaw) {
+          outEl.textContent = 'Enter ₹1,000–₹5,000';
+          return;
+        }
+        const n = Number(baseRaw);
+        if (!Number.isInteger(n) || n < 1000 || n > 5000) {
+          outEl.textContent = 'Rate must be ₹1,000–₹5,000 (NCR typical: ₹1,500–₹3,500)';
+          return;
+        }
+        if (gstMode === 'UNCONFIRMED') {
+          outEl.textContent = 'Unconfirmed — will not publish';
+          return;
+        }
+        const exact = gstMode === 'EXCL_GST' ? Math.round(n * 1.18) : n;
+        const rounded = Math.ceil(exact / 100) * 100;
+        const mode = document.getElementById('pp-display-mode')?.value || 'ROUNDED_100';
+        const shown = mode === 'ROUNDED_100' ? '~₹' + rounded.toLocaleString('en-IN') : '₹' + exact.toLocaleString('en-IN');
+        outEl.textContent = gstMode === 'EXCL_GST'
+          ? shown + '/cyl (₹' + n.toLocaleString('en-IN') + ' + 18% GST = ₹' + exact.toLocaleString('en-IN') + ')'
+          : '₹' + exact.toLocaleString('en-IN') + '/cyl (incl. GST)';
+      }
+
+      ['pp-car-base', 'pp-car-gst', 'pp-truck-base', 'pp-truck-gst', 'pp-bus-base', 'pp-bus-gst', 'pp-display-mode'].forEach(function (id) {
+        document.getElementById(id)?.addEventListener('input', function () {
+          updateGstPreview('pp-car-base', 'pp-car-gst', 'pp-car-preview');
+          updateGstPreview('pp-truck-base', 'pp-truck-gst', 'pp-truck-preview');
+          updateGstPreview('pp-bus-base', 'pp-bus-gst', 'pp-bus-preview');
+        });
+        document.getElementById(id)?.addEventListener('change', function () {
+          updateGstPreview('pp-car-base', 'pp-car-gst', 'pp-car-preview');
+          updateGstPreview('pp-truck-base', 'pp-truck-gst', 'pp-truck-preview');
+          updateGstPreview('pp-bus-base', 'pp-bus-gst', 'pp-bus-preview');
+        });
+      });
+
+      document.getElementById('partner-price-form')?.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const toIntOrNull = (id) => {
+          const v = document.getElementById(id)?.value.trim() || '';
+          return v ? Number(v) : null;
+        };
+        const res = await fetch('/api/partner/schedule/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            action: 'REQUEST_PRICE_UPDATE',
+            stationId: currentStationId,
+            priceVisibility: document.getElementById('pp-visibility')?.value || 'CONFIRMED',
+            priceDisplayMode: document.getElementById('pp-display-mode')?.value || 'ROUNDED_100',
+            carBaseInr: toIntOrNull('pp-car-base'),
+            carGstMode: document.getElementById('pp-car-gst')?.value || 'UNCONFIRMED',
+            truckBaseInr: toIntOrNull('pp-truck-base'),
+            truckGstMode: document.getElementById('pp-truck-gst')?.value || 'UNCONFIRMED',
+            busBaseInr: toIntOrNull('pp-bus-base'),
+            busGstMode: document.getElementById('pp-bus-gst')?.value || 'UNCONFIRMED',
+            note: document.getElementById('pp-note')?.value.trim() || null,
+          }),
+        });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showAlert(j?.error?.message || 'Price update request rejected', true);
+          return;
+        }
+        showAlert('Price update request submitted (' + (j?.data?.requestId || '') + ') for Admin approval.', false);
+        await loadSchedule(currentStationId);
+      });
+
       loadSchedule(initialStationId);
     })();
   </script>
@@ -444,6 +597,10 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
   <style>
     .partner-wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.25rem; }
     .partner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1.25rem; align-items: start; }
+    .partner-price-form { display: flex; flex-direction: column; gap: 0.75rem; }
+    .partner-price-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
+    .partner-price-class-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; align-items: start; }
+    .partner-price-box { border: 1px solid var(--hsr-border-card, #cbd5e1); border-radius: 10px; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.45rem; }
     .partner-team-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; align-items: center; }
     .arrival-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; align-items: start; }
     .arrival-day-card { border: 1px solid var(--hsr-border-card, #cbd5e1); border-radius: 10px; padding: 0.7rem 0.85rem; background: var(--hsr-surface-subtle, #f8fafc); }

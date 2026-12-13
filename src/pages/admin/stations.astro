@@ -24,6 +24,14 @@ const priceReports = await queryAll<any>(
    ORDER BY CASE WHEN r.status = 'PENDING' THEN 0 ELSE 1 END, r.created_at DESC
    LIMIT 100`
 ).catch(() => []);
+const priceChangeRequests = await queryAll<any>(
+  db,
+  `SELECT pcr.*, s.name AS station_name
+   FROM station_price_change_requests pcr
+   LEFT JOIN stations s ON s.id = pcr.station_id
+   ORDER BY CASE WHEN pcr.status = 'PENDING' THEN 0 ELSE 1 END, pcr.created_at DESC
+   LIMIT 100`
+).catch(() => []);
 const platformSettings = await db
   .prepare('SELECT tile_show_price, tile_show_vehicle_tag, tile_show_licence_code, tile_show_landmark FROM platform_settings WHERE id = 1')
   .first<any>()
@@ -175,6 +183,76 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
               <input id="st-truck-fee" type="number" min="0" placeholder="Leave blank if not agreed" class="input" />
             </label>
           </div>
+          <div class="schedule-box">
+            <div class="schedule-head">
+              <strong>Phase B1 Structured Class Pricing, GST &amp; Refund Policy</strong>
+            </div>
+            <div class="grid-3">
+              <label class="field">
+                <span>Price Confidence Badge</span>
+                <select id="st-price-visibility" class="input">
+                  <option value="ON_REQUEST">Confirm on Call (ON_REQUEST)</option>
+                  <option value="CONFIRMED">✓ Confirmed Price</option>
+                  <option value="INDICATIVE">~ Indicative Estimate</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Public Price Display Mode</span>
+                <select id="st-price-display-mode" class="input">
+                  <option value="ROUNDED_100">Rounded Up (~₹1,900/cyl)</option>
+                  <option value="EXACT">Exact Amount</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Station Fee Refund Policy</span>
+                <select id="st-fee-refund-policy" class="input">
+                  <option value="">Use Platform Default</option>
+                  <option value="FREE_12H_CANCEL">FREE_12H_CANCEL</option>
+                  <option value="NON_REFUNDABLE_NO_SHOW">NON_REFUNDABLE_NO_SHOW</option>
+                </select>
+              </label>
+            </div>
+            <div class="grid-3" style="margin-top: 0.45rem;">
+              <label class="field">
+                <span>Car Base Rate (₹1,000–₹5,000)</span>
+                <input id="st-car-base" type="number" min="1000" max="5000" placeholder="e.g. 1600" class="input" />
+              </label>
+              <label class="field">
+                <span>Car GST Mode</span>
+                <select id="st-car-gst" class="input">
+                  <option value="UNCONFIRMED">Unconfirmed</option>
+                  <option value="EXCL_GST">+ 18% GST Extra</option>
+                  <option value="INCL_GST">Incl. GST (Final)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Truck Base Rate (₹1,000–₹5,000)</span>
+                <input id="st-truck-base" type="number" min="1000" max="5000" placeholder="e.g. 2200" class="input" />
+              </label>
+            </div>
+            <div class="grid-3" style="margin-top: 0.45rem;">
+              <label class="field">
+                <span>Truck GST Mode</span>
+                <select id="st-truck-gst" class="input">
+                  <option value="UNCONFIRMED">Unconfirmed</option>
+                  <option value="EXCL_GST">+ 18% GST Extra</option>
+                  <option value="INCL_GST">Incl. GST (Final)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Bus Base Rate (₹1,000–₹5,000)</span>
+                <input id="st-bus-base" type="number" min="1000" max="5000" placeholder="e.g. 2600" class="input" />
+              </label>
+              <label class="field">
+                <span>Bus GST Mode</span>
+                <select id="st-bus-gst" class="input">
+                  <option value="UNCONFIRMED">Unconfirmed</option>
+                  <option value="EXCL_GST">+ 18% GST Extra</option>
+                  <option value="INCL_GST">Incl. GST (Final)</option>
+                </select>
+              </label>
+            </div>
+          </div>
           <label class="field">
             <span>Booking Capacity Mode</span>
             <select id="st-capacity-mode" class="input">
@@ -206,7 +284,8 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
           <div class="schedule-box">
             <div class="schedule-head">
               <strong>Custom Weekly Booking Schedule (Optional — only if station accepts online slots)</strong>
-              <label class="check"><input type="checkbox" id="st-seed-quotas" /> Use standard Mon–Fri template instead</label>
+              <label class="check"><input type="checkbox" id="st-seed-quotas" /> Use standard Mon–Fri template</label>
+              <label class="check"><input type="checkbox" id="st-seed-hourly" /> Seed mandatory 1-hr slots (9 AM–3 PM)</label>
             </div>
             <div class="day-grid">
               {[
@@ -397,6 +476,65 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
       </section>
     </div>
 
+    <section class="card" style="margin-top: 1.5rem;" id="partner-price-requests-section">
+      <h2>Pending Partner Price Update Requests ({priceChangeRequests.length})</h2>
+      <p class="hint">1-tap approval publishes partner-submitted Car / Truck / Bus rates and GST mode atomically with an audit trail.</p>
+      {priceChangeRequests.length === 0 ? (
+        <p class="sub">No partner price change requests yet.</p>
+      ) : (
+        <div class="table-wrap">
+          <table class="st-table">
+            <thead>
+              <tr>
+                <th>Station &amp; Requester</th>
+                <th>Visibility / Mode</th>
+                <th>Car Rate</th>
+                <th>Truck / Bus Rates</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {priceChangeRequests.map((req) => (
+                <tr data-pcr-id={req.id}>
+                  <td>
+                    <strong>{req.station_name || req.station_id}</strong>
+                    <div class="sub">{req.requested_by_email} · {req.note || 'No note'}</div>
+                  </td>
+                  <td>
+                    <span class="pill">{req.price_visibility}</span>
+                    <div class="sub">{req.price_display_mode}</div>
+                  </td>
+                  <td>{req.car_exact_total_inr ? `₹${req.car_exact_total_inr} (${req.car_gst_mode})` : '—'}</td>
+                  <td>
+                    {req.truck_exact_total_inr ? `T: ₹${req.truck_exact_total_inr}` : 'T: —'}
+                    {' · '}
+                    {req.bus_exact_total_inr ? `B: ₹${req.bus_exact_total_inr}` : 'B: —'}
+                  </td>
+                  <td>
+                    <span class={`pill rep-status-${String(req.status || 'PENDING').toLowerCase()}`}>{req.status}</span>
+                    {req.reviewed_by && <div class="sub">by {req.reviewed_by}</div>}
+                  </td>
+                  <td>
+                    {req.status === 'PENDING' ? (
+                      <>
+                        <button type="button" class="link-btn mod-pcr-btn" data-pcr-id={req.id} data-decision="APPROVED">Approve</button>
+                        {' · '}
+                        <button type="button" class="link-btn mod-pcr-btn txt-danger" data-pcr-id={req.id} data-decision="REJECTED">Reject</button>
+                      </>
+                    ) : (
+                      <span class="sub">Moderated</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div id="pcr-msg" class="msg" hidden style="margin-top: 0.75rem;"></div>
+    </section>
+
     <section class="card" style="margin-top: 1.5rem;" id="price-reports-section">
       <h2>Consumer Price Reports Moderation ({priceReports.length})</h2>
       <p class="hint">Approve verified customer-submitted price reports to surface them on public station tiles, or reject inaccurate submissions.</p>
@@ -528,6 +666,8 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
                   <td>
                     <button type="button" class="link-btn load-station-btn" data-station={JSON.stringify(s)}>Load</button>
                     {' · '}
+                    <button type="button" class="link-btn seed-hourly-btn" data-station-id={s.id}>Seed 1-Hr Slots</button>
+                    {' · '}
                     <button type="button" class="link-btn gen-invite-btn" data-station-id={s.id} data-station-name={s.name}>
                       {invitePending ? 'Regenerate Invite' : 'Generate Invite'}
                     </button>
@@ -591,6 +731,15 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
         setVal('st-truck-tariff', s.truck_station_tariff_per_cyl_inr);
         setVal('st-booking-consent', s.booking_consent || 'LISTED_ONLY');
         setVal('st-capacity-mode', s.booking_capacity_mode || 'PREALLOCATED_HSR_QUOTA');
+        setVal('st-price-visibility', s.price_visibility || 'ON_REQUEST');
+        setVal('st-price-display-mode', s.price_display_mode || 'ROUNDED_100');
+        setVal('st-fee-refund-policy', s.fee_refund_policy || '');
+        setVal('st-car-base', s.car_base_inr);
+        setVal('st-car-gst', s.car_gst_mode || 'UNCONFIRMED');
+        setVal('st-truck-base', s.truck_base_inr);
+        setVal('st-truck-gst', s.truck_gst_mode || 'UNCONFIRMED');
+        setVal('st-bus-base', s.bus_base_inr);
+        setVal('st-bus-gst', s.bus_gst_mode || 'UNCONFIRMED');
         setVal('st-car-fee', s.default_car_platform_fee_inr || '');
         setVal('st-truck-fee', s.default_truck_flat_platform_fee_inr || '');
         setVal('st-cap', s.daily_peso_cap_confirmed ? s.daily_peso_cap_cylinders : '');
@@ -628,12 +777,13 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
       const supportsCars = (document.getElementById('st-cars') as HTMLInputElement).checked;
       const supportsTrucks = (document.getElementById('st-trucks') as HTMLInputElement).checked;
       const seedDefault = (document.getElementById('st-seed-quotas') as HTMLInputElement).checked;
+      const seedHourly = (document.getElementById('st-seed-hourly') as HTMLInputElement).checked;
       const maxVeh = numOrNull('st-slot-max-veh') ?? 2;
       const startT = val('st-slot-start') || '09:00';
       const endT = val('st-slot-end') || '17:00';
 
       const customQuotas =
-        !seedDefault && selectedDays.length > 0
+        !seedDefault && !seedHourly && selectedDays.length > 0
           ? selectedDays.map((dow) => ({
               dayOfWeek: dow,
               slotCode: 'DAY_WINDOW',
@@ -673,6 +823,15 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
         carStationTariffInr: numOrNull('st-car-tariff'),
         truckStationTariffPerCylInr: numOrNull('st-truck-tariff'),
         pricingDisplayMode: (document.getElementById('st-pricing-mode') as HTMLSelectElement | null)?.value || 'CALL_FOR_PRICE',
+        priceVisibility: (document.getElementById('st-price-visibility') as HTMLSelectElement | null)?.value || 'ON_REQUEST',
+        priceDisplayMode: (document.getElementById('st-price-display-mode') as HTMLSelectElement | null)?.value || 'ROUNDED_100',
+        carBaseInr: numOrNull('st-car-base'),
+        carGstMode: ((document.getElementById('st-car-gst') as HTMLSelectElement | null)?.value || 'UNCONFIRMED') as any,
+        truckBaseInr: numOrNull('st-truck-base'),
+        truckGstMode: ((document.getElementById('st-truck-gst') as HTMLSelectElement | null)?.value || 'UNCONFIRMED') as any,
+        busBaseInr: numOrNull('st-bus-base'),
+        busGstMode: ((document.getElementById('st-bus-gst') as HTMLSelectElement | null)?.value || 'UNCONFIRMED') as any,
+        feeRefundPolicy: ((document.getElementById('st-fee-refund-policy') as HTMLSelectElement | null)?.value || null) as any,
         bookingConsent: (document.getElementById('st-booking-consent') as HTMLSelectElement | null)?.value || 'LISTED_ONLY',
         bookingCapacityMode: (document.getElementById('st-capacity-mode') as HTMLSelectElement | null)?.value || 'PREALLOCATED_HSR_QUOTA',
         defaultCarPlatformFeeInr: numOrNull('st-car-fee'),
@@ -683,6 +842,7 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
         supportsCars,
         supportsHeavyTrucksBuses: supportsTrucks,
         seedDefaultWeekdayQuotas: seedDefault,
+        seedHourlyQuotas: seedHourly,
         quotas: customQuotas,
         maxCylinderLengthMm: numOrNull('st-max-len'),
         embedAllowedOrigins: val('st-origins') || null,
@@ -831,6 +991,63 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
         tileMsg.className = res.ok ? 'msg ok' : 'msg err';
         tileMsg.textContent = res.ok ? 'Closed tile display settings saved.' : (json?.error?.message || 'Failed to save tile settings');
       }
+    });
+
+    document.querySelectorAll('.mod-pcr-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const el = btn as HTMLButtonElement;
+        const changeRequestId = el.dataset.pcrId || '';
+        const decision = el.dataset.decision || '';
+        const pcrMsg = document.getElementById('pcr-msg') as HTMLElement | null;
+        if (!changeRequestId || !decision) return;
+        el.disabled = true;
+        try {
+          const res = await fetch('/api/admin/stations/', {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              action: 'MODERATE_PRICE_CHANGE_REQUEST',
+              changeRequestId,
+              decision,
+            }),
+          });
+          const json: any = await res.json().catch(() => ({}));
+          if (pcrMsg) {
+            pcrMsg.hidden = false;
+            pcrMsg.className = res.ok ? 'msg ok' : 'msg err';
+            pcrMsg.textContent = res.ok
+              ? `Partner price request ${decision.toLowerCase()}. Refreshing...`
+              : (json?.error?.message || 'Moderation failed');
+          }
+          if (res.ok) window.location.reload();
+        } finally {
+          el.disabled = false;
+        }
+      });
+    });
+
+    document.querySelectorAll('.seed-hourly-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const el = btn as HTMLButtonElement;
+        const stationId = el.dataset.stationId || '';
+        if (!stationId) return;
+        el.disabled = true;
+        try {
+          const res = await fetch('/api/admin/stations/', {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'SEED_HOURLY_QUOTAS', stationId }),
+          });
+          const json: any = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            alert(json?.error?.message || 'Could not seed 1-hr slots');
+            return;
+          }
+          alert(`Seeded ${json?.data?.quotasSaved || 35} Mon-Fri 1-hr reporting slots (9 AM - 3 PM) for ${stationId}.`);
+        } finally {
+          el.disabled = false;
+        }
+      });
     });
 
     document.querySelectorAll('.mod-report-btn').forEach((btn) => {

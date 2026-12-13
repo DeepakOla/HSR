@@ -68,7 +68,7 @@
   border-radius: var(--radius-md, 8px);
   background: var(--hsr-surface-card, #ffffff);
   color: var(--text-main, #0f172a);
-  font-size: 0.9rem;
+  font-size: max(16px, 0.95rem);
 }
 
 .hsr-more-filters-btn {
@@ -91,38 +91,106 @@
   background: var(--hsr-surface-subtle, #f8fafc);
 }
 
-/* Single-row scrollable Town Pills */
-.hsr-town-pills-row {
+.hsr-gps-inline-notice {
+  margin: 0;
+  padding: 0.5rem 0.85rem;
+  border-radius: var(--radius-md, 8px);
+  background: var(--hsr-status-amber-bg, #fffbeb);
+  border: 1px solid var(--hsr-status-amber-border, #fde68a);
+  color: var(--hsr-status-amber-fg, #b45309);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.hsr-rural-controls-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  align-items: end;
+}
+
+.hsr-rural-control {
   display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 0.2rem;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
 }
 
-.hsr-town-pills-row::-webkit-scrollbar {
-  display: none;
+.hsr-rural-label {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--text-muted, #475569);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
-.hsr-town-pill {
-  flex: 0 0 auto;
-  min-height: 36px;
-  padding: 0.35rem 0.85rem;
-  border-radius: var(--radius-full, 9999px);
-  border: 1px solid var(--hsr-border-card, #cbd5e1);
+.hsr-vehicle-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+}
+
+.hsr-veh-pill {
+  min-height: 44px;
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--radius-md, 8px);
+  border: 1.5px solid var(--hsr-border-card, #cbd5e1);
   background: var(--hsr-surface-card, #ffffff);
   color: var(--text-main, #0f172a);
-  font-size: 0.82rem;
+  font-size: 0.84rem;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
 }
 
-.hsr-town-pill.is-active {
+.hsr-veh-pill.is-active {
   background: var(--hsr-brand-navy, #0f172a);
   border-color: var(--hsr-brand-navy, #0f172a);
   color: #ffffff;
+}
+
+.hsr-confidence-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.71rem;
+  font-weight: 700;
+  padding: 0.14rem 0.5rem;
+  border-radius: var(--radius-full, 9999px);
+  border: 1px solid transparent;
+}
+
+.hsr-drawer-price-card {
+  background: var(--hsr-surface-card, #ffffff);
+  border: 1px solid var(--hsr-border-card, #e2e8f0);
+  border-radius: var(--radius-md, 8px);
+  padding: 0.7rem 0.8rem;
+}
+
+.hsr-drawer-price-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.45rem;
+  font-size: 0.84rem;
+}
+
+.hsr-drawer-price-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.hsr-drawer-price-table th,
+.hsr-drawer-price-table td {
+  text-align: left;
+  padding: 0.35rem 0.4rem;
+  border-bottom: 1px solid var(--hsr-border-card, #e2e8f0);
+}
+
+.hsr-drawer-price-table tr:last-child td {
+  border-bottom: none;
 }
 
 /* Collapsible More Filters & Highway Routes Panel */
@@ -230,13 +298,13 @@
 }
 
 .hsr-select {
-  min-height: 40px;
-  padding: 0.4rem 0.65rem;
+  min-height: 44px;
+  padding: 0.45rem 0.65rem;
   border-radius: var(--radius-md, 8px);
   border: 1px solid var(--hsr-border-card, #cbd5e1);
   background: var(--hsr-surface-subtle, #f8fafc);
   color: var(--text-main, #0f172a);
-  font-size: 0.86rem;
+  font-size: max(16px, 0.9rem);
 }
 
 .hsr-bookable-toggle {
@@ -648,13 +716,13 @@
 .hsr-price-report-form select,
 .hsr-assist-form input:not([type='checkbox']),
 .hsr-assist-form select {
-  min-height: 38px;
-  padding: 0.35rem 0.55rem;
+  min-height: 44px;
+  padding: 0.4rem 0.6rem;
   border-radius: var(--radius-md, 8px);
   border: 1px solid var(--hsr-border-card, #cbd5e1);
   background: var(--hsr-surface-card, #ffffff);
   color: var(--text-main, #0f172a);
-  font-size: 0.82rem;
+  font-size: max(16px, 0.88rem);
 }
 
 .hsr-dpdp-consent input[type='checkbox'] {
@@ -762,6 +830,7 @@
 
 /* Mobile < 768px: Vertical Stack */
 @media (max-width: 767px) {
+  .hsr-rural-controls-bar,
   .hsr-station-list,
   .hsr-stations-grid,
   .hsr-advanced-grid,
@@ -813,7 +882,7 @@ html.dark .hsr-station-card {
 
 .hsr-detail-drawer {
   width: min(490px, 100vw);
-  height: 100%;
+  height: 100dvh;
   background: var(--hsr-surface-card, #ffffff);
   color: var(--text-main, #0f172a);
   box-shadow: -12px 0 36px rgba(15, 23, 42, 0.22);
@@ -891,11 +960,147 @@ html.dark .hsr-drawer-sub {
 }
 
 .hsr-detail-drawer-body {
-  padding: 1.15rem 1.25rem 1.5rem;
+  padding: 1.15rem 1.25rem calc(1.5rem + env(safe-area-inset-bottom));
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
+}
+
+/* Booking Bottom Sheet (100dvh + iOS safe-area + >=16px inputs) */
+.hsr-booking-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10040;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+}
+
+@media (min-width: 768px) {
+  .hsr-booking-sheet-backdrop {
+    align-items: center;
+    padding: 1rem;
+  }
+}
+
+.hsr-booking-sheet {
+  position: relative;
+  width: min(620px, 100vw);
+  max-height: min(92dvh, 860px);
+  overflow-y: auto;
+  background: var(--hsr-surface-card, #ffffff);
+  color: var(--text-main, #0f172a);
+  border-radius: 18px 18px 0 0;
+  padding: 1.25rem 1.25rem calc(1.35rem + env(safe-area-inset-bottom));
+  box-shadow: 0 -10px 35px rgba(15, 23, 42, 0.25);
+}
+
+@media (min-width: 768px) {
+  .hsr-booking-sheet {
+    border-radius: 16px;
+  }
+}
+
+.hsr-booking-sheet-close {
+  position: sticky;
+  float: right;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--hsr-border-card, #cbd5e1);
+  background: var(--hsr-surface-card, #ffffff);
+  color: var(--text-main, #0f172a);
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.hsr-booking-station {
+  margin: 0.2rem 0 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted, #475569);
+}
+
+.hsr-sheet-disclosure {
+  background: var(--hsr-surface-subtle, #f8fafc);
+  border: 1px solid var(--hsr-border-card, #e2e8f0);
+  border-radius: 10px;
+  padding: 0.7rem 0.85rem;
+  margin-bottom: 0.85rem;
+  font-size: 0.8rem;
+}
+
+.hsr-sheet-disclosure-title {
+  font-weight: 800;
+  margin-bottom: 0.35rem;
+  color: var(--text-main, #0f172a);
+}
+
+.hsr-sheet-disclosure-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.3rem 0.65rem;
+}
+
+.hsr-booking-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 0.75rem;
+}
+
+.hsr-booking-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.hsr-booking-fields input,
+.hsr-booking-fields select {
+  min-height: 44px;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--hsr-border-card, #cbd5e1);
+  border-radius: 8px;
+  background: var(--hsr-surface-card, #ffffff);
+  color: var(--text-main, #0f172a);
+  font-size: max(16px, 0.95rem);
+}
+
+.hsr-booking-fees {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.65rem 0.85rem;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-radius: 10px;
+  font-size: 0.86rem;
+  margin-bottom: 0.75rem;
+}
+
+.hsr-sheet-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  margin-bottom: 0.85rem;
+  cursor: pointer;
+}
+
+.hsr-sheet-consent input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  margin-top: 2px;
 }
 
 .hsr-drawer-primary-ctas {

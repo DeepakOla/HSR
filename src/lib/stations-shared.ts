@@ -12,6 +12,23 @@ export const DEFAULT_TILE_CONFIG: StationTileConfig = {
   showLandmark: false,
 };
 
+export function formatAreaDistrictLabel(
+  cityOrHub?: string | null,
+  district?: string | null,
+  state?: string | null
+): string {
+  const area = (cityOrHub || '').trim();
+  const dist = (district || '').trim();
+  const st = (state || '').trim();
+  if (area && dist && area.toLowerCase() !== dist.toLowerCase()) {
+    return `${area}, ${dist}`;
+  }
+  if (dist && st && dist.toLowerCase() !== st.toLowerCase()) {
+    return `${dist}, ${st}`;
+  }
+  return area || dist || st;
+}
+
 export function formatDeduplicatedAddress(
   addressLine?: string | null,
   district?: string | null,
