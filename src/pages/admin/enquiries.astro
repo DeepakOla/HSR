@@ -122,8 +122,8 @@ const isOwner = auth.staff.role === 'OWNER';
       <div class="pipeline-head">
         <h2>Enquiries Pipeline</h2>
         <div class="pipeline-filters">
-          <input id="filter-q" type="search" placeholder="Search Ref, mobile, area…" class="input" style="max-width: 240px;" />
-          <select id="filter-status" class="input" style="max-width: 170px;">
+          <input id="filter-q" type="search" aria-label="Search enquiries" placeholder="Search Ref, mobile, area…" class="input" style="max-width: 240px;" />
+          <select id="filter-status" aria-label="Filter enquiries by status" class="input" style="max-width: 170px;">
             <option value="">All Statuses</option>
             <option value="NEW">NEW</option>
             <option value="CONTACTED">CONTACTED</option>
@@ -160,8 +160,8 @@ const isOwner = auth.staff.role === 'OWNER';
           Permanently redacts mobile numbers &amp; customer names from matching CRM enquiries while adding a SHA-256 suppression hash so staff cannot re-log opted-out numbers. Consent logs remain append-only proof.
         </p>
         <form id="erasure-form" class="erasure-row" style="margin-top: 0.75rem;">
-          <input id="erase-mobile" type="tel" required placeholder="10-digit mobile to erase" class="input" style="max-width: 220px;" />
-          <input id="erase-reason" type="text" value="Customer DPDP erasure request via contact@hsrcng.app" class="input" />
+          <input id="erase-mobile" type="tel" aria-label="10-digit mobile to erase" required placeholder="10-digit mobile to erase" class="input" style="max-width: 220px;" />
+          <input id="erase-reason" type="text" aria-label="DPDP erasure reason" value="Customer DPDP erasure request via contact@hsrcng.app" class="input" />
           <button type="submit" class="btn-danger">Erase PII &amp; Suppress</button>
         </form>
       </section>
@@ -242,12 +242,12 @@ const isOwner = auth.staff.role === 'OWNER';
                   '<td>' + esc(row.vehicle_class) + (row.cylinder_count ? ' (' + row.cylinder_count + ' cyl)' : '') + '<div class="sub">' + esc(row.area_town || '—') + '</div></td>' +
                   '<td>' + esc(row.station_name || row.station_id || 'Unassigned') + '</td>' +
                   '<td>' +
-                    '<select class="input enq-status-sel" style="min-width:125px; margin-bottom:0.3rem;">' +
+                    '<select class="input enq-status-sel" aria-label="Status for ' + esc(row.ref_code || 'enquiry') + '" style="min-width:125px; margin-bottom:0.3rem;">' +
                       ['NEW', 'CONTACTED', 'BOOKED', 'LOST'].map(function (s) {
                         return '<option value="' + s + '"' + (row.status === s ? ' selected' : '') + '>' + s + '</option>';
                       }).join('') +
                     '</select>' +
-                    '<input type="text" class="input enq-notes-inp" value="' + esc(row.notes || '') + '" placeholder="Add note..." />' +
+                    '<input type="text" class="input enq-notes-inp" aria-label="Notes for ' + esc(row.ref_code || 'enquiry') + '" value="' + esc(row.notes || '') + '" placeholder="Add note..." />' +
                   '</td>' +
                   '<td><button type="button" class="btn-outline enq-save-btn">Save</button></td>' +
                 '</tr>';
@@ -339,9 +339,9 @@ const isOwner = auth.staff.role === 'OWNER';
   <style>
     .crm-wrap { max-width: 1280px; margin: 0 auto; }
     .crm-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
-    .eyebrow { font-size: 0.72rem; font-weight: 800; color: #0284c7; margin: 0 0 0.25rem; }
+    .eyebrow { font-size: 0.72rem; font-weight: 800; color: #0369a1; margin: 0 0 0.25rem; }
     .crm-head h1 { margin: 0; font-size: 1.55rem; color: var(--hsr-brand-navy, #0f172a); }
-    .sub { color: #64748b; font-size: 0.84rem; margin: 0.2rem 0 0; }
+    .sub { color: #475569; font-size: 0.84rem; margin: 0.2rem 0 0; }
     .crm-kpis { display: flex; gap: 0.5rem; flex-wrap: wrap; }
     .kpi-pill { background: var(--hsr-surface-card, #fff); border: 1px solid var(--hsr-border-card, #cbd5e1); border-radius: 999px; padding: 0.35rem 0.75rem; font-size: 0.82rem; }
     .kpi-new { background: #fff7ed; border-color: #fdba74; color: #c2410c; }
@@ -354,7 +354,7 @@ const isOwner = auth.staff.role === 'OWNER';
     .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.65rem; }
     .field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.78rem; font-weight: 600; }
     .input { width: 100%; box-sizing: border-box; padding: 0.5rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; background: #fff; color: #0f172a; }
-    .btn-primary { background: var(--hsr-cta-primary, #ea580c); color: #fff; border: none; border-radius: 8px; padding: 0.65rem 1rem; font-weight: 700; cursor: pointer; min-height: 44px; }
+    .btn-primary { background: #c2410c; color: #fff; border: none; border-radius: 8px; padding: 0.65rem 1rem; font-weight: 700; cursor: pointer; min-height: 44px; }
     .btn-outline { border: 1px solid #0f172a; background: transparent; color: #0f172a; padding: 0.45rem 0.8rem; border-radius: 8px; font-weight: 700; cursor: pointer; min-height: 40px; }
     .btn-danger { background: #dc2626; color: #fff; border: none; border-radius: 8px; padding: 0.55rem 0.9rem; font-weight: 700; cursor: pointer; min-height: 44px; }
     .pipeline-head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem; }

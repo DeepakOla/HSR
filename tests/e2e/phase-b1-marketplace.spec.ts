@@ -121,7 +121,7 @@ test.describe('Phase B1 Marketplace, Rural UX, 1-Hr Slots, CRM & Codex Fixes', (
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/admin/enquiries/', { waitUntil: 'networkidle' });
 
-    await expect(page.locator('h1')).toContainText('Customer Enquiries');
+    await expect(page.locator('main h1')).toContainText('Customer Enquiries');
     await page.locator('#enq-source').selectOption('PHONE_CALL');
     await page.locator('#enq-mobile').fill('9811445566');
     await page.locator('#enq-name').fill('E2E Test Caller');

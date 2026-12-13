@@ -54,6 +54,20 @@ interface Props {
 }
 
 const SERVER_PAGE_SIZE = 30;
+const SSR_WA_REF_FALLBACK = 'HSR-01Jan-234';
+const NCR_FILTER_TOWNS = [
+  'Manesar',
+  'Dharuhera',
+  'Bawal',
+  'Bahadurgarh',
+  'Sohna',
+  'Ballabhgarh',
+  'Dwarka',
+  'Samalka',
+  'Chhatarpur',
+  'Behror',
+  'Neemrana',
+] as const;
 const HIGHWAY_CORRIDORS = [
   {
     id: 'nh48-delhi-jaipur',
@@ -139,7 +153,12 @@ export function filterStationList(
     const stCity = (st.cityOrHub || '').trim().toLowerCase();
     const matchSearch = tokens.length === 0 || tokens.every((tok) => st.searchText.includes(tok));
     const matchState = !s || stState === s;
-    const matchDistrict = !d || stDistrict === d || stCity === d;
+    const matchDistrict =
+      !d ||
+      stDistrict === d ||
+      stCity === d ||
+      stCity.includes(d) ||
+      (st.addressLine || '').toLowerCase().includes(d);
     const matchArea = !a || st.searchText.includes(a);
     const matchCorridor =
       !corridor ||
@@ -346,9 +365,10 @@ export default function StationFinder({
       const stState = (st.state || 'Haryana').trim().toLowerCase();
       if (selectedState && stState !== selectedState.trim().toLowerCase()) return;
       if (st.district) set.add(st.district.trim());
-      if (st.cityOrHub && st.cityOrHub.trim().toLowerCase() !== st.district.trim().toLowerCase()) {
-        set.add(st.cityOrHub.trim());
-      }
+      const haystack = `${st.cityOrHub || ''} ${st.addressLine || ''}`.toLowerCase();
+      NCR_FILTER_TOWNS.forEach((town) => {
+        if (haystack.includes(town.toLowerCase())) set.add(town);
+      });
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [stations, selectedState]);
@@ -357,6 +377,21 @@ export default function StationFinder({
   const [serverLoading, setServerLoading] = useState<boolean>(false);
   const [serverRows, setServerRows] = useState<Array<{ station: PublicStationItem; approxKm: number | null }> | null>(null);
   const fetchSeqRef = useRef<number>(0);
+
+  useEffect(() => {
+    setWaRefByStation((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      const allStations = [...stations, ...(serverRows ? serverRows.map((r) => r.station) : [])];
+      for (const st of allStations) {
+        if (!next[st.id]) {
+          next[st.id] = generateEnquiryRefCode();
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [stations, serverRows]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -871,7 +906,7 @@ export default function StationFinder({
         : activeClassPrice.detailLabel;
 
     const areaDistrictLabel = formatAreaDistrictLabel(st.cityOrHub, st.district, st.state);
-    const waRefCode = waRefByStation[st.id] || generateEnquiryRefCode();
+    const waRefCode = hydrated && waRefByStation[st.id] ? waRefByStation[st.id] : SSR_WA_REF_FALLBACK;
     const directionsUrl =
       st.directionsUrl ||
       (st.latitude != null && st.longitude != null
