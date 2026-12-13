@@ -13,6 +13,7 @@ export const STAFF_PIN = process.env.HSR_E2E_STAFF_PIN || EPHEMERAL_DEV_PIN;
 export const DEV_OTP = process.env.HSR_E2E_DEV_OTP || '123456';
 
 let staffAuthCounter = 1;
+let customerAuthCounter = 1;
 
 export const E2E_STATIONS = {
   ACTIVE: 'e2e-partner-active',
@@ -764,8 +765,15 @@ export async function loginCustomer(
   identifier: string,
   otp: string = DEV_OTP
 ): Promise<{ challengeId: string; partyId?: string }> {
+  const headers: Record<string, string> = {
+    Origin: BASE_URL,
+    'Content-Type': 'application/json',
+  };
+  const clientIp = nextLocalE2EClientIp();
+  if (clientIp) headers['cf-connecting-ip'] = clientIp;
+
   const reqRes = await page.request.post(`${BASE_URL}/api/auth/customer/request-challenge/`, {
-    headers: { Origin: BASE_URL, 'Content-Type': 'application/json' },
+    headers,
     data: { identifier },
   });
   if (!reqRes.ok()) {
@@ -794,6 +802,9 @@ export async function loginCustomerViaUi(
   identifier: string,
   otp: string = DEV_OTP
 ): Promise<void> {
+  const clientIp = nextLocalE2EClientIp();
+  if (clientIp) await page.context().setExtraHTTPHeaders({ 'cf-connecting-ip': clientIp });
+
   await page.goto('/login/?role=customer');
   await page.locator('#customer-identifier').fill(identifier);
   await page.locator('#customer-submit-btn').click();
@@ -822,6 +833,13 @@ export async function loginStaff(
   if (!res.ok()) {
     throw new Error(`Staff login failed for ${email} (${res.status()}): ${await res.text()}`);
   }
+}
+
+function nextLocalE2EClientIp(): string | null {
+  const hostname = new URL(BASE_URL).hostname;
+  if (hostname !== 'localhost' && hostname !== '127.0.0.1') return null;
+  const ipOctet = (customerAuthCounter++ % 200) + 10;
+  return `10.99.2.${ipOctet}`;
 }
 
 export async function safeResetAndLogout(page: Page): Promise<void> {
