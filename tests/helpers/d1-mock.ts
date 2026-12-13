@@ -182,13 +182,14 @@ function getMigratedSnapshot(migrationsDir: string): Uint8Array | null {
     .filter((file) => file.endsWith('.sql'))
     .sort();
 
+  const istToday = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
   const fingerprint = files
     .map((file) => {
       const stat = fs.statSync(path.join(resolvedDir, file));
       return `${file}:${stat.size}:${stat.mtimeMs}`;
     })
     .join('|');
-  const cacheKey = `${resolvedDir}::${fingerprint}`;
+  const cacheKey = `${resolvedDir}::${istToday}::${fingerprint}`;
 
   const cached = MIGRATION_SNAPSHOT_CACHE.get(cacheKey);
   if (cached) {

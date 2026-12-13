@@ -189,7 +189,7 @@ function calculateApproxDistanceKm(lat1: number, lon1: number, lat2: number, lon
   return Math.round(R * c * 1.28 * 10) / 10;
 }
 
-export const GET: APIRoute = async ({ url, locals }) => {
+export const GET: APIRoute = async ({ request, url, locals }) => {
   const hubParam = (url.searchParams.get('hub') || 'gurugram-rewari').trim().toLowerCase();
   const stateParam = (url.searchParams.get('state') || '').trim();
   const districtParam = (url.searchParams.get('district') || '').trim();
@@ -265,7 +265,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
     }
 
     const [facetRows, dbRows, quotaRows, overrideRows, allocRows, approvedReportRows] = await Promise.all([
-      safeQueryAll<{ state: string | null; district: string | null }>(
+      queryAll<{ state: string | null; district: string | null }>(
         db,
         `SELECT DISTINCT state, district
          FROM stations
@@ -586,6 +586,8 @@ export const GET: APIRoute = async ({ url, locals }) => {
       feederWarnings: FEEDER_WARNINGS,
     },
     200,
-    { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=300' }
+    !request || request.method === 'GET'
+      ? { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=300' }
+      : { 'Cache-Control': 'no-store' }
   );
 };

@@ -177,6 +177,15 @@ export default function BookingBottomSheet({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError('');
+    const cleanMobile = mobile.replace(/\D/g, '');
+    if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
+      setError(
+        hi
+          ? 'कृपया 6–9 से शुरू होने वाला 10 अंकों का मान्य भारतीय मोबाइल नंबर दर्ज करें।'
+          : 'Please enter a valid 10-digit Indian mobile number starting with 6–9.'
+      );
+      return;
+    }
     if (cylinders < 1 || cylinders > 6) {
       setError(
         hi
@@ -475,7 +484,7 @@ export default function BookingBottomSheet({
                 <input id="bs-name" required value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
               </label>
               <label htmlFor="bs-mobile">{hi ? 'मोबाइल' : 'Mobile'}
-                <input id="bs-mobile" required inputMode="tel" pattern="[0-9]{10}" value={mobile} onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))} />
+                <input id="bs-mobile" required inputMode="tel" pattern="[6-9][0-9]{9}" value={mobile} onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))} />
               </label>
               <label htmlFor="bs-slot">{hi ? 'समय स्लॉट' : 'Time slot'}
                 <select id="bs-slot" required value={slotCode} onChange={(e) => setSlotCode(e.target.value)} disabled={loadingSlots}>

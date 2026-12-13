@@ -205,8 +205,8 @@ const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
                 <input type="text" id="ms-name" placeholder={hi ? 'वाहन आरसी के अनुसार' : 'As on Vehicle RC'} class="input" />
               </label>
               <label class="field">
-                <span>{hi ? '10 अंकों का मोबाइल (WhatsApp गेट पास)' : '10-Digit Mobile (WhatsApp Gate Pass)'}</span>
-                <input type="tel" id="ms-mobile" placeholder="9811XXXXXX" class="input" />
+                <span>{hi ? '10 अंकों का मोबाइल (WhatsApp गेट पास) *' : '10-Digit Mobile (WhatsApp Gate Pass) *'}</span>
+                <input type="tel" id="ms-mobile" required inputmode="tel" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="9811XXXXXX" class="input" />
               </label>
             </div>
 

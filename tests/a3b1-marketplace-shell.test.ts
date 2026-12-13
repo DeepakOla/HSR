@@ -42,7 +42,10 @@ describe('Milestone A3-B1: Brand SVG Logos, Fuse Search Header, Login Guard, Cle
 
   it('verifies SiteHeader uses Fuse.js client search, SVG logos, streamlined nav, and clean Sign In link', async () => {
     const header = await fs.readFile('src/components/SiteHeader.astro', 'utf-8');
-    expect(header).toContain("import Fuse from 'fuse.js';");
+    const searchHelper = await fs.readFile('src/lib/header-search.ts', 'utf-8');
+    expect(searchHelper).toContain("import Fuse from 'fuse.js';");
+    expect(header).toContain("createHeaderSearchFuse");
+    expect(header).toContain('Ask HSR Desk on WhatsApp');
     expect(header).toContain('id="header-search-input"');
     expect(header).toContain('/images/hsr-logo-light.svg');
     expect(header).toContain('/images/hsr-logo-dark.svg');
@@ -102,6 +105,56 @@ describe('Milestone A3-B1: Brand SVG Logos, Fuse Search Header, Login Guard, Cle
     const hsrPlant = await fs.readFile('src/pages/hsr-plant/index.astro', 'utf-8');
     expect(hsrPlant).toContain('Coming Soon');
     expect(hsrPlant).not.toContain('<InlineBooking');
+    expect(hsrPlant).toContain('areaTown:');
+    expect(hsrPlant).toContain('vehicleType:');
+    expect(hsrPlant).toContain('whatsappMobile:');
+    expect(hsrPlant).toContain('prelaunch-consent');
+    expect(hsrPlant).toContain('contact@hsrcng.app');
+  });
+
+  it('matches NCR Hinglish typos and vehicle/compliance aliases via shared header search Fuse helper', async () => {
+    const { createHeaderSearchFuse, runHeaderSearch } = await import('../src/lib/header-search');
+    const fuse = createHeaderSearchFuse([
+      {
+        kind: 'station',
+        title: 'New Tech Fuels (Unit 1 — Kherki Daula)',
+        subtitle: 'Kherki Daula · Gurugram · NH-48',
+        town: 'Kherki Daula Gurugram',
+        corridor: 'NH-48 Delhi – Jaipur',
+        pesoDoc: 'FORM-GCT A/G/NC/HN/GCT/01',
+        tags: 'car auto eeco truck bus',
+        href: '/stations/new-tech-fuels-unit-1/',
+      },
+      {
+        kind: 'station',
+        title: 'Bhiwadi Highway Testing Centre',
+        subtitle: 'Bhiwadi Industrial Area',
+        town: 'Bhiwadi Alwar',
+        corridor: 'NH-48',
+        pesoDoc: 'FORM-GCT',
+        tags: 'truck bus commercial cascade car auto',
+        href: '/stations/bhiwadi-test/',
+      },
+      {
+        kind: 'guide',
+        title: 'Expired CNG Plate Fines, Challans & Insurance Risk',
+        subtitle: 'Guide · MV Act Sec. 190(2)',
+        town: 'Haryana NCR',
+        corridor: '',
+        pesoDoc: 'Section 190(2)',
+        tags: 'fine challan plate retest cascade',
+        href: '/blog/cng-expired-plate-fines-insurance-risk/',
+      },
+    ]);
+
+    for (const q of ['gurgaon', 'bhiwari', 'chalan', 'gct', 'cascade', 'truck', 'bus', 'auto', 'plate', 'retest']) {
+      const hits = runHeaderSearch(fuse, q);
+      expect(hits.length, `Expected search alias "${q}" to return at least 1 match`).toBeGreaterThan(0);
+    }
+    expect(runHeaderSearch(fuse, 'gurgaon')[0].href).toContain('new-tech-fuels');
+    expect(runHeaderSearch(fuse, 'bhiwari')[0].href).toContain('bhiwadi-test');
+    expect(runHeaderSearch(fuse, 'chalan')[0].href).toContain('cng-expired-plate');
+    expect(runHeaderSearch(fuse, 'zzzznomatch99')).toEqual([]);
   });
 
   it('verifies migration 0027 has no BEGIN/COMMIT and removes stale single-plant & bay wording', async () => {

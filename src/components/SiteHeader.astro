@@ -40,18 +40,32 @@ interface SearchEntry {
   href: string;
 }
 
-const stationSearchEntries: SearchEntry[] = stations.map((s) => ({
-  kind: 'station',
-  title: s.name,
-  subtitle: [s.cityOrHub, s.district, s.corridorZone].filter(Boolean).join(' · '),
-  town: `${s.cityOrHub} ${s.district} ${s.tradeAliases || ''}`,
-  corridor: s.corridorZone || '',
-  pesoDoc: [s.pesoDocNo, s.pesoLicense].filter(Boolean).join(' '),
-  tags: [s.highwayLandmark, s.addressLine].filter(Boolean).join(' '),
-  href: s.canBookOnline
-    ? localeHref(`/book/${s.id}/`, locale)
-    : localeHref(`/stations/?q=${encodeURIComponent(s.name)}`, locale),
-}));
+const stationSearchEntries: SearchEntry[] = stations.map((s) => {
+  const vehicleTags = [
+    s.supportsCars ? 'car auto eeco' : '',
+    s.supportsHeavyTrucks ? 'truck bus commercial cascade heavy' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return {
+    kind: 'station',
+    title: s.name,
+    subtitle: [s.cityOrHub, s.district, s.corridorZone].filter(Boolean).join(' · '),
+    town: `${s.cityOrHub} ${s.district} ${s.tradeAliases || ''}`,
+    corridor: s.corridorZone || '',
+    pesoDoc: [s.pesoDocNo, s.pesoLicense].filter(Boolean).join(' '),
+    tags: [s.highwayLandmark, s.addressLine, vehicleTags, 'gct plate retest hydrotest']
+      .filter(Boolean)
+      .join(' '),
+    href: s.canBookOnline
+      ? localeHref(`/book/${s.id}/`, locale)
+      : localeHref(`/stations/?q=${encodeURIComponent(s.name)}`, locale),
+  };
+});
+
+const waDeskDigits = _settings?.whatsapp_number
+  ? _settings.whatsapp_number.replace(/\D/g, '') || '919910055355'
+  : '919910055355';
 
 const guideSearchEntries: SearchEntry[] =
   locale === 'hi'
@@ -317,7 +331,12 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...guideSearchEnt
   </div>
 </header>
 
-<script type="application/json" id="hsr-header-search-index" set:html={JSON.stringify(searchEntries)} />
+<script
+  type="application/json"
+  id="hsr-header-search-index"
+  data-wa-digits={waDeskDigits}
+  set:html={JSON.stringify(searchEntries)}
+/>
 
 <!-- Mobile Navigation Drawer Mounted Outside Sticky Header Stacking Context -->
 <div class="mobile-nav-drawer" id="mobile-nav-drawer" hidden>
@@ -400,41 +419,24 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...guideSearchEnt
 </div>
 
 <script>
-  import Fuse from 'fuse.js';
-
-  interface SearchItem {
-    kind: 'station' | 'guide';
-    title: string;
-    subtitle: string;
-    town: string;
-    corridor: string;
-    pesoDoc: string;
-    tags: string;
-    href: string;
-  }
+  import {
+    createHeaderSearchFuse,
+    runHeaderSearch,
+    type HeaderSearchItem,
+  } from '../lib/header-search';
 
   function initHeaderSearch() {
     const dataEl = document.getElementById('hsr-header-search-index');
     if (!dataEl) return;
-    let items: SearchItem[] = [];
+    let items: HeaderSearchItem[] = [];
     try {
       items = JSON.parse(dataEl.textContent || '[]');
     } catch {
       return;
     }
 
-    const fuse = new Fuse(items, {
-      keys: [
-        { name: 'title', weight: 0.4 },
-        { name: 'town', weight: 0.25 },
-        { name: 'corridor', weight: 0.15 },
-        { name: 'pesoDoc', weight: 0.1 },
-        { name: 'tags', weight: 0.1 },
-      ],
-      threshold: 0.38,
-      ignoreLocation: true,
-      minMatchCharLength: 2,
-    });
+    const waDigits = (dataEl.getAttribute('data-wa-digits') || '919910055355').replace(/\D/g, '') || '919910055355';
+    const fuse = createHeaderSearchFuse(items);
 
     const pairs = [
       {
@@ -463,14 +465,32 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...guideSearchEnt
           closeList();
           return;
         }
-        const matches = fuse.search(clean, { limit: 6 }).map((m) => m.item);
+        const matches = runHeaderSearch(fuse, clean, 6);
+        const isHi = document.documentElement.lang === 'hi';
         results.innerHTML = '';
         if (matches.length === 0) {
           const empty = document.createElement('div');
           empty.className = 'header-search-empty';
-          empty.textContent = document.documentElement.lang === 'hi'
-            ? 'कोई केंद्र या गाइड नहीं मिला — /stations/ देखें।'
-            : 'No centre or guide matched. Try Hydrotesting Centres.';
+
+          const msgSpan = document.createElement('span');
+          msgSpan.textContent = isHi
+            ? `"${clean}" के लिए अभी कोई केंद्र सूचीबद्ध नहीं है — `
+            : `No centre listed for "${clean}" yet — `;
+
+          const waLink = document.createElement('a');
+          waLink.href = `https://wa.me/${waDigits}?text=${encodeURIComponent(
+            isHi
+              ? `नमस्ते HSR Desk, मैं "${clean}" के लिए CNG Hydro Testing Centre खोज रहा हूँ। कृपया उपलब्ध केंद्र बताएं।`
+              : `Hi HSR Desk, I searched for "${clean}" and could not find a listed CNG hydrotesting centre. Please assist.`
+          )}`;
+          waLink.target = '_blank';
+          waLink.rel = 'noopener noreferrer';
+          waLink.className = 'header-search-empty-cta';
+          waLink.textContent = isHi ? 'HSR Desk से WhatsApp पर पूछें' : 'Ask HSR Desk on WhatsApp';
+          waLink.addEventListener('click', () => closeList());
+
+          empty.appendChild(msgSpan);
+          empty.appendChild(waLink);
           results.appendChild(empty);
         } else {
           matches.forEach((item) => {
@@ -762,7 +782,23 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...guideSearchEnt
   .header-search-empty {
     padding: 0.7rem;
     font-size: 0.82rem;
+    line-height: 1.45;
     color: var(--color-slate-600);
+  }
+
+  :global(html.dark) .header-search-empty {
+    color: #cbd5e1;
+  }
+
+  .header-search-empty-cta {
+    display: inline-block;
+    font-weight: 700;
+    color: var(--hsr-brand-green, #047857);
+    text-decoration: underline;
+  }
+
+  :global(html.dark) .header-search-empty-cta {
+    color: #5ce6a0;
   }
 
   .mobile-drawer-search {

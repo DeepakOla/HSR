@@ -644,9 +644,9 @@
   gap: 0.45rem;
 }
 
-.hsr-price-report-form input,
+.hsr-price-report-form input:not([type='checkbox']),
 .hsr-price-report-form select,
-.hsr-assist-form input,
+.hsr-assist-form input:not([type='checkbox']),
 .hsr-assist-form select {
   min-height: 38px;
   padding: 0.35rem 0.55rem;
@@ -655,6 +655,11 @@
   background: var(--hsr-surface-card, #ffffff);
   color: var(--text-main, #0f172a);
   font-size: 0.82rem;
+}
+
+.hsr-dpdp-consent input[type='checkbox'] {
+  min-height: 18px;
+  padding: 0;
 }
 
 .hsr-assist-msg {
@@ -669,6 +674,24 @@
 
 .hsr-assist-msg.is-err {
   color: var(--hsr-status-red-fg, #991b1b);
+}
+
+.hsr-dpdp-consent {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--text-muted, #475569);
+  cursor: pointer;
+}
+
+.hsr-dpdp-consent input[type='checkbox'] {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
 }
 
 /* Show All + Empty Box */
@@ -750,6 +773,27 @@
     width: 100%;
     justify-content: center;
   }
+  .hsr-card-row3,
+  .hsr-drawer-primary-ctas,
+  .hsr-drawer-actions {
+    gap: 0.5rem;
+  }
+  .hsr-card-row3 .hsr-btn-book,
+  .hsr-card-row3 .hsr-btn-action,
+  .hsr-card-row3 .hsr-btn-details,
+  .hsr-drawer-primary-ctas a,
+  .hsr-drawer-primary-ctas button,
+  .hsr-drawer-actions .hsr-btn-secondary,
+  .hsr-assist-form .hsr-btn-dark,
+  .hsr-price-report-form .hsr-btn-dark {
+    min-height: 44px;
+    padding: 0.5rem 0.8rem;
+  }
+  .hsr-drawer-actions .hsr-full-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }
 
 html.dark .hsr-station-card {
@@ -783,11 +827,9 @@ html.dark .hsr-station-card {
 @keyframes hsrDrawerSlideIn {
   from {
     transform: translateX(24px);
-    opacity: 0.85;
   }
   to {
     transform: translateX(0);
-    opacity: 1;
   }
 }
 
@@ -818,7 +860,11 @@ html.dark .hsr-station-card {
 .hsr-drawer-sub {
   margin: 0;
   font-size: 0.82rem;
-  color: var(--text-muted, #475569);
+  color: var(--text-main, #1e293b);
+}
+
+html.dark .hsr-drawer-sub {
+  color: #cbd5e1;
 }
 
 .hsr-drawer-close {

@@ -38,9 +38,24 @@ test.describe('Milestone A3-B1: Brand SVG Logo, Fuse Search, Quick Strip, Visibl
     await expect(results).toBeVisible();
     await expect(results.locator('.header-search-item').first()).toContainText('Rule 35');
 
-    // Test station fuzzy match if seeded stations loaded
-    await input.fill('Rewari');
+    // Test NCR Hinglish alias matching (gurgaon -> Gurugram, chalan -> Challan)
+    await input.fill('gurgaon');
     await expect(results).toBeVisible();
+    await expect(results.locator('.header-search-item').first()).toBeVisible();
+
+    await input.fill('chalan');
+    await expect(results).toBeVisible();
+    await expect(results.locator('.header-search-item').first()).toContainText(/Challan/i);
+
+    // Test actionable 0-match empty state with Ask HSR Desk on WhatsApp CTA
+    await input.fill('zzzznonexistent99');
+    await expect(results).toBeVisible();
+    const emptyState = results.locator('.header-search-empty');
+    await expect(emptyState).toContainText('No centre listed for "zzzznonexistent99" yet');
+    const waCta = emptyState.locator('a.header-search-empty-cta');
+    await expect(waCta).toContainText('Ask HSR Desk on WhatsApp');
+    await expect(waCta).toHaveAttribute('href', /https:\/\/wa\.me\/\d+\?text=/);
+
     expect(searchApiCalls).toEqual([]);
     guard.assertClean();
   });
