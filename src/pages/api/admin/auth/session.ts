@@ -3,8 +3,12 @@ import { getDb } from '../../../../lib/db';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
 import {
   createStaffSessionToken,
+  getSessionSecret,
   getStaffContext,
   isHttpsRequest,
+  isStaffAccountLocked,
+  recordFailedStaffLogin,
+  resetStaffLoginLockout,
   SESSION_COOKIE_NAME,
   verifyAccessJwt,
   verifyStaffPassword,
@@ -34,6 +38,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   const env = getRuntimeEnv(locals);
+  try {
+    getSessionSecret(env);
+  } catch {
+    return errorResponse('Server authentication configuration error', 500, 'AUTH_CONFIG_ERROR');
+  }
+
   const db = getDb({ locals });
 
   let body: any = null;
@@ -58,26 +68,28 @@ export const POST: APIRoute = async ({ request, locals }) => {
     role: StaffRole;
     staff_role?: string | null;
     password_hash?: string | null;
+    locked_until?: string | null;
   } | null = null;
 
   try {
     staffUser = await db
-      .prepare('SELECT id, email, role, staff_role, password_hash FROM staff_users WHERE lower(email) = ? AND is_active = 1')
+      .prepare('SELECT id, email, role, staff_role, password_hash, locked_until FROM staff_users WHERE lower(email) = ? AND is_active = 1')
       .bind(email)
       .first();
-  } catch {
-    staffUser = await db
-      .prepare('SELECT id, email, role FROM staff_users WHERE lower(email) = ? AND is_active = 1')
-      .bind(email)
-      .first();
+  } catch (err) {
+    console.error('[admin/auth/session] Failed to load staff lockout state:', err);
+    return errorResponse('Unable to verify account security state', 500, 'LOCKOUT_STATE_ERROR');
   }
 
   if (!staffUser) {
-    return errorResponse('Unauthorized staff email or account inactive', 401, 'INVALID_STAFF_ACCOUNT');
+    return errorResponse('Invalid credentials', 401, 'INVALID_CREDENTIALS');
   }
 
   const accessVerified = Boolean(accessEmail && accessEmail === staffUser.email.toLowerCase());
   if (!accessVerified) {
+    if (isStaffAccountLocked(staffUser.locked_until)) {
+      return errorResponse('Invalid credentials', 401, 'INVALID_CREDENTIALS');
+    }
     const credential =
       typeof body?.password === 'string' && body.password.length > 0
         ? body.password
@@ -86,21 +98,21 @@ export const POST: APIRoute = async ({ request, locals }) => {
           : '';
     const passwordVerified = await verifyStaffPassword(credential, staffUser.password_hash);
     if (!passwordVerified) {
-      return errorResponse(
-        'Valid staff password/PIN or Cloudflare Access verification is required',
-        401,
-        'INVALID_CREDENTIALS'
-      );
+      try {
+        await recordFailedStaffLogin(db, staffUser.id);
+      } catch (err) {
+        console.error('[admin/auth/session] Failed to record failed staff attempt:', err);
+        return errorResponse('Unable to persist account lockout state', 500, 'LOCKOUT_UPDATE_ERROR');
+      }
+      return errorResponse('Invalid credentials', 401, 'INVALID_CREDENTIALS');
     }
   }
 
   try {
-    await db
-      .prepare("UPDATE staff_users SET last_login_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?")
-      .bind(staffUser.id)
-      .run();
-  } catch {
-    // Ignore if column absent in partial mock schema
+    await resetStaffLoginLockout(db, staffUser.id);
+  } catch (err) {
+    console.error('[admin/auth/session] Failed to reset staff lockout state:', err);
+    return errorResponse('Unable to reset account lockout state', 500, 'LOCKOUT_RESET_ERROR');
   }
 
   const token = await createStaffSessionToken(staffUser.email, staffUser.role, env);

@@ -35,16 +35,16 @@
 - **Preview D1 Database**: `hsr_green_energy_preview` (`3220c6e5-64ff-4874-9d5d-0e237f5af9ad`)
 - **Production R2 Storage**: `hsr-prod` (`EVIDENCE_BUCKET`) — unbound in Previews.
 - **Workers Builds Pipeline**: Cloudflare Workers Builds deploys automatically from GitHub `main`.
-- **Gating Invariant**: Keep development work on `copilot/build-cng-cylinder-hydro-testing-website`. Do not push to `main`, merge PR #1, run remote migrations, or deploy Production without the user's explicit prior approval.
+- **Gating Invariant**: Keep development work on `marketplace-v2/phase-1-capacity-workflow`. Do not push to `main`, run remote migrations, or deploy Production without the user's explicit prior approval.
 
 ## 5. Frontend, Design & Simplicity (Ernest Philosophy)
 
 - **Simplicity Reference**: Follow the clarity, zero-clutter layout, and effortless usability of Ernest. Keep customer frontend strictly focused on what users need to understand, decide, and act.
-- **Precision Hydro Test Tokens**: Certified industrial palette (Deep Navy `#0A1128`, Safety Orange `#EA580C` for conversion, Steel Blue `#0284C7` for telemetry, Plus Jakarta Sans for headings, Inter for body/numbers).
+- **Precision Hydro Test Tokens**: Centralized `--hsr-*` palette in `src/styles/design-tokens.css` (`--hsr-brand-green`, `--hsr-brand-navy`, `--hsr-cta-primary`, Plus Jakarta Sans for headings, Inter for body/numbers) with `align-items: start` on all multi-column card grids.
 - **No Technical Jargon**: Use "Seats / Appointment Slots / Testing Station" — NEVER use "Bay" or "Bays" on customer-facing pages.
-- **Transparent Pricing**: Flat ₹500 online booking advance with dynamically calculated remaining balance (`Total - ₹500`).
+- **Transparent Pricing**: Independent per-station gate tariffs (`car_station_tariff_inr`, `truck_station_tariff_per_cyl_inr`) shown separately from any configured `platform_fee_inr` (₹0 or configured Express Slot Pass).
 - **No Mockup Leakage**: Never reintroduce sample Karnataka/Bengaluru references (`KA-` plates, `BLR`, `PESO #941`), fake Vahan sync badges, or unverified regulatory claims.
-- **Configurable Anchors**: Business name defaults to "HSR", location defaults to "Rewari" (editable via Owner Console / `business_settings`).
+- **Clean Root URLs**: English routes at `/` and `/stations/`, NCR Hinglish at `/hi/`. Never re-add `/en/` or `/hi/stations/`.
 
 ## 6. Advance & Pricing Authority Invariants
 
@@ -65,7 +65,7 @@
 
 ## 8. Mandatory Legal & Statutory Compliance Invariants
 
-- Maintain four bilingual legal policies under `/en/` and `/hi/`:
+- Maintain four bilingual legal policies under root (`/terms/`, `/privacy/`, `/refund/`, `/disclaimer/`) and Hindi (`/hi/terms/`, `/hi/privacy/`, `/hi/refund/`, `/hi/disclaimer/`):
   - `/terms/`: Terms & Conditions (PESO Rule 35 testing protocol, cylinder rejection/condemnation rules, gas venting requirements).
   - `/privacy/`: Privacy Policy (DPDP Act 2023 compliance, phone & vehicle registration protection, statutory 5-year PESO Form GCT retention disclosure).
   - `/refund/`: Cancellation & Refund Policy (12-hour free cancellation window, UPI reversal terms, 5-7 business day credit SLA).

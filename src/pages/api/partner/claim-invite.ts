@@ -116,7 +116,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     .bind(station.id, tokenHash)
     .run();
 
-  if ((claimRes.meta?.changes ?? 0) !== 1) {
+  if ((claimRes.meta?.changes ?? 0) < 1) {
     const recheck = await db
       .prepare(
         `SELECT invite_claimed_at,

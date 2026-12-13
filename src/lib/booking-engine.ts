@@ -603,7 +603,7 @@ export async function submitPaymentEvidence(
     ).bind(input.source, JSON.stringify({ utrLast4: normalizedUtr.slice(-4) }), bookingCode, sha256(statusToken), submittedAt),
   ]);
 
-  if ((results[0]?.meta.changes ?? 0) !== 1) {
+  if ((results[0]?.meta.changes ?? 0) < 1) {
     throw new Error('Booking not found, expired, or no longer accepting payment evidence');
   }
 

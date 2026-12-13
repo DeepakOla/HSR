@@ -5,7 +5,10 @@ import { generateUpiSvgQr } from '../../../../lib/zero-cost-upi';
 export const GET: APIRoute = async ({ params, locals }) => {
   const groupRef = params.groupRef;
   if (!groupRef) {
-    return new Response('Missing booking reference', { status: 400 });
+    return new Response('Missing booking reference', {
+      status: 400,
+      headers: { 'Cache-Control': 'no-store' },
+    });
   }
 
   const db = getDb({ locals } as any);
@@ -42,10 +45,16 @@ export const GET: APIRoute = async ({ params, locals }) => {
   const rawVpa = settings.vpa_id?.trim() || '';
   const rawPayee = settings.vpa_payee_name?.trim() || '';
   if (!rawVpa || rawVpa === 'SETUP_REQUIRED' || !rawPayee || rawPayee === 'SETUP_REQUIRED') {
-    return new Response('Online UPI payment is not configured', { status: 422 });
+    return new Response('Online UPI payment is not configured', {
+      status: 422,
+      headers: { 'Cache-Control': 'no-store' },
+    });
   }
   if (!Number.isFinite(amountPaise) || amountPaise <= 0) {
-    return new Response('No positive UPI advance required for this booking', { status: 400 });
+    return new Response('No positive UPI advance required for this booking', {
+      status: 400,
+      headers: { 'Cache-Control': 'no-store' },
+    });
   }
   const payeeVpa = rawVpa;
   const payeeName = rawPayee;

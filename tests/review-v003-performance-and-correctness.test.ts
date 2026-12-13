@@ -9,19 +9,19 @@ import { POST as fleetEnquiryPost } from '../src/pages/api/public/fleet-enquiry'
 import { createMockD1 } from './helpers/d1-mock';
 
 describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status Correctness', () => {
-  it('verifies HomePage.astro implements marketplace station finder, #refused-cng, and local WebP hero image', async () => {
+  it('verifies HomePage.astro implements marketplace station finder, quick strip, visible 5-step process, #why-3-years, and local WebP hero image', async () => {
     const homeContent = await fs.readFile('src/components/HomePage.astro', 'utf-8');
 
-    expect(homeContent).toContain('id="refused-cng"');
+    expect(homeContent).toContain('id="quick-strip"');
     expect(homeContent).toContain('id="station-finder"');
-    expect(homeContent).toContain('href="/stations/"');
-
-    // Refused at pump explanation
-    expect(homeContent).toContain('Refused CNG at the Pump?');
-    expect(homeContent).toContain('Gas Cylinders Rules 2016');
+    expect(homeContent).toContain('id="due-check"');
+    expect(homeContent).toContain('id="how-hydrotesting"');
+    expect(homeContent).toContain('id="why-3-years"');
+    expect(homeContent).toContain('Mandatory 3-Year Rule');
+    expect(homeContent).toContain('Shantipath CNG Station');
 
     // Marketplace station search instead of hardcoded own-station tariffs or permanent demand form
-    expect(homeContent).toContain('Search Verified CNG Testing Centres');
+    expect(homeContent).toContain('Search Verified CNG Hydrotesting Centres');
     expect(homeContent).not.toContain('id="home-demand-form"');
 
     const stationsPage = await fs.readFile('src/pages/stations/index.astro', 'utf-8');
@@ -50,10 +50,11 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
     expect(sitemapContent).toContain("'/cng/'");
   });
 
-  it('verifies DueDateChecker lazy-loads RetestDueModal to reduce initial JS payload', async () => {
+  it('verifies DueDateChecker provides lean 2-step lookup with official PESO & WhatsApp fallback (zero iframe)', async () => {
     const checkerContent = await fs.readFile('src/components/home/DueDateChecker.tsx', 'utf-8');
-    expect(checkerContent).toContain("const RetestDueModal = lazy(() => import('./RetestDueModal'));");
-    expect(checkerContent).toContain('<Suspense fallback={null}>');
+    expect(checkerContent).toContain('https://online.peso.gov.in/PublicDomain/SearchOption.aspx');
+    expect(checkerContent).toContain('/api/public/due-date-assistance/');
+    expect(checkerContent).not.toContain('<iframe');
   });
 
   it('verifies CustomerLayout.astro imports design-tokens.css and unifies industrial palette', async () => {
@@ -157,7 +158,7 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
     // 2. Checker input clarity without emoji obstruction
     const checkerContent = await fs.readFile('src/components/home/DueDateChecker.tsx', 'utf-8');
     expect(checkerContent).not.toContain('🚗/📱');
-    expect(checkerContent).toContain('Book Appointment Slot');
+    expect(checkerContent).toContain('Find Hydrotesting Centre');
 
     // 3. Shared mobile menu drawer via SiteHeader on CNG pages
     const siteHeader = await fs.readFile('src/components/SiteHeader.astro', 'utf-8');
@@ -174,14 +175,13 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
     expect(cngTest).toContain('<SiteFooter');
     expect(cngTest).not.toContain('/website-guide/');
 
-    // 4. 301 Permanent Redirects for /en/check-expiry/ and /hi/check-expiry/
-    const enExpiry = await fs.readFile('src/pages/en/check-expiry.astro', 'utf-8');
-    expect(enExpiry).toContain("Astro.redirect('/cng/cylinder-test/?action=check-due-date#retest-checker', 301)");
-
-    const hiExpiry = await fs.readFile('src/pages/hi/check-expiry.astro', 'utf-8');
-    expect(hiExpiry).toContain("Astro.redirect('/cng/cylinder-test/?action=check-due-date#retest-checker', 301)");
+    // 4. 301 Permanent Redirects for legacy /en/* and check-expiry routes
+    const middlewareContent = await fs.readFile('src/middleware.ts', 'utf-8');
+    expect(middlewareContent).toContain("'/cng/cylinder-test/?action=check-due-date#retest-checker'");
+    expect(middlewareContent).toContain("pathname.startsWith('/en/')");
 
     const sitemapContent = await fs.readFile('src/pages/sitemap.xml.ts', 'utf-8');
+    expect(sitemapContent).not.toContain("'/en/'");
     expect(sitemapContent).not.toContain("'/en/check-expiry/'");
     expect(sitemapContent).not.toContain("'/hi/check-expiry/'");
 

@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
-import { assertStationAccess, getStaffContext, hashStaffPassword, requireStationScope } from '../../../lib/auth';
+import { assertStationAccess, getStaffContext, hashStaffPassword, requireStationScope, validateStaffCredentialPolicy } from '../../../lib/auth';
+import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
 import { getDb, queryAll } from '../../../lib/db';
 import { todayInIndia } from '../../../lib/expiry';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
@@ -39,7 +40,7 @@ const partnerPostSchema = z.discriminatedUnion('action', [
     action: z.literal('UPSERT_STAFF'),
     stationId: z.string().trim().min(2).max(64),
     email: z.string().trim().email().max(160),
-    pin: z.string().min(4).max(64).optional(),
+    pin: z.string().max(64).optional(),
     stationRole: z.enum(['STATION_OPERATOR', 'STATION_OWNER']).default('STATION_OPERATOR'),
   }),
   z.object({
@@ -220,27 +221,44 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const db = getDb({ locals } as any);
 
   if (data.action === 'UPSERT_OVERRIDE') {
-    await db
-      .prepare(
-        `INSERT INTO station_date_overrides (
-          station_id, slot_date, slot_code, is_closed, override_max_vehicles, override_max_cylinders, reason
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(station_id, slot_date, slot_code) DO UPDATE SET
-          is_closed = excluded.is_closed,
-          override_max_vehicles = excluded.override_max_vehicles,
-          override_max_cylinders = excluded.override_max_cylinders,
-          reason = excluded.reason`
-      )
-      .bind(
-        targetStationId,
-        data.slotDate,
-        data.slotCode,
-        data.isClosed ? 1 : 0,
-        data.overrideMaxVehicles ?? null,
-        data.overrideMaxCylinders ?? null,
-        data.reason ?? null
-      )
-      .run();
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO station_date_overrides (
+            station_id, slot_date, slot_code, is_closed, override_max_vehicles, override_max_cylinders, reason
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(station_id, slot_date, slot_code) DO UPDATE SET
+            is_closed = excluded.is_closed,
+            override_max_vehicles = excluded.override_max_vehicles,
+            override_max_cylinders = excluded.override_max_cylinders,
+            reason = excluded.reason`
+        )
+        .bind(
+          targetStationId,
+          data.slotDate,
+          data.slotCode,
+          data.isClosed ? 1 : 0,
+          data.overrideMaxVehicles ?? null,
+          data.overrideMaxCylinders ?? null,
+          data.reason ?? null
+        ),
+      prepareAuditLogStatement(db, {
+        actorType: scoped.staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+        actorId: String(scoped.staff.id),
+        actionName: 'PARTNER_OVERRIDE_UPSERTED',
+        entityTable: 'station_date_overrides',
+        entityId: `${targetStationId}:${data.slotDate}:${data.slotCode}`,
+        after: {
+          stationId: targetStationId,
+          slotDate: data.slotDate,
+          slotCode: data.slotCode,
+          isClosed: data.isClosed,
+          overrideMaxVehicles: data.overrideMaxVehicles ?? null,
+          overrideMaxCylinders: data.overrideMaxCylinders ?? null,
+        },
+        ipAddress: extractAuditIp(request),
+      }),
+    ]);
 
     return jsonResponse({
       updated: true,
@@ -309,14 +327,24 @@ export const POST: APIRoute = async ({ request, locals }) => {
       if (memberEmail === scoped.staff.email.toLowerCase() && !data.isActive) {
         return errorResponse('You cannot deactivate your own active station access.', 400, 'CANNOT_DEACTIVATE_SELF');
       }
-      await db
-        .prepare(
-          `UPDATE station_staff_access
-           SET is_active = ?
-           WHERE station_id = ? AND lower(user_identifier) = ? AND role != 'SUPER_ADMIN'`
-        )
-        .bind(data.isActive ? 1 : 0, targetStationId, memberEmail)
-        .run();
+      await db.batch([
+        db
+          .prepare(
+            `UPDATE station_staff_access
+             SET is_active = ?
+             WHERE station_id = ? AND lower(user_identifier) = ? AND role != 'SUPER_ADMIN'`
+          )
+          .bind(data.isActive ? 1 : 0, targetStationId, memberEmail),
+        prepareAuditLogStatement(db, {
+          actorType: scoped.staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+          actorId: String(scoped.staff.id),
+          actionName: 'PARTNER_STAFF_TOGGLED',
+          entityTable: 'station_staff_access',
+          entityId: `${targetStationId}:${memberEmail}`,
+          after: { stationId: targetStationId, isActive: data.isActive },
+          ipAddress: extractAuditIp(request),
+        }),
+      ]);
       return jsonResponse({
         updated: true,
         stationId: targetStationId,
@@ -327,38 +355,72 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     const allowedStationRole =
       scoped.staff.role === 'OWNER' ? data.stationRole : 'STATION_OPERATOR';
+    const upsertStmts = [];
+    let passwordUpdated = false;
 
     if (!existingStaff) {
-      if (!data.pin || data.pin.length < 4) {
-        return errorResponse('Please set an initial PIN/password (minimum 4 characters) for new staff.', 400, 'PIN_REQUIRED');
+      if (!data.pin || !data.pin.trim()) {
+        return errorResponse('Please set an initial PIN (6+ digits) or password (8+ characters) for new staff.', 400, 'PIN_REQUIRED');
       }
-      const pwHash = await hashStaffPassword(data.pin);
-      await db
-        .prepare(
-          `INSERT INTO staff_users (
-            email, role, staff_role, account_scope, password_hash, default_station_id, can_access_all_stations, can_verify_payments, is_active
-          ) VALUES (?, 'RECEPTIONIST', 'RECEPTIONIST', 'PARTNER', ?, ?, 0, 1, 1)`
-        )
-        .bind(memberEmail, pwHash, targetStationId)
-        .run();
-    } else if (data.pin && data.pin.length >= 4 && existingStaff.role !== 'OWNER') {
-      const pwHash = await hashStaffPassword(data.pin);
-      await db
-        .prepare('UPDATE staff_users SET password_hash = ?, is_active = 1 WHERE id = ?')
-        .bind(pwHash, existingStaff.id)
-        .run();
+      const policy = validateStaffCredentialPolicy(data.pin);
+      if (!policy.ok) {
+        return errorResponse(policy.message, 400, 'VALIDATION_ERROR');
+      }
+      const pwHash = await hashStaffPassword(policy.value);
+      passwordUpdated = true;
+      upsertStmts.push(
+        db
+          .prepare(
+            `INSERT INTO staff_users (
+              email, role, staff_role, account_scope, password_hash, default_station_id, can_access_all_stations, can_verify_payments, is_active
+            ) VALUES (?, 'RECEPTIONIST', 'RECEPTIONIST', 'PARTNER', ?, ?, 0, 1, 1)`
+          )
+          .bind(memberEmail, pwHash, targetStationId)
+      );
+    } else if (data.pin !== undefined && existingStaff.role !== 'OWNER') {
+      const policy = validateStaffCredentialPolicy(data.pin);
+      if (!policy.ok) {
+        return errorResponse(policy.message, 400, 'VALIDATION_ERROR');
+      }
+      const pwHash = await hashStaffPassword(policy.value);
+      passwordUpdated = true;
+      upsertStmts.push(
+        db
+          .prepare('UPDATE staff_users SET password_hash = ?, is_active = 1 WHERE id = ?')
+          .bind(pwHash, existingStaff.id)
+      );
     }
 
-    await db
-      .prepare(
-        `INSERT INTO station_staff_access (station_id, user_identifier, role, is_active)
-         VALUES (?, ?, ?, 1)
-         ON CONFLICT(station_id, user_identifier) DO UPDATE SET
-           role = CASE WHEN station_staff_access.role = 'SUPER_ADMIN' THEN 'SUPER_ADMIN' ELSE excluded.role END,
-           is_active = 1`
-      )
-      .bind(targetStationId, memberEmail, allowedStationRole)
-      .run();
+    upsertStmts.push(
+      db
+        .prepare(
+          `INSERT INTO station_staff_access (station_id, user_identifier, role, is_active)
+           VALUES (?, ?, ?, 1)
+           ON CONFLICT(station_id, user_identifier) DO UPDATE SET
+             role = CASE WHEN station_staff_access.role = 'SUPER_ADMIN' THEN 'SUPER_ADMIN' ELSE excluded.role END,
+             is_active = 1`
+        )
+        .bind(targetStationId, memberEmail, allowedStationRole)
+    );
+
+    upsertStmts.push(
+      prepareAuditLogStatement(db, {
+        actorType: scoped.staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+        actorId: String(scoped.staff.id),
+        actionName: 'PARTNER_STAFF_UPSERTED',
+        entityTable: 'station_staff_access',
+        entityId: `${targetStationId}:${memberEmail}`,
+        after: {
+          stationId: targetStationId,
+          stationRole: allowedStationRole,
+          isNewUser: !existingStaff,
+          passwordUpdated,
+        },
+        ipAddress: extractAuditIp(request),
+      })
+    );
+
+    await db.batch(upsertStmts);
 
     return jsonResponse({
       updated: true,
@@ -370,7 +432,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const existingBooking = await db
     .prepare(
-      `SELECT id, station_id, slot_date, slot_code, booked_cylinder_count, status, partner_status
+      `SELECT id, station_id, slot_date, slot_code, booked_cylinder_count, status, partner_status,
+              partner_commitment_state, payment_state, platform_fee_inr
        FROM station_bookings WHERE id = ? AND station_id = ?`
     )
     .bind(data.bookingId, targetStationId)
@@ -382,106 +445,27 @@ export const POST: APIRoute = async ({ request, locals }) => {
       booked_cylinder_count: number;
       status: string;
       partner_status: string;
+      partner_commitment_state: string;
+      payment_state: string;
+      platform_fee_inr: number;
     }>();
 
   if (!existingBooking) {
     return errorResponse('Booking not found for this station', 404, 'NOT_FOUND');
   }
 
-  if (data.action === 'ACCEPT_BOOKING') {
-    const acceptRes = await db
-      .prepare(
-        `UPDATE station_bookings
-         SET partner_status = 'ACCEPTED',
-             partner_decision_at = datetime('now'),
-             updated_at = datetime('now')
-         WHERE id = ?
-           AND station_id = ?
-           AND partner_status = 'PENDING_PARTNER'
-           AND status NOT IN ('CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED')`
-      )
-      .bind(data.bookingId, targetStationId)
-      .run();
+  const allowedStatusTransitions: Record<string, string[]> = {
+    PENDING: ['CONFIRMED', 'CANCELLED', 'EXPIRED'],
+    CONFIRMED: ['CHECKED_IN', 'COMPLETED', 'CANCELLED', 'NO_SHOW'],
+    CHECKED_IN: ['COMPLETED', 'CANCELLED', 'NO_SHOW'],
+    EXPIRED: ['CONFIRMED'],
+  };
 
-    if ((acceptRes.meta?.changes ?? 0) !== 1) {
-      return errorResponse(
-        'Booking is not awaiting partner acceptance or was already decided.',
-        409,
-        'INVALID_BOOKING_STATE'
-      );
-    }
-
-    return jsonResponse({
-      updated: true,
-      bookingId: data.bookingId,
-      stationId: targetStationId,
-      partnerStatus: 'ACCEPTED',
-    });
-  }
-
-  if (data.action === 'DECLINE_BOOKING') {
-    const declineReason = data.reason?.trim() || 'Declined by partner station';
-    const declineRes = await db
-      .prepare(
-        `UPDATE station_bookings
-         SET partner_status = 'DECLINED',
-             status = 'CANCELLED',
-             partner_decision_at = datetime('now'),
-             partner_decline_reason = ?,
-             cancellation_reason = COALESCE(cancellation_reason, ?),
-             updated_at = datetime('now')
-         WHERE id = ?
-           AND station_id = ?
-           AND partner_status != 'DECLINED'
-           AND status NOT IN ('CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED')`
-      )
-      .bind(declineReason, declineReason, data.bookingId, targetStationId)
-      .run();
-
-    if ((declineRes.meta?.changes ?? 0) !== 1) {
-      return errorResponse(
-        'Booking was already declined or finalized; slot capacity unchanged.',
-        409,
-        'ALREADY_FINALIZED'
-      );
-    }
-
-    await db
-      .prepare(
-        `UPDATE station_slot_allocations
-         SET booked_vehicles = MAX(0, booked_vehicles - 1),
-             booked_cylinders = MAX(0, booked_cylinders - ?),
-             updated_at = datetime('now')
-         WHERE station_id = ? AND slot_date = ? AND slot_code = ?`
-      )
-      .bind(
-        existingBooking.booked_cylinder_count,
-        targetStationId,
-        existingBooking.slot_date,
-        existingBooking.slot_code
-      )
-      .run();
-
-    return jsonResponse({
-      updated: true,
-      bookingId: data.bookingId,
-      stationId: targetStationId,
-      partnerStatus: 'DECLINED',
-      status: 'CANCELLED',
-      capacityReleased: true,
-    });
-  }
-
-  const res = await db
-    .prepare(
-      `UPDATE station_bookings
-       SET status = ?, updated_at = datetime('now')
-       WHERE id = ? AND station_id = ? AND status NOT IN ('CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED')`
-    )
-    .bind(data.status, data.bookingId, targetStationId)
-    .run();
-
-  if ((res.meta?.changes ?? 0) !== 1) {
+  if (
+    data.action === 'UPDATE_BOOKING_STATUS' &&
+    ['CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED'].includes(existingBooking.status) &&
+    data.status !== existingBooking.status
+  ) {
     return errorResponse(
       'Booking was already declined, expired, or finalized; slot capacity unchanged.',
       409,
@@ -489,32 +473,283 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
-  // Only release slot capacity when exactly one row changed (atomic guard against concurrent Cancel/Decline)
   if (
-    (data.status === 'CANCELLED') &&
-    (res.meta?.changes ?? 0) === 1
+    data.action === 'UPDATE_BOOKING_STATUS' &&
+    existingBooking.status !== data.status &&
+    !allowedStatusTransitions[existingBooking.status]?.includes(data.status)
   ) {
-    await db
-      .prepare(
-        `UPDATE station_slot_allocations
-         SET booked_vehicles = MAX(0, booked_vehicles - 1),
-             booked_cylinders = MAX(0, booked_cylinders - ?),
-             updated_at = datetime('now')
-         WHERE station_id = ? AND slot_date = ? AND slot_code = ?`
-      )
-      .bind(
-        existingBooking.booked_cylinder_count,
-        targetStationId,
-        existingBooking.slot_date,
-        existingBooking.slot_code
-      )
-      .run();
+    return errorResponse(
+      `Booking cannot move from ${existingBooking.status} to ${data.status}.`,
+      409,
+      'INVALID_BOOKING_TRANSITION'
+    );
   }
 
-  return jsonResponse({
-    updated: true,
-    bookingId: data.bookingId,
-    stationId: targetStationId,
-    status: data.status,
-  });
+  if (data.action === 'UPDATE_BOOKING_STATUS' && data.status === 'CONFIRMED') {
+    if (
+      existingBooking.partner_commitment_state === 'MANUAL_PENDING' ||
+      existingBooking.partner_commitment_state === 'MANUAL_DECLINED'
+    ) {
+      return errorResponse(
+        'Partner commitment must be accepted via ACCEPT_BOOKING before confirming.',
+        409,
+        'PARTNER_ACCEPTANCE_REQUIRED'
+      );
+    }
+    if (Number(existingBooking.platform_fee_inr || 0) > 0 && existingBooking.payment_state !== 'VERIFIED') {
+      return errorResponse(
+        'Platform fee payment must be verified before confirming this booking.',
+        409,
+        'PAYMENT_VERIFICATION_REQUIRED'
+      );
+    }
+  }
+
+  const cancelFeeStatement = (bookingId: string) =>
+    db
+      .prepare(
+        `UPDATE booking_platform_fees
+         SET payment_status = CASE
+               WHEN payment_status = 'PAID' THEN 'REFUND_PENDING'
+               WHEN payment_status = 'PENDING' THEN 'FAILED'
+               WHEN payment_status = 'WAIVED' AND gross_fee_inr > 0 THEN 'FAILED'
+               ELSE payment_status
+             END,
+             updated_at = datetime('now')
+         WHERE booking_id = ?
+           AND payment_status IN ('PENDING', 'PAID', 'WAIVED')
+           AND EXISTS (
+             SELECT 1 FROM station_bookings
+             WHERE station_bookings.id = booking_platform_fees.booking_id
+               AND station_bookings.status = 'CANCELLED'
+           )`
+      )
+      .bind(bookingId);
+
+  const mapScheduleMutationError = (error: unknown): Response => {
+    const msg = String((error as Error)?.message || '');
+    if (msg.includes('PARTNER_ACCEPTANCE_REQUIRED')) {
+      return errorResponse(
+        'Partner commitment must be accepted before payment or confirmation.',
+        409,
+        'PARTNER_ACCEPTANCE_REQUIRED'
+      );
+    }
+    if (msg.includes('BOOKING_CONFIRMATION_NOT_AUTHORIZED')) {
+      return errorResponse(
+        'Booking cannot be confirmed until partner acceptance and payment verification complete.',
+        409,
+        'BOOKING_CONFIRMATION_NOT_AUTHORIZED'
+      );
+    }
+    if (msg.includes('INVALID_BOOKING_TRANSITION')) {
+      return errorResponse('Booking status transition is not allowed.', 409, 'INVALID_BOOKING_TRANSITION');
+    }
+    if (msg.includes('SLOT_CAPACITY_EXCEEDED')) {
+      return errorResponse('Slot capacity would be exceeded for this operation.', 409, 'SLOT_FULL');
+    }
+    if (msg.includes('DAILY_CAPACITY_EXCEEDED')) {
+      return errorResponse('Daily station cylinder capacity would be exceeded.', 409, 'DAILY_CAPACITY_FULL');
+    }
+    if (
+      msg.includes('UNIQUE constraint failed: station_bookings.idempotency_key_hash') ||
+      msg.includes('idx_station_booking_idempotency_active')
+    ) {
+      return errorResponse('An active booking already exists for this vehicle and slot.', 409, 'IDEMPOTENCY_REPLAY');
+    }
+    return errorResponse(msg || 'Failed to update partner booking state.', 500, 'BOOKING_UPDATE_FAILED');
+  };
+
+  try {
+    if (data.action === 'ACCEPT_BOOKING') {
+      const acceptRes = await db.batch([
+        db
+          .prepare(
+            `UPDATE station_bookings
+             SET partner_status = 'ACCEPTED',
+                 partner_commitment_state = 'MANUAL_ACCEPTED',
+                 payment_state = CASE WHEN platform_fee_inr > 0 THEN 'PENDING' ELSE 'NOT_REQUIRED' END,
+                 status = CASE WHEN platform_fee_inr > 0 THEN 'PENDING' ELSE 'CONFIRMED' END,
+                 hold_expires_at = CASE
+                   WHEN platform_fee_inr > 0 THEN datetime(
+                     'now',
+                     '+' || (SELECT pending_slot_expiry_minutes FROM platform_settings WHERE id = 1) || ' minutes'
+                   )
+                   ELSE NULL
+                 END,
+                 partner_decision_at = datetime('now'),
+                 updated_at = datetime('now')
+             WHERE id = ?
+               AND station_id = ?
+               AND partner_commitment_state = 'MANUAL_PENDING'
+               AND status = 'PENDING'`
+          )
+          .bind(data.bookingId, targetStationId),
+        db
+          .prepare(
+            `UPDATE booking_platform_fees
+             SET payment_status = CASE WHEN gross_fee_inr > 0 THEN 'PENDING' ELSE 'WAIVED' END,
+                 updated_at = datetime('now')
+             WHERE booking_id = ?
+               AND EXISTS (
+                 SELECT 1 FROM station_bookings
+                 WHERE station_bookings.id = booking_platform_fees.booking_id
+                   AND station_bookings.partner_commitment_state = 'MANUAL_ACCEPTED'
+               )`
+          )
+          .bind(data.bookingId),
+        prepareAuditLogStatement(db, {
+          actorType: scoped.staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+          actorId: String(scoped.staff.id),
+          actionName: 'PARTNER_BOOKING_ACCEPTED',
+          entityTable: 'station_bookings',
+          entityId: data.bookingId,
+          before: {
+            status: existingBooking.status,
+            partnerCommitmentState: existingBooking.partner_commitment_state,
+            paymentState: existingBooking.payment_state,
+          },
+          after: {
+            stationId: targetStationId,
+            status: existingBooking.platform_fee_inr > 0 ? 'PENDING' : 'CONFIRMED',
+            partnerCommitmentState: 'MANUAL_ACCEPTED',
+            paymentState: existingBooking.platform_fee_inr > 0 ? 'PENDING' : 'NOT_REQUIRED',
+          },
+          ipAddress: extractAuditIp(request),
+        }),
+      ]);
+
+      if ((acceptRes[0]?.meta?.changes ?? 0) < 1) {
+        return errorResponse(
+          'Booking is not awaiting partner acceptance or was already decided.',
+          409,
+          'INVALID_BOOKING_STATE'
+        );
+      }
+
+      return jsonResponse({
+        updated: true,
+        bookingId: data.bookingId,
+        stationId: targetStationId,
+        partnerStatus: 'ACCEPTED',
+        status: existingBooking.platform_fee_inr > 0 ? 'PENDING' : 'CONFIRMED',
+        paymentState: existingBooking.platform_fee_inr > 0 ? 'PENDING' : 'NOT_REQUIRED',
+      });
+    }
+
+    if (data.action === 'DECLINE_BOOKING') {
+      const declineReason = data.reason?.trim() || 'Declined by partner station';
+      const declineRes = await db.batch([
+        db
+          .prepare(
+            `UPDATE station_bookings
+             SET partner_status = 'DECLINED',
+                 partner_commitment_state = 'MANUAL_DECLINED',
+                 status = 'CANCELLED',
+                 payment_state = CASE
+                   WHEN payment_state = 'PENDING' THEN 'FAILED'
+                   WHEN payment_state = 'VERIFIED' THEN 'REFUND_PENDING'
+                   ELSE payment_state
+                 END,
+                 partner_decision_at = datetime('now'),
+                 partner_decline_reason = ?,
+                 cancellation_reason = COALESCE(cancellation_reason, ?),
+                 updated_at = datetime('now')
+             WHERE id = ?
+               AND station_id = ?
+               AND partner_commitment_state = 'MANUAL_PENDING'
+               AND status = 'PENDING'`
+          )
+          .bind(declineReason, declineReason, data.bookingId, targetStationId),
+        cancelFeeStatement(data.bookingId),
+        prepareAuditLogStatement(db, {
+          actorType: scoped.staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+          actorId: String(scoped.staff.id),
+          actionName: 'PARTNER_BOOKING_DECLINED',
+          entityTable: 'station_bookings',
+          entityId: data.bookingId,
+          before: {
+            status: existingBooking.status,
+            partnerCommitmentState: existingBooking.partner_commitment_state,
+            paymentState: existingBooking.payment_state,
+          },
+          after: {
+            stationId: targetStationId,
+            status: 'CANCELLED',
+            partnerCommitmentState: 'MANUAL_DECLINED',
+            reason: declineReason,
+          },
+          ipAddress: extractAuditIp(request),
+        }),
+      ]);
+
+      if ((declineRes[0]?.meta?.changes ?? 0) < 1) {
+        return errorResponse(
+          'Booking was already declined or finalized; slot capacity unchanged.',
+          409,
+          'ALREADY_FINALIZED'
+        );
+      }
+
+      return jsonResponse({
+        updated: true,
+        bookingId: data.bookingId,
+        stationId: targetStationId,
+        partnerStatus: 'DECLINED',
+        status: 'CANCELLED',
+        capacityReleased: true,
+      });
+    }
+
+    const updateBookingStmt = db
+      .prepare(
+        `UPDATE station_bookings
+         SET status = ?,
+             payment_state = CASE
+               WHEN ? = 'CANCELLED' AND payment_state = 'PENDING' THEN 'FAILED'
+               WHEN ? = 'CANCELLED' AND payment_state = 'VERIFIED' THEN 'REFUND_PENDING'
+               ELSE payment_state
+             END,
+             updated_at = datetime('now')
+         WHERE id = ? AND station_id = ? AND status NOT IN ('CANCELLED', 'COMPLETED', 'NO_SHOW', 'EXPIRED')`
+      )
+      .bind(data.status, data.status, data.status, data.bookingId, targetStationId);
+
+    const statusStmts = [updateBookingStmt];
+    if (data.status === 'CANCELLED') {
+      statusStmts.push(cancelFeeStatement(data.bookingId));
+    }
+    statusStmts.push(
+      prepareAuditLogStatement(db, {
+        actorType: scoped.staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
+        actorId: String(scoped.staff.id),
+        actionName: `PARTNER_BOOKING_${data.status}`,
+        entityTable: 'station_bookings',
+        entityId: data.bookingId,
+        before: { status: existingBooking.status, paymentState: existingBooking.payment_state },
+        after: { stationId: targetStationId, status: data.status },
+        ipAddress: extractAuditIp(request),
+      })
+    );
+
+    const batchRes = await db.batch(statusStmts);
+    const updateResult = batchRes[0];
+
+    if ((updateResult?.meta?.changes ?? 0) < 1) {
+      return errorResponse(
+        'Booking was already declined, expired, or finalized; slot capacity unchanged.',
+        409,
+        'ALREADY_FINALIZED'
+      );
+    }
+
+    return jsonResponse({
+      updated: true,
+      bookingId: data.bookingId,
+      stationId: targetStationId,
+      status: data.status,
+    });
+  } catch (error) {
+    return mapScheduleMutationError(error);
+  }
 };

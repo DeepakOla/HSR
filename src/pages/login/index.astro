@@ -2,6 +2,7 @@
 // File: src/pages/login/index.astro
 import { getDb, getBusinessSettings } from '../../lib/db';
 import { getRuntimeEnv } from '../../lib/runtime-env';
+import { resolveRequestLocale } from '../../lib/i18n';
 import SiteHeader from '../../components/SiteHeader.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
 import '../../styles/design-tokens.css';
@@ -9,575 +10,576 @@ import '../../styles/design-tokens.css';
 const env = getRuntimeEnv(Astro.locals);
 const db = env?.DB ? getDb(Astro) : null;
 const settings = db ? await getBusinessSettings(db).catch(() => null) : null;
-const businessName = settings?.business_name_en || 'HSR Green Energy';
+const locale = resolveRequestLocale(Astro.url, Astro.cookies);
+const hi = locale === 'hi';
+const businessName = 'HSR — CNG Testing Network';
+const helplinePhone =
+  settings?.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED'
+    ? settings.contact_phone
+    : '+919910055355';
 
 const roleParam = Astro.url.searchParams.get('role') || 'customer';
 const initialRole = ['customer', 'partner', 'staff', 'admin'].includes(roleParam) ? roleParam : 'customer';
+const isPartnerOrStaffInitial = initialRole !== 'customer';
+const initialTab = isPartnerOrStaffInitial ? 'staff' : 'customer';
+const initialHeading = initialRole === 'partner' ? 'Partner Station Sign-In' : initialRole === 'admin' ? 'Admin / Owner Sign-In' : 'Sign In to HSR';
 
-const pageTitle = "Unified Sign-In Portal | HSR Green Energy";
-const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing Desk, or Station Owner Console.";
+const pageTitle = hi ? 'साइन इन | HSR — CNG Testing Network' : 'Sign In | HSR — CNG Testing Network';
+const pageDescription = hi
+  ? 'Vehicle Owner / Fleet OTP लॉगिन या Partner Station / HSR Staff साइन इन पोर्टल।'
+  : 'Sign in as a Vehicle Owner / Fleet via OTP, or as a Partner Testing Station / HSR Staff member.';
 ---
 <!DOCTYPE html>
-<html lang="en">
+<html lang={locale}>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{pageTitle}</title>
   <meta name="description" content={pageDescription} />
+  <link rel="icon" type="image/svg+xml" href="/images/hsr-avatar.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
 
+  <script is:inline>
+    (function () {
+      try {
+        var saved = localStorage.getItem('hsr_theme');
+        if (saved === 'dark') {
+          document.documentElement.classList.add('dark');
+          document.documentElement.setAttribute('data-theme', 'dark');
+        } else {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.setAttribute('data-theme', 'light');
+        }
+      } catch (e) {}
+    })();
+  </script>
+
   <style>
-    :root {
-      --font-heading: 'Plus Jakarta Sans', system-ui, sans-serif;
-      --font-body: 'Inter', system-ui, sans-serif;
-      --font-mono: 'JetBrains Mono', monospace;
-      --navy: #0a1128;
-      --primary: #ea580c;
-      --primary-dark: #c2410c;
-      --blue: #0284c7;
-      --green: #15803d;
-      --slate-bg: #f8fafc;
-      --border-color: #e2e8f0;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: var(--font-body);
-      background: var(--slate-bg);
-      color: #0f172a;
       min-height: 100vh;
       display: flex;
       flex-direction: column;
+      background: var(--color-slate-50, #f8fafc);
     }
-    .login-top-bar {
-      background: #ffffff;
-      border-bottom: 1px solid var(--border-color);
-      padding: 0.85rem 1.5rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .brand-link {
-      display: flex;
-      align-items: center;
-      gap: 0.65rem;
-      text-decoration: none;
-      color: var(--navy);
-      font-family: var(--font-heading);
-      font-weight: 800;
-      font-size: 1.15rem;
-    }
-    .brand-pill {
-      background: #fed7aa;
-      color: #9a3412;
-      font-size: 0.68rem;
-      font-weight: 800;
-      padding: 0.15rem 0.5rem;
-      border-radius: 9999px;
-      text-transform: uppercase;
-    }
-    .public-link {
-      font-size: 0.85rem;
-      font-weight: 600;
-      color: #64748b;
-      text-decoration: none;
-    }
-    .public-link:hover { color: var(--primary); }
-    .main-wrap {
-      max-width: 920px;
-      margin: 2.5rem auto;
-      padding: 0 1rem;
+    .login-main {
       flex: 1;
-      width: 100%;
-    }
-    .portal-header {
-      text-align: center;
-      margin-bottom: 2rem;
-    }
-    .portal-eyebrow {
-      display: inline-block;
-      background: #e0f2fe;
-      color: #0369a1;
-      font-size: 0.75rem;
-      font-weight: 800;
-      padding: 0.25rem 0.75rem;
-      border-radius: 9999px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 0.6rem;
-    }
-    .portal-title {
-      font-family: var(--font-heading);
-      font-size: clamp(1.75rem, 3.5vw, 2.25rem);
-      font-weight: 800;
-      color: var(--navy);
-      letter-spacing: -0.02em;
-      line-height: 1.2;
-    }
-    .portal-subtitle {
-      color: #64748b;
-      font-size: 0.95rem;
-      margin-top: 0.4rem;
-    }
-    /* Role Selector Tabs */
-    .role-tabs-wrap {
-      display: flex;
-      justify-content: center;
-      gap: 0.75rem;
-      margin-bottom: 2rem;
-      flex-wrap: wrap;
-    }
-    .role-tab-btn {
-      background: #ffffff;
-      border: 2px solid var(--border-color);
-      border-radius: 12px;
-      padding: 0.85rem 1.25rem;
-      font-size: 0.9rem;
-      font-weight: 700;
-      color: #475569;
-      cursor: pointer;
       display: flex;
       align-items: center;
-      gap: 0.6rem;
-      transition: all 0.15s ease;
-      min-width: 220px;
       justify-content: center;
+      padding: 2.5rem 1rem 3rem;
     }
-    .role-tab-btn:hover {
-      border-color: #cbd5e1;
-      background: #f8fafc;
-    }
-    .role-tab-btn.active {
-      border-color: var(--primary);
-      background: #fff7ed;
-      color: var(--primary-dark);
-      box-shadow: 0 4px 8px -2px rgba(234, 88, 12, 0.15);
-    }
-    .role-tab-btn.active.staff-active {
-      border-color: var(--blue);
-      background: #f0f9ff;
-      color: #0369a1;
-      box-shadow: 0 4px 8px -2px rgba(2, 132, 199, 0.15);
-    }
-    .role-tab-btn.active.admin-active {
-      border-color: var(--navy);
-      background: #f8fafc;
-      color: var(--navy);
-      box-shadow: 0 4px 8px -2px rgba(10, 17, 40, 0.15);
-    }
-    /* Card Container */
-    .auth-card {
+    .login-card {
+      width: 100%;
+      max-width: 420px;
       background: #ffffff;
-      border: 1px solid var(--border-color);
+      border: 1px solid var(--border-default, #cbd5e1);
       border-radius: 16px;
-      padding: 2rem;
-      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.04);
-      max-width: 580px;
-      margin: 0 auto;
+      padding: 1.75rem 1.5rem;
+      box-shadow: var(--shadow-lg);
     }
-    .card-badge {
-      display: inline-block;
-      font-size: 0.7rem;
+    .login-logo-wrap {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 1rem;
+    }
+    .login-logo-img {
+      height: 44px;
+      width: auto;
+      display: block;
+    }
+    .login-logo-dark {
+      display: none;
+    }
+    html.dark .login-logo-light {
+      display: none;
+    }
+    html.dark .login-logo-dark {
+      display: block;
+    }
+    .login-title {
+      font-family: var(--font-heading);
+      font-size: 1.38rem;
       font-weight: 800;
-      padding: 0.2rem 0.6rem;
-      border-radius: 9999px;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
+      color: var(--color-navy-900);
+      text-align: center;
+      margin: 0 0 0.25rem;
+    }
+    .login-sub {
+      text-align: center;
+      font-size: 0.86rem;
+      color: var(--color-slate-600);
+      margin: 0 0 1.25rem;
+      line-height: 1.45;
+    }
+    .role-pill-switcher {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.35rem;
+      background: var(--color-slate-100);
+      padding: 0.3rem;
+      border-radius: 10px;
+      margin-bottom: 1.25rem;
+    }
+    .role-pill-btn {
+      border: none;
+      background: transparent;
+      border-radius: 8px;
+      padding: 0.55rem 0.6rem;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--color-slate-600);
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .role-pill-btn.active {
+      background: #ffffff;
+      color: var(--color-navy-900);
+      box-shadow: var(--shadow-sm);
+    }
+    .method-switch-row {
+      display: flex;
+      justify-content: flex-end;
       margin-bottom: 0.5rem;
     }
-    .badge-green { background: #dcfce7; color: #166534; }
-    .badge-blue { background: #e0f2fe; color: #0369a1; }
-    .badge-navy { background: #f1f5f9; color: #0a1128; }
-    .card-title {
-      font-family: var(--font-heading);
-      font-size: 1.35rem;
-      font-weight: 800;
-      color: var(--navy);
-      margin-bottom: 0.35rem;
-    }
-    .card-desc {
-      color: #64748b;
-      font-size: 0.88rem;
-      margin-bottom: 1.5rem;
-      line-height: 1.45;
+    .method-toggle-link {
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--color-steel-600);
+      cursor: pointer;
+      text-decoration: underline;
     }
     .form-group {
       display: flex;
       flex-direction: column;
       gap: 0.4rem;
-      margin-bottom: 1.25rem;
+      margin-bottom: 1rem;
     }
     .form-label {
       font-size: 0.78rem;
       font-weight: 700;
-      text-transform: uppercase;
-      color: #475569;
-      letter-spacing: 0.03em;
+      color: var(--color-slate-700);
+      letter-spacing: 0.02em;
+    }
+    .phone-input-group {
+      display: flex;
+      align-items: stretch;
+      border: 1px solid var(--border-default);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #ffffff;
+    }
+    .phone-input-group:focus-within {
+      border-color: var(--color-steel-600);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+    .phone-prefix {
+      display: inline-flex;
+      align-items: center;
+      padding: 0 0.75rem;
+      background: var(--color-slate-100);
+      color: var(--color-navy-900);
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      font-weight: 700;
+      border-right: 1px solid var(--border-default);
+    }
+    .phone-input-group .form-input {
+      border: none;
+      border-radius: 0;
+      flex: 1;
+      box-shadow: none;
     }
     .form-input {
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
+      width: 100%;
+      min-height: 44px;
+      padding: 0.65rem 0.85rem;
+      border: 1px solid var(--border-default);
       border-radius: 10px;
-      padding: 0.75rem 1rem;
-      font-size: 0.95rem;
-      color: #0f172a;
+      font-size: 0.94rem;
+      color: var(--color-navy-900);
+      background: #ffffff;
       outline: none;
-      transition: border-color 0.15s ease;
     }
     .form-input:focus-visible {
-      outline: 3px solid var(--color-steel-600, #2563eb);
-      outline-offset: 1px;
-      border-color: var(--primary);
+      border-color: var(--color-steel-600);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
     }
-    .btn-submit {
+    .btn-login-primary {
       width: 100%;
-      background: var(--primary);
-      color: #ffffff;
+      min-height: 46px;
       border: none;
       border-radius: 10px;
-      padding: 0.85rem 1.25rem;
+      background: var(--color-action, #ea580c);
+      color: #ffffff;
       font-size: 0.95rem;
       font-weight: 700;
       cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+    .btn-login-primary:hover {
+      background: var(--color-action-hover, #c2410c);
+    }
+    .btn-login-primary.staff-btn {
+      background: var(--color-navy-900, #0a1128);
+    }
+    .btn-login-primary.staff-btn:hover {
+      background: #1e293b;
+    }
+    .otp-resend-row {
       display: flex;
       align-items: center;
-      justify-content: center;
+      justify-content: space-between;
       gap: 0.5rem;
-      box-shadow: 0 4px 6px -1px rgba(234, 88, 12, 0.2);
-      transition: background 0.15s ease;
+      margin-top: 0.35rem;
+      font-size: 0.78rem;
+      color: var(--color-slate-600);
     }
-    .btn-submit:hover { background: var(--primary-dark); }
-    .btn-submit.staff-btn { background: var(--blue); }
-    .btn-submit.staff-btn:hover { background: #026ba3; }
-    .btn-submit.admin-btn { background: var(--navy); }
-    .btn-submit.admin-btn:hover { background: #1e293b; }
-    .alert-box {
-      margin-top: 1rem;
-      padding: 0.75rem 1rem;
-      border-radius: 10px;
-      font-size: 0.85rem;
-      line-height: 1.4;
-    }
-    .alert-error { background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; }
-    .alert-success { background: #dcfce7; border: 1px solid #86efac; color: #166534; }
-    .quick-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.4rem;
-      margin-bottom: 1.25rem;
-    }
-    .chip-btn {
-      background: #f1f5f9;
-      border: 1px solid #e2e8f0;
-      border-radius: 6px;
-      padding: 0.25rem 0.6rem;
-      font-size: 0.75rem;
-      font-weight: 600;
-      color: #334155;
-      cursor: pointer;
-    }
-    .chip-btn:hover { background: #e2e8f0; }
-    .link-switch {
+    .resend-btn {
       background: none;
       border: none;
-      color: var(--primary);
+      padding: 0;
+      font-size: 0.78rem;
       font-weight: 700;
+      color: var(--color-steel-600);
       cursor: pointer;
-      text-decoration: underline;
-      font-size: inherit;
     }
-    .ws-link {
-      display: block;
-      padding: 0.7rem 0.95rem;
-      border: 1.5px solid #cbd5e1;
-      border-radius: 10px;
-      text-decoration: none;
-      color: var(--navy);
-      font-weight: 700;
-      font-size: 0.88rem;
-      background: #f8fafc;
+    .resend-btn:disabled {
+      color: var(--color-slate-400);
+      cursor: not-allowed;
     }
-    .ws-link:hover { border-color: var(--primary); background: #fff7ed; }
-    .security-note {
-      text-align: center;
-      font-size: 0.75rem;
-      color: #64748b;
-      margin-top: 2rem;
+    .alert-box {
+      margin-top: 0.85rem;
+      padding: 0.7rem 0.85rem;
+      border-radius: 9px;
+      font-size: 0.84rem;
       line-height: 1.4;
     }
-    .footer-bar {
-      border-top: 1px solid var(--border-color);
-      padding: 1.5rem 1rem;
-      text-align: center;
-      font-size: 0.8rem;
-      color: #64748b;
-      background: #ffffff;
-      margin-top: auto;
+    .alert-error {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
     }
-    .footer-bar a { color: var(--primary); text-decoration: none; font-weight: 600; margin: 0 0.5rem; }
+    .alert-success {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      color: #166534;
+    }
+    .login-card-footer {
+      margin-top: 1.25rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border-subtle);
+      text-align: center;
+      font-size: 0.84rem;
+      color: var(--color-slate-600);
+    }
+    .login-help-link {
+      color: #00875A;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .login-help-link:hover {
+      text-decoration: underline;
+    }
+
+    html.dark body {
+      background: #0b1120;
+    }
+    html.dark .login-card {
+      background: #131b2e;
+      border-color: #1e293b;
+    }
+    html.dark .login-title,
+    html.dark .form-label {
+      color: #f8fafc;
+    }
+    html.dark .login-sub,
+    html.dark .otp-resend-row,
+    html.dark .login-card-footer {
+      color: #cbd5e1;
+    }
+    html.dark .role-pill-switcher {
+      background: #0f172a;
+    }
+    html.dark .role-pill-btn {
+      color: #94a3b8;
+    }
+    html.dark .role-pill-btn.active {
+      background: #1e293b;
+      color: #ffffff;
+    }
+    html.dark .form-input,
+    html.dark .phone-input-group {
+      background: #0f172a;
+      border-color: #334155;
+      color: #f8fafc;
+    }
+    html.dark .phone-prefix {
+      background: #1e293b;
+      color: #f8fafc;
+      border-color: #334155;
+    }
   </style>
 </head>
 <body>
-  <SiteHeader locale="en" businessName={businessName} settings={settings ?? undefined} isMarketplace={true} />
+  <SiteHeader locale={locale} businessName={businessName} settings={settings ?? undefined} isMarketplace={true} />
 
-  <main class="main-wrap">
-    <div class="portal-header">
-      <h1 class="portal-title">Sign In to HSR</h1>
-      <p class="portal-subtitle">Choose your account type below — Customers use Phone or Email OTP; Partners, Staff &amp; Admins use Email + 6-Digit PIN.</p>
-    </div>
+  <main class="login-main">
+    <section class="login-card" aria-labelledby="login-heading">
+      <div class="login-logo-wrap">
+        <img
+          src="/images/hsr-logo-light.svg"
+          alt="HSR — CNG Testing Network"
+          class="login-logo-img login-logo-light"
+          width="176"
+          height="46"
+        />
+        <img
+          src="/images/hsr-logo-dark.svg"
+          alt="HSR — CNG Testing Network"
+          class="login-logo-img login-logo-dark"
+          width="176"
+          height="46"
+        />
+      </div>
 
-    <!-- CLEAN ACCOUNT TYPE DROPDOWN -->
-    <div style="max-width: 580px; margin: 0 auto 1.25rem; background: #fff; border: 1px solid var(--border-color); border-radius: 12px; padding: 0.9rem 1.15rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
-      <label for="login-role-select" style="font-size: 0.85rem; font-weight: 700; color: var(--navy);">Sign in as:</label>
-      <select id="login-role-select" class="form-input" style="flex: 1; min-width: 240px; padding: 0.55rem 0.85rem;">
-        <option value="customer" selected={initialRole === 'customer'}>Customer (Vehicle Owner — Phone or Email OTP)</option>
-        <option value="partner" selected={initialRole === 'partner'}>Partner Station (Owner / Operator — 6-Digit PIN)</option>
-        <option value="staff" selected={initialRole === 'staff'}>HSR Staff (Reception / Testing — 6-Digit PIN)</option>
-        <option value="admin" selected={initialRole === 'admin'}>Admin / Owner Console (6-Digit PIN)</option>
-      </select>
-    </div>
-
-    <!-- CUSTOMER LOGIN CARD (Also auto-detects Work Emails) -->
-    <div id="card-customer" class="auth-card" style={initialRole === 'customer' ? 'display: block;' : 'display: none;'}>
-      <h2 class="card-title">Customer Sign-In</h2>
-      <p class="card-desc">
-        Choose <strong>Phone Number</strong> or <strong>Email ID</strong> below to receive your 6-digit login code.
+      <h1 id="login-heading" class="login-title">
+        {hi ? 'HSR अकाउंट साइन इन' : initialHeading}
+      </h1>
+      <p class="login-sub">
+        {hi
+          ? 'अपनी Booking, Certificate या Station Desk खोलें।'
+          : 'Access your bookings, test passes, or testing station desk.'}
       </p>
 
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 1rem;" role="group" aria-label="Choose OTP method">
-        <button type="button" id="opt-phone-btn" class="chip-btn" style="padding: 0.6rem; font-size: 0.84rem; border-color: var(--primary); background: #fff7ed; color: var(--primary-dark);">
-          📱 Phone Number (OTP)
+      <div class="role-pill-switcher" role="tablist" aria-label="Account type">
+        <button
+          type="button"
+          role="tab"
+          id="tab-customer"
+          aria-selected={initialTab === 'customer' ? 'true' : 'false'}
+          class={`role-pill-btn ${initialTab === 'customer' ? 'active' : ''}`}
+          data-role-tab="customer"
+        >
+          {hi ? 'वाहन मालिक / Fleet' : 'Vehicle Owner / Fleet'}
         </button>
-        <button type="button" id="opt-email-btn" class="chip-btn" style="padding: 0.6rem; font-size: 0.84rem;">
-          ✉️ Email ID (Email OTP)
+        <button
+          type="button"
+          role="tab"
+          id="tab-staff"
+          aria-selected={initialTab === 'staff' ? 'true' : 'false'}
+          class={`role-pill-btn ${initialTab === 'staff' ? 'active' : ''}`}
+          data-role-tab="staff"
+        >
+          {hi ? 'Partner / Staff' : 'Station Partner / Staff'}
         </button>
       </div>
 
-      <form id="customer-auth-form">
-        <div class="form-group" id="phone-group">
-          <label class="form-label" id="customer-identifier-label" for="customer-identifier">10-Digit Phone Number (or Email ID)</label>
-          <input
-            id="customer-identifier"
-            type="text"
-            inputmode="tel"
-            autocapitalize="none"
-            autocorrect="off"
-            spellcheck="false"
-            required
-            placeholder="e.g. 9812345678"
-            class="form-input"
-            autocomplete="username"
-          />
-          <span id="customer-identifier-hint" style="font-size: 0.76rem; color: #64748b; margin-top: 0.25rem;">
-            We will send a 6-digit verification code to your phone or email.
-          </span>
-        </div>
+      <!-- TAB 1: VEHICLE OWNER / FLEET (OTP + WORK EMAIL AUTO-DETECT) -->
+      <div id="panel-customer" style={initialTab === 'customer' ? 'display: block;' : 'display: none;'}>
+        <form id="customer-auth-form">
+          <div id="phone-group">
+            <div class="method-switch-row">
+              <button type="button" id="toggle-id-method" class="method-toggle-link">
+                {hi ? 'Email ID से साइन इन करें' : 'Use Email ID instead'}
+              </button>
+            </div>
+            <div class="form-group">
+              <label class="form-label" id="customer-identifier-label" for="customer-identifier">
+                {hi ? '10-अंकों का मोबाइल नंबर' : '10-Digit Mobile Number'}
+              </label>
+              <div class="phone-input-group" id="phone-input-wrap">
+                <span class="phone-prefix" id="phone-prefix-badge">+91</span>
+                <input
+                  id="customer-identifier"
+                  type="text"
+                  inputmode="tel"
+                  autocapitalize="none"
+                  autocorrect="off"
+                  spellcheck="false"
+                  required
+                  placeholder="9812345678"
+                  class="form-input font-mono"
+                  autocomplete="username"
+                />
+              </div>
+            </div>
+          </div>
 
-        <div class="form-group" id="otp-group" style="display: none;">
-          <label class="form-label" for="customer-otp">Enter 6-Digit OTP Code</label>
-          <input
-            id="customer-otp"
-            type="text"
-            inputmode="numeric"
-            pattern="[0-9]{6}"
-            maxlength="6"
-            placeholder="123456"
-            class="form-input font-mono"
-            autocomplete="one-time-code"
-          />
-          <span style="font-size: 0.76rem; color: #64748b; margin-top: 0.2rem;">
-            Enter the 6-digit number sent to your phone or email inbox.
-          </span>
-        </div>
+          <div class="form-group" id="otp-group" style="display: none;">
+            <label class="form-label" for="customer-otp">
+              {hi ? '6-अंकों का OTP दर्ज करें' : 'Enter 6-Digit OTP'}
+            </label>
+            <input
+              id="customer-otp"
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]{6}"
+              maxlength="6"
+              placeholder="123456"
+              class="form-input font-mono"
+              autocomplete="one-time-code"
+            />
+            <div class="otp-resend-row">
+              <span id="otp-timer-label"></span>
+              <button type="button" id="resend-otp-btn" class="resend-btn" disabled>
+                {hi ? 'OTP दोबारा भेजें' : 'Resend OTP'}
+              </button>
+            </div>
+          </div>
 
-        <div class="form-group" id="unified-pin-group" style="display: none;">
-          <label class="form-label" for="unified-pin">Enter 6-Digit Security PIN *</label>
-          <input
-            id="unified-pin"
-            type="password"
-            inputmode="numeric"
-            placeholder="Enter 6-digit PIN"
-            class="form-input"
-            autocomplete="current-password"
-          />
-          <span style="font-size: 0.76rem; color: #64748b; margin-top: 0.2rem;">
-            Work account detected for <strong id="unified-pin-email"></strong>. Enter your 6-digit PIN (or password) to open your dashboard.
-          </span>
-        </div>
+          <div class="form-group" id="unified-pin-group" style="display: none;">
+            <label class="form-label" for="unified-pin">
+              {hi ? '6-अंकों का सिक्योरिटी PIN *' : 'Enter 6-Digit Security PIN *'}
+            </label>
+            <input
+              id="unified-pin"
+              type="password"
+              inputmode="numeric"
+              placeholder="••••••"
+              class="form-input font-mono"
+              autocomplete="current-password"
+            />
+            <span style="font-size: 0.76rem; color: var(--color-slate-500);">
+              {hi ? 'वर्क अकाउंट: ' : 'Work account: '}<strong id="unified-pin-email"></strong>
+            </span>
+          </div>
 
-        <button type="submit" id="customer-submit-btn" class="btn-submit">
-          <span>Send 6-Digit Code</span>
-        </button>
+          <button type="submit" id="customer-submit-btn" class="btn-login-primary">
+            {hi ? '6-अंकों का OTP भेजें' : 'Send 6-Digit OTP'}
+          </button>
 
-        <div id="customer-alert" class="alert-box alert-error" style="display: none;"></div>
-      </form>
-    </div>
+          <div id="customer-alert" class="alert-box alert-error" style="display: none;"></div>
+        </form>
+      </div>
 
-    <!-- PARTNER / HSR STAFF LOGIN CARD -->
-    <div id="card-staff" class="auth-card" style={initialRole === 'staff' || initialRole === 'partner' ? 'display: block;' : 'display: none;'}>
-      <h2 class="card-title" id="staff-card-title">{initialRole === 'partner' ? 'Partner Station Sign-In' : 'Staff Sign-In'}</h2>
-      <p class="card-desc">
-        Enter your registered work email and <strong>6-digit numeric PIN</strong> to open your station portal or testing desk.
-      </p>
+      <!-- TAB 2: STATION PARTNER / STAFF -->
+      <div id="panel-staff" style={initialTab === 'staff' ? 'display: block;' : 'display: none;'}>
+        <form id="staff-auth-form">
+          <div class="form-group">
+            <label class="form-label" for="staff-email">
+              {hi ? 'पंजीकृत कार्य ईमेल *' : 'Registered Work Email *'}
+            </label>
+            <input
+              id="staff-email"
+              type="email"
+              inputmode="email"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+              required
+              placeholder="desk@yourstation.in"
+              class="form-input"
+              autocomplete="email"
+            />
+          </div>
 
-      <form id="staff-auth-form">
-        <div class="form-group">
-          <label class="form-label" for="staff-email">Registered Work Email *</label>
-          <input
-            id="staff-email"
-            type="email"
-            inputmode="email"
-            autocapitalize="none"
-            autocorrect="off"
-            spellcheck="false"
-            required
-            placeholder="desk@yourstation.in"
-            class="form-input"
-            autocomplete="email"
-          />
-        </div>
+          <div class="form-group">
+            <label class="form-label" for="staff-pin">
+              {hi ? '6-अंकों का PIN या पासवर्ड *' : '6-Digit Security PIN or Password *'}
+            </label>
+            <input
+              id="staff-pin"
+              type="password"
+              inputmode="numeric"
+              required
+              placeholder="••••••"
+              class="form-input font-mono"
+              autocomplete="current-password"
+            />
+          </div>
 
-        <div class="form-group">
-          <label class="form-label" for="staff-pin">6-Digit Security PIN (or Password) *</label>
-          <input
-            id="staff-pin"
-            type="password"
-            inputmode="numeric"
-            required
-            placeholder="Enter 6-digit PIN"
-            class="form-input"
-            autocomplete="current-password"
-          />
-        </div>
+          <button type="submit" id="staff-submit-btn" class="btn-login-primary staff-btn">
+            {hi ? 'स्टेशन डेस्क में प्रवेश करें' : 'Sign In to Dashboard'}
+          </button>
 
-        <button type="submit" id="staff-submit-btn" class="btn-submit staff-btn">
-          <span>Sign In to Dashboard</span>
-        </button>
+          <div id="staff-alert" class="alert-box alert-error" style="display: none;"></div>
+        </form>
+      </div>
 
-        <div id="staff-alert" class="alert-box alert-error" style="display: none;"></div>
-      </form>
-    </div>
-
-    <!-- ADMIN / OWNER LOGIN CARD -->
-    <div id="card-admin" class="auth-card" style={initialRole === 'admin' ? 'display: block;' : 'display: none;'}>
-      <h2 class="card-title">Admin / Owner Console Sign-In</h2>
-      <p class="card-desc">
-        Enter your owner email address and <strong>6-digit numeric PIN</strong> to open the Admin Executive Console.
-      </p>
-
-      <form id="admin-auth-form">
-        <div class="form-group">
-          <label class="form-label" for="admin-email">Owner Email Address *</label>
-          <input
-            id="admin-email"
-            type="email"
-            inputmode="email"
-            autocapitalize="none"
-            autocorrect="off"
-            spellcheck="false"
-            required
-            placeholder="owner@yourcompany.com"
-            class="form-input"
-            autocomplete="email"
-          />
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="admin-pin">6-Digit Security PIN (or Password) *</label>
-          <input
-            id="admin-pin"
-            type="password"
-            inputmode="numeric"
-            required
-            placeholder="Enter 6-digit PIN"
-            class="form-input"
-            autocomplete="current-password"
-          />
-        </div>
-
-        <button type="submit" id="admin-submit-btn" class="btn-submit admin-btn">
-          <span>Enter Admin Console</span>
-        </button>
-
-        <div id="admin-alert" class="alert-box alert-error" style="display: none;"></div>
-      </form>
-    </div>
-
-    <p class="security-note">
-      <strong>Server-Verified Access:</strong> Client tab selection does not confer privileges. Administrative requests require a server-side session token or Cloudflare Access identity check.
-    </p>
+      <div class="login-card-footer">
+        <a href={`tel:${helplinePhone}`} class="login-help-link">
+          {hi ? `मदद चाहिए? HSR को कॉल करें (${helplinePhone})` : `Need help? Call HSR (${helplinePhone})`}
+        </a>
+      </div>
+    </section>
   </main>
 
-  <SiteFooter locale="en" businessName={businessName} settings={settings ?? undefined} isMarketplace={true} />
+  <SiteFooter locale={locale} businessName={businessName} settings={settings ?? undefined} isMarketplace={true} />
 
   <script>
-    const roleSelect = document.getElementById('login-role-select') as HTMLSelectElement | null;
-    const customerCard = document.getElementById('card-customer')!;
-    const staffCard = document.getElementById('card-staff')!;
-    const adminCard = document.getElementById('card-admin')!;
-    const staffTitle = document.getElementById('staff-card-title');
+    import { sanitizeInternalRedirect } from '../../lib/security';
 
-    function switchRole(role: string) {
-      const normalizedRole = ['customer', 'partner', 'staff', 'admin'].includes(role) ? role : 'customer';
-      const cardRole = normalizedRole === 'partner' ? 'staff' : normalizedRole;
-      customerCard.style.display = cardRole === 'customer' ? 'block' : 'none';
-      staffCard.style.display = cardRole === 'staff' ? 'block' : 'none';
-      adminCard.style.display = cardRole === 'admin' ? 'block' : 'none';
-      if (staffTitle) {
-        staffTitle.textContent = normalizedRole === 'partner' ? 'Partner Station Sign-In' : 'Staff Sign-In';
-      }
-      if (roleSelect && roleSelect.value !== normalizedRole) {
-        roleSelect.value = normalizedRole;
-      }
+    const tabCustomer = document.getElementById('tab-customer') as HTMLButtonElement;
+    const tabStaff = document.getElementById('tab-staff') as HTMLButtonElement;
+    const panelCustomer = document.getElementById('panel-customer') as HTMLElement;
+    const panelStaff = document.getElementById('panel-staff') as HTMLElement;
 
+    const rawRedirect = new URLSearchParams(window.location.search).get('redirect') || '';
+    const safeRedirect = sanitizeInternalRedirect(rawRedirect);
+    const loginHeading = document.getElementById('login-heading');
+
+    const initialParamRole = new URLSearchParams(window.location.search).get('role') || 'customer';
+    let lastStaffSubRole = ['partner', 'staff', 'admin'].includes(initialParamRole) ? initialParamRole : 'staff';
+
+    function setTab(target: 'customer' | 'staff') {
+      const isCust = target === 'customer';
+      tabCustomer.classList.toggle('active', isCust);
+      tabCustomer.setAttribute('aria-selected', String(isCust));
+      tabStaff.classList.toggle('active', !isCust);
+      tabStaff.setAttribute('aria-selected', String(!isCust));
+      panelCustomer.style.display = isCust ? 'block' : 'none';
+      panelStaff.style.display = isCust ? 'none' : 'block';
+
+      const normalizedRole = isCust ? 'customer' : lastStaffSubRole;
+      if (loginHeading && document.documentElement.lang !== 'hi') {
+        loginHeading.textContent = normalizedRole === 'partner' ? 'Partner Station Sign-In' : normalizedRole === 'admin' ? 'Admin / Owner Sign-In' : 'Sign In to HSR';
+      }
       const url = new URL(window.location.href);
       url.searchParams.set('role', normalizedRole);
       window.history.replaceState({}, '', url.toString());
     }
 
-    roleSelect?.addEventListener('change', () => {
-      switchRole(roleSelect.value);
-    });
+    tabCustomer?.addEventListener('click', () => setTab('customer'));
+    tabStaff?.addEventListener('click', () => setTab('staff'));
 
-    const optPhoneBtn = document.getElementById('opt-phone-btn');
-    const optEmailBtn = document.getElementById('opt-email-btn');
-    const idLabel = document.getElementById('customer-identifier-label');
-    const idHint = document.getElementById('customer-identifier-hint');
+    // Toggle Mobile vs Email input cleanly
+    let idMode: 'phone' | 'email' = 'phone';
+    const toggleMethodBtn = document.getElementById('toggle-id-method') as HTMLButtonElement;
+    const prefixBadge = document.getElementById('phone-prefix-badge') as HTMLElement;
+    const idLabel = document.getElementById('customer-identifier-label') as HTMLElement;
     const identifierInput = document.getElementById('customer-identifier') as HTMLInputElement;
 
-    function setCustomerMethod(mode: 'phone' | 'email') {
-      if (optPhoneBtn && optEmailBtn) {
-        optPhoneBtn.style.borderColor = mode === 'phone' ? 'var(--primary)' : '#e2e8f0';
-        optPhoneBtn.style.background = mode === 'phone' ? '#fff7ed' : '#f1f5f9';
-        optPhoneBtn.style.color = mode === 'phone' ? 'var(--primary-dark)' : '#334155';
-        optEmailBtn.style.borderColor = mode === 'email' ? 'var(--primary)' : '#e2e8f0';
-        optEmailBtn.style.background = mode === 'email' ? '#fff7ed' : '#f1f5f9';
-        optEmailBtn.style.color = mode === 'email' ? 'var(--primary-dark)' : '#334155';
-      }
-      if (mode === 'phone') {
-        if (idLabel) idLabel.textContent = '10-Digit Phone Number';
-        identifierInput.placeholder = 'e.g. 9812345678';
-        identifierInput.setAttribute('inputmode', 'tel');
-        if (idHint) idHint.textContent = 'We will send a 6-digit SMS / WhatsApp verification code.';
-      } else {
-        if (idLabel) idLabel.textContent = 'Email Address';
-        identifierInput.placeholder = 'e.g. name@gmail.com';
+    toggleMethodBtn?.addEventListener('click', () => {
+      idMode = idMode === 'phone' ? 'email' : 'phone';
+      if (idMode === 'email') {
+        prefixBadge.style.display = 'none';
+        idLabel.textContent = 'Email ID';
+        identifierInput.placeholder = 'name@example.com';
         identifierInput.setAttribute('inputmode', 'email');
-        if (idHint) idHint.textContent = 'We will send a 6-digit verification code to your email inbox.';
+        toggleMethodBtn.textContent = 'Use +91 Mobile instead';
+      } else {
+        prefixBadge.style.display = 'inline-flex';
+        idLabel.textContent = '10-Digit Mobile Number';
+        identifierInput.placeholder = '9812345678';
+        identifierInput.setAttribute('inputmode', 'tel');
+        toggleMethodBtn.textContent = 'Use Email ID instead';
       }
+      identifierInput.value = '';
       identifierInput.focus();
-    }
+    });
 
-    optPhoneBtn?.addEventListener('click', () => setCustomerMethod('phone'));
-    optEmailBtn?.addEventListener('click', () => setCustomerMethod('email'));
-
-    // UNIFIED IDENTIFY + OTP / PIN LOGIN FLOW
+    // Customer OTP / Work Email PIN Flow + Resend Timer
     let challengeId: string | null = null;
+    let lastIdentifier = '';
     let unifiedStaffEmail: string | null = null;
+    let resendInterval: number | null = null;
+
     const customerForm = document.getElementById('customer-auth-form') as HTMLFormElement;
-    const rawRedirect = new URLSearchParams(window.location.search).get('redirect') || '';
-    const safeRedirect = rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '';
     const phoneGroup = document.getElementById('phone-group')!;
     const otpGroup = document.getElementById('otp-group')!;
     const unifiedPinGroup = document.getElementById('unified-pin-group')!;
@@ -586,13 +588,58 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
     const otpInput = document.getElementById('customer-otp') as HTMLInputElement;
     const customerBtn = document.getElementById('customer-submit-btn') as HTMLButtonElement;
     const customerAlert = document.getElementById('customer-alert')!;
+    const resendBtn = document.getElementById('resend-otp-btn') as HTMLButtonElement;
+    const timerLabel = document.getElementById('otp-timer-label')!;
 
-    function navigateAfterStaffLogin(data: any, fallbackUrl: string) {
-      const target = safeRedirect || data?.redirect || data?.workspaces?.[0]?.url || fallbackUrl;
-      window.location.assign(target);
+    function startResendTimer() {
+      if (resendInterval) window.clearInterval(resendInterval);
+      let remaining = 30;
+      resendBtn.disabled = true;
+      timerLabel.textContent = `Resend available in ${remaining}s`;
+      resendInterval = window.setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          if (resendInterval) window.clearInterval(resendInterval);
+          timerLabel.textContent = 'Did not get code?';
+          resendBtn.disabled = false;
+        } else {
+          timerLabel.textContent = `Resend available in ${remaining}s`;
+        }
+      }, 1000);
     }
 
-    customerForm.addEventListener('submit', async (e) => {
+    async function requestCustomerChallenge(identifier: string) {
+      const res = await fetch('/api/auth/customer/request-challenge/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ identifier }),
+      });
+      const raw: any = await res.json();
+      const data: any = raw?.data ?? raw;
+      if (!res.ok) throw new Error(raw?.error?.message || data?.error?.message || 'Failed to send verification code.');
+      challengeId = data.challengeId || raw.challengeId;
+      startResendTimer();
+      return data;
+    }
+
+    resendBtn?.addEventListener('click', async () => {
+      if (!lastIdentifier || resendBtn.disabled) return;
+      customerAlert.style.display = 'none';
+      resendBtn.disabled = true;
+      try {
+        const data = await requestCustomerChallenge(lastIdentifier);
+        customerAlert.className = 'alert-box alert-success';
+        customerAlert.textContent = `New OTP sent to ${data.maskedIdentifier || lastIdentifier}.`;
+        customerAlert.style.display = 'block';
+      } catch (err: any) {
+        customerAlert.className = 'alert-box alert-error';
+        customerAlert.textContent = err.message || 'Could not resend OTP.';
+        customerAlert.style.display = 'block';
+        resendBtn.disabled = false;
+      }
+    });
+
+    customerForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
       customerAlert.style.display = 'none';
 
@@ -618,7 +665,8 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
           customerAlert.className = 'alert-box alert-success';
           customerAlert.textContent = 'Signed in! Opening dashboard...';
           customerAlert.style.display = 'block';
-          navigateAfterStaffLogin(data, '/admin/owner/');
+          const target = safeRedirect || sanitizeInternalRedirect(data?.redirect || data?.workspaces?.[0]?.url) || '/admin/owner/';
+          window.location.assign(target);
         } catch (err: any) {
           customerAlert.className = 'alert-box alert-error';
           customerAlert.textContent = err.message || 'Authentication error.';
@@ -636,15 +684,18 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
         let identifier = raw;
 
         if (!isEmail) {
-          const phone = raw.replace(/\D/g, '');
+          const digits = raw.replace(/\D/g, '');
+          const phone = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
           if (phone.length !== 10) {
-            customerAlert.textContent = 'Please enter a valid 10-digit mobile number or email address.';
+            customerAlert.className = 'alert-box alert-error';
+            customerAlert.textContent = 'Please enter a valid 10-digit mobile number.';
             customerAlert.style.display = 'block';
             return;
           }
           identifier = phone;
         } else {
           if (!raw.includes('.') || raw.length < 5) {
+            customerAlert.className = 'alert-box alert-error';
             customerAlert.textContent = 'Please enter a valid email address.';
             customerAlert.style.display = 'block';
             return;
@@ -653,7 +704,7 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
         }
 
         customerBtn.disabled = true;
-        customerBtn.textContent = 'Checking account...';
+        customerBtn.textContent = 'Sending OTP...';
 
         try {
           if (isEmail) {
@@ -675,28 +726,20 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
             }
           }
 
-          customerBtn.textContent = 'Sending OTP...';
-          const res = await fetch('/api/auth/customer/request-challenge/', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ identifier }),
-          });
-          const raw: any = await res.json();
-          const data: any = raw?.data ?? raw;
-          if (!res.ok) throw new Error(raw?.error?.message || data?.error?.message || 'Failed to send verification code.');
-
-          challengeId = data.challengeId || raw.challengeId;
+          lastIdentifier = identifier;
+          const data = await requestCustomerChallenge(identifier);
           phoneGroup.style.display = 'none';
           otpGroup.style.display = 'flex';
-          customerBtn.textContent = 'Verify OTP & Enter Workspace';
+          customerBtn.textContent = 'Verify OTP & Sign In';
           customerAlert.className = 'alert-box alert-success';
-          customerAlert.textContent = `Verification OTP sent to ${data.maskedIdentifier || identifier}! Check your messages and enter the 6-digit code.`;
+          customerAlert.textContent = `6-digit OTP sent to ${data.maskedIdentifier || identifier}.`;
           customerAlert.style.display = 'block';
           otpInput.focus();
         } catch (err: any) {
           customerAlert.className = 'alert-box alert-error';
           customerAlert.textContent = err.message || 'Error sending verification code.';
           customerAlert.style.display = 'block';
+          customerBtn.textContent = 'Send 6-Digit OTP';
         } finally {
           customerBtn.disabled = false;
         }
@@ -723,27 +766,29 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
           if (!res.ok) throw new Error(raw?.error?.message || data?.error?.message || 'Invalid or expired OTP.');
 
           customerAlert.className = 'alert-box alert-success';
-          customerAlert.textContent = 'Authentication successful! Redirecting...';
+          customerAlert.textContent = 'Signed in! Redirecting...';
           customerAlert.style.display = 'block';
-          window.location.href = data?.session?.redirectUrl || data?.redirectUrl || raw?.redirectUrl || '/user/';
+          const apiRedirect = sanitizeInternalRedirect(data?.session?.redirectUrl || data?.redirectUrl || raw?.redirectUrl);
+          window.location.assign(safeRedirect || apiRedirect || '/user/');
         } catch (err: any) {
           customerAlert.className = 'alert-box alert-error';
           customerAlert.textContent = err.message || 'OTP verification failed.';
           customerAlert.style.display = 'block';
+          customerBtn.textContent = 'Verify OTP & Sign In';
         } finally {
           customerBtn.disabled = false;
         }
       }
     });
 
-    // STAFF LOGIN
+    // Station Partner / Staff Login
     const staffForm = document.getElementById('staff-auth-form') as HTMLFormElement;
     const staffEmailInput = document.getElementById('staff-email') as HTMLInputElement;
     const staffPinInput = document.getElementById('staff-pin') as HTMLInputElement;
     const staffAlert = document.getElementById('staff-alert')!;
     const staffBtn = document.getElementById('staff-submit-btn') as HTMLButtonElement;
 
-    staffForm.addEventListener('submit', async (e) => {
+    staffForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
       staffAlert.style.display = 'none';
       const email = staffEmailInput.value.trim().toLowerCase();
@@ -763,50 +808,15 @@ const pageDescription = "Sign in to Customer Vehicle Workspace, Staff Testing De
         const data: any = raw?.data ?? raw;
         if (!res.ok) throw new Error(raw?.error?.message || data?.error?.message || 'Staff sign-in failed.');
 
-        window.location.href = safeRedirect || data?.redirect || '/admin/reception/';
+        const apiTarget = sanitizeInternalRedirect(data?.redirect || data?.workspaces?.[0]?.url);
+        window.location.assign(safeRedirect || apiTarget || '/admin/reception/');
       } catch (err: any) {
-        staffAlert.textContent = err.message || 'Staff authentication error.';
+        staffAlert.className = 'alert-box alert-error';
+        staffAlert.textContent = err.message || 'Authentication error.';
         staffAlert.style.display = 'block';
       } finally {
         staffBtn.disabled = false;
-        staffBtn.textContent = 'Sign In to Workspace';
-      }
-    });
-
-    // OWNER LOGIN
-    const adminForm = document.getElementById('admin-auth-form') as HTMLFormElement;
-    const adminEmailInput = document.getElementById('admin-email') as HTMLInputElement;
-    const adminPinInput = document.getElementById('admin-pin') as HTMLInputElement;
-    const adminAlert = document.getElementById('admin-alert')!;
-    const adminBtn = document.getElementById('admin-submit-btn') as HTMLButtonElement;
-
-    adminForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      adminAlert.style.display = 'none';
-      const email = adminEmailInput.value.trim().toLowerCase();
-      const pin = (adminPinInput?.value || '').trim();
-      if (!email || !pin) return;
-
-      adminBtn.disabled = true;
-      adminBtn.textContent = 'Authenticating Owner...';
-
-      try {
-        const res = await fetch('/api/admin/auth/session/', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ email, pin, password: pin }),
-        });
-        const raw: any = await res.json();
-        const data: any = raw?.data ?? raw;
-        if (!res.ok) throw new Error(raw?.error?.message || data?.error?.message || 'Owner authentication failed.');
-
-        window.location.href = safeRedirect || '/admin/owner/';
-      } catch (err: any) {
-        adminAlert.textContent = err.message || 'Owner authentication error.';
-        adminAlert.style.display = 'block';
-      } finally {
-        adminBtn.disabled = false;
-        adminBtn.textContent = 'Enter Owner Console';
+        staffBtn.textContent = 'Sign In to Dashboard';
       }
     });
   </script>

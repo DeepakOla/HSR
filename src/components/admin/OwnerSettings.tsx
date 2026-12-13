@@ -653,16 +653,13 @@ export default function OwnerSettings(){
           </label>
           {profile.whatsapp_mode === 'CLOUD_API' && (
             <>
-              <label className="admin-field">
-                {t.waApiKey}
-                <input
-                  className="admin-input"
-                  type="password"
-                  placeholder="Bearer token / EAAG..."
-                  value={profile.whatsapp_api_key || ''}
-                  onChange={e => setField('whatsapp_api_key', e.target.value)}
-                />
-              </label>
+              <div className="admin-field" style={{ gridColumn: '1 / -1' }}>
+                <div style={{ fontSize: '0.82rem', color: '#475569', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0.65rem 0.85rem' }}>
+                  <strong>Cloudflare Worker Secrets Required:</strong> <code>WHATSAPP_ACCESS_TOKEN</code>,{' '}
+                  <code>WHATSAPP_VERIFY_TOKEN</code>, and <code>WHATSAPP_APP_SECRET</code> must be set via{' '}
+                  <code>wrangler secret put</code> (never stored in D1).
+                </div>
+              </div>
               <label className="admin-field">
                 {t.waPhoneId}
                 <input

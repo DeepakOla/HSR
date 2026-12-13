@@ -10,6 +10,12 @@ import { validateOrigin } from '../../../lib/security';
 import { errorResponse, jsonResponse, normalizePhoneIndian, nowIso, sha256 } from '../../../lib/utils';
 import { validateVehicleRegistration } from '../../../lib/vehicle-registration';
 
+function isValidIndianMobile(raw: string): boolean {
+  const digits = raw.replace(/\D/g, '');
+  const tenDigit = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+  return /^[6-9]\d{9}$/.test(tenDigit);
+}
+
 const postSchema = z.object({
   stationId: z.string().trim().min(2).max(64),
   slotDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -19,7 +25,13 @@ const postSchema = z.object({
   bookedCylinderCount: z.number().int().min(1).max(12),
   cylinderLengthMm: z.number().positive().max(10000).optional().nullable(),
   customerName: z.string().trim().max(120).optional().nullable(),
-  customerMobile: z.string().trim().max(20).optional().nullable(),
+  customerMobile: z
+    .string({ message: 'Please enter a valid 10-digit Indian mobile number starting with 6–9.' })
+    .trim()
+    .max(20)
+    .refine(isValidIndianMobile, {
+      message: 'Please enter a valid 10-digit Indian mobile number starting with 6–9.',
+    }),
   fleetPartyId: z.string().trim().max(80).optional().nullable(),
   ownerLegalName: z.string().trim().max(120).optional().nullable(),
   driverName: z.string().trim().max(120).optional().nullable(),
@@ -29,6 +41,7 @@ const postSchema = z.object({
   emptyTankConfirmed: z.boolean().optional().default(true),
   bookingSource: z.enum(['DIRECT_WEB', 'EMBED_WIDGET', 'FLEET_DESK']).default('DIRECT_WEB'),
   acceptedDisclosures: z.boolean().optional(),
+  idempotencyKey: z.string().trim().min(8).max(120).optional(),
 });
 
 const deleteSchema = z.object({
@@ -120,9 +133,19 @@ export const OPTIONS: APIRoute = async ({ request, locals }) => {
 };
 
 export const GET: APIRoute = async ({ url, locals }) => {
+  const env = getRuntimeEnv(locals);
   const db = getDb({ locals } as any);
   const stationId = (url.searchParams.get('stationId') || '').trim();
   const dateParam = (url.searchParams.get('date') || todayInIndia()).trim();
+  const rawCylParam = url.searchParams.get('cylinderCount') ?? url.searchParams.get('cylinders');
+  let requestedCylinders = 1;
+  if (rawCylParam !== null && rawCylParam.trim() !== '') {
+    const parsedCyl = Number(rawCylParam);
+    if (!Number.isInteger(parsedCyl) || parsedCyl < 1 || parsedCyl > 12) {
+      return errorResponse('cylinderCount must be an integer between 1 and 12', 400, 'INVALID_CYLINDER_COUNT');
+    }
+    requestedCylinders = parsedCyl;
+  }
 
   if (!stationId) {
     return errorResponse('stationId query parameter is required', 400, 'MISSING_STATION_ID');
@@ -141,6 +164,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
     .prepare('SELECT * FROM platform_settings WHERE id = 1')
     .first<any>()
     .catch(() => null);
+  const biz = await getBusinessSettings(db).catch(() => null);
 
   const dayOfWeek = new Date(`${dateParam}T00:00:00Z`).getUTCDay();
   const quotas = await queryAll<any>(
@@ -167,9 +191,22 @@ export const GET: APIRoute = async ({ url, locals }) => {
      WHERE station_id = ? AND slot_date = ?`,
     [stationId, dateParam]
   );
+  const bookedStationCylinders = await db
+    .prepare(
+      `SELECT COALESCE(SUM(booked_cylinder_count), 0) AS booked_cylinders
+       FROM station_bookings
+       WHERE station_id = ? AND slot_date = ?
+         AND status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN', 'COMPLETED')`
+    )
+    .bind(stationId, dateParam)
+    .first<{ booked_cylinders: number }>();
 
   const bookingConsent = station.booking_consent || 'LISTED_ONLY';
   const dayClosedOverride = overrides.find((o) => o.slot_code === '__ALL__' && o.is_closed === 1);
+  const allDayOverride = overrides.find((o) => o.slot_code === '__ALL__');
+  const remainingDailyCylinders = station.daily_peso_cap_confirmed
+    ? Math.max(0, Number(station.daily_peso_cap_cylinders) - Number(bookedStationCylinders?.booked_cylinders ?? 0))
+    : Number.POSITIVE_INFINITY;
   const allocByCode = new Map(allocs.map((a) => [a.slot_code, a]));
   const overrideByCode = new Map(overrides.map((o) => [o.slot_code, o]));
 
@@ -180,11 +217,15 @@ export const GET: APIRoute = async ({ url, locals }) => {
         .map((q) => {
           const ov = overrideByCode.get(q.slot_code);
           if (ov?.is_closed === 1) return null;
-          const maxVehicles = ov?.override_max_vehicles ?? q.max_vehicles;
-          const maxCylinders = ov?.override_max_cylinders ?? q.max_cylinders;
+          const maxVehicles = ov?.override_max_vehicles ?? allDayOverride?.override_max_vehicles ?? q.max_vehicles;
+          const maxCylinders = ov?.override_max_cylinders ?? allDayOverride?.override_max_cylinders ?? q.max_cylinders;
           const alloc = allocByCode.get(q.slot_code);
           const bookedVehicles = Number(alloc?.booked_vehicles ?? 0);
           const bookedCylinders = Number(alloc?.booked_cylinders ?? 0);
+          const remainingCylinders = Math.min(
+            Math.max(0, maxCylinders - bookedCylinders),
+            remainingDailyCylinders
+          );
           return {
             slotCode: q.slot_code,
             slotStartTime: q.slot_start_time,
@@ -193,8 +234,8 @@ export const GET: APIRoute = async ({ url, locals }) => {
             maxVehicles,
             maxCylinders,
             remainingVehicles: Math.max(0, maxVehicles - bookedVehicles),
-            remainingCylinders: Math.max(0, maxCylinders - bookedCylinders),
-            isAvailable: maxVehicles - bookedVehicles > 0 && maxCylinders - bookedCylinders > 0,
+            remainingCylinders,
+            isAvailable: maxVehicles - bookedVehicles > 0 && remainingCylinders >= requestedCylinders,
           };
         })
         .filter(Boolean);
@@ -215,6 +256,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       maxCylinderLengthMm: station.max_cylinder_length_mm,
       carStationTariffInr: station.car_station_tariff_inr,
       truckStationTariffPerCylInr: station.truck_station_tariff_per_cyl_inr,
+      pricingDisplayMode: station.pricing_display_mode || 'FIXED',
       feeModel: station.fee_model,
       defaultCarPlatformFeeInr: station.default_car_platform_fee_inr,
       defaultTruckFlatPlatformFeeInr: station.default_truck_flat_platform_fee_inr,
@@ -224,15 +266,20 @@ export const GET: APIRoute = async ({ url, locals }) => {
     },
     platform: {
       bookingEnabled: platform?.booking_enabled !== 0,
-      truckNoshowStationShareInr: platform?.truck_noshow_station_share_inr ?? 250,
+      r2UploadAvailable: Boolean(env?.EVIDENCE_BUCKET),
+      pendingSlotExpiryMinutes: Number(platform?.pending_slot_expiry_minutes ?? 15),
+      truckNoshowStationShareInr: Number(platform?.truck_noshow_station_share_inr ?? 0),
       gstEnabled: Boolean(platform?.gst_enabled),
       gstRateBps: platform?.gst_enabled ? platform?.gst_rate_bps ?? 1800 : 0,
       carFeeLabelEn: platform?.car_fee_label_en || 'Express Slot Pass',
       carFeeLabelHi: platform?.car_fee_label_hi || 'एक्सप्रेस स्लॉट पास',
       truckFeeLabelEn:
-        platform?.truck_fee_label_en || 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee',
+        platform?.truck_fee_label_en || 'Truck Slot Reservation Fee',
       truckFeeLabelHi:
-        platform?.truck_fee_label_hi || 'सेम-डे ट्रक बे आरक्षण एवं वाहन समन्वय शुल्क',
+        platform?.truck_fee_label_hi || 'ट्रक स्लॉट आरक्षण शुल्क',
+      grievanceOfficerName: biz?.grievance_officer_name || platform?.grievance_officer_name || 'Deepak Ola',
+      grievanceOfficerEmail: biz?.grievance_officer_email || platform?.grievance_officer_email || 'contact@hsrcng.app',
+      grievanceOfficerPhone: biz?.grievance_officer_phone || platform?.grievance_officer_phone || '+919910055355',
     },
     slotDate: dateParam,
     dayOfWeek,
@@ -249,6 +296,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const rawBody = await request.json().catch(() => null);
   const parsed = postSchema.safeParse(rawBody);
   if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    if (firstIssue?.path?.[0] === 'customerMobile') {
+      return errorResponse(
+        'Please enter a valid 10-digit Indian mobile number starting with 6–9.',
+        400,
+        'INVALID_PHONE'
+      );
+    }
     return errorResponse('Invalid multi-station reservation payload', 400, 'VALIDATION_ERROR');
   }
 
@@ -260,7 +315,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       'PUBLIC_CYLINDER_LIMIT_EXCEEDED'
     );
   }
-  if (input.acceptedDisclosures === false) {
+  if (input.acceptedDisclosures !== true) {
     return errorResponse(
       'You must review and accept station identity, PESO license, empty-tank, and cancellation disclosures before booking.',
       400,
@@ -325,6 +380,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     .prepare('SELECT * FROM platform_settings WHERE id = 1')
     .first<any>()
     .catch(() => null);
+  const biz = await getBusinessSettings(db).catch(() => null);
 
   if (platform && platform.booking_enabled === 0) {
     return errWithCors('Online multi-station bookings are temporarily paused by administrator.', 503, 'BOOKINGS_DISABLED');
@@ -413,8 +469,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   const specificOverride = overrides.find((o) => o.slot_code === input.slotCode);
-  const effectiveMaxVehicles = Number(specificOverride?.override_max_vehicles ?? quota.max_vehicles);
-  const effectiveMaxCylinders = Number(specificOverride?.override_max_cylinders ?? quota.max_cylinders);
+  const allDayOverride = overrides.find((o) => o.slot_code === '__ALL__');
+  const effectiveMaxCylinders = Number(
+    specificOverride?.override_max_cylinders ?? allDayOverride?.override_max_cylinders ?? quota.max_cylinders
+  );
 
   if (input.bookedCylinderCount > effectiveMaxCylinders) {
     return errWithCors(
@@ -435,7 +493,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     station.fee_model === 'CUSTOMER_PLATFORM_FEE'
       ? input.vehicleClass === 'CAR'
         ? Number(station.default_car_platform_fee_inr ?? 0)
-        : Number(station.default_truck_flat_platform_fee_inr ?? platform?.truck_flat_fee_inr ?? 499)
+        : Number(station.default_truck_flat_platform_fee_inr ?? 0)
       : 0;
 
   const gstActive = Boolean(platform?.gst_enabled);
@@ -447,47 +505,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const cgstPaise = Math.floor(gstTotalPaise / 2);
   const sgstPaise = gstTotalPaise - cgstPaise;
 
-  // Atomic capacity lock using conditional UPDATE (safe against concurrent double-booking)
-  await db
-    .prepare(
-      `INSERT OR IGNORE INTO station_slot_allocations (station_id, slot_date, slot_code, booked_vehicles, booked_cylinders)
-       VALUES (?, ?, ?, 0, 0)`
-    )
-    .bind(input.stationId, input.slotDate, input.slotCode)
-    .run();
-
-  const allocUpdate = await db
-    .prepare(
-      `UPDATE station_slot_allocations
-       SET booked_vehicles = booked_vehicles + 1,
-           booked_cylinders = booked_cylinders + ?,
-           updated_at = datetime('now')
-       WHERE station_id = ?
-         AND slot_date = ?
-         AND slot_code = ?
-         AND booked_vehicles + 1 <= ?
-         AND booked_cylinders + ? <= ?`
-    )
-    .bind(
-      input.bookedCylinderCount,
-      input.stationId,
-      input.slotDate,
-      input.slotCode,
-      effectiveMaxVehicles,
-      input.bookedCylinderCount,
-      effectiveMaxCylinders
-    )
-    .run();
-
-  if ((allocUpdate.meta?.changes ?? 0) !== 1) {
-    return errWithCors('Selected appointment slot quota is already full.', 409, 'SLOT_FULL');
-  }
-
-  const bookingId = `sb_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
-  const cancelToken = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
-  const cancelTokenHash = sha256(cancelToken);
-  const initialStatus = platformFeeInr === 0 ? 'CONFIRMED' : 'PENDING';
-  const feePaymentStatus = platformFeeInr === 0 ? 'WAIVED' : 'PENDING';
   let mobileNormalized: string | null = null;
   if (input.customerMobile && input.customerMobile.trim()) {
     try {
@@ -498,10 +515,110 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
   const cleanCustomerName = input.customerName?.trim() || null;
   const emptyTankConfirmedAt = input.emptyTankConfirmed !== false ? nowIso() : null;
+  const capacityMode =
+    station.booking_capacity_mode === 'LIVE_INVENTORY' || station.booking_capacity_mode === 'MANUAL_APPROVAL'
+      ? station.booking_capacity_mode
+      : 'PREALLOCATED_HSR_QUOTA';
+  const manualApproval = capacityMode === 'MANUAL_APPROVAL';
+  const manualTimeoutMinutes = Number(platform?.partner_approval_timeout_minutes ?? 0);
+  if (manualApproval && manualTimeoutMinutes <= 0) {
+    return errWithCors(
+      'Manual approval is not configured for this station. Select preallocated capacity or configure an approval timeout.',
+      409,
+      'MANUAL_APPROVAL_NOT_CONFIGURED'
+    );
+  }
+  const idempotencyKey = input.idempotencyKey ?? request.headers.get('Idempotency-Key')?.trim() ?? '';
+  const requestFingerprint = sha256(
+    JSON.stringify({
+      stationId: input.stationId,
+      slotDate: input.slotDate,
+      slotCode: input.slotCode,
+      vehicleRegistration: regValidation.normalized,
+      vehicleClass: input.vehicleClass,
+      bookedCylinderCount: input.bookedCylinderCount,
+      customerMobile: mobileNormalized,
+    })
+  );
+  const requestIdentity = JSON.stringify({
+    stationId: input.stationId,
+    slotDate: input.slotDate,
+    slotCode: input.slotCode,
+    vehicleRegistration: regValidation.normalized,
+  });
+  const idempotencyKeyHash = sha256(idempotencyKey || requestIdentity);
+  {
+    const previous = await db
+      .prepare(
+        `SELECT id, request_fingerprint FROM station_bookings
+         WHERE idempotency_key_hash = ? AND status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')`
+      )
+      .bind(idempotencyKeyHash)
+      .first<{ id: string; request_fingerprint: string | null }>();
+    if (previous) {
+      const sameRequest = previous.request_fingerprint === requestFingerprint;
+      return errWithCors(
+        sameRequest
+          ? `This request already created booking ${previous.id}.`
+          : 'This idempotency key was already used for a different booking request.',
+        409,
+        sameRequest ? 'IDEMPOTENCY_REPLAY' : 'IDEMPOTENCY_KEY_REUSED'
+      );
+    }
+  }
+
+  const bookingId = `sb_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+  const cancelToken = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+  const cancelTokenHash = sha256(cancelToken);
+  const statusToken = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+  const statusTokenHash = sha256(statusToken);
+  const initialStatus = manualApproval || platformFeeInr > 0 ? 'PENDING' : 'CONFIRMED';
+  const partnerStatus = manualApproval ? 'PENDING_PARTNER' : 'ACCEPTED';
+  const partnerCommitmentState = manualApproval
+    ? 'MANUAL_PENDING'
+    : capacityMode === 'LIVE_INVENTORY'
+      ? 'LIVE_INVENTORY'
+      : 'PREALLOCATED';
+  const paymentState = manualApproval
+    ? 'NOT_REQUESTED'
+    : platformFeeInr > 0
+      ? 'PENDING'
+      : 'NOT_REQUIRED';
+  const feePaymentStatus = manualApproval && platformFeeInr > 0
+    ? 'WAIVED'
+    : platformFeeInr === 0
+      ? 'WAIVED'
+      : 'PENDING';
+  const holdMinutes = manualApproval
+    ? manualTimeoutMinutes
+    : Number(platform?.pending_slot_expiry_minutes ?? 15);
+  const holdExpiresAt =
+    initialStatus === 'PENDING'
+      ? new Date(Date.now() + holdMinutes * 60_000).toISOString()
+      : null;
   const platformFeeLabelSnapshot =
     input.vehicleClass === 'TRUCK_BUS'
       ? (platform?.truck_fee_label_en || 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee')
       : (platform?.car_fee_label_en || 'Express Slot Pass');
+
+  let configuredVpaId = '';
+  let configuredPayeeName = '';
+  if (platformFeeInr > 0) {
+    configuredVpaId = biz?.vpa_id?.trim() || '';
+    configuredPayeeName = biz?.vpa_payee_name?.trim() || '';
+    if (
+      !configuredVpaId ||
+      configuredVpaId === 'SETUP_REQUIRED' ||
+      !configuredPayeeName ||
+      configuredPayeeName === 'SETUP_REQUIRED'
+    ) {
+      return errWithCors(
+        'Online UPI payment is currently being configured. Book at a ₹0 fee station or contact our phone concierge desk.',
+        422,
+        'ONLINE_PAYMENT_UNAVAILABLE'
+      );
+    }
+  }
 
   try {
     await db.batch([
@@ -510,9 +627,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
           `INSERT INTO station_bookings (
             id, station_id, slot_date, slot_code, vehicle_registration, vehicle_class,
             booked_cylinder_count, customer_name, customer_mobile,
-            station_payable_inr, platform_fee_inr, booking_source, status, cancel_token_hash,
-            fleet_party_id, empty_tank_confirmed_at, platform_fee_label_snapshot
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            station_payable_inr, platform_fee_inr, booking_source, status, cancel_token_hash, status_token_hash,
+            fleet_party_id, empty_tank_confirmed_at, platform_fee_label_snapshot,
+            partner_status, capacity_mode_snapshot, partner_commitment_state, payment_state,
+            hold_expires_at, uses_hsr_allocation, idempotency_key_hash, request_fingerprint
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           bookingId,
@@ -529,9 +648,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
           input.bookingSource,
           initialStatus,
           cancelTokenHash,
+          statusTokenHash,
           input.fleetPartyId ?? null,
           emptyTankConfirmedAt,
-          platformFeeLabelSnapshot
+          platformFeeLabelSnapshot,
+          partnerStatus,
+          capacityMode,
+          partnerCommitmentState,
+          paymentState,
+          holdExpiresAt,
+          1,
+          idempotencyKeyHash,
+          requestFingerprint
         ),
       db
         .prepare(
@@ -554,45 +682,53 @@ export const POST: APIRoute = async ({ request, locals }) => {
         ),
     ]);
   } catch (err: any) {
-    // Compensating rollback so quota is never orphaned on insert error
-    await db
-      .prepare(
-        `UPDATE station_slot_allocations
-         SET booked_vehicles = MAX(0, booked_vehicles - 1),
-             booked_cylinders = MAX(0, booked_cylinders - ?),
-             updated_at = datetime('now')
-         WHERE station_id = ? AND slot_date = ? AND slot_code = ?`
-      )
-      .bind(input.bookedCylinderCount, input.stationId, input.slotDate, input.slotCode)
-      .run()
-      .catch(() => null);
+    if (String(err?.message || '').includes('SLOT_CAPACITY_EXCEEDED')) {
+      return errWithCors('Selected appointment slot quota is already full.', 409, 'SLOT_FULL');
+    }
+    if (String(err?.message || '').includes('DAILY_CAPACITY_EXCEEDED')) {
+      return errWithCors('The station has reached its confirmed daily cylinder capacity.', 409, 'DAILY_CAPACITY_FULL');
+    }
+    if (String(err?.message || '').includes('UNIQUE constraint failed: station_bookings.idempotency_key_hash')) {
+      return errWithCors('This request already created a booking.', 409, 'IDEMPOTENCY_REPLAY');
+    }
     return errWithCors(err?.message || 'Could not finalize slot reservation', 500, 'RESERVATION_FAILED');
   }
 
   let upiUri: string | null = null;
   let upiQrDataUrl: string | null = null;
-  if (initialStatus === 'PENDING' && platformFeeInr > 0) {
-    const biz = await getBusinessSettings(db).catch(() => null);
-    const vpa = biz?.vpa_id?.trim() || '';
-    const payee = biz?.vpa_payee_name?.trim() || '';
-    if (vpa && vpa !== 'SETUP_REQUIRED' && payee && payee !== 'SETUP_REQUIRED') {
-      const upiParams = new URLSearchParams({
-        pa: vpa,
-        pn: payee,
-        cu: 'INR',
-        tn: `${bookingId} ${regValidation.normalized}`.slice(0, 60),
-        am: platformFeeInr.toFixed(2),
-      });
-      upiUri = `upi://pay?${upiParams.toString()}`;
-      upiQrDataUrl = await QRCode.toDataURL(upiUri, { width: 280, margin: 1 }).catch(() => null);
-    }
+  if (initialStatus === 'PENDING' && platformFeeInr > 0 && !manualApproval && configuredVpaId && configuredPayeeName) {
+    const upiParams = new URLSearchParams({
+      pa: configuredVpaId,
+      pn: configuredPayeeName,
+      cu: 'INR',
+      tn: `${bookingId} ${regValidation.normalized}`.slice(0, 60),
+      am: platformFeeInr.toFixed(2),
+    });
+    upiUri = `upi://pay?${upiParams.toString()}`;
+    upiQrDataUrl = await QRCode.toDataURL(upiUri, { width: 280, margin: 1 }).catch(() => null);
   }
+
+  const grievanceOfficer = {
+    name: biz?.grievance_officer_name || platform?.grievance_officer_name || 'Deepak Ola',
+    email: biz?.grievance_officer_email || platform?.grievance_officer_email || 'contact@hsrcng.app',
+    phone: biz?.grievance_officer_phone || platform?.grievance_officer_phone || '+919910055355',
+  };
+  const configuredNoshow = Number(platform?.truck_noshow_station_share_inr ?? 0);
+  const effectiveNoshowShare =
+    platformFeeInr > 0 && input.vehicleClass === 'TRUCK_BUS' && configuredNoshow > 0
+      ? Math.min(platformFeeInr, configuredNoshow)
+      : 0;
 
   return jsonWithCors(
     {
       bookingId,
       cancelToken,
+      statusToken,
+      statusTrackerUrl: `/booking-status/${statusToken}/`,
       status: initialStatus,
+      bookingState: manualApproval ? 'PARTNER_PENDING' : platformFeeInr > 0 ? 'PAYMENT_PENDING' : 'CONFIRMED',
+      partnerCommitmentState,
+      paymentState,
       stationId: station.id,
       stationName: station.name,
       legalEntityName: station.legal_entity_name,
@@ -611,9 +747,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       platformFeeLabelSnapshot,
       upiUri,
       upiQrDataUrl,
+      r2UploadAvailable: Boolean(env?.EVIDENCE_BUCKET),
+      grievanceOfficer,
       gstEnabled: gstActive,
       gstRateBps,
-      truckNoshowStationShareInr: platform?.truck_noshow_station_share_inr ?? 250,
+      truckNoshowStationShareInr: effectiveNoshowShare,
     },
     201
   );
@@ -673,41 +811,45 @@ export const DELETE: APIRoute = async ({ request, locals }) => {
     );
   }
 
-  const cancelTransition = await db
-    .prepare(
-      `UPDATE station_bookings
-       SET status = 'CANCELLED',
-           cancellation_reason = ?,
-           updated_at = datetime('now')
-       WHERE id = ? AND status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')`
-    )
-    .bind(reason ?? (stationFault ? 'Station-side fault (100% reciprocal refund)' : 'Customer cancelled'), bookingId)
-    .run();
-
-  if ((cancelTransition.meta?.changes ?? 0) !== 1) {
-    return errorResponse('Booking was concurrently modified and already finalized.', 409, 'ALREADY_FINALIZED');
-  }
-
-  await db.batch([
+  const cancelResults = await db.batch([
     db
       .prepare(
-        `UPDATE station_slot_allocations
-         SET booked_vehicles = MAX(0, booked_vehicles - 1),
-             booked_cylinders = MAX(0, booked_cylinders - ?),
+        `UPDATE station_bookings
+         SET status = 'CANCELLED',
+             payment_state = CASE
+               WHEN payment_state = 'PENDING' THEN 'FAILED'
+               WHEN payment_state = 'VERIFIED' THEN 'REFUND_PENDING'
+               ELSE payment_state
+             END,
+             cancellation_reason = ?,
              updated_at = datetime('now')
-         WHERE station_id = ? AND slot_date = ? AND slot_code = ?`
+         WHERE id = ? AND status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')`
       )
-      .bind(existing.booked_cylinder_count, existing.station_id, existing.slot_date, existing.slot_code),
+      .bind(reason ?? (stationFault ? 'Station-side fault (100% reciprocal refund)' : 'Customer cancelled'), bookingId),
     db
       .prepare(
         `UPDATE booking_platform_fees
-         SET payment_status = CASE WHEN payment_status = 'PAID' THEN 'REFUNDED' WHEN payment_status = 'PENDING' THEN 'FAILED' ELSE payment_status END,
-             refunded_at = CASE WHEN payment_status = 'PAID' THEN datetime('now') ELSE refunded_at END,
+         SET payment_status = CASE
+               WHEN payment_status = 'PAID' THEN 'REFUND_PENDING'
+               WHEN payment_status = 'PENDING' THEN 'FAILED'
+               WHEN payment_status = 'WAIVED' AND gross_fee_inr > 0 THEN 'FAILED'
+               ELSE payment_status
+             END,
              updated_at = datetime('now')
-         WHERE booking_id = ?`
+         WHERE booking_id = ?
+           AND payment_status IN ('PENDING', 'PAID', 'WAIVED')
+           AND EXISTS (
+             SELECT 1 FROM station_bookings
+             WHERE station_bookings.id = booking_platform_fees.booking_id
+               AND station_bookings.status = 'CANCELLED'
+           )`
       )
       .bind(bookingId),
   ]);
+
+  if ((cancelResults[0]?.meta?.changes ?? 0) < 1) {
+    return errorResponse('Booking was concurrently modified and already finalized.', 409, 'ALREADY_FINALIZED');
+  }
 
   return jsonResponse({
     cancelled: true,

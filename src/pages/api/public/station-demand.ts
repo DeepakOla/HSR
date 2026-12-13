@@ -16,6 +16,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     areaTown?: string;
     vehicleType?: string;
     whatsappMobile?: string;
+    consentGiven?: boolean;
     locale?: string;
   } | null;
 
@@ -23,7 +24,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const areaTown = (body.areaTown || '').trim().slice(0, 120);
   const vehicleType = (body.vehicleType || 'CAR').trim().slice(0, 40);
-  const cleanPhone = (body.whatsappMobile || '').replace(/\D/g, '').slice(-10);
+  const rawDigits = (body.whatsappMobile || '').replace(/\D/g, '');
+  const cleanPhone =
+    rawDigits.length === 10
+      ? rawDigits
+      : rawDigits.length === 12 && rawDigits.startsWith('91')
+        ? rawDigits.slice(2)
+        : '';
   const hindi = body.locale === 'hi';
 
   if (areaTown.length < 2) {
@@ -42,6 +49,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
+  if (body.consentGiven === false) {
+    return errorResponse(
+      hindi
+        ? 'आगे बढ़ने के लिए कृपया DPDP संपर्क सहमति चेकबॉक्स चुनें।'
+        : 'Please tick the DPDP consent checkbox before submitting.',
+      400,
+      'CONSENT_REQUIRED'
+    );
+  }
+
   try {
     const db = getDb({ locals } as any);
     await db
@@ -55,6 +72,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           areaTown,
           vehicleType,
           whatsappMobile: cleanPhone,
+          consentGiven: body.consentGiven === true,
           locale: hindi ? 'hi' : 'en',
           submittedAt: new Date().toISOString(),
         })

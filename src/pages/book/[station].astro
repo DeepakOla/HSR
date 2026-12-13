@@ -48,8 +48,17 @@ const carFeeLabel = hi
   ? (platform?.car_fee_label_hi?.trim() || 'एक्सप्रेस स्लॉट पास')
   : (platform?.car_fee_label_en?.trim() || 'Express Slot Pass');
 const truckFeeLabel = hi
-  ? (platform?.truck_fee_label_hi?.trim() || 'सेम-डे ट्रक बे आरक्षण एवं वाहन समन्वय शुल्क')
-  : (platform?.truck_fee_label_en?.trim() || 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee');
+  ? (platform?.truck_fee_label_hi?.trim() || 'ट्रक स्लॉट आरक्षण शुल्क')
+  : (platform?.truck_fee_label_en?.trim() || 'Truck Slot Reservation Fee');
+const isFeeModelEnabled = station.fee_model === 'CUSTOMER_PLATFORM_FEE';
+const effectiveCarFee = isFeeModelEnabled ? Number(station.default_car_platform_fee_inr ?? 0) : 0;
+const effectiveTruckFee = isFeeModelEnabled ? Number(station.default_truck_flat_platform_fee_inr ?? 0) : 0;
+const configuredNoshowShare = Number(platform?.truck_noshow_station_share_inr ?? 0);
+const effectiveNoshowShare =
+  station.supports_heavy_trucks_buses === 1 && effectiveTruckFee > 0 && configuredNoshowShare > 0
+    ? Math.min(effectiveTruckFee, configuredNoshowShare)
+    : 0;
+const hasPaidTruckFee = effectiveTruckFee > 0 && effectiveNoshowShare > 0;
 ---
 
 <BaseLayout
@@ -66,7 +75,7 @@ const truckFeeLabel = hi
     <div class="container checkout-shell">
       <div class="disclosure-card">
         <span class="eyebrow">
-          {hi ? 'विक्रेता एवं PESO लाइसेंस प्रकटीकरण (ई-कॉमर्स नियम 2026)' : 'SELLER & PESO LICENSE DISCLOSURE (E-COMMERCE RULES 2026)'}
+          {hi ? 'स्टेशन और PESO लाइसेंस जानकारी (ई-कॉमर्स नियम 2026)' : 'SELLER & PESO LICENSE DISCLOSURE (E-COMMERCE RULES 2026)'}
         </span>
         <h1>{station.name}</h1>
         <p class="sub">{station.legal_entity_name || station.name} &bull; {station.address_line}, {station.district}</p>
@@ -75,7 +84,7 @@ const truckFeeLabel = hi
           <div><span>{hi ? 'PESO वैधता तिथि' : 'PESO Valid Until'}</span><strong>{station.peso_valid_until || (hi ? 'लंबित' : 'PENDING')}</strong></div>
           <div><span>{hi ? 'GSTIN / उद्यम' : 'GSTIN / Udyam'}</span><strong class="mono">{station.gstin || station.msme_udyam_no || (hi ? 'इनवॉइस के अनुसार' : 'As per invoice')}</strong></div>
           <div><span>{hi ? 'स्टेशन गेट शुल्क' : 'Station Gate Tariff'}</span><strong>&#8377;{station.car_station_tariff_inr} ({hi ? 'कार' : 'Car'})</strong></div>
-          <div><span>{carFeeLabel} / {hi ? 'ट्रक आरक्षण' : 'Truck Reservation'}</span><strong>&#8377;{station.default_car_platform_fee_inr} ({hi ? 'कार' : 'Car'}) / &#8377;{station.default_truck_flat_platform_fee_inr} ({hi ? 'ट्रक' : 'Truck'})</strong></div>
+          <div><span>{carFeeLabel} / {hi ? 'ट्रक आरक्षण' : 'Truck Reservation'}</span><strong>&#8377;{effectiveCarFee} ({hi ? 'कार' : 'Car'}) / &#8377;{effectiveTruckFee} ({hi ? 'ट्रक' : 'Truck'})</strong></div>
           <div><span>{hi ? 'GST स्थिति' : 'GST Status'}</span><strong>{platform?.gst_enabled ? (hi ? 'शुल्क पर 18% GST शामिल' : '18% GST Included on Fee') : (hi ? '0% (GST नहीं)' : '0% (No GST)')}</strong></div>
         </div>
       </div>
@@ -105,11 +114,11 @@ const truckFeeLabel = hi
           data-station={station.id}
           data-car-tariff={station.car_station_tariff_inr}
           data-truck-tariff={station.truck_station_tariff_per_cyl_inr ?? station.car_station_tariff_inr}
-          data-car-fee={station.default_car_platform_fee_inr}
-          data-truck-fee={station.default_truck_flat_platform_fee_inr}
+          data-car-fee={effectiveCarFee}
+          data-truck-fee={effectiveTruckFee}
           data-car-fee-label={carFeeLabel}
           data-truck-fee-label={truckFeeLabel}
-          data-noshow={platform?.truck_noshow_station_share_inr ?? 250}
+          data-noshow={effectiveNoshowShare}
         >
           <div class="stepper-progress" aria-label={hi ? 'बुकिंग चरण' : 'Booking progress'}>
             <button type="button" class="step-pill active" data-step-pill="1">{hi ? '1. वाहन व सिलेंडर' : '1. Vehicle & Cylinders'}</button>
@@ -136,6 +145,13 @@ const truckFeeLabel = hi
               <label class="field">
                 <span>{hi ? 'सिलेंडर संख्या (1–6 सेल्फ-सर्विस) *' : 'Cylinders (1–6 Self-Service) *'}</span>
                 <input type="number" id="ms-cyls" min="1" max="6" value="1" required class="input" />
+                <small id="ms-cyl-concierge-note" hidden style="color: #b45309; font-weight: 600;">
+                  {hi ? (
+                    <>7–12 सिलेंडर के लिए <a href="/hi/#fleets">फ्लीट/फोन सहायता</a> या कॉल का उपयोग करें।</>
+                  ) : (
+                    <>7–12 cylinders require <a href="/#fleets">HSR Fleet / Phone Desk</a> assistance.</>
+                  )}
+                </small>
               </label>
             </div>
             <label class="field" id="ms-len-wrap" style="display: none; margin-top: 0.65rem;">
@@ -181,7 +197,7 @@ const truckFeeLabel = hi
             </div>
             <div class="grid-3">
               <label class="field">
-                <span>{hi ? 'वाहन पंजीकरण संख्या *' : 'Vehicle Reg No. *'}</span>
+                <span>{hi ? 'गाड़ी नंबर (RC) *' : 'Vehicle Reg No. *'}</span>
                 <input type="text" id="ms-reg" required placeholder="HR47X1234" class="input uppercase mono" />
               </label>
               <label class="field">
@@ -189,14 +205,14 @@ const truckFeeLabel = hi
                 <input type="text" id="ms-name" placeholder={hi ? 'वाहन आरसी के अनुसार' : 'As on Vehicle RC'} class="input" />
               </label>
               <label class="field">
-                <span>{hi ? '10 अंकों का मोबाइल (WhatsApp गेट पास)' : '10-Digit Mobile (WhatsApp Gate Pass)'}</span>
-                <input type="tel" id="ms-mobile" placeholder="9811XXXXXX" class="input" />
+                <span>{hi ? '10 अंकों का मोबाइल (WhatsApp गेट पास) *' : '10-Digit Mobile (WhatsApp Gate Pass) *'}</span>
+                <input type="tel" id="ms-mobile" required inputmode="tel" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="9811XXXXXX" class="input" />
               </label>
             </div>
 
             <div class="fare-split" style="margin-top: 0.75rem;">
               <div><span>{hi ? 'स्टेशन गेट पर देय:' : 'Paid at Station Gate:'}</span> <strong id="fee-station">&#8377;{station.car_station_tariff_inr}</strong></div>
-              <div><span id="fee-hsr-label">{hi ? `अलग ${carFeeLabel}:` : `Separate ${carFeeLabel}:`}</span> <strong id="fee-hsr">&#8377;{station.default_car_platform_fee_inr}</strong></div>
+              <div><span id="fee-hsr-label">{hi ? `अलग ${carFeeLabel}:` : `Separate ${carFeeLabel}:`}</span> <strong id="fee-hsr">&#8377;{effectiveCarFee}</strong></div>
             </div>
 
             <label class="consent-box" style="margin-top: 0.75rem;">
@@ -204,24 +220,34 @@ const truckFeeLabel = hi
               <span>
                 {hi ? (
                   <>
-                    मैं पुष्टि करता हूँ कि मेरा वाहन लगभग खाली CNG टैंक (&lt;10% दबाव — आखिरी 5 किमी पेट्रोल पर) और मूल RC के साथ पहुँचेगा, और मैं{' '}
+                    मैं कन्फर्म करता हूँ कि मेरी गाड़ी खाली CNG टैंक (&lt;10% प्रेशर — आखिरी 5 किमी पेट्रोल पर) और असली RC के साथ आएगी, और मैं{' '}
                     <a href="/hi/terms/">नियम व शर्तें</a>,{' '}
-                    <a href="/hi/refund/">12-घंटे निःशुल्क रद्दीकरण व स्टेशन त्रुटि पर 100% रिफंड नीति</a> (यदि लागू हो तो भारी ट्रक नो-शो ₹{platform?.truck_noshow_station_share_inr ?? 250} विभाजन सहित), तथा{' '}
-                    <a href="/hi/legal/grievance/">शिकायत अधिकारी</a> विवरण स्वीकार करता हूँ।
+                    <a href="/hi/refund/">12 घंटे पहले फ्री कैंसिलेशन और स्टेशन की गलती पर 100% रिफंड पॉलिसी</a>{' '}
+                    {hasPaidTruckFee ? (
+                      <>(पेड हेवी ट्रक Slot पर लागू होने पर &#8377;{effectiveNoshowShare} लेट नो-शो स्टेशन हिस्सा सहित)</>
+                    ) : (
+                      <>(₹0 HSR ऑनलाइन फीस — कोई नो-शो कटौती नहीं)</>
+                    )}
+                    , और <a href="/hi/legal/grievance/">शिकायत अधिकारी</a> विवरण स्वीकार करता हूँ।
                   </>
                 ) : (
                   <>
                     I confirm my vehicle tank will arrive nearly empty (&lt;10% CNG pressure) with original RC, accept the{' '}
-                    <a href="/en/terms/">Terms</a>,{' '}
-                    <a href="/en/refund/">12-hour free cancellation &amp; reciprocal 100% station-fault refund policy</a> (and &#8377;{platform?.truck_noshow_station_share_inr ?? 250} late heavy-truck no-show station split if applicable), and note the{' '}
-                    <a href="/en/legal/grievance/">Grievance Officer</a> contact.
+                    <a href="/terms/">Terms</a>,{' '}
+                    <a href="/refund/">12-hour free cancellation &amp; reciprocal 100% station-fault refund policy</a>{' '}
+                    {hasPaidTruckFee ? (
+                      <>(and &#8377;{effectiveNoshowShare} late heavy-truck no-show station split where applicable on paid truck slots)</>
+                    ) : (
+                      <>(₹0 HSR online fee — no online no-show fee deduction)</>
+                    )}
+                    , and note the <a href="/legal/grievance/">Grievance Officer</a> contact.
                   </>
                 )}
               </span>
             </label>
 
             <button type="submit" class="btn-primary" style="margin-top: 0.75rem; width: 100%;">
-              {hi ? 'स्टेशन स्लॉट आरक्षण पक्का करें' : 'Confirm Multi-Station Slot Reservation'}
+              {hi ? 'Station Slot Booking पक्की करें' : 'Confirm Multi-Station Slot Reservation'}
             </button>
           </section>
 
@@ -249,7 +275,10 @@ const truckFeeLabel = hi
     const updateSplitPreview = () => {
       if (!form || !classSel || !cylInput) return;
       const cls = classSel.value;
-      const cyls = Math.min(6, Math.max(1, Number(cylInput.value || 1)));
+      const rawCyls = Number(cylInput.value || 1);
+      const cylNote = document.getElementById('ms-cyl-concierge-note');
+      if (cylNote) cylNote.hidden = !(Number.isFinite(rawCyls) && rawCyls > 6);
+      const cyls = Number.isFinite(rawCyls) && rawCyls >= 1 ? Math.round(rawCyls) : 1;
       const carTariff = parseNumAttr(form.dataset.carTariff, 0);
       const truckTariff = parseNumAttr(form.dataset.truckTariff, carTariff);
       const carFee = parseNumAttr(form.dataset.carFee, 0);
@@ -257,7 +286,7 @@ const truckFeeLabel = hi
       const carLabel = form.dataset.carFeeLabel || (isHi ? 'एक्सप्रेस स्लॉट पास' : 'Express Slot Pass');
       const truckLabel =
         form.dataset.truckFeeLabel ||
-        (isHi ? 'सेम-डे ट्रक बे आरक्षण एवं वाहन समन्वय शुल्क' : 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee');
+        (isHi ? 'ट्रक स्लॉट आरक्षण शुल्क' : 'Truck Slot Reservation Fee');
 
       const stPayable = cls === 'CAR' ? carTariff : truckTariff * cyls;
       const hsrPayable = cls === 'CAR' ? carFee : truckFee;
@@ -271,16 +300,44 @@ const truckFeeLabel = hi
       if (elHsrLabel) elHsrLabel.textContent = isHi ? `अलग ${activeFeeLabel}:` : `Separate ${activeFeeLabel}:`;
     };
 
+    let slotFetchSeq = 0;
+    let slotFetchController: AbortController | null = null;
+
     const loadSlots = async () => {
       if (!form || !dateInput || !slotSel) return;
+      const mySeq = ++slotFetchSeq;
+      if (slotFetchController) {
+        slotFetchController.abort();
+      }
+      slotFetchController = new AbortController();
       const stId = form.dataset.station || '';
       const d = dateInput.value;
+      const reqCyls = Math.min(12, Math.max(1, Math.round(Number(cylInput?.value || 1))));
       slotSel.innerHTML = `<option value="">${isHi ? 'कार्यदिवस स्लॉट लोड हो रहे हैं...' : 'Loading weekday quotas...'}</option>`;
-      const res = await fetch(`/api/booking/reserve-slot/?stationId=${encodeURIComponent(stId)}&date=${encodeURIComponent(d)}`);
-      const json: any = await res.json();
+      let json: any;
+      try {
+        const res = await fetch(
+          `/api/booking/reserve-slot/?stationId=${encodeURIComponent(stId)}&date=${encodeURIComponent(d)}&cylinderCount=${encodeURIComponent(String(reqCyls))}`,
+          { signal: slotFetchController.signal }
+        );
+        if (mySeq !== slotFetchSeq) return;
+        json = await res.json();
+      } catch (err: any) {
+        if (err?.name === 'AbortError' || mySeq !== slotFetchSeq) return;
+        slotSel.innerHTML = `<option value="">${
+          isHi ? 'स्लॉट लोड करने में समस्या हुई' : 'Unable to load open slots right now'
+        }</option>`;
+        return;
+      }
+      if (mySeq !== slotFetchSeq) return;
       const slots: any[] = json?.data?.slots || [];
       const cls = classSel?.value || 'CAR';
-      const matching = slots.filter((s) => s.isAvailable && (s.vehicleClass === 'ANY' || s.vehicleClass === cls));
+      const matching = slots.filter(
+        (s) =>
+          s.isAvailable &&
+          (s.vehicleClass === 'ANY' || s.vehicleClass === cls) &&
+          Number(s.remainingCylinders ?? 0) >= reqCyls
+      );
       if (!matching.length) {
         slotSel.innerHTML = `<option value="">${
           isHi
@@ -375,12 +432,27 @@ const truckFeeLabel = hi
       });
       cylInput?.addEventListener('input', () => {
         updateSplitPreview();
+        loadSlots();
         activateStep(1);
       });
 
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!statusBox) return;
+        const requestedCyls = Number(cylInput?.value || 1);
+        if (!Number.isFinite(requestedCyls) || requestedCyls < 1 || requestedCyls > 6) {
+          statusBox.hidden = false;
+          statusBox.className = 'status-msg error';
+          statusBox.textContent =
+            requestedCyls > 6
+              ? isHi
+                ? '7–12 सिलेंडर के लिए सेल्फ-सर्विस उपलब्ध नहीं है — कृपया फ्लीट / फोन सहायता से बुक करें।'
+                : 'Self-service web booking supports 1–6 cylinders. Please contact HSR Fleet / Phone Concierge for 7–12 cylinders.'
+              : isHi
+                ? 'कृपया 1 से 6 के बीच मान्य सिलेंडर संख्या चुनें।'
+                : 'Please enter between 1 and 6 cylinders for self-service booking.';
+          return;
+        }
         statusBox.hidden = false;
         statusBox.className = 'status-msg';
         statusBox.textContent = isHi ? 'स्टेशन स्लॉट आरक्षित हो रहा है...' : 'Reserving station slot atomically...';
@@ -426,7 +498,18 @@ const truckFeeLabel = hi
         const arrivalTip = isHi
           ? 'स्टेशन पर लगभग खाली CNG टैंक (आखिरी 5 किमी पेट्रोल पर चलाएं) और खाली डिक्की के साथ आएं।'
           : 'Arrive with near-empty CNG (switch to petrol for the last 5 km) and keep your boot empty.';
-        statusBox.innerHTML = `<strong>${isHi ? `स्लॉट आरक्षित (${d.status})!` : `Slot Reserved (${d.status})!`}</strong><br/>${isHi ? 'बुकिंग आईडी' : 'Booking ID'}: <code>${d.bookingId}</code><br/>${isHi ? 'गेट पर देय' : 'Gate Payable'}: ₹${d.stationPayableInr} | ${d.platformFeeLabelSnapshot || (isHi ? 'HSR शुल्क' : 'HSR Fee')}: ₹${d.platformFeeInr}<br/>${isHi ? 'स्लॉट समय' : 'Window'}: ${d.slotDate} (${d.slotTimeWindow})<br/><span style="display:inline-block;margin-top:0.35rem;">${arrivalTip}</span>${qrBlock}`;
+        const statusHeading =
+          d.status === 'CONFIRMED'
+            ? isHi
+              ? 'स्लॉट पुष्ट (CONFIRMED)!'
+              : 'Slot Confirmed (CONFIRMED)!'
+            : isHi
+              ? `स्लॉट अस्थायी रूप से रोका गया (${d.status}) — शुल्क भुगतान बाकी है`
+              : `Slot Held (${d.status}) — Complete HSR Fee Payment to Confirm`;
+        const trackerLink = d.statusTrackerUrl
+          ? `<br/><a href="${d.statusTrackerUrl}" style="display:inline-block;margin-top:0.45rem;color:#0284c7;font-weight:700;text-decoration:underline;">${isHi ? 'लाइव स्टेटस ट्रैक करें →' : 'Track Live Booking Status →'}</a>`
+          : '';
+        statusBox.innerHTML = `<strong>${statusHeading}</strong><br/>${isHi ? 'बुकिंग आईडी' : 'Booking ID'}: <code>${d.bookingId}</code><br/>${isHi ? 'गेट पर देय' : 'Gate Payable'}: ₹${d.stationPayableInr} | ${d.platformFeeLabelSnapshot || (isHi ? 'HSR शुल्क' : 'HSR Fee')}: ₹${d.platformFeeInr}<br/>${isHi ? 'स्लॉट समय' : 'Window'}: ${d.slotDate} (${d.slotTimeWindow})<br/><span style="display:inline-block;margin-top:0.35rem;">${arrivalTip}</span>${trackerLink}${qrBlock}`;
       });
     }
   </script>

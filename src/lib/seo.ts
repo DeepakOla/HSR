@@ -94,7 +94,7 @@ export function buildLocalBusinessSchema(input: LocalBusinessSchemaInput): Recor
     '@type': 'ReserveAction',
     target: {
       '@type': 'EntryPoint',
-      urlTemplate: `${origin}/${locale}/book/?utm_source=google_business_profile&utm_medium=organic&utm_campaign=gbp_booking`,
+      urlTemplate: `${origin}/${locale === 'hi' ? 'book/?lang=hi&' : 'book/?'}utm_source=google_business_profile&utm_medium=organic&utm_campaign=gbp_booking`,
       actionPlatform: [
         'http://schema.org/DesktopWebPlatform',
         'http://schema.org/MobileWebPlatform',
