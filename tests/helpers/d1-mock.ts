@@ -166,12 +166,31 @@ export class MockD1Database implements D1Database {
 }
 
 const SNAPSHOT_CACHE_SYMBOL = Symbol.for('hsr.d1.migrationSnapshotCache');
+const SQL_CACHE_SYMBOL = Symbol.for('hsr.d1.migrationSqlCache');
 const processStore = process as unknown as Record<symbol, unknown>;
 const MIGRATION_SNAPSHOT_CACHE: Map<string, Uint8Array> =
   (processStore[SNAPSHOT_CACHE_SYMBOL] as Map<string, Uint8Array>) ??
   ((processStore[SNAPSHOT_CACHE_SYMBOL] = new Map<string, Uint8Array>()) as Map<string, Uint8Array>);
+const MIGRATION_SQL_CACHE: Map<string, string[]> =
+  (processStore[SQL_CACHE_SYMBOL] as Map<string, string[]>) ??
+  ((processStore[SQL_CACHE_SYMBOL] = new Map<string, string[]>()) as Map<string, string[]>);
 
-function getMigratedSnapshot(migrationsDir: string): Uint8Array | null {
+type SerializableDatabaseSync = DatabaseSync & {
+  serialize?: () => Uint8Array;
+  deserialize?: (data: ArrayBufferView) => void;
+};
+
+interface LoadedMigrations {
+  cacheKey: string;
+  sqlStatements: string[];
+}
+
+function supportsBinarySnapshot(): boolean {
+  const proto = DatabaseSync.prototype as SerializableDatabaseSync;
+  return typeof proto.serialize === 'function' && typeof proto.deserialize === 'function';
+}
+
+function loadMigrations(migrationsDir: string): LoadedMigrations | null {
   if (!fs.existsSync(migrationsDir)) {
     return null;
   }
@@ -189,8 +208,29 @@ function getMigratedSnapshot(migrationsDir: string): Uint8Array | null {
       return `${file}:${stat.size}:${stat.mtimeMs}`;
     })
     .join('|');
-  const cacheKey = `${resolvedDir}::${istToday}::${fingerprint}`;
+  const sqlKey = `${resolvedDir}::${fingerprint}`;
+  const cacheKey = `${sqlKey}::${istToday}`;
 
+  let sqlStatements = MIGRATION_SQL_CACHE.get(sqlKey);
+  if (!sqlStatements) {
+    sqlStatements = files.map((file) => fs.readFileSync(path.join(resolvedDir, file), 'utf8'));
+    MIGRATION_SQL_CACHE.set(sqlKey, sqlStatements);
+  }
+
+  return { cacheKey, sqlStatements };
+}
+
+export function getMigratedSnapshot(migrationsDir: string): Uint8Array | null {
+  if (!supportsBinarySnapshot()) {
+    return null;
+  }
+
+  const loaded = loadMigrations(migrationsDir);
+  if (!loaded) {
+    return null;
+  }
+
+  const { cacheKey, sqlStatements } = loaded;
   const cached = MIGRATION_SNAPSHOT_CACHE.get(cacheKey);
   if (cached) {
     return cached;
@@ -211,15 +251,29 @@ function getMigratedSnapshot(migrationsDir: string): Uint8Array | null {
     // Ignore disk cache read errors and build snapshot in memory
   }
 
-  const templateDb = new DatabaseSync(':memory:');
-  templateDb.exec('PRAGMA foreign_keys = ON;');
-  for (const file of files) {
-    const sql = fs.readFileSync(path.join(resolvedDir, file), 'utf8');
-    templateDb.exec(sql);
+  const templateDb = new DatabaseSync(':memory:') as SerializableDatabaseSync;
+  let snapshot: Uint8Array | null = null;
+  try {
+    templateDb.exec('PRAGMA foreign_keys = ON;');
+    for (const sql of sqlStatements) {
+      templateDb.exec(sql);
+    }
+
+    if (typeof templateDb.serialize !== 'function') {
+      return null;
+    }
+
+    snapshot = Uint8Array.from(templateDb.serialize());
+  } catch (err) {
+    // Fall back to direct SQL replay only when serialize() itself is unsupported at runtime
+    if (typeof templateDb.serialize === 'function') {
+      throw err;
+    }
+    return null;
+  } finally {
+    templateDb.close();
   }
 
-  const snapshot = Uint8Array.from(templateDb.serialize());
-  templateDb.close();
   MIGRATION_SNAPSHOT_CACHE.set(cacheKey, snapshot);
 
   try {
@@ -237,14 +291,34 @@ function getMigratedSnapshot(migrationsDir: string): Uint8Array | null {
  * Creates a fresh, isolated in-memory D1 database with all migrations applied.
  */
 export function createMockD1(options: CreateMockD1Options = {}): MockD1Database {
-  const rawDb = new DatabaseSync(':memory:');
+  let rawDb = new DatabaseSync(':memory:') as SerializableDatabaseSync;
 
   const applyMigrations = options.applyMigrations ?? true;
   if (applyMigrations) {
     const migrationsDir = options.migrationsDir ?? path.resolve(process.cwd(), 'migrations');
-    const snapshot = getMigratedSnapshot(migrationsDir);
-    if (snapshot) {
-      rawDb.deserialize(Uint8Array.from(snapshot));
+    const snapshot =
+      typeof rawDb.deserialize === 'function' ? getMigratedSnapshot(migrationsDir) : null;
+    let restoredFromSnapshot = false;
+
+    if (snapshot && typeof rawDb.deserialize === 'function') {
+      try {
+        rawDb.deserialize(Uint8Array.from(snapshot));
+        restoredFromSnapshot = true;
+      } catch {
+        rawDb.close();
+        rawDb = new DatabaseSync(':memory:') as SerializableDatabaseSync;
+        restoredFromSnapshot = false;
+      }
+    }
+
+    if (!restoredFromSnapshot) {
+      const loaded = loadMigrations(migrationsDir);
+      if (loaded) {
+        rawDb.exec('PRAGMA foreign_keys = ON;');
+        for (const sql of loaded.sqlStatements) {
+          rawDb.exec(sql);
+        }
+      }
     }
   }
 

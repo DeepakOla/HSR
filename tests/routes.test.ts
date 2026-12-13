@@ -4,8 +4,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 vi.mock('cloudflare:workers', () => ({ env: {} }));
+vi.mock('astro:content', () => ({ getCollection: vi.fn().mockResolvedValue([]) }));
 
+import { createMockD1 } from './helpers/d1-mock';
 import { onRequest } from '../src/middleware';
+import { GET as getSitemap } from '../src/pages/sitemap.xml';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/pages');
 
@@ -77,6 +80,39 @@ describe('bilingual route structure', () => {
 
       expect(res.status).toBe(301);
       expect(res.headers.get('location')).toBe(tc.expectedLocation);
+    }
+  });
+
+  it('outputs valid Sitemaps 0.9 namespace and excludes DRAFT hsr-primary from /sitemap.xml', async () => {
+    const db = createMockD1();
+    try {
+      const primary = await db
+        .prepare(`SELECT onboarding_status FROM stations WHERE id = 'hsr-primary'`)
+        .first<{ onboarding_status: string }>();
+      expect(primary?.onboarding_status).toBe('DRAFT');
+
+      const listed = await db
+        .prepare(
+          `SELECT id FROM stations WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED') ORDER BY id LIMIT 1`
+        )
+        .first<{ id: string }>();
+      expect(listed?.id).toBeTruthy();
+
+      const res = await getSitemap({
+        url: new URL('https://hsrcng.app/sitemap.xml'),
+        locals: { runtime: { env: { DB: db } } },
+      } as any);
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toContain('application/xml');
+
+      const xml = await res.text();
+      expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
+      expect(xml).not.toContain('2005/09');
+      expect(xml).toContain(`https://hsrcng.app/stations/${listed!.id}/`);
+      expect(xml).not.toContain('/stations/hsr-primary/');
+    } finally {
+      db.close();
     }
   });
 });
