@@ -65,7 +65,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const allPaths = Array.from(new Set([...staticPaths, ...blogPaths, ...stationPaths]));
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.w3.org/2005/09">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${allPaths
   .map((path) => {
     const loc = new URL(path, url.origin).toString();

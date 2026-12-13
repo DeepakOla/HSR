@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DatabaseSync } from 'node:sqlite';
+import path from 'node:path';
 import { getStaffContext, requireRole } from '../../src/lib/auth';
 import { SYNTHETIC_DATA, createSyntheticHoldInput } from '../fixtures/synthetic-data';
-import { MockD1Database, createMockD1 } from './d1-mock';
+import { MockD1Database, createMockD1, getMigratedSnapshot } from './d1-mock';
 import {
   fromBase64Url,
   getDefaultMockKeyPair,
@@ -275,6 +277,58 @@ describe('Test Infrastructure Harness Verification', () => {
           .bind(slot?.service_date, slot?.id, customerId, vehicleId, slot?.start_time, slot?.end_time)
           .run()
       ).rejects.toThrow(/SLOT_CLOSED_OR_PRIVATE/);
+    });
+
+    it('falls back cleanly to cached SQL replay when DatabaseSync serialize/deserialize are unavailable', async () => {
+      const migrationsDir = path.resolve(process.cwd(), 'migrations');
+      const serializeDesc = Object.getOwnPropertyDescriptor(DatabaseSync.prototype, 'serialize');
+      const deserializeDesc = Object.getOwnPropertyDescriptor(DatabaseSync.prototype, 'deserialize');
+
+      try {
+        Object.defineProperty(DatabaseSync.prototype, 'serialize', {
+          value: undefined,
+          writable: true,
+          configurable: true,
+        });
+        expect(getMigratedSnapshot(migrationsDir)).toBeNull();
+
+        const fallbackFromNoSerialize = createMockD1();
+        try {
+          const settings = await fallbackFromNoSerialize
+            .prepare('SELECT id FROM business_settings WHERE id = 1')
+            .first<{ id: number }>();
+          expect(settings?.id).toBe(1);
+        } finally {
+          fallbackFromNoSerialize.close();
+        }
+
+        if (serializeDesc) {
+          Object.defineProperty(DatabaseSync.prototype, 'serialize', serializeDesc);
+        }
+        Object.defineProperty(DatabaseSync.prototype, 'deserialize', {
+          value: undefined,
+          writable: true,
+          configurable: true,
+        });
+        expect(getMigratedSnapshot(migrationsDir)).toBeNull();
+
+        const fallbackFromNoDeserialize = createMockD1();
+        try {
+          const settings = await fallbackFromNoDeserialize
+            .prepare('SELECT id FROM business_settings WHERE id = 1')
+            .first<{ id: number }>();
+          expect(settings?.id).toBe(1);
+        } finally {
+          fallbackFromNoDeserialize.close();
+        }
+      } finally {
+        if (serializeDesc) {
+          Object.defineProperty(DatabaseSync.prototype, 'serialize', serializeDesc);
+        }
+        if (deserializeDesc) {
+          Object.defineProperty(DatabaseSync.prototype, 'deserialize', deserializeDesc);
+        }
+      }
     });
   });
 
