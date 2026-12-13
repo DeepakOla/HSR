@@ -251,8 +251,10 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       bindParams.push(stateParam);
     }
     if (districtParam) {
-      whereClauses.push(`(LOWER(district) = LOWER(?) OR LOWER(city_or_hub) = LOWER(?))`);
-      bindParams.push(districtParam, districtParam);
+      whereClauses.push(
+        `(LOWER(district) = LOWER(?) OR LOWER(city_or_hub) LIKE LOWER(?) OR LOWER(address_line) LIKE LOWER(?))`
+      );
+      bindParams.push(districtParam, `%${districtParam}%`, `%${districtParam}%`);
     }
     if (vehicleFilter === 'EECO' || vehicleFilter === 'CAR') {
       whereClauses.push(`supports_cars = 1`);

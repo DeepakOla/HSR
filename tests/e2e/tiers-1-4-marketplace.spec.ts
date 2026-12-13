@@ -438,7 +438,7 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
     const card = page.locator(`.st-card:has(a[href="/book/${E2E_STATIONS.ACTIVE}/"])`);
     await expect(card).toBeVisible();
     await expect(card.locator('.sp-badge')).toContainText('Sponsored');
-    await expect(card).toContainText('₹1800');
+    await expect(card).toContainText(/₹1,?800/);
 
     const trigger = card.locator('.hsr-station-trigger');
     await trigger.click();

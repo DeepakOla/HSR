@@ -179,6 +179,7 @@ const blogLinks = locale === 'en'
       tileConfig={tileConfig}
       showSearch={false}
       showBookableFilter={true}
+      enableFilterIds={true}
       enableInPageBooking={true}
       deskPhone={phoneReady ? settings.contact_phone : null}
       deskWhatsapp={whatsappReady ? settings.whatsapp_number : null}
@@ -213,7 +214,11 @@ const blogLinks = locale === 'en'
       </p>
     </div>
 
-    <ol class="standards-grid">
+    <ol
+      class="standards-grid"
+      tabindex="0"
+      aria-label={locale === 'en' ? '5-Step Hydrostatic Testing Process' : '5-Step CNG Hydro Testing प्रक्रिया'}
+    >
       <li class="card standard-card">
         <span class="step-num">01</span>
         <h3>{locale === 'en' ? 'Degas & Empty' : 'Degas और गैस खाली'}</h3>
@@ -500,6 +505,11 @@ const blogLinks = locale === 'en'
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 1rem;
+  }
+  .standards-grid:focus-visible {
+    outline: 2px solid var(--hsr-brand-green, #00875a);
+    outline-offset: 4px;
+    border-radius: 10px;
   }
   .standard-card {
     padding: 1.15rem 1rem;
