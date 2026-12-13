@@ -803,15 +803,26 @@ export async function loginCustomerViaUi(
   otp: string = DEV_OTP
 ): Promise<void> {
   const clientIp = nextLocalE2EClientIp();
-  if (clientIp) await page.context().setExtraHTTPHeaders({ 'cf-connecting-ip': clientIp });
+  const challengeUrl = `${BASE_URL}/api/auth/customer/request-challenge/`;
+  if (clientIp) {
+    await page.route(challengeUrl, async (route) => {
+      await route.continue({
+        headers: { ...route.request().headers(), 'cf-connecting-ip': clientIp },
+      });
+    });
+  }
 
-  await page.goto('/login/?role=customer');
-  await page.locator('#customer-identifier').fill(identifier);
-  await page.locator('#customer-submit-btn').click();
-  await page.locator('#customer-otp').waitFor({ state: 'visible', timeout: 10_000 });
-  await page.locator('#customer-otp').fill(otp);
-  await page.locator('#customer-submit-btn').click();
-  await page.waitForURL(/\/user\//, { timeout: 15_000 });
+  try {
+    await page.goto('/login/?role=customer');
+    await page.locator('#customer-identifier').fill(identifier);
+    await page.locator('#customer-submit-btn').click();
+    await page.locator('#customer-otp').waitFor({ state: 'visible', timeout: 10_000 });
+    await page.locator('#customer-otp').fill(otp);
+    await page.locator('#customer-submit-btn').click();
+    await page.waitForURL(/\/user\//, { timeout: 15_000 });
+  } finally {
+    if (clientIp) await page.unroute(challengeUrl);
+  }
 }
 
 export async function loginStaff(
