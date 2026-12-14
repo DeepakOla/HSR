@@ -86,10 +86,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
       }
     );
   } catch (error) {
+    console.error('[reset-test-data] Failed to reset test data:', error);
     return new Response(
       JSON.stringify({
-        error: 'Failed to reset test data',
-        details: error instanceof Error ? error.message : String(error),
+        ok: false,
+        error: {
+          code: 'RESET_FAILED',
+          message: 'Failed to reset test data.',
+        },
       }),
       {
         status: 500,
