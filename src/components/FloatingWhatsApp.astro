@@ -13,82 +13,86 @@ const {
   locale = 'en',
   whatsappNumber = '+919910055355',
   contactPhone = '+919910055355',
-  businessName = 'HSR Green Energy',
-  showFloating = 1
+  businessName = 'HSR — CNG Testing Network',
+  showFloating = 1,
 } = Astro.props;
 
-if (!showFloating || showFloating === 0) {
-  // Do not render if disabled by owner in settings
-  return null;
-}
-
+const shouldRender = Boolean(showFloating) && showFloating !== 0;
 const isHi = locale === 'hi';
-const cleanWa = whatsappNumber.replace(/[^0-9]/g, '');
-const cleanPhone = contactPhone.replace(/[^0-9+]/g, '');
+const cleanWa = whatsappNumber.replace(/[^0-9]/g, '') || '919910055355';
+const cleanPhone = contactPhone.replace(/[^0-9+]/g, '') || '+919910055355';
 const waText = encodeURIComponent(
   isHi
     ? `Namaste ${businessName}, mujhe CNG Cylinder Hydro Test Booking ke baare mein jankari chahiye.`
-    : `Hello ${businessName}, I would like to inquire about CNG cylinder hydro testing.`
+    : `Hello ${businessName}, I would like help finding or booking a CNG cylinder hydrotesting slot.`
 );
 const waUrl = `https://wa.me/${cleanWa}?text=${waText}`;
 const telUrl = `tel:${cleanPhone}`;
 ---
 
-<div class="hsr-floating-contact" id="hsr-floating-contact" aria-label={isHi ? 'त्वरित संपर्क और सहायता' : 'Quick Contact & Support'}>
-  <!-- Expanded popover menu -->
-  <div class="contact-popover" id="contact-popover">
-    <div class="popover-header">
-      <div class="online-indicator"></div>
-      <div>
-        <div class="popover-title">{isHi ? 'HSR हेल्प डेस्क' : 'HSR Support Desk'}</div>
-        <div class="popover-subtitle">{isHi ? 'PESO Verified CNG Testing सपोर्ट' : 'Authorized CNG Testing Support'}</div>
+{shouldRender && (
+  <div class="hsr-floating-contact" id="hsr-floating-contact" aria-label={isHi ? 'त्वरित संपर्क और सहायता' : 'Quick Contact & Support'}>
+    <div class="contact-popover" id="contact-popover">
+      <div class="popover-header">
+        <div class="online-indicator"></div>
+        <div>
+          <div class="popover-title">{isHi ? 'HSR हेल्प डेस्क' : 'HSR Support Desk'}</div>
+          <div class="popover-subtitle">{isHi ? 'PESO Verified CNG Testing सपोर्ट' : 'Authorized CNG Testing Support'}</div>
+        </div>
+      </div>
+      <div class="popover-body">
+        <a href={waUrl} target="_blank" rel="noopener noreferrer" class="popover-btn btn-wa">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+            <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.312.045-.694.074-2.125-.519-1.829-.757-3.003-2.618-3.094-2.739-.091-.121-.741-.987-.741-1.884 0-.897.469-1.339.635-1.522.166-.182.363-.228.485-.228.121 0 .242.002.348.006.111.005.26-.042.406.312.152.368.515 1.258.56 1.349.045.091.076.197.015.318-.06.121-.091.197-.181.303-.091.106-.191.237-.273.318-.091.091-.186.19-.08.373.106.182.471.777 1.01 1.258.694.619 1.28.811 1.462.902.182.091.288.076.394-.045.106-.121.454-.53.576-.712.121-.182.242-.152.406-.091.166.061 1.054.497 1.235.588.182.091.303.136.348.212.045.076.045.439-.099.844z"/>
+          </svg>
+          <span>{isHi ? 'WhatsApp पर बात करें' : 'Chat on WhatsApp'}</span>
+        </a>
+        <a href={telUrl} class="popover-btn btn-call">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+          </svg>
+          <span>{isHi ? 'टेस्टिंग डेस्क को कॉल करें' : 'Call Testing Desk'}</span>
+        </a>
       </div>
     </div>
-    <div class="popover-body">
-      <a href={waUrl} target="_blank" rel="noopener noreferrer" class="popover-btn btn-wa">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+
+    <button
+      type="button"
+      class="floating-btn"
+      id="floating-toggle-btn"
+      aria-label={isHi ? 'संपर्क मेनू खोलें/बंद करें' : 'Toggle contact menu'}
+      aria-expanded="false"
+    >
+      <span class="btn-icon icon-wa">
+        <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true">
           <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.312.045-.694.074-2.125-.519-1.829-.757-3.003-2.618-3.094-2.739-.091-.121-.741-.987-.741-1.884 0-.897.469-1.339.635-1.522.166-.182.363-.228.485-.228.121 0 .242.002.348.006.111.005.26-.042.406.312.152.368.515 1.258.56 1.349.045.091.076.197.015.318-.06.121-.091.197-.181.303-.091.106-.191.237-.273.318-.091.091-.186.19-.08.373.106.182.471.777 1.01 1.258.694.619 1.28.811 1.462.902.182.091.288.076.394-.045.106-.121.454-.53.576-.712.121-.182.242-.152.406-.091.166.061 1.054.497 1.235.588.182.091.303.136.348.212.045.076.045.439-.099.844z"/>
         </svg>
-        <span>{isHi ? 'WhatsApp पर बात करें' : 'Chat on WhatsApp'}</span>
-      </a>
-      <a href={telUrl} class="popover-btn btn-call">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+      </span>
+      <span class="btn-icon icon-close">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
         </svg>
-        <span>{isHi ? 'टेस्टिंग डेस्क को कॉल करें' : 'Call Testing Desk'}</span>
-      </a>
-    </div>
+      </span>
+    </button>
   </div>
-
-  <!-- Primary Floating Toggle Button -->
-  <button
-    type="button"
-    class="floating-btn"
-    id="floating-toggle-btn"
-    aria-label={isHi ? 'संपर्क मेनू खोलें/बंद करें' : 'Toggle contact menu'}
-    aria-expanded="false"
-  >
-    <span class="btn-icon icon-wa">
-      <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor">
-        <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.312.045-.694.074-2.125-.519-1.829-.757-3.003-2.618-3.094-2.739-.091-.121-.741-.987-.741-1.884 0-.897.469-1.339.635-1.522.166-.182.363-.228.485-.228.121 0 .242.002.348.006.111.005.26-.042.406.312.152.368.515 1.258.56 1.349.045.091.076.197.015.318-.06.121-.091.197-.181.303-.091.106-.191.237-.273.318-.091.091-.186.19-.08.373.106.182.471.777 1.01 1.258.694.619 1.28.811 1.462.902.182.091.288.076.394-.045.106-.121.454-.53.576-.712.121-.182.242-.152.406-.091.166.061 1.054.497 1.235.588.182.091.303.136.348.212.045.076.045.439-.099.844z"/>
-      </svg>
-    </span>
-    <span class="btn-icon icon-close">
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-        <line x1="18" y1="6" x2="6" y2="18"></line>
-        <line x1="6" y1="6" x2="18" y2="18"></line>
-      </svg>
-    </span>
-  </button>
-</div>
+)}
 
 <style>
   .hsr-floating-contact {
     position: fixed;
     bottom: 16px;
     right: 16px;
-    z-index: 9999;
+    z-index: 900;
     font-family: var(--font-heading, 'Plus Jakarta Sans', system-ui, sans-serif);
+    transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s ease;
+  }
+
+  .hsr-floating-contact.is-auto-hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(10px);
   }
 
   .floating-btn {
@@ -112,15 +116,10 @@ const telUrl = `tel:${cleanPhone}`;
     background: #15803d;
   }
 
-  .floating-btn:active {
-    transform: translateY(0);
-  }
-
   .btn-icon {
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: opacity 0.2s, transform 0.2s;
   }
 
   .icon-close {
@@ -141,18 +140,18 @@ const telUrl = `tel:${cleanPhone}`;
 
   .contact-popover {
     position: absolute;
-    bottom: 74px;
+    bottom: 68px;
     right: 0;
     width: 260px;
     background: #ffffff;
     border-radius: 14px;
-    box-shadow: 0 10px 30px rgba(10, 17, 40, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 10px 30px rgba(10, 17, 40, 0.18);
     border: 1px solid #e2e8f0;
     overflow: hidden;
     opacity: 0;
     visibility: hidden;
     transform: translateY(12px) scale(0.95);
-    transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.2s;
+    transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
   }
 
   .hsr-floating-contact.open .contact-popover {
@@ -175,7 +174,6 @@ const telUrl = `tel:${cleanPhone}`;
     height: 10px;
     border-radius: 50%;
     background: #22c55e;
-    box-shadow: 0 0 6px #22c55e;
   }
 
   .popover-title {
@@ -185,7 +183,7 @@ const telUrl = `tel:${cleanPhone}`;
 
   .popover-subtitle {
     font-size: 0.72rem;
-    color: #94a3b8;
+    color: #cbd5e1;
   }
 
   .popover-body {
@@ -204,7 +202,6 @@ const telUrl = `tel:${cleanPhone}`;
     text-decoration: none;
     font-size: 0.84rem;
     font-weight: 600;
-    transition: background 0.15s, transform 0.1s;
   }
 
   .btn-wa {
@@ -213,32 +210,16 @@ const telUrl = `tel:${cleanPhone}`;
     border: 1px solid #bbf7d0;
   }
 
-  .btn-wa:hover {
-    background: #25d366;
-    color: #ffffff;
-    border-color: #25d366;
-  }
-
   .btn-call {
     background: #f8fafc;
     color: #0a1128;
     border: 1px solid #e2e8f0;
   }
 
-  .btn-call:hover {
-    background: #ea580c;
-    color: #ffffff;
-    border-color: #ea580c;
-  }
-
   @media (max-width: 640px) {
     .hsr-floating-contact {
-      bottom: 20px;
-      right: 18px;
-    }
-    .floating-btn {
-      width: 54px;
-      height: 54px;
+      bottom: calc(18px + env(safe-area-inset-bottom));
+      right: 16px;
     }
   }
 </style>
@@ -247,7 +228,32 @@ const telUrl = `tel:${cleanPhone}`;
   function initFloatingContact() {
     const container = document.getElementById('hsr-floating-contact');
     const toggleBtn = document.getElementById('floating-toggle-btn');
-    if (!container || !toggleBtn) return;
+    if (!container || !toggleBtn || container.dataset.waBound === '1') return;
+    container.dataset.waBound = '1';
+
+    const syncVisibility = () => {
+      const mobileDrawer = document.getElementById('mobile-nav-drawer');
+      const complianceModal = document.getElementById('compliance-alert-modal');
+      const feedbackModal = document.getElementById('feedback-modal-backdrop');
+      const pricingContactModal = document.getElementById('pricing-contact-backdrop');
+      const hasOpenOverlay =
+        (mobileDrawer && !mobileDrawer.hasAttribute('hidden')) ||
+        Boolean(document.getElementById('hsr-station-detail-drawer')) ||
+        Boolean(document.querySelector('.hsr-booking-sheet-backdrop')) ||
+        (pricingContactModal && !pricingContactModal.hasAttribute('hidden')) ||
+        (complianceModal && complianceModal.style.display && complianceModal.style.display !== 'none') ||
+        (feedbackModal && feedbackModal.style.display && feedbackModal.style.display !== 'none') ||
+        document.body.style.overflow === 'hidden';
+
+      const shouldHide = Boolean(hasOpenOverlay);
+      if (container.classList.contains('is-auto-hidden') !== shouldHide) {
+        container.classList.toggle('is-auto-hidden', shouldHide);
+      }
+      if (shouldHide && container.classList.contains('open')) {
+        container.classList.remove('open');
+        toggleBtn.setAttribute('aria-expanded', 'false');
+      }
+    };
 
     toggleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -261,6 +267,23 @@ const telUrl = `tel:${cleanPhone}`;
         toggleBtn.setAttribute('aria-expanded', 'false');
       }
     });
+
+    const bodyObserver = new MutationObserver(syncVisibility);
+    bodyObserver.observe(document.body, {
+      attributes: true,
+      attributeFilter: ['style'],
+    });
+    ['mobile-nav-drawer', 'compliance-alert-modal', 'feedback-modal-backdrop', 'pricing-contact-backdrop'].forEach((id) => {
+      const target = document.getElementById(id);
+      if (target) {
+        new MutationObserver(syncVisibility).observe(target, {
+          attributes: true,
+          attributeFilter: ['hidden', 'style'],
+        });
+      }
+    });
+    window.addEventListener('hsr:overlay-change', syncVisibility);
+    syncVisibility();
   }
 
   if (document.readyState === 'loading') {

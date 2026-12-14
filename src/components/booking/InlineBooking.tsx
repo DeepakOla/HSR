@@ -939,7 +939,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   <div className="cyl-pills-wrap">
                     <label className="sub-label">
                       {hindi ? 'सिलेंडर संख्या चुनें (1–6):' : 'Select Number of Cylinders (1–6):'}
-                      <span className="cyl-tier-hint" style={{ fontSize: '0.8rem', color: 'var(--color-slate-500)', marginLeft: '0.5rem', fontWeight: 500 }}>
+                      <span className="cyl-tier-hint" style={{ fontSize: '0.8rem', color: 'var(--color-slate-700)', marginLeft: '0.5rem', fontWeight: 500 }}>
                         ({hindi ? activeTier.descHi : activeTier.descEn})
                       </span>
                     </label>
@@ -1174,23 +1174,26 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                         {qd.label}
                       </button>
                     ))}
-                    <button
-                      type="button"
-                      className={`date-pill calendar-pill-btn ${hasUserSelectedDate && !quickDates.some((q) => q.dateStr === serviceDate) ? 'selected' : ''}`}
-                      onClick={() => {
-                        handleOpenCalendar();
-                        setHasUserSelectedDate(true);
-                      }}
-                      title={hindi ? 'कैलेंडर से तारीख चुनें (30 दिन)' : 'Choose date from calendar (30 days)'}
-                    >
-                      <Calendar size={15} strokeWidth={2} aria-hidden="true" />
-                      <span className="cal-btn-text">
-                        {hasUserSelectedDate && !quickDates.some((q) => q.dateStr === serviceDate) ? serviceDate : (hindi ? 'कैलेंडर...' : 'Calendar...')}
-                      </span>
+                    <div className="calendar-pill-wrap">
+                      <button
+                        type="button"
+                        className={`date-pill calendar-pill-btn ${hasUserSelectedDate && !quickDates.some((q) => q.dateStr === serviceDate) ? 'selected' : ''}`}
+                        onClick={() => {
+                          handleOpenCalendar();
+                          setHasUserSelectedDate(true);
+                        }}
+                        title={hindi ? 'कैलेंडर से तारीख चुनें (30 दिन)' : 'Choose date from calendar (30 days)'}
+                      >
+                        <Calendar size={15} strokeWidth={2} aria-hidden="true" />
+                        <span className="cal-btn-text">
+                          {hasUserSelectedDate && !quickDates.some((q) => q.dateStr === serviceDate) ? serviceDate : (hindi ? 'कैलेंडर...' : 'Calendar...')}
+                        </span>
+                      </button>
                       <input
                         ref={datePickerRef}
                         id="booking-date-picker"
                         type="date"
+                        aria-label={hindi ? 'कैलेंडर से तारीख चुनें' : 'Choose date from calendar'}
                         min={todayInIndia()}
                         max={addDays(todayInIndia(), 30)}
                         value={serviceDate}
@@ -1202,7 +1205,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                         }}
                         className="calendar-hidden-input"
                       />
-                    </button>
+                    </div>
                   </div>
                 </div>
 
@@ -1531,7 +1534,7 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                   {hindi
                     ? 'स्लॉट से 12 घंटे पहले तक निःशुल्क रद्दीकरण/पुनर्निर्धारण एवं स्टेशन त्रुटि पर 100% रिफंड ('
                     : 'Includes a 12-hour free cancellation & rescheduling window and 100% reciprocal station-fault refund per our '}
-                  <a href={localeHref('/refund/', locale)} target="_blank" rel="noopener noreferrer" style={{ color: '#ea580c', fontWeight: 600 }}>
+                  <a href={localeHref('/refund/', locale)} target="_blank" rel="noopener noreferrer" style={{ color: '#9a3412', fontWeight: 700, textDecoration: 'underline' }}>
                     {hindi ? 'रिफंड नीति देखें' : 'Refund Policy'}
                   </a>
                   {hindi ? ') लागू है।' : '.'}
@@ -2258,6 +2261,12 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
           background: var(--color-navy-900);
           border-color: var(--color-navy-900);
           color: #ffffff;
+        }
+
+        .calendar-pill-wrap {
+          position: relative;
+          display: inline-flex;
+          flex-shrink: 0;
         }
 
         .calendar-pill-btn {

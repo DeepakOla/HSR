@@ -1,0 +1,17 @@
+# HSR — CNG Testing Network
+> Authorized PESO Form GCT CNG Cylinder Hydrostatic Testing Directory & Booking Platform (Delhi NCR & NH-48)
+
+Site: https://hsrcng.app/
+
+## Public Discovery & Booking Tools
+- Stations Directory: https://hsrcng.app/stations/ (filter verified PESO Form GCT testing centres across Delhi, Gurugram, IMT Manesar, Dharuhera, IMT Bawal, Rewari, Bhiwadi, Behror, Faridabad, Bahadurgarh, Dwarka, Sohna, and Palwal)
+- Per-Cylinder Price Comparison Chart: https://hsrcng.app/pricing/ (transparent per-cylinder station gate tariffs separated by Car, Truck, and Bus where confirmed; ON_REQUEST centres never leak private tariffs)
+- Online Slot Booking: https://hsrcng.app/book/ (Mon–Fri daytime 1-hour reporting windows for partner stations supporting 1–6 cylinders; 7–12 cylinders / commercial fleets via HSR Desk)
+- Retest Due Date Lookup & Rule 35 Tool: https://hsrcng.app/cng/cylinder-test/
+- Complete Statutory Testing Guide: https://hsrcng.app/cng/
+- Technical Guides (EN & HI): https://hsrcng.app/blog/ and https://hsrcng.app/hi/blog/
+
+## Statutory & Disclosure Standards
+- Hydrostatic testing is required every 3 years under Rule 35 of the Gas Cylinders Rules, 2016 and IS 15975 / IS 8451.
+- Each listed station sets its own gate testing charges independently; online pre-booking convenience fees (when configured) are disclosed separately before checkout.
+- Customer Support & Grievance Desk: contact@hsrcng.app | https://hsrcng.app/legal/grievance/

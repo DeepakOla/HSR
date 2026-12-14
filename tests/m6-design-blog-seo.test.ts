@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs/promises';
-import { buildLocalBusinessSchema, buildBreadcrumbSchema } from '../src/lib/seo';
+import { buildOrganizationSchema, buildStationSchemas, buildBreadcrumbSchema } from '../src/lib/seo';
 import { calculateReadingTime } from '../src/lib/reading-time';
 import type { BusinessSettings } from '../src/lib/types';
 
@@ -31,9 +31,11 @@ describe('Milestone M6: UI/UX Redesign, Blog & Local SEO', () => {
 
       expect(layout).toContain("import '../styles/design-tokens.css'");
       expect(layout).toContain('<script type="application/ld+json"');
-      expect(layout).toContain('buildLocalBusinessSchema');
+      expect(layout).toContain('buildOrganizationSchema');
+      expect(layout).toContain('buildWebsiteSchema');
       expect(layout).toContain('<SiteHeader');
-      expect(header).toContain('copy.nav.blog');
+      expect(header).toContain('/pricing/');
+      expect(header).toContain('/stations/');
     });
   });
 
@@ -60,44 +62,51 @@ describe('Milestone M6: UI/UX Redesign, Blog & Local SEO', () => {
       seo_desc_hi: 'रेवाड़ी में प्रमाणित सीएनजी टेस्टिंग',
     };
 
-    it('builds valid Schema.org AutoRepair schema with populated address and phone', () => {
-      const schema: any = buildLocalBusinessSchema({
-        settings: mockSettings,
+    it('builds valid Organization and station LocalBusiness + Service + 5-decimal GeoCoordinates schema', () => {
+      const orgSchema: any = buildOrganizationSchema({
+        siteOrigin: 'https://hsrcng.app',
         locale: 'en',
-        currentUrl: 'https://hsr-cng.com/',
+        contactPhone: mockSettings.contact_phone,
+        contactEmail: mockSettings.contact_email,
+      });
+      expect(orgSchema['@context']).toBe('https://schema.org');
+      expect(orgSchema['@type']).toBe('Organization');
+      expect(orgSchema.name).toBe('HSR — CNG Testing Network');
+      expect(orgSchema.contactPoint?.telephone).toBe('+919910055355');
+
+      const stationSchemas: any[] = buildStationSchemas({
+        siteOrigin: 'https://hsrcng.app',
+        station: {
+          id: 'sugam-gurugram',
+          name: 'Sugam Hydrotesting Station',
+          addressLine: 'Sector 37, Gurugram, Haryana',
+          district: 'Gurugram',
+          state: 'Haryana',
+          pincode: '122001',
+          latitude: 28.45951234,
+          longitude: 77.02661234,
+          contactPhone: '+919910055355',
+          pesoLicense: 'A/G/NC/HN/001',
+        },
+        avgRating: 4.8,
+        reviewCount: 4,
       });
 
-      expect(schema['@context']).toBe('https://schema.org');
-      expect(schema['@type']).toBe('AutomotiveBusiness');
-      expect(schema.additionalType).toBe('https://schema.org/AutoRepair');
-      expect(schema.name).toBe('HSR Hydro Testing');
-      expect(schema.address).toBeDefined();
-      expect(schema.address.addressLocality).toBe('Rewari');
-      expect(schema.address.addressRegion).toBe('Haryana');
-      expect(schema.address.streetAddress).toBe('Near Industrial Area, Rewari, Haryana');
-      expect(schema.telephone).toBe('+919910055355');
-      expect(schema.hasMap).toBe('https://maps.google.com/?cid=12345');
-      expect(schema.priceRange).toBe('₹₹');
+      const localBiz = stationSchemas.find((s) => s['@type'] === 'LocalBusiness');
+      expect(localBiz?.geo?.latitude).toBe(28.45951);
+      expect(localBiz?.aggregateRating?.reviewCount).toBe(4);
     });
 
     it('omits SETUP_REQUIRED fields from Schema.org output without inventing unverified details', () => {
-      const pendingSettings: BusinessSettings = {
-        ...mockSettings,
-        city: 'SETUP_REQUIRED',
-        address_line: 'SETUP_REQUIRED',
-        contact_phone: 'SETUP_REQUIRED',
-        map_url: 'SETUP_REQUIRED',
-      };
-
-      const schema: any = buildLocalBusinessSchema({
-        settings: pendingSettings,
+      const orgSchema: any = buildOrganizationSchema({
+        siteOrigin: 'https://hsrcng.app',
         locale: 'en',
-        currentUrl: 'https://hsr-cng.com/',
+        contactPhone: 'SETUP_REQUIRED',
+        contactEmail: 'SETUP_REQUIRED',
       });
 
-      expect(schema.telephone).toBeUndefined();
-      expect(schema.hasMap).toBeUndefined();
-      expect(schema.address?.streetAddress).toBeUndefined();
+      expect(orgSchema.contactPoint?.telephone).toBeUndefined();
+      expect(orgSchema.contactPoint?.email).toBe('contact@hsrcng.app');
     });
 
     it('builds valid Schema.org BreadcrumbList schema', () => {
@@ -157,7 +166,8 @@ describe('Milestone M6: UI/UX Redesign, Blog & Local SEO', () => {
     it('verifies root RSS route handler exports valid GET with root blog URLs', async () => {
       const rssSource = await fs.readFile('src/pages/rss.xml.ts', 'utf-8');
       expect(rssSource).toContain('export const GET: APIRoute');
-      expect(rssSource).toContain('https://hsrcng.app/blog/');
+      expect(rssSource).toContain("getCollection('blog'");
+      expect(rssSource).toContain('https://hsrcng.app');
       expect(rssSource).toContain('application/xml');
     });
 

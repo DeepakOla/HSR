@@ -657,7 +657,7 @@ a:hover {
   padding: 0.65rem 1rem;
   border: 1.5px solid var(--border-default);
   border-radius: var(--radius-md);
-  font-size: 0.95rem;
+  font-size: max(16px, 1rem);
   font-weight: 600;
   background: var(--color-slate-50);
   color: var(--color-navy-900);
@@ -702,7 +702,7 @@ a:hover {
 
 .checker-subtitle {
   color: var(--color-slate-600);
-  font-size: 0.95rem;
+  font-size: max(16px, 1rem);
   max-width: 640px;
   margin: 0 auto;
 }
@@ -765,7 +765,7 @@ a:hover {
   white-space: nowrap;
   height: 48px;
   padding: 0 1.5rem;
-  font-size: 0.95rem;
+  font-size: max(16px, 1rem);
 }
 
 .input-hint {
@@ -1337,7 +1337,6 @@ html.dark .theme-pill {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  opacity: 0.9;
 }
 
 .cyl-dropdown-wrap {
@@ -1354,7 +1353,7 @@ html.dark .theme-pill {
   border-radius: var(--radius-sm);
   padding: 0 0.75rem;
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: max(16px, 1rem);
   background: #ffffff;
 }
 
@@ -1629,7 +1628,7 @@ html.dark .theme-pill {
   border-radius: var(--radius-md);
   color: var(--color-slate-800);
   text-decoration: none;
-  font-size: 0.95rem;
+  font-size: max(16px, 1rem);
   font-weight: 600;
   transition: background 0.15s ease;
 }
@@ -1716,7 +1715,7 @@ html.dark .theme-pill {
   display: block;
   margin-bottom: 0.85rem;
   color: var(--color-navy-900);
-  font-size: 0.95rem;
+  font-size: max(16px, 1rem);
   font-weight: 700;
   letter-spacing: -0.01em;
 }

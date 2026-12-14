@@ -5,6 +5,7 @@ pubDate: 2026-11-24
 author: "HSR Technical Team"
 tags: ["Safety", "Corrosion", "Hydro Testing", "IS 15975"]
 locale: "hi"
+translationSlug: "cng-cylinder-moisture-rust-danger"
 draft: false
 ---
 

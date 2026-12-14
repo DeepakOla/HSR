@@ -1,7 +1,9 @@
 import type { APIRoute } from 'astro';
 import { addDays } from '../../../lib/booking-wizard-helpers';
+import { isE2eFixtureStation } from '../../../lib/city-catalog';
 import { getDb, queryAll } from '../../../lib/db';
 import { todayInIndia } from '../../../lib/expiry';
+import { getRuntimeEnv, isIsolatedTestMode } from '../../../lib/runtime-env';
 import {
   projectPublicStationPricing,
   SAFE_PUBLIC_STATION_COLUMNS,
@@ -240,11 +242,18 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   let liveStations: StationRecord[] = [];
   let states: string[] = [];
   let districtsByState: Record<string, string[]> = {};
+  const includeTest = url.searchParams.get('includeTest') === '1' || isIsolatedTestMode(getRuntimeEnv(locals));
+  const e2eExclusionSql = includeTest
+    ? ''
+    : `AND LOWER(id) NOT LIKE 'e2e-%' AND LOWER(name) NOT LIKE 'e2e %'`;
 
   try {
     const db = getDb({ locals } as any);
 
     const whereClauses: string[] = [`onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')`];
+    if (!includeTest) {
+      whereClauses.push(`LOWER(id) NOT LIKE 'e2e-%' AND LOWER(name) NOT LIKE 'e2e %'`);
+    }
     const bindParams: unknown[] = [];
 
     if (stateParam) {
@@ -290,12 +299,13 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       }
     }
 
-    const [facetRows, dbRows, quotaRows, overrideRows, allocRows, approvedReportRows] = await Promise.all([
+    const [facetRows, dbRows, quotaRows, overrideRows, allocRows, approvedReportRows, reviewAggRows] = await Promise.all([
       queryAll<{ state: string | null; district: string | null }>(
         db,
         `SELECT DISTINCT state, district
          FROM stations
          WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+           ${e2eExclusionSql}
          ORDER BY state ASC, district ASC`
       ),
       queryAll<any>(
@@ -344,6 +354,13 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
          WHERE status = 'APPROVED'
          ORDER BY created_at DESC`
       ),
+      safeQueryAll<{ station_id: string; review_count: number; avg_rating: number | null }>(
+        db,
+        `SELECT station_id, COUNT(*) AS review_count, ROUND(AVG(rating), 2) AS avg_rating
+         FROM station_reviews
+         WHERE is_published = 1
+         GROUP BY station_id`
+      ),
     ]);
 
     const stateSet = new Set<string>();
@@ -388,7 +405,18 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       }
     }
 
-    liveStations = dbRows.map((row) => {
+    const reviewAggMap = new Map<string, { reviewCount: number; avgRating: number | null }>();
+    for (const rev of reviewAggRows) {
+      const cnt = Number(rev.review_count ?? 0);
+      reviewAggMap.set(rev.station_id, {
+        reviewCount: cnt,
+        avgRating: cnt > 0 && rev.avg_rating != null ? Number(rev.avg_rating) : null,
+      });
+    }
+
+    liveStations = dbRows
+      .filter((row) => includeTest || !isE2eFixtureStation(row))
+      .map((row) => {
       const pesoValid = Boolean(row.peso_license_no && row.peso_valid_until && String(row.peso_valid_until) >= todayIst);
       const bookingConsent = row.booking_consent || 'LISTED_ONLY';
       const canBookOnline =
@@ -423,8 +451,10 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
           )
         : { nextAvailableDate: null, nextSlotLabel: null };
 
-      const reviewCount = Number(row.review_count ?? 0);
-      const avgRating = reviewCount > 0 && row.avg_rating != null ? Number(row.avg_rating) : null;
+      const revAgg = reviewAggMap.get(row.id);
+      const reviewCount = revAgg ? revAgg.reviewCount : Number(row.review_count ?? 0);
+      const avgRating =
+        reviewCount > 0 ? (revAgg ? revAgg.avgRating : row.avg_rating != null ? Number(row.avg_rating) : null) : null;
 
       return {
         id: row.id,

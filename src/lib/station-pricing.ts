@@ -419,7 +419,7 @@ export const SAFE_PUBLIC_STATION_COLUMNS = `
   operational_alert, highway_landmark, registered_or_booking_office,
   office_plant_separated, car_price_inr_min, car_price_inr_max,
   car_price_basis, commercial_price_note, turnaround_time_note,
-  booking_workflow_note, public_rating_summary, last_verified_date,
+  booking_workflow_note, last_verified_date,
   partner_booking_mode
 `.replace(/\s+/g, ' ').trim();
 

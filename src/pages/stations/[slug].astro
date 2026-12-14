@@ -1,16 +1,20 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { isE2eFixtureStation } from '../../lib/city-catalog';
 import { buildStationWhatsAppEnquiryMessage, generateEnquiryRefCode } from '../../lib/crm-refs';
 import { getBusinessSettings, getDb, queryAll } from '../../lib/db';
 import { todayInIndia } from '../../lib/expiry';
 import { localeHref, resolveRequestLocale } from '../../lib/i18n';
+import { getRuntimeEnv, isIsolatedTestMode } from '../../lib/runtime-env';
+import { buildStationSchemas } from '../../lib/seo';
 import { projectPublicStationPricing, SAFE_PUBLIC_STATION_COLUMNS } from '../../lib/station-pricing';
-import { formatAreaDistrictLabel } from '../../lib/stations-shared';
+import { formatAreaDistrictLabel, formatDeduplicatedAddress } from '../../lib/stations-shared';
 
 const locale = resolveRequestLocale(Astro.url, Astro.cookies);
 const hi = locale === 'hi';
 const { slug } = Astro.params;
 const db = getDb(Astro);
+const includeTest = isIsolatedTestMode(getRuntimeEnv(Astro.locals));
 const settings = await getBusinessSettings(db);
 const todayIst = todayInIndia();
 
@@ -22,11 +26,11 @@ const station = slug
       .catch(() => null)
   : null;
 
-if (!station) {
+if (!station || (!includeTest && isE2eFixtureStation(station))) {
   return new Response('Station not found or pending verification', { status: 404 });
 }
 
-const [quotas, reviews] = await Promise.all([
+const [quotas, reviews, reviewAgg] = await Promise.all([
   queryAll<any>(
     db,
     `SELECT day_of_week, slot_code, slot_start_time, slot_end_time, vehicle_class, max_vehicles, max_cylinders
@@ -39,7 +43,19 @@ const [quotas, reviews] = await Promise.all([
      FROM station_reviews WHERE station_id = ? AND is_published = 1 ORDER BY created_at DESC LIMIT 30`,
     [station.id]
   ).catch(() => []),
+  db
+    .prepare(
+      `SELECT COUNT(*) AS review_count, ROUND(AVG(rating), 2) AS avg_rating
+       FROM station_reviews WHERE station_id = ? AND is_published = 1`
+    )
+    .bind(station.id)
+    .first<{ review_count: number; avg_rating: number | null }>()
+    .catch(() => null),
 ]);
+
+const totalReviewCount = Number(reviewAgg?.review_count ?? reviews.length ?? 0);
+const avgRating =
+  totalReviewCount > 0 && reviewAgg?.avg_rating != null ? Number(reviewAgg.avg_rating) : null;
 
 const pesoValid = Boolean(station.peso_license_no && station.peso_valid_until && String(station.peso_valid_until) >= todayIst);
 const canBook =
@@ -62,6 +78,7 @@ const mapsHref =
     ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
     : station.google_maps_url || null;
 const areaDistrict = formatAreaDistrictLabel(station.city_or_hub, station.district, station.state);
+const cleanAddress = formatDeduplicatedAddress(station.address_line, station.district, station.state, station.pincode);
 const waRefCode = generateEnquiryRefCode();
 const waEnquiryText = buildStationWhatsAppEnquiryMessage({
   stationName: station.name,
@@ -71,6 +88,26 @@ const waEnquiryText = buildStationWhatsAppEnquiryMessage({
   hindi: hi,
 });
 const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const siteOrigin = Astro.site ?? new URL('https://hsrcng.app');
+const extraSchemas = buildStationSchemas({
+  siteOrigin: siteOrigin.toString(),
+  station: {
+    id: station.id,
+    name: station.name,
+    legalEntityName: station.legal_entity_name || null,
+    addressLine: cleanAddress,
+    district: station.district,
+    state: station.state || 'Haryana',
+    pincode: station.pincode || null,
+    latitude: lat,
+    longitude: lng,
+    contactPhone: station.contact_phone_e164 || null,
+    pesoLicense: station.peso_license_no || null,
+    googleMapsUrl: station.google_maps_url || mapsHref,
+  },
+  avgRating,
+  reviewCount: totalReviewCount,
+});
 ---
 
 <BaseLayout
@@ -84,6 +121,7 @@ const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   canonicalPath={`/stations/${station.id}/`}
   businessName={hi ? settings.business_name_hi : settings.business_name_en}
   settings={settings}
+  extraSchemas={extraSchemas}
 >
   <section class="section" style="padding: 2.5rem 0 4rem;">
     <div class="container st-profile">
@@ -97,7 +135,7 @@ const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
           </span>
         </div>
         <h1>{station.name}</h1>
-        <p class="sub">{station.legal_entity_name || station.name} &bull; {[station.address_line, station.district, `${station.state || 'Haryana'} ${station.pincode || ''}`.trim()].filter(Boolean).join(', ').replace(/,\s*,/g, ',')}</p>
+        <p class="sub">{station.legal_entity_name || station.name} &bull; {cleanAddress}</p>
 
         <div class="spec-grid">
           <div><span>PESO License No.</span><strong class="mono">{station.peso_license_no || 'Pending'}</strong></div>
@@ -106,10 +144,7 @@ const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
           <div><span>Daily PESO Cap</span><strong>{station.daily_peso_cap_confirmed ? `${station.daily_peso_cap_cylinders} cylinders/day` : 'Confirm with station'}</strong></div>
           <div>
             <span>Car / Auto Tariff</span>
-            <strong>{pricingSummary.classes.CAR.detailLabel}</strong>
-            <div style={`margin-top:0.2rem;display:inline-block;padding:0.12rem 0.45rem;border-radius:999px;font-size:0.72rem;font-weight:700;background:${pricingSummary.badge.bgColor};color:${pricingSummary.badge.textColor};border:1px solid ${pricingSummary.badge.borderColor};`}>
-              {hi ? pricingSummary.badge.labelHi : pricingSummary.badge.label}
-            </div>
+            <strong>{pricingSummary.classes.CAR.primaryLabel}</strong>
           </div>
           <div><span>Truck / Bus Support</span><strong>{station.supports_heavy_trucks_buses ? `Yes (${station.max_cylinder_length_mm ? `up to ${station.max_cylinder_length_mm} mm` : 'Confirm cylinder length'})` : 'Cars / LCV Only'}</strong></div>
         </div>
@@ -228,10 +263,35 @@ const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
           )}
         </section>
 
-        <section class="card">
-          <h2>Verified Visit Reviews ({reviews.length})</h2>
+        <section class="card" id="reviews">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+            <div>
+              <h2 style="margin:0;">{hi ? `सत्यापित ग्राहक समीक्षाएँ (${totalReviewCount})` : `Verified Visit Reviews (${totalReviewCount})`}</h2>
+              {totalReviewCount >= 1 && avgRating != null && (
+                <p style="margin:0.2rem 0 0;font-size:0.86rem;font-weight:700;color:#0f172a;font-variant-numeric:tabular-nums;">
+                  ★ {avgRating.toFixed(1)} / 5 ({totalReviewCount} {totalReviewCount === 1 ? 'verified review' : 'verified reviews'})
+                </p>
+              )}
+            </div>
+            {mapsHref && (
+              <a
+                href={station.google_maps_url || mapsHref}
+                target="_blank"
+                rel="noreferrer"
+                class="btn-outline"
+                style="font-size:0.82rem;padding:0.45rem 0.8rem;"
+              >
+                {hi ? 'Google Maps लिस्टिंग देखें ↗' : 'View on Google Maps ↗'}
+              </a>
+            )}
+          </div>
+
           {reviews.length === 0 ? (
-            <p class="sub">No verified customer reviews yet. Only completed booking holders can leave a review.</p>
+            <p class="sub">
+              {hi
+                ? 'अभी कोई सत्यापित समीक्षा नहीं है। केवल पूर्ण की गई ऑनलाइन बुकिंग के बाद ही समीक्षा जोड़ी जा सकती है।'
+                : 'No verified customer reviews yet. Customers with a completed online booking can rate their visit below.'}
+            </p>
           ) : (
             <ul class="rev-list">
               {reviews.map((r) => (
@@ -245,6 +305,39 @@ const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
               ))}
             </ul>
           )}
+
+          <details class="rate-visit-box" style="margin-top:1rem;border-top:1px solid #e2e8f0;padding-top:0.85rem;">
+            <summary style="cursor:pointer;font-weight:700;font-size:0.9rem;color:#0f172a;">
+              {hi ? 'अपनी टेस्टिंग विज़िट को रेट करें (Rate Your Visit)' : 'Rate Your Visit (Verified Completed Bookings)'}
+            </summary>
+            <form id="station-review-form" data-station-id={station.id} style="display:grid;gap:0.6rem;margin-top:0.75rem;">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.55rem;">
+                <input name="bookingId" type="text" required placeholder="Booking ID (e.g. sb_...)" class="rev-input" />
+                <input name="cancelToken" type="text" required placeholder="Booking verification token" class="rev-input" />
+              </div>
+              <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
+                <label style="font-size:0.84rem;font-weight:700;display:flex;align-items:center;gap:0.35rem;">
+                  Rating:
+                  <select name="rating" class="rev-input" style="min-height:38px;">
+                    <option value="5">5 ★ Excellent</option>
+                    <option value="4">4 ★ Good</option>
+                    <option value="3">3 ★ Average</option>
+                    <option value="2">2 ★ Subpar</option>
+                    <option value="1">1 ★ Poor</option>
+                  </select>
+                </label>
+                <label style="font-size:0.84rem;display:flex;align-items:center;gap:0.35rem;">
+                  <input name="priceMatchedQuote" type="checkbox" checked />
+                  <span>Gate tariff matched quote</span>
+                </label>
+              </div>
+              <textarea name="reviewText" rows={2} required minlength={5} maxlength={800} placeholder="Share queue wait time, staff conduct, and testing speed..." class="rev-input"></textarea>
+              <button type="submit" class="btn-primary" style="justify-self:start;border:none;cursor:pointer;">
+                {hi ? 'समीक्षा सबमिट करें' : 'Submit Verified Review'}
+              </button>
+              <p id="station-review-msg" role="status" style="margin:0;font-size:0.84rem;font-weight:600;"></p>
+            </form>
+          </details>
         </section>
       </div>
     </div>
@@ -274,6 +367,51 @@ const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
           } catch (e) {}
         });
       });
+
+      var revForm = document.getElementById('station-review-form');
+      var revMsg = document.getElementById('station-review-msg');
+      if (revForm) {
+        revForm.addEventListener('submit', function (ev) {
+          ev.preventDefault();
+          var fd = new FormData(revForm);
+          if (revMsg) {
+            revMsg.textContent = 'Submitting review...';
+            revMsg.style.color = '#475569';
+          }
+          fetch('/api/booking/station-review/', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              stationId: revForm.getAttribute('data-station-id'),
+              bookingId: String(fd.get('bookingId') || '').trim(),
+              cancelToken: String(fd.get('cancelToken') || '').trim(),
+              rating: Number(fd.get('rating') || 5),
+              priceMatchedQuote: fd.get('priceMatchedQuote') != null,
+              reviewText: String(fd.get('reviewText') || '').trim(),
+            }),
+          })
+            .then(function (r) {
+              return r.json().then(function (j) { return { ok: r.ok, json: j }; });
+            })
+            .then(function (res) {
+              if (!revMsg) return;
+              if (res.ok) {
+                revMsg.textContent = 'Verified review published! Reloading page...';
+                revMsg.style.color = '#065f46';
+                window.setTimeout(function () { window.location.reload(); }, 900);
+              } else {
+                revMsg.textContent = (res.json && res.json.error && res.json.error.message) || 'Could not submit review.';
+                revMsg.style.color = '#991b1b';
+              }
+            })
+            .catch(function () {
+              if (revMsg) {
+                revMsg.textContent = 'Network error. Please retry.';
+                revMsg.style.color = '#991b1b';
+              }
+            });
+        });
+      }
     })();
   </script>
 
@@ -305,5 +443,6 @@ const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     .rev-list li { border-bottom: 1px solid #f1f5f9; padding-bottom: 0.65rem; }
     .rev-head { display: flex; justify-content: space-between; font-size: 0.82rem; color: #0a1128; }
     .rev-meta { color: #64748b; font-size: 0.75rem; }
+    .rev-input { padding: 0.5rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: max(16px, 0.9rem); width: 100%; }
   </style>
 </BaseLayout>

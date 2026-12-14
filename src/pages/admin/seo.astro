@@ -42,11 +42,12 @@ if (latestAudit && latestAudit.findings_json) {
 
       <div style="display: flex; gap: 0.75rem; align-items: center;">
         <select id="audit-target-select" class="mgmt-select" style="padding: 0.6rem 0.85rem; font-size: 0.88rem; border-radius: 10px; border: 1.5px solid #cbd5e1; background: #fff; font-weight: 600;">
-          <option value="/cng/cylinder-test/">/cng/cylinder-test/ (Main Testing Landing Page)</option>
-          <option value="/">/ (Homepage English)</option>
+          <option value="/">/ (Homepage English — Delhi NCR)</option>
           <option value="/hi/">/hi/ (Homepage Hindi)</option>
-          <option value="/blog/">/blog/ (Guides & Articles)</option>
-          <option value="/website-guide/">/website-guide/ (System Architecture)</option>
+          <option value="/stations/">/stations/ (Stations Directory)</option>
+          <option value="/pricing/">/pricing/ (Per-Cylinder Price Chart)</option>
+          <option value="/cng/cylinder-test/">/cng/cylinder-test/ (Due Checker &amp; Guide)</option>
+          <option value="/blog/">/blog/ (Technical Articles)</option>
         </select>
         <button id="run-audit-btn" class="mgmt-btn mgmt-btn-primary" style="background: #ea580c; color: #fff; padding: 0.65rem 1.25rem; border-radius: 10px; font-weight: 700; font-size: 0.88rem; cursor: pointer; border: none; display: flex; align-items: center; gap: 0.4rem; box-shadow: 0 4px 6px -1px rgba(234, 88, 12, 0.25);">
           <span>🔍</span> Run Live SEO Audit
@@ -60,11 +61,11 @@ if (latestAudit && latestAudit.findings_json) {
     <!-- Metrics Cards -->
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
       <div class="mgmt-card" style="background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.25rem; border-left: 5px solid #16a34a;">
-        <span style="font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Latest Page Score</span>
+        <span style="font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Latest Audit Pass Rate</span>
         <div style="font-size: 2.25rem; font-weight: 800; color: #16a34a; font-family: 'Plus Jakarta Sans', sans-serif; margin: 0.25rem 0;">
-          {latestAudit ? `${latestAudit.score}/100` : '98/100'}
+          {latestAudit ? `${latestAudit.score}%` : 'Not run yet'}
         </div>
-        <span style="font-size: 0.78rem; color: #475569;">Target: 95+ (PESO Class-A Standard)</span>
+        <span style="font-size: 0.78rem; color: #475569;">Live D1 + metadata rule checks</span>
       </div>
 
       <div class="mgmt-card" style="background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.25rem; border-left: 5px solid #0284c7;">
@@ -72,23 +73,23 @@ if (latestAudit && latestAudit.findings_json) {
         <div style="font-size: 2.25rem; font-weight: 800; color: #0284c7; font-family: 'Plus Jakarta Sans', sans-serif; margin: 0.25rem 0;">
           {audits.length}
         </div>
-        <span style="font-size: 0.78rem; color: #475569;">Diagnostic history tracked</span>
+        <span style="font-size: 0.78rem; color: #475569;">Stored audit runs</span>
       </div>
 
       <div class="mgmt-card" style="background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.25rem; border-left: 5px solid #f59e0b;">
         <span style="font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Open / Review Items</span>
         <div style="font-size: 2.25rem; font-weight: 800; color: #f59e0b; font-family: 'Plus Jakarta Sans', sans-serif; margin: 0.25rem 0;">
-          {latestAudit ? latestAudit.issues_count : 1}
+          {latestAudit ? latestAudit.issues_count : 0}
         </div>
-        <span style="font-size: 0.78rem; color: #475569;">Severity: 0 High, 1 Medium, 0 Low</span>
+        <span style="font-size: 0.78rem; color: #475569;">{latestAudit ? 'From latest live diagnostic run' : 'Run Live SEO Audit to inspect'}</span>
       </div>
 
       <div class="mgmt-card" style="background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.25rem; border-left: 5px solid #7c3aed;">
-        <span style="font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Schema.org Entities</span>
-        <div style="font-size: 2.25rem; font-weight: 800; color: #7c3aed; font-family: 'Plus Jakarta Sans', sans-serif; margin: 0.25rem 0;">
-          3 Valid
+        <span style="font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Global Schema Model</span>
+        <div style="font-size: 1.35rem; font-weight: 800; color: #7c3aed; font-family: 'Plus Jakarta Sans', sans-serif; margin: 0.45rem 0;">
+          Org + WebSite
         </div>
-        <span style="font-size: 0.78rem; color: #475569;">LocalBusiness, Service, FAQPage</span>
+        <span style="font-size: 0.78rem; color: #475569;">Station: LocalBusiness + Service; Tools: WebApplication</span>
       </div>
     </div>
 

@@ -5,6 +5,7 @@ pubDate: 2026-11-14
 author: "HSR Technical Team"
 tags: ["CNG Refusal", "Compliance Plate", "Hydro Testing", "Haryana", "Safety"]
 locale: "hi"
+translationSlug: "why-was-my-cng-vehicle-refused-at-the-pump"
 draft: false
 ---
 
@@ -49,7 +50,7 @@ draft: false
 
 यदि आपके सिलेंडर की टेस्टिंग देय है, तो अधिकृत टेस्टिंग सेंटर से संपर्क करें।
 
-**एचएसआर (HSR)** रेवाड़ी में स्थित प्रमाणित सुविधा केंद्र है जहाँ निम्न वाहनों के लिए उच्च-सटीक टेस्टिंग उपलब्ध है:
+**HSR — CNG Testing Network** दिल्ली-NCR और हरियाणा के सभी प्रमुख PESO Form GCT प्रमाणित केंद्रों की तुलना और बुकिंग सुविधा देता है:
 - प्राइवेट कारें एवं सेडान (1 से 2 सिलेंडर)
 - कमर्शियल टैक्सियाँ एवं कैब
 - डिलीवरी वैन, टेम्पो एवं एलसीवी (1 से 4 सिलेंडर)

@@ -38,7 +38,7 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
 
     // OpenGraph and Twitter images
     expect(layoutContent).toContain('property="og:image"');
-    expect(layoutContent).toContain('property="twitter:image"');
+    expect(layoutContent).toContain('name="twitter:image"');
 
     // FeedbackModal is native Astro component with 0 KB React island
     expect(layoutContent).toContain("import FeedbackModal from '../components/FeedbackModal.astro';");
@@ -167,12 +167,11 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
     expect(siteHeader).toContain('copy.nav.customerPortal');
 
     const cngIndex = await fs.readFile('src/pages/cng/index.astro', 'utf-8');
-    expect(cngIndex).toContain('<SiteHeader');
-    expect(cngIndex).toContain('<SiteFooter');
+    expect(cngIndex).toContain('<BaseLayout');
+    expect(siteHeader).toContain('id="mobile-nav-drawer"');
 
     const cngTest = await fs.readFile('src/pages/cng/cylinder-test.astro', 'utf-8');
-    expect(cngTest).toContain('<SiteHeader');
-    expect(cngTest).toContain('<SiteFooter');
+    expect(cngTest).toContain('<BaseLayout');
     expect(cngTest).not.toContain('/website-guide/');
 
     // 4. 301 Permanent Redirects for legacy /en/* and check-expiry routes

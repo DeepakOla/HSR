@@ -32,7 +32,7 @@ import BookingBottomSheet from './BookingBottomSheet';
 import TurnstileWidget from '../common/TurnstileWidget';
 import './StationFinder.css';
 
-export type StationVehicleFilter = 'ALL' | 'CAR' | 'TRUCK' | 'BOOKABLE';
+export type StationVehicleFilter = 'ALL' | 'CAR' | 'TRUCK' | 'BUS' | 'BOOKABLE';
 
 interface Props {
   stations: PublicStationItem[];
@@ -168,7 +168,7 @@ export function filterStationList(
     const matchVehicle =
       vehicle === 'ALL' ||
       (vehicle === 'CAR' && st.supportsCars) ||
-      (vehicle === 'TRUCK' && st.supportsHeavyTrucks) ||
+      ((vehicle === 'TRUCK' || vehicle === 'BUS') && st.supportsHeavyTrucks) ||
       (vehicle === 'BOOKABLE' && st.canBookOnline);
     return matchSearch && matchState && matchDistrict && matchArea && matchCorridor && matchVehicle;
   });
@@ -290,7 +290,6 @@ function mapApiStationToPublicItem(
     commercialPriceNote: raw.commercial_price_note || null,
     turnaroundTimeNote: raw.turnaround_time_note || null,
     bookingWorkflowNote: raw.booking_workflow_note || null,
-    publicRatingSummary: raw.public_rating_summary || null,
     lastVerifiedDate: raw.last_verified_date || null,
     partnerBookingMode: raw.partner_booking_mode || 'NONE',
     approvedPriceReport: raw.approved_price_report || null,
@@ -355,7 +354,7 @@ export default function StationFinder({
   const [priceTurnstileToken, setPriceTurnstileToken] = useState<string | null>(null);
   const [priceTurnstileActive, setPriceTurnstileActive] = useState<boolean>(false);
   const [priceTurnstileReset, setPriceTurnstileReset] = useState<number>(0);
-  const [priceSort, setPriceSort] = useState<'recommended' | 'low' | 'high' | 'bookable'>('recommended');
+  const [priceSort, setPriceSort] = useState<'recommended' | 'low' | 'high'>('recommended');
   const [bookableOnly, setBookableOnly] = useState<boolean>(false);
 
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'locating' | 'active'>('idle');
@@ -431,7 +430,7 @@ export default function StationFinder({
     const distUrl = params.get('district') || '';
     const vUrl = (params.get('vehicle') || '').toUpperCase();
     const mappedV: StationVehicleFilter =
-      vUrl === 'CAR' || vUrl === 'TRUCK' || vUrl === 'BOOKABLE'
+      vUrl === 'CAR' || vUrl === 'TRUCK' || vUrl === 'BUS' || vUrl === 'BOOKABLE'
         ? (vUrl as StationVehicleFilter)
         : vUrl === 'TRUCK_BUS'
           ? 'TRUCK'
@@ -473,7 +472,7 @@ export default function StationFinder({
           params.set('hub', selectedArea);
         }
         if (selectedVehicle === 'CAR') params.set('vehicle', 'CAR');
-        else if (selectedVehicle === 'TRUCK') params.set('vehicle', 'TRUCK_BUS');
+        else if (selectedVehicle === 'TRUCK' || selectedVehicle === 'BUS') params.set('vehicle', 'TRUCK_BUS');
         else if (bookableOnly || selectedVehicle === 'BOOKABLE') params.set('bookableOnly', '1');
         else params.set('vehicle', 'ALL');
 
@@ -493,7 +492,7 @@ export default function StationFinder({
         if (!res.ok) throw new Error('Search API error');
         const json = (await res.json()) as any;
         if (seq !== fetchSeqRef.current) return;
-        const payload = json?.data;
+        const payload = json?.data ?? json;
         if (!payload || !Array.isArray(payload.stations)) {
           throw new Error('Malformed search response');
         }
@@ -541,7 +540,7 @@ export default function StationFinder({
       selectedArea,
       selectedVehicle,
       selectedCorridor
-    ).filter((st) => (!bookableOnly && priceSort !== 'bookable') || st.canBookOnline);
+    ).filter((st) => !bookableOnly || st.canBookOnline);
 
     const refPoint =
       gpsCoords ??
@@ -558,11 +557,21 @@ export default function StationFinder({
     if (refPoint) {
       mapped.sort((a, b) => (a.approxKm ?? 99999) - (b.approxKm ?? 99999));
     }
+    const resolveSortTariff = (st: PublicStationItem): number | null => {
+      if (st.priceVisibility === 'ON_REQUEST') return null;
+      const cls =
+        selectedVehicle === 'BUS'
+          ? st.pricingSummary.classes.BUS
+          : selectedVehicle === 'TRUCK'
+            ? st.pricingSummary.classes.TRUCK
+            : st.pricingSummary.classes.CAR;
+      return cls.exactTotalInr ?? cls.baseInr ?? st.carTariffInr ?? st.carPriceInrMin ?? null;
+    };
     if (priceSort === 'low') {
-      mapped.sort((a, b) => (a.station.carTariffInr ?? a.station.carPriceInrMin ?? 999999) - (b.station.carTariffInr ?? b.station.carPriceInrMin ?? 999999));
+      mapped.sort((a, b) => (resolveSortTariff(a.station) ?? 999999) - (resolveSortTariff(b.station) ?? 999999));
     } else if (priceSort === 'high') {
-      mapped.sort((a, b) => (b.station.carTariffInr ?? b.station.carPriceInrMax ?? 0) - (a.station.carTariffInr ?? a.station.carPriceInrMax ?? 0));
-    } else if (priceSort === 'bookable' || bookableOnly) {
+      mapped.sort((a, b) => (resolveSortTariff(b.station) ?? -1) - (resolveSortTariff(a.station) ?? -1));
+    } else if (bookableOnly) {
       mapped.sort((a, b) => Number(b.station.canBookOnline) - Number(a.station.canBookOnline));
     }
 
@@ -595,6 +604,11 @@ export default function StationFinder({
       }, 0);
     }
   };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent('hsr:overlay-change', { detail: { open: Boolean(openId || bookingStation) } }));
+  }, [openId, bookingStation]);
 
   useEffect(() => {
     if (!activeDetailRow || typeof document === 'undefined' || typeof window === 'undefined') return;
@@ -855,6 +869,18 @@ export default function StationFinder({
   const waDeskDigits = deskWhatsapp ? deskWhatsapp.replace(/\D/g, '') : '919910055355';
   const helplinePhone = deskPhone || '+919910055355';
   const deskPhoneDigits = helplinePhone.replace(/\D/g, '');
+  const contextFilterParams = new URLSearchParams();
+  if (selectedVehicle === 'CAR' || selectedVehicle === 'TRUCK' || selectedVehicle === 'BUS') {
+    contextFilterParams.set('vehicle', selectedVehicle);
+  }
+  if (selectedCylinders > 1) contextFilterParams.set('cylinders', String(selectedCylinders));
+  const contextTown = selectedArea || selectedDistrict;
+  if (contextTown) contextFilterParams.set('town', contextTown);
+  const pricingContextQs = contextFilterParams.toString();
+  const bookContextParams = new URLSearchParams(contextFilterParams);
+  if (hi) bookContextParams.set('lang', 'hi');
+  const bookContextQs = bookContextParams.toString();
+  const extraSsrRows = showAllCards ? [] : allRows.slice(initialLimit);
 
   const buildStationDisplayMeta = (st: PublicStationItem, approxKm: number | null) => {
     const stationWaDigits = (st.whatsappPhone || '').replace(/\D/g, '');
@@ -935,12 +961,25 @@ export default function StationFinder({
       );
 
     const activeClassPrice =
-      selectedVehicle === 'TRUCK' ? summary.classes.TRUCK : summary.classes.CAR;
+      selectedVehicle === 'BUS'
+        ? summary.classes.BUS
+        : selectedVehicle === 'TRUCK'
+          ? summary.classes.TRUCK
+          : summary.classes.CAR;
 
-    const priceDisplay =
-      st.approvedPriceReport && summary.priceVisibility !== 'CONFIRMED'
-        ? `₹${st.approvedPriceReport.reportedPriceInr}/cyl${hi ? ' (सत्यापित)' : ' · Verified Report'}`
-        : activeClassPrice.detailLabel;
+    const hasVerifiedReport = Boolean(st.approvedPriceReport && summary.priceVisibility !== 'CONFIRMED');
+    const showPrimaryPriceChip = hasVerifiedReport || summary.priceVisibility !== 'ON_REQUEST';
+    const priceDisplay = hasVerifiedReport
+      ? `₹${st.approvedPriceReport!.reportedPriceInr}/cyl`
+      : activeClassPrice.primaryLabel;
+    const badgeLabel = hasVerifiedReport
+      ? hi
+        ? 'सत्यापित रिपोर्ट'
+        : 'Verified Report'
+      : hi
+        ? summary.badge.labelHi
+        : summary.badge.label;
+    const showRatingOnCard = Boolean(st.reviewCount >= 3 && st.avgRating != null);
 
     const areaDistrictLabel = formatAreaDistrictLabel(st.cityOrHub, st.district, st.state);
     const waRefCode = hydrated && waRefByStation[st.id] ? waRefByStation[st.id] : SSR_WA_REF_FALLBACK;
@@ -951,12 +990,12 @@ export default function StationFinder({
         : null);
 
     const prefilledWaText = st.canBookOnline
-      ? `Hi, I would like to book CNG hydrotesting at ${st.name} (${areaDistrictLabel}${st.pesoLicense ? `, Form GCT ${st.pesoLicense}` : ''}) for my ${selectedCylinders >= 4 || selectedVehicle === 'TRUCK' ? 'Truck/Bus' : 'Car/Auto'}.\n— Ref: ${waRefCode}\nHSR CNG Testing Network`
+      ? `Hi, I would like to book CNG hydrotesting at ${st.name} (${areaDistrictLabel}${st.pesoLicense ? `, Form GCT ${st.pesoLicense}` : ''}) for my ${selectedCylinders >= 4 || selectedVehicle === 'TRUCK' || selectedVehicle === 'BUS' ? 'Truck/Bus' : 'Car/Auto'}.\n— Ref: ${waRefCode}\nHSR CNG Testing Network`
       : buildStationWhatsAppEnquiryMessage({
           stationName: st.name,
           townOrArea: areaDistrictLabel,
           pesoLicenseNo: st.pesoLicense,
-          vehicleLabel: selectedVehicle === 'TRUCK' ? 'Truck/Bus' : 'Car/Auto',
+          vehicleLabel: selectedVehicle === 'BUS' ? 'Bus' : selectedVehicle === 'TRUCK' ? 'Truck' : 'Car/Auto',
           refCode: waRefCode,
           hindi: hi,
         });
@@ -976,7 +1015,10 @@ export default function StationFinder({
       trustLabel,
       summary,
       activeClassPrice,
+      showPrimaryPriceChip,
       priceDisplay,
+      badgeLabel,
+      showRatingOnCard,
       areaDistrictLabel,
       waRefCode,
       directionsUrl,
@@ -1087,12 +1129,6 @@ export default function StationFinder({
           </div>
         </div>
 
-        {st.publicRatingSummary && (
-          <p className="hsr-detail-line">
-            <strong>{hi ? 'सार्वजनिक समीक्षा:' : 'Public Summary:'}</strong> {st.publicRatingSummary}
-          </p>
-        )}
-
         {inDrawer && (
           <div className="hsr-drawer-primary-ctas">
             {st.canBookOnline && (
@@ -1108,7 +1144,7 @@ export default function StationFinder({
                   {hi ? 'Slot Book करें' : 'Book Slot'}
                 </button>
               ) : (
-                <a href={hi ? `/book/${st.id}/?lang=hi` : `/book/${st.id}/`} className="hsr-btn-book">
+                <a href={`/book/${st.id}/${bookContextQs ? `?${bookContextQs}` : ''}`} className="hsr-btn-book">
                   {hi ? 'Slot Book करें' : 'Book Slot'}
                 </a>
               )
@@ -1297,7 +1333,7 @@ export default function StationFinder({
         <BookingBottomSheet
           station={bookingStation}
           locale={locale}
-          initialVehicleClass={selectedVehicle === 'TRUCK' || selectedCylinders >= 4 ? 'TRUCK_BUS' : 'CAR'}
+          initialVehicleClass={selectedVehicle === 'TRUCK' || selectedVehicle === 'BUS' || selectedCylinders >= 4 ? 'TRUCK_BUS' : 'CAR'}
           initialCylinders={selectedCylinders}
           onClose={() => setBookingStation(null)}
         />
@@ -1330,7 +1366,9 @@ export default function StationFinder({
                   {activeDetailRow.station.cityOrHub || activeDetailRow.station.district}
                   {activeDetailMeta.hasVerifiedGps ? ` · ${activeDetailRow.approxKm} km` : ''}
                   {' · '}
-                  <strong className="hsr-mono">{activeDetailMeta.priceDisplay}</strong>
+                  <strong className="hsr-mono">
+                    {activeDetailMeta.showPrimaryPriceChip ? activeDetailMeta.priceDisplay : activeDetailMeta.badgeLabel}
+                  </strong>
                   {' · '}
                   {activeDetailMeta.vehicleTag}
                 </p>
@@ -1439,15 +1477,23 @@ export default function StationFinder({
         </label>
 
         <div className="hsr-rural-control hsr-rural-vehicle-box">
-          <span className="hsr-rural-label">{hi ? 'वाहन (Vehicle)' : 'Vehicle'}</span>
+          <span className="hsr-rural-label">{hi ? 'वाहन (Vehicle Class)' : 'Vehicle'}</span>
           <div className="hsr-vehicle-toggle" role="group" aria-label={hi ? 'वाहन प्रकार चुनें' : 'Select vehicle type'}>
             <button
               type="button"
-              className={`hsr-veh-pill ${selectedVehicle !== 'TRUCK' ? 'is-active' : ''}`}
-              aria-pressed={selectedVehicle !== 'TRUCK'}
+              className={`hsr-veh-pill ${selectedVehicle === 'ALL' ? 'is-active' : ''}`}
+              aria-pressed={selectedVehicle === 'ALL'}
               onClick={() => applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, 'ALL', selectedCorridor)}
             >
-              {hi ? 'सभी / कार' : 'All / Car'}
+              {hi ? 'सभी' : 'All'}
+            </button>
+            <button
+              type="button"
+              className={`hsr-veh-pill ${selectedVehicle === 'CAR' ? 'is-active' : ''}`}
+              aria-pressed={selectedVehicle === 'CAR'}
+              onClick={() => applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, 'CAR', selectedCorridor)}
+            >
+              {hi ? 'कार / ऑटो' : 'Car'}
             </button>
             <button
               type="button"
@@ -1455,7 +1501,15 @@ export default function StationFinder({
               aria-pressed={selectedVehicle === 'TRUCK'}
               onClick={() => applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, 'TRUCK', selectedCorridor)}
             >
-              {hi ? 'ट्रक / बस' : 'Truck / Bus'}
+              {hi ? 'ट्रक' : 'Truck'}
+            </button>
+            <button
+              type="button"
+              className={`hsr-veh-pill ${selectedVehicle === 'BUS' ? 'is-active' : ''}`}
+              aria-pressed={selectedVehicle === 'BUS'}
+              onClick={() => applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, 'BUS', selectedCorridor)}
+            >
+              {hi ? 'बस' : 'Bus'}
             </button>
           </div>
         </div>
@@ -1539,16 +1593,17 @@ export default function StationFinder({
               value={selectedVehicle}
               onChange={(e) => applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, e.target.value as StationVehicleFilter)}
             >
-              <option value="ALL">{hi ? 'सभी वाहन (कार / ऑटो / ट्रक)' : 'All Vehicles (Cars & Trucks)'}</option>
-              <option value="CAR">{hi ? 'कार / ऑटो / वैन (1–3 सिलेंडर)' : 'Cars / Auto / Van (1–3 Cyl)'}</option>
-              <option value="TRUCK">{hi ? 'भारी ट्रक / बस (4+ सिलेंडर)' : 'Heavy Trucks / Buses (4+ Cyl)'}</option>
+              <option value="ALL">{hi ? 'सभी वाहन (कार / ट्रक / बस)' : 'All Vehicles (Cars, Trucks, Buses)'}</option>
+              <option value="CAR">{hi ? 'कार / ऑटो / वैन (1–3 सिलेंडर)' : 'Car / Auto / Van (1–3 Cyl)'}</option>
+              <option value="TRUCK">{hi ? 'भारी ट्रक (4+ सिलेंडर)' : 'Heavy Truck (4+ Cyl)'}</option>
+              <option value="BUS">{hi ? 'CNG बस (4+ सिलेंडर)' : 'CNG Bus (4+ Cyl)'}</option>
             </select>
           </div>
 
           <div className="hsr-filter-group">
             <label htmlFor="hsr-price-sort" className="hsr-filter-label">
               <Filter size={13} aria-hidden="true" />
-              {hi ? 'क्रम और ऑनलाइन बुकिंग' : 'Sort & Partner Filter'}
+              {hi ? 'रेट क्रम (Price Sort)' : 'Sort Stations'}
             </label>
             <select
               id="hsr-price-sort"
@@ -1559,21 +1614,12 @@ export default function StationFinder({
               <option value="recommended">{hi ? 'अनुशंसित' : 'Recommended'}</option>
               <option value="low">{hi ? 'दर: कम → ज़्यादा' : 'Price: Low → High'}</option>
               <option value="high">{hi ? 'दर: ज़्यादा → कम' : 'Price: High → Low'}</option>
-              <option value="bookable">{hi ? 'ऑनलाइन बुक करने योग्य' : 'Online Bookable Only'}</option>
             </select>
-            <label className="hsr-bookable-toggle">
-              <input
-                type="checkbox"
-                checked={bookableOnly}
-                onChange={(e) => setBookableOnly(e.target.checked)}
-              />
-              <span>{hi ? 'केवल Online Booking वाले केंद्र' : 'Online Bookable Only'}</span>
-            </label>
           </div>
         </div>
       </div>
 
-      {/* STATUS COUNTER */}
+      {/* STATUS COUNTER + SINGLE BOOKABLE TOGGLE */}
       <div className="hsr-filter-status">
         <span className="hsr-match-count">
           <Filter size={13} aria-hidden="true" />
@@ -1590,21 +1636,32 @@ export default function StationFinder({
           {serverLoading ? ` · ${hi ? 'अपडेट हो रहा है...' : 'Updating...'}` : ''}
         </span>
 
-        {hasActiveFilter && (
-          <button
-            type="button"
-            className="hsr-reset-btn"
-            onClick={() => {
-              setBookableOnly(false);
-              setPriceSort('recommended');
-              setSelectedCylinders(1);
-              applyFilters('', '', '', '', 'ALL', '');
-            }}
-          >
-            <RotateCcw size={12} aria-hidden="true" />
-            {hi ? 'फ़िल्टर साफ़ करें' : 'Reset'}
-          </button>
-        )}
+        <div className="hsr-status-actions">
+          <label className="hsr-bookable-toggle">
+            <input
+              type="checkbox"
+              checked={bookableOnly}
+              onChange={(e) => setBookableOnly(e.target.checked)}
+            />
+            <span>{hi ? 'केवल Online Booking' : 'Online Bookable Only'}</span>
+          </label>
+
+          {hasActiveFilter && (
+            <button
+              type="button"
+              className="hsr-reset-btn"
+              onClick={() => {
+                setBookableOnly(false);
+                setPriceSort('recommended');
+                setSelectedCylinders(1);
+                applyFilters('', '', '', '', 'ALL', '');
+              }}
+            >
+              <RotateCcw size={12} aria-hidden="true" />
+              {hi ? 'फ़िल्टर साफ़ करें' : 'Reset'}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* EMPTY STATE OR RESPONSIVE PROGRESSIVE GRID */}
@@ -1692,7 +1749,9 @@ export default function StationFinder({
                         </a>
                       </h3>
                       <div className="hsr-row2-meta">
-                        {tileConfig.showPrice && <span className="hsr-price-chip">{meta.priceDisplay}</span>}
+                        {tileConfig.showPrice && meta.showPrimaryPriceChip && (
+                          <span className="hsr-price-chip">{meta.priceDisplay}</span>
+                        )}
                         <span
                           className="hsr-confidence-badge"
                           style={{
@@ -1701,8 +1760,16 @@ export default function StationFinder({
                             borderColor: meta.summary.badge.borderColor,
                           }}
                         >
-                          {hi ? meta.summary.badge.labelHi : meta.summary.badge.label}
+                          {meta.badgeLabel}
                         </span>
+                        {meta.showRatingOnCard && st.avgRating != null && (
+                          <span
+                            className="hsr-rating-chip"
+                            title={`${st.avgRating.toFixed(1)}/5 (${st.reviewCount} verified reviews)`}
+                          >
+                            ★ {st.avgRating.toFixed(1)} ({st.reviewCount})
+                          </span>
+                        )}
                         {tileConfig.showVehicleTag && <span className="hsr-vehicle-chip">{meta.vehicleTag}</span>}
                       </div>
                     </div>
@@ -1719,7 +1786,7 @@ export default function StationFinder({
                             {hi ? 'Slot Book करें' : 'Book Slot'}
                           </button>
                         ) : (
-                          <a href={hi ? `/book/${st.id}/?lang=hi` : `/book/${st.id}/`} className="hsr-btn-book">
+                          <a href={`/book/${st.id}/${bookContextQs ? `?${bookContextQs}` : ''}`} className="hsr-btn-book">
                             {hi ? 'Slot Book करें' : 'Book Slot'}
                           </a>
                         )
@@ -1773,7 +1840,7 @@ export default function StationFinder({
                         aria-haspopup={isDesktopViewport ? 'dialog' : undefined}
                         aria-controls={isDesktopViewport ? 'hsr-station-detail-drawer' : `panel-${st.id}`}
                       >
-                        <span>{hi ? 'विवरण' : 'More Details'}</span>
+                        <span>{hi ? 'विवरण' : 'Details'}</span>
                         <ChevronDown size={14} className="hsr-chevron-icon" aria-hidden="true" />
                       </button>
                     </div>
@@ -1798,6 +1865,12 @@ export default function StationFinder({
                 {hi ? `सभी (${totalCount}) स्टेशन देखें` : `Show All (${totalCount}) Stations`}
               </button>
             )}
+            <a
+              href={`/pricing/${pricingContextQs ? `?${pricingContextQs}` : ''}`}
+              className="hsr-dir-link"
+            >
+              {hi ? 'रेट चार्ट तुलना करें →' : 'Compare Testing Prices →'}
+            </a>
             {directoryHref && (
               <a href={hi ? `${directoryHref}?lang=hi` : directoryHref} className="hsr-dir-link">
                 <ExternalLink size={14} aria-hidden="true" />
@@ -1805,6 +1878,18 @@ export default function StationFinder({
               </a>
             )}
           </div>
+          {extraSsrRows.length > 0 && (
+            <nav className="sr-only" aria-label={hi ? 'सभी सूचीबद्ध केंद्र लिंक' : 'All listed testing stations'}>
+              {extraSsrRows.map(({ station: extraSt }) => (
+                <a
+                  key={extraSt.id}
+                  href={hi ? `/stations/${extraSt.id}/?lang=hi` : `/stations/${extraSt.id}/`}
+                >
+                  {extraSt.name}
+                </a>
+              ))}
+            </nav>
+          )}
         </>
       )}
     </div>

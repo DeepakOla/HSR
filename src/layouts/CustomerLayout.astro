@@ -305,15 +305,42 @@ const userInitials = isOwnerPreview
         }
         .main-wrapper {
           margin-left: 0;
+          min-width: 0;
         }
         .top-navbar {
-          padding: 0 1rem;
+          padding: 0 0.75rem;
+          gap: 0.5rem;
+        }
+        .breadcrumbs {
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          font-size: 0.8rem;
+        }
+        .top-nav-right {
+          gap: 0.45rem;
+          flex-shrink: 0;
+        }
+        .user-pill {
+          padding: 0.25rem 0.45rem;
+          gap: 0.25rem;
+        }
+        .btn-primary-action {
+          padding: 0.42rem 0.65rem;
+          font-size: 0.78rem;
+          white-space: nowrap;
         }
         .page-content {
           padding: 1.25rem 1rem calc(5.25rem + env(safe-area-inset-bottom));
         }
         .mobile-tab-bar {
           display: flex;
+        }
+      }
+      @media (max-width: 639px) {
+        .user-meta {
+          display: none;
         }
       }
     </style>
