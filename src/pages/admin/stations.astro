@@ -62,6 +62,7 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
           <div class="grid-2">
             <label class="field">
               <span>Station Slug ID *</span>
+              <input type="hidden" id="st-state" value="Haryana" />
               <input id="st-id" required placeholder="e.g. vsm-bilaspur" pattern="[a-z0-9-]+" class="input mono" />
             </label>
             <label class="field">
@@ -664,7 +665,11 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
                   </td>
                   <td>Car: &#8377;{s.default_car_platform_fee_inr} | Truck: &#8377;{s.default_truck_flat_platform_fee_inr}</td>
                   <td>
-                    <button type="button" class="link-btn load-station-btn" data-station={JSON.stringify(s)}>Load</button>
+                    <button type="button" class="link-btn load-station-btn" data-station={JSON.stringify(s)}>Edit</button>
+                    <button type="button" class="link-btn clone-btn">Copy/Clone</button>
+                    <button type="button" class="link-btn archive-btn" data-id={s.id}>Deactivate / Remove</button>
+                    {s.onboarding_status === 'DRAFT' && s.id !== 'hsr-primary' &&
+                      <button type="button" class="link-btn delete-btn" data-id={s.id}>Delete permanently</button>}
                     {' · '}
                     <button type="button" class="link-btn seed-hourly-btn" data-station-id={s.id}>Seed 1-Hr Slots</button>
                     {' · '}
@@ -695,9 +700,26 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
       return Number.isFinite(n) ? n : null;
     };
 
-    document.querySelectorAll('.load-station-btn').forEach((btn) => {
+    document.querySelectorAll<HTMLButtonElement>('.archive-btn, .delete-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const stationId = btn.dataset.id;
+        const permanent = btn.classList.contains('delete-btn');
+        if (!confirm(permanent ? 'Permanently delete ' + stationId + ' and its settings? This cannot be undone.'
+          : 'Hide ' + stationId + ' from the directory and stop new bookings? Existing bookings will be kept.')) return;
+        const res = await fetch('/api/admin/stations/', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(permanent ? { action: 'DELETE_STATION', stationId }
+            : { action: 'UPDATE_STATUS', stationId, onboardingStatus: 'DRAFT', bookingConsent: 'LISTED_ONLY' }),
+        });
+        if (res.ok) window.location.reload();
+        else alert((await res.json() as { error?: { message?: string } }).error?.message || 'Could not remove station. Check linked records.');
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('.load-station-btn, .clone-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const raw = (btn as HTMLElement).dataset.station;
+        const raw = btn.closest('td')?.querySelector<HTMLElement>('.load-station-btn')?.dataset.station;
         if (!raw) return;
         const s = JSON.parse(raw);
         const setVal = (id: string, v: unknown) => {
@@ -708,6 +730,21 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
           const el = document.getElementById(id) as HTMLInputElement | null;
           if (el) el.checked = Boolean(v);
         };
+        if (!stationForm) return;
+        stationForm.reset();
+        const clone = btn.classList.contains('clone-btn');
+        const idInput = document.getElementById('st-id') as HTMLInputElement;
+        idInput.readOnly = !clone;
+        stationForm.dataset.create = String(clone);
+        setVal('st-state', s.state);
+        if (clone) {
+          setVal('st-district', s.district);
+          setVal('st-hub', s.city_or_hub);
+          setVal('st-pincode', s.pincode);
+          setVal('st-hours-notes', s.operating_hours_notes);
+          idInput.focus();
+          return;
+        }
         setVal('st-id', s.id);
         setVal('st-name', s.name);
         setVal('st-legal', s.legal_entity_name);
@@ -740,8 +777,8 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
         setVal('st-truck-gst', s.truck_gst_mode || 'UNCONFIRMED');
         setVal('st-bus-base', s.bus_base_inr);
         setVal('st-bus-gst', s.bus_gst_mode || 'UNCONFIRMED');
-        setVal('st-car-fee', s.default_car_platform_fee_inr || '');
-        setVal('st-truck-fee', s.default_truck_flat_platform_fee_inr || '');
+        setVal('st-car-fee', s.default_car_platform_fee_inr ?? '');
+        setVal('st-truck-fee', s.default_truck_flat_platform_fee_inr ?? '');
         setVal('st-cap', s.daily_peso_cap_confirmed ? s.daily_peso_cap_cylinders : '');
         setVal('st-max-len', s.max_cylinder_length_mm);
         setVal('st-hours-notes', s.operating_hours_notes);
@@ -766,6 +803,27 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
         window.scrollTo({ top: 0, behavior: 'smooth' });
       });
     });
+
+    // Keep legacy tariff inputs and the public GST fields in sync.
+    for (const kind of ['car', 'truck']) {
+      const tariff = document.getElementById('st-' + kind + '-tariff') as HTMLInputElement;
+      const base = document.getElementById('st-' + kind + '-base') as HTMLInputElement;
+      const gst = document.getElementById('st-' + kind + '-gst') as HTMLSelectElement | null;
+      if (!gst) continue;
+      tariff.addEventListener('input', () => {
+        base.value = tariff.value;
+        gst.value = tariff.value ? 'INCL_GST' : 'UNCONFIRMED';
+      });
+      const sync = () => {
+        tariff.value = base.value && gst.value === 'EXCL_GST' ? String(Math.round(Number(base.value) * 1.18)) : base.value;
+      };
+      base.addEventListener('input', sync);
+      gst.addEventListener('change', sync);
+    }
+    const visibility = document.getElementById('st-price-visibility') as HTMLSelectElement | null;
+    const mode = document.getElementById('st-pricing-mode') as HTMLSelectElement | null;
+    if (mode && visibility) mode.addEventListener('change', () => { visibility.value = mode.value === 'FIXED' ? 'CONFIRMED' : 'ON_REQUEST'; });
+    if (mode && visibility) visibility.addEventListener('change', () => { mode.value = visibility.value === 'CONFIRMED' ? 'FIXED' : 'CALL_FOR_PRICE'; });
 
     stationForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -802,6 +860,8 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
 
       const payload = {
         id: val('st-id'),
+        state: val('st-state'),
+        createOnly: stationForm.dataset.create !== 'false',
         name: val('st-name'),
         legalEntityName: val('st-legal') || null,
         gstin: val('st-gstin') || null,

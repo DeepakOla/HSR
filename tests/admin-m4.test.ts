@@ -18,7 +18,7 @@ describe('Milestone M4: Administrative Navigation & Validation Parity', () => {
       const siteFooterSource = await fs.readFile('src/components/SiteFooter.astro', 'utf-8');
 
       expect(baseLayoutSource).toContain('<SiteFooter');
-      expect(siteFooterSource).toContain('/login/?role=staff');
+      expect(siteFooterSource).toContain('href="/login/?tab=staff"');
       expect(siteFooterSource).toContain('Staff / Partner Login');
       expect(siteFooterSource).toContain('कर्मचारी / पार्टनर लॉगिन');
     });

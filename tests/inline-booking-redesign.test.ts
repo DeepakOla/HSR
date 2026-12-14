@@ -62,7 +62,7 @@ describe('Website Redesign & Inline Booking Verification', () => {
     expect(header).toContain('id="mobile-nav-drawer"');
     expect(header).toContain('hamburger-bar');
     expect(footer).toContain('Staff / Partner Login');
-    expect(footer).toContain('/login/?role=staff');
+    expect(footer).toContain('/login/?tab=staff');
   });
 
   it('verifies flat ₹500 advance formatting helper', () => {

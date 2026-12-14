@@ -167,8 +167,13 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
     await expect(userLink).toContainText('Sign In');
 
     // Staff login isolated in footer
-    const staffLogin = footer.locator('a[href="/login/?role=staff"]');
+    const staffLogin = footer.locator('a[href="/login/?tab=staff"]');
     await expect(staffLogin).toBeVisible();
+    await expect(staffLogin).toHaveAccessibleName('Staff / Partner Login');
+    await staffLogin.click();
+    await expect(page.locator('#tab-staff')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#panel-staff')).toBeVisible();
+    await expect(page.locator('#panel-customer')).toBeHidden();
     guard.assertClean();
   });
 
