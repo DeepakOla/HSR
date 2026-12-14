@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import { checkoutTerms } from '../src/components/booking/checkout-terms';
 import * as fs from 'node:fs/promises';
 import { validateVehicleRegistration } from '../src/lib/vehicle-registration';
 import { VEHICLE_OPTIONS, inr } from '../src/lib/booking-wizard-helpers';
 
 describe('Website Redesign & Inline Booking Verification', () => {
+  it('uses the platform no-show policy for a paid station with a null fee_refund_policy', () => {
+    const data = { slots: [], platform: { feeRefundPolicy: 'NON_REFUNDABLE_NO_SHOW' as const } };
+    const terms = checkoutTerms(199, null, data, false);
+    expect(terms).toContain('Late cancellations and no-shows are non-refundable.');
+    expect(terms).not.toContain('12 hours');
+    expect(checkoutTerms(199, null, data, true)).toContain('रिफंड नहीं मिलेगा');
+    expect(checkoutTerms(199, 'FREE_12H_CANCEL', data, false)).toContain('12 hours');
+    expect(checkoutTerms(199, null, null, false)).toBeNull();
+    expect(checkoutTerms(0, null, data, false)).toBe('');
+  });
+
   it('verifies InlineBooking component file exists and implements 3 tiers and calendar', async () => {
     const inlineContent = await fs.readFile('src/components/booking/InlineBooking.tsx', 'utf-8');
     expect(inlineContent).toContain('export default function InlineBooking');
