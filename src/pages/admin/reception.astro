@@ -74,7 +74,8 @@ const partnerStations = db
         Vehicle Class *
         <select id="pi-vclass" class="admin-select" required>
           <option value="CAR">CAR (Passenger / Taxi / Van)</option>
-          <option value="TRUCK_BUS">TRUCK_BUS (Heavy Commercial)</option>
+          <option value="TRUCK">Truck</option>
+          <option value="BUS">Bus</option>
         </select>
       </label>
 
@@ -151,7 +152,7 @@ const partnerStations = db
           const slots = (json?.data?.slots || []).filter(
             (s) =>
               s.isAvailable &&
-              (s.vehicleClass === 'ANY' || s.vehicleClass === vclass) &&
+              (s.vehicleClass === 'ANY' || s.vehicleClass === (vclass === 'CAR' ? 'CAR' : 'TRUCK_BUS')) &&
               Number(s.remainingCylinders ?? 0) >= cyls
           );
           if (slots.length) {
@@ -179,7 +180,7 @@ const partnerStations = db
       channelEl?.addEventListener('change', loadSlots);
       cylsEl?.addEventListener('change', loadSlots);
       vclassEl?.addEventListener('change', function () {
-        if (cylsEl && vclassEl.value === 'TRUCK_BUS' && Number(cylsEl.value) < 4) {
+        if (cylsEl && vclassEl.value === 'TRUCK' && Number(cylsEl.value) < 4) {
           cylsEl.value = '4';
         }
         loadSlots();
@@ -233,7 +234,7 @@ const partnerStations = db
   <style>
     .hsr-intake-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
       gap: 0.75rem;
       align-items: end;
     }

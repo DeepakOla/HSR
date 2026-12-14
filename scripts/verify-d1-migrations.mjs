@@ -40,7 +40,7 @@ function assertInvariants(label, persistDir) {
     persistDir,
     '--json',
     '--command',
-    "PRAGMA foreign_key_check; SELECT id, onboarding_status, booking_consent FROM stations WHERE id = 'hsr-primary'; SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name; SELECT contact_email, grievance_officer_email FROM business_settings WHERE id = 1; SELECT grievance_officer_email FROM platform_settings WHERE id = 1; SELECT COUNT(*) AS legacy_cnt FROM localized_content WHERE body LIKE '%contact@hsrgreenenergy.com%'; SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name; SELECT name FROM pragma_table_info('staff_users') WHERE name = 'token_version'; SELECT count(*) AS slots FROM station_weekday_quotas q JOIN stations s ON s.id=q.station_id WHERE s.id='axn-motors-garhi-alawalpur-dharuhera' AND onboarding_status='PARTNER_ACTIVE' AND booking_consent='BOOKING_ENABLED' AND default_car_platform_fee_inr=0 AND q.is_enabled=1 AND q.slot_code LIKE 'HR_%';",
+    "PRAGMA foreign_key_check; SELECT id, onboarding_status, booking_consent FROM stations WHERE id = 'hsr-primary'; SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name; SELECT contact_email, grievance_officer_email FROM business_settings WHERE id = 1; SELECT grievance_officer_email FROM platform_settings WHERE id = 1; SELECT COUNT(*) AS legacy_cnt FROM localized_content WHERE body LIKE '%contact@hsrgreenenergy.com%'; SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name; SELECT name FROM pragma_table_info('staff_users') WHERE name = 'token_version'; SELECT count(*) AS slots FROM station_weekday_quotas q JOIN stations s ON s.id=q.station_id WHERE s.id='axn-motors-garhi-alawalpur-dharuhera' AND onboarding_status='PARTNER_ACTIVE' AND booking_consent='BOOKING_ENABLED' AND default_car_platform_fee_inr=0 AND s.latitude=28.2322017 AND s.longitude=76.8260449 AND s.maps_embed_url IS NOT NULL AND q.is_enabled=1 AND q.slot_code LIKE 'HR_%';",
   ]);
   const parsed = JSON.parse(raw);
   if (parsed[8]?.results?.[0]?.slots !== 35) throw new Error(label + ' invalid AXN slots or activation');
@@ -104,8 +104,8 @@ function assertInvariants(label, persistDir) {
 
 const cleanPersist = path.join(ROOT, '.wrangler', 'tmp-d1-clean');
 const upgradePersist = path.join(ROOT, '.wrangler', 'tmp-d1-upgrade');
-const baselineMigDir = path.join(ROOT, '.wrangler', 'tmp-migrations-0032');
-const baselineConfigPath = path.join(ROOT, '.wrangler', 'tmp-wrangler-0032.jsonc');
+const baselineMigDir = path.join(ROOT, '.wrangler', 'tmp-migrations-0033');
+const baselineConfigPath = path.join(ROOT, '.wrangler', 'tmp-wrangler-0033.jsonc');
 
 function cleanupTemps() {
   for (const p of [cleanPersist, upgradePersist, baselineMigDir, baselineConfigPath]) {
@@ -115,20 +115,20 @@ function cleanupTemps() {
 
 cleanupTemps();
 try {
-  // 1) Clean migration check: 0001 -> 0033
+  // 1) Clean migration check: 0001 -> 0034
   fs.mkdirSync(cleanPersist, { recursive: true });
   runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', cleanPersist]);
-  assertInvariants('clean-0001-to-0033', cleanPersist);
+  assertInvariants('clean-0001-to-0034', cleanPersist);
 
-  // 2) Upgrade migration check: 0001..0032 -> 0033
+  // 2) Upgrade migration check: 0001..0033 -> 0034
   fs.mkdirSync(upgradePersist, { recursive: true });
   fs.mkdirSync(baselineMigDir, { recursive: true });
   const migFiles = fs
     .readdirSync(path.join(ROOT, 'migrations'))
-    .filter((f) => /^\d{4}_.*\.sql$/.test(f) && f.slice(0, 4) <= '0032')
+    .filter((f) => /^\d{4}_.*\.sql$/.test(f) && f.slice(0, 4) <= '0033')
     .sort();
   if (migFiles.length === 0) {
-    throw new Error('Expected baseline migrations 0001..0032 in migrations/');
+    throw new Error('Expected baseline migrations 0001..0033 in migrations/');
   }
   for (const file of migFiles) {
     fs.copyFileSync(path.join(ROOT, 'migrations', file), path.join(baselineMigDir, file));
@@ -142,7 +142,7 @@ try {
 
   runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', upgradePersist, '--config', baselineConfigPath]);
   runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', upgradePersist]);
-  assertInvariants('upgrade-0032-to-0033', upgradePersist);
+  assertInvariants('upgrade-0033-to-0034', upgradePersist);
 } finally {
   cleanupTemps();
 }

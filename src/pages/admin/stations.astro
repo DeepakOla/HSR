@@ -135,6 +135,12 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
               <span>Google Maps Pin URL</span>
               <input id="st-maps-url" type="url" placeholder="https://maps.google.com/..." class="input" />
             </label>
+            <label class="field">Public landmark address
+              <input id="st-display-address" maxlength="300" class="input" />
+            </label>
+            <label class="field">Google Maps embed URL
+              <input id="st-embed" type="url" maxlength="2048" placeholder="https://www.google.com/maps/embed?pb=…" class="input" />
+            </label>
           </div>
           <div class="grid-3">
             <label class="field">
@@ -667,7 +673,7 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
                   <td>
                     <button type="button" class="link-btn load-station-btn" data-station={JSON.stringify(s)}>Edit</button>
                     <button type="button" class="link-btn clone-btn">Copy/Clone</button>
-                    <button type="button" class="link-btn archive-btn" data-id={s.id}>Deactivate / Remove</button>
+                    {s.onboarding_status !== 'DRAFT' && <button type="button" class="link-btn archive-btn" data-id={s.id}>Deactivate / Remove</button>}
                     {s.onboarding_status === 'DRAFT' && s.id !== 'hsr-primary' &&
                       <button type="button" class="link-btn delete-btn" data-id={s.id}>Delete permanently</button>}
                     {' · '}
@@ -759,6 +765,8 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
         setVal('st-addr', s.address_line);
         setVal('st-lat', s.latitude);
         setVal('st-lng', s.longitude);
+        setVal('st-display-address', s.display_address);
+        setVal('st-embed', s.maps_embed_url);
         setVal('st-maps-url', s.google_maps_url);
         setVal('st-contact-name', s.contact_name);
         setVal('st-contact-phone', s.contact_phone_e164);
@@ -875,6 +883,8 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
         addressLine: val('st-addr'),
         latitude: numOrNull('st-lat'),
         longitude: numOrNull('st-lng'),
+        displayAddress: val('st-display-address') || null,
+        mapsEmbedUrl: val('st-embed') || null,
         googleMapsUrl: val('st-maps-url') || null,
         contactName: val('st-contact-name') || null,
         contactPhoneE164: val('st-contact-phone') || null,

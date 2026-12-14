@@ -4,17 +4,19 @@ import InlineBooking from '../components/booking/InlineBooking';
 import { getDb, getBusinessSettings } from '../lib/db';
 import { getSeoMeta } from '../lib/content';
 import { resolveRequestLocale } from '../lib/i18n';
-import { getRuntimeEnv } from '../lib/runtime-env';
+import { fetchPublicStations } from '../lib/stations-public';
+import { getRuntimeEnv, isIsolatedTestMode } from '../lib/runtime-env';
 
 const locale = resolveRequestLocale(Astro.url, Astro.cookies);
-const turnstileSiteKey = getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY?.trim() || '';
+
 const db = getDb(Astro);
 const [settings, seo] = await Promise.all([
   getBusinessSettings(db),
   getSeoMeta(db, locale),
 ]);
-const cityName = settings.city !== 'SETUP_REQUIRED' ? settings.city : 'Rewari';
+
 const businessName = locale === 'hi' ? settings.business_name_hi : settings.business_name_en;
+const stations = (await fetchPublicStations(db, settings, { includeTest: isIsolatedTestMode(getRuntimeEnv(Astro.locals)) })).filter(s => s.canBookOnline);
 ---
 
 <BaseLayout
@@ -27,20 +29,13 @@ const businessName = locale === 'hi' ? settings.business_name_hi : settings.busi
 >
   <section class="section" style="padding-top: 2.5rem;">
     <div class="container">
-      <div style="text-align: center; max-width: 720px; margin: 0 auto 2rem;">
-        <span class="trust-badge trust-badge-amber">
-          {locale === 'hi' ? 'PESO Certified CNG Hydro Testing' : 'Certified Hydrostatic Testing Station'}
-        </span>
+      <div style="text-align: center; max-width: 720px; margin: 0 auto .5rem;">
         <h1 style="font-size: clamp(1.85rem, 3.5vw, 2.4rem); color: var(--color-navy-900); margin: 0.65rem 0 0.5rem; letter-spacing: -0.02em;">
-          {locale === 'hi' ? 'CNG Cylinder Hydro Test Slot Book Karein' : 'Book CNG Cylinder Hydro Testing Appointment'}
+          {locale === 'hi' ? 'टेस्टिंग स्लॉट बुक करें' : 'Book a testing slot'}
         </h1>
-        <p style="color: var(--color-slate-600); margin: 0; font-size: 1.05rem;">
-          {locale === 'hi'
-            ? 'Verified PESO testing centre par apna slot reserve karein — 2 se 3 ghante mein Plate aur Certificate ready.'
-            : 'Reserve your dedicated appointment slot at a verified PESO testing centre with 2 to 3 hours express turnaround.'}
-        </p>
+
       </div>
-      <InlineBooking client:load locale={locale} stationPhone={settings.contact_phone} stationCity={cityName} turnstileSiteKey={turnstileSiteKey} />
+      <InlineBooking client:load locale={locale} stations={stations} stationPhone={settings.contact_phone} />
     </div>
   </section>
 </BaseLayout>

@@ -1,3 +1,4 @@
+import { mapEmbed } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { hashStaffPassword, requireRole, validateStaffCredentialPolicy } from '../../../lib/auth';
@@ -64,6 +65,8 @@ const stationUpsertSchema = z
     truckStationTariffPerCylInr: z.number().int().min(0).max(100_000).nullable().optional(),
     pricingDisplayMode: z.enum(['FIXED', 'CALL_FOR_PRICE']).optional(),
     bookingConsent: z.enum(['LISTED_ONLY', 'BOOKING_ENABLED']).optional(),
+    displayAddress: z.string().trim().max(300).nullable().optional(),
+    mapsEmbedUrl: z.string().trim().max(2048).refine(value => Boolean(mapEmbed(value))).nullable().optional(),
     googleMapsUrl: z
       .string()
       .trim()
@@ -248,6 +251,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   const s = parsed.data;
+  if (s.id === 'hsr-primary' && (s.onboardingStatus !== 'DRAFT' || s.bookingConsent === 'BOOKING_ENABLED')) {
+    return errorResponse('The primary station is still in pre-launch.', 409, 'PRIMARY_DRAFT');
+  }
   if (s.bookingCapacityMode === 'MANUAL_APPROVAL') {
     const approvalTimeout = await getDb({ locals } as any)
       .prepare('SELECT partner_approval_timeout_minutes FROM platform_settings WHERE id = 1')
@@ -367,9 +373,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
         car_base_inr, car_gst_mode, car_exact_total_inr,
         truck_base_inr, truck_gst_mode, truck_exact_total_inr,
         bus_base_inr, bus_gst_mode, bus_exact_total_inr,
-        fee_refund_policy,
+        fee_refund_policy, display_address, maps_embed_url,
         updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
       ON CONFLICT(id) DO UPDATE SET
         peso_station_code = CASE WHEN ? THEN excluded.peso_station_code ELSE peso_station_code END,
         is_owned_by_hsr = CASE WHEN ? THEN excluded.is_owned_by_hsr ELSE is_owned_by_hsr END,
@@ -434,6 +440,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         bus_gst_mode = excluded.bus_gst_mode,
         bus_exact_total_inr = excluded.bus_exact_total_inr,
         fee_refund_policy = excluded.fee_refund_policy,
+        display_address = CASE WHEN ? THEN excluded.display_address ELSE display_address END,
+        maps_embed_url = CASE WHEN ? THEN excluded.maps_embed_url ELSE maps_embed_url END,
         updated_at = datetime('now')
       WHERE ? = 0`
     )
@@ -502,11 +510,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
       busCheck.value.gstMode,
       busCheck.value.exactTotalInr,
       s.feeRefundPolicy ?? null,
+      s.displayAddress ?? null,
+      s.mapsEmbedUrl ?? null,
       Number(s.pesoStationCode !== undefined),
       Number(Object.hasOwn(rawBody as object, 'isOwnedByHsr')),
       Number(Object.hasOwn(rawBody as object, 'feeModel')),
       Number(s.defaultTruckPlatformFeePerCylInr !== undefined),
       s.bookingCapacityMode ?? null,
+      Number(s.displayAddress !== undefined),
+      Number(s.mapsEmbedUrl !== undefined),
       s.createOnly ? 1 : 0
     );
 
@@ -942,9 +954,13 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
   if (p.action === 'DELETE_STATION') {
     const result = await db.prepare(
       `DELETE FROM stations WHERE id = ? AND id <> 'hsr-primary' AND onboarding_status = 'DRAFT'
-       AND NOT EXISTS (SELECT 1 FROM bookings WHERE station_id = stations.id)`
-    ).bind(p.stationId).run();
-    if (!result.meta.changes) return errorResponse('Only non-primary drafts without bookings can be deleted.', 409, 'STATION_PROTECTED');
+       AND NOT EXISTS (SELECT 1 FROM bookings WHERE station_id = stations.id)
+       AND NOT EXISTS (SELECT 1 FROM station_bookings WHERE station_id = stations.id)`
+    ).bind(p.stationId).run().catch((error: unknown) => {
+      if (String(error).includes('FOREIGN KEY constraint failed')) return null;
+      throw error;
+    });
+    if (!result?.meta.changes) return errorResponse('Only non-primary drafts without bookings or linked records can be deleted.', 409, 'STATION_PROTECTED');
     return jsonResponse({ deleted: true, stationId: p.stationId });
   }
 
@@ -980,6 +996,9 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
   }
 
   if (p.action === 'UPDATE_STATUS' && p.onboardingStatus) {
+    if (p.stationId === 'hsr-primary' && (p.onboardingStatus !== 'DRAFT' || p.bookingConsent === 'BOOKING_ENABLED')) {
+      return errorResponse('The primary station is still in pre-launch.', 409, 'PRIMARY_DRAFT');
+    }
     const licNo = p.pesoLicenseNo !== undefined ? p.pesoLicenseNo : current.peso_license_no;
     const validUntil = p.pesoValidUntil !== undefined ? p.pesoValidUntil : current.peso_valid_until;
     if (p.onboardingStatus === 'PARTNER_ACTIVE') {

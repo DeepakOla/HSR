@@ -1822,3 +1822,8 @@ html.dark .theme-pill {
 
 
 
+
+/* Keep the desk shortcut off checkout fields and compact table actions. */
+@media (max-width: 640px) {
+  body:has(.hsr-checkout, .pricing-table) #hsr-floating-contact { display:none; }
+}

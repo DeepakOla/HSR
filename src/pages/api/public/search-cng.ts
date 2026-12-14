@@ -1,3 +1,4 @@
+import { formatDeduplicatedAddress, stationRank } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import { addDays } from '../../../lib/booking-wizard-helpers';
 import { isE2eFixtureStation } from '../../../lib/city-catalog';
@@ -32,6 +33,7 @@ interface StationRecord {
   district: string;
   city_or_hub: string;
   address_line: string;
+  display_address?: string;
   landmark: string;
   pincode: string;
   lat: number | null;
@@ -222,7 +224,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   const areaParam = (url.searchParams.get('area') || '').trim().toLowerCase();
   const qParam = (url.searchParams.get('q') || '').trim();
   const rawVehicle = (url.searchParams.get('vehicle') || 'ALL').trim().toUpperCase();
-  const vehicleFilter = rawVehicle === 'TRUCK' ? 'TRUCK_BUS' : rawVehicle;
+  const vehicleFilter = rawVehicle === 'TRUCK' || rawVehicle === 'BUS' ? 'TRUCK_BUS' : rawVehicle;
   const sortParam = (url.searchParams.get('sort') || '').trim().toLowerCase();
   const bookableOnly =
     url.searchParams.get('bookableOnly') === '1' ||
@@ -435,8 +437,8 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       const directionsUrl =
         lat != null && lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}` : null;
 
-      const carPlatformFeeInr = Number(row.default_car_platform_fee_inr ?? 0);
-      const truckPlatformFeeInr = Number(row.default_truck_flat_platform_fee_inr ?? 0);
+      const carPlatformFeeInr = row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_car_platform_fee_inr ?? 0);
+      const truckPlatformFeeInr = row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_truck_flat_platform_fee_inr ?? 0);
       const platformFeeInr = vehicleFilter === 'TRUCK_BUS' ? truckPlatformFeeInr : carPlatformFeeInr;
 
       const availability = canBookOnline
@@ -471,7 +473,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         state: row.state || 'Haryana',
         district: row.district,
         city_or_hub: row.city_or_hub,
-        address_line: row.address_line,
+        address_line: formatDeduplicatedAddress(row.display_address || row.address_line, row.district, row.state, row.pincode),
         landmark: row.highway_landmark || `${row.city_or_hub}, ${row.district}`,
         highway_landmark: row.highway_landmark || null,
         corridor_zone: row.corridor_zone || null,
@@ -583,9 +585,14 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   });
 
   enriched.sort((a, b) => {
+    if (!sortParam || (sortParam === 'distance' && a.approxDistanceKm == null && b.approxDistanceKm == null)) {
+      const rank = stationRank(a.district) - stationRank(b.district);
+      if (rank) return rank;
+    }
     if (sortParam === 'price') {
-      const pa = a.car_price_inr ?? Number.MAX_SAFE_INTEGER;
-      const pb = b.car_price_inr ?? Number.MAX_SAFE_INTEGER;
+      const kind = rawVehicle === 'BUS' ? 'BUS' : vehicleFilter === 'TRUCK_BUS' ? 'TRUCK' : 'CAR';
+      const pa = a.pricing_summary.classes[kind].exactTotalInr ?? Number.MAX_SAFE_INTEGER;
+      const pb = b.pricing_summary.classes[kind].exactTotalInr ?? Number.MAX_SAFE_INTEGER;
       if (pa !== pb) return pa - pb;
       if (a.can_book_online !== b.can_book_online) return a.can_book_online ? -1 : 1;
     } else if (sortParam === 'next_available') {

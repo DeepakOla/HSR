@@ -20,6 +20,7 @@ export function formatAreaDistrictLabel(
   const area = (cityOrHub || '').trim();
   const dist = (district || '').trim();
   const st = (state || '').trim();
+  if (area && dist && area.toLowerCase().includes(dist.toLowerCase()) && area.length > dist.length) return area;
   if (area && dist && area.toLowerCase() !== dist.toLowerCase()) {
     return `${area}, ${dist}`;
   }
@@ -35,7 +36,10 @@ export function formatDeduplicatedAddress(
   state?: string | null,
   pincode?: string | null
 ): string {
-  const base = (addressLine || '').trim().replace(/[,\s]+$/, '');
+  const base = [...new Map((addressLine || '').split(',')
+    .map(part => part.trim())
+    .filter(part => part && !/\b(khewat|khatauni|khata|khasra|kila|killa|mustil|hadbast)\b/i.test(part))
+    .map(part => [part.toLowerCase(), part])).values()].join(', ');
   const lower = base.toLowerCase();
   const parts: string[] = [];
   if (base) parts.push(base);
@@ -62,4 +66,24 @@ export function formatDeduplicatedAddress(
   }
 
   return parts.join(', ');
+}
+
+export function mapEmbed(value?: string | null) {
+  return value && /^https:\/\/www\.google\.com\/maps\/embed\?pb=[A-Za-z0-9!%_.:+~-]+$/.test(value) ? value : null;
+}
+
+export function stationRank(place: string) {
+  if (/dharuhera|nh[- ]?48/i.test(place)) return 1;
+  if (/rewari/i.test(place)) return 0;
+  if (/gurugram|gurgaon/i.test(place)) return 2;
+  if (/delhi/i.test(place)) return 3;
+  return 4;
+}
+
+export function checkoutPrice(rate: {exactTotalInr: number | null; baseInr: number | null; gstMode: string} | null, count: number) {
+  if (rate?.exactTotalInr == null) return { total: null, label: 'Confirm directly with station' };
+  const total = rate.exactTotalInr * count;
+  const base = rate.gstMode === 'EXCL_GST' && rate.baseInr != null
+    ? ' (₹' + (rate.baseInr * count).toLocaleString('en-IN') + '+GST)' : '';
+  return { total, label: '₹' + total.toLocaleString('en-IN') + base };
 }

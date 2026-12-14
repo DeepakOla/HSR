@@ -66,20 +66,15 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
     expect(custContent).not.toContain('--color-primary: #15803d;');
   });
 
-  it('verifies InlineBooking.tsx has terms acceptance, PENDING VERIFICATION status, and fleet API call', async () => {
+  it('verifies InlineBooking.tsx has terms acceptance, PENDING VERIFICATION status, and fleet desk handoff', async () => {
     const inlineContent = await fs.readFile('src/components/booking/InlineBooking.tsx', 'utf-8');
 
     // Terms and conditions acceptance (12-hour free cancellation & reciprocal refund compliant copy)
     expect(inlineContent).toContain('id="booking-terms-checkbox"');
-    expect(inlineContent).toContain('12-hour free cancellation & rescheduling window');
-
-    // Status transition: PENDING VERIFICATION
-    expect(inlineContent).toContain('PENDING VERIFICATION');
-    expect(inlineContent).toContain('Submitted — Pending Verification');
-
-    // Fleet API call
-    expect(inlineContent).toContain('/api/public/fleet-enquiry/');
-    expect(inlineContent).toContain('WhatsApp Fleet Coordinator');
+    expect(inlineContent).toContain('12-hour free cancellation');
+    expect(inlineContent).toContain('Payment Evidence Submitted — Verification Pending');
+    expect(inlineContent).toContain('Call HSR Desk');
+    expect(inlineContent).toContain('driver ? driverMobile');
   });
 
   it('validates /api/public/fleet-enquiry/ endpoint correctly stores fleet leads', async () => {

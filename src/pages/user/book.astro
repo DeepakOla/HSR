@@ -2,10 +2,14 @@
 import CustomerLayout from '../../layouts/CustomerLayout.astro';
 import InlineBooking from '../../components/booking/InlineBooking';
 import { resolveRequestLocale } from '../../lib/i18n';
-import { getRuntimeEnv } from '../../lib/runtime-env';
+import { fetchPublicStations } from '../../lib/stations-public';
+import { getRuntimeEnv, isIsolatedTestMode } from '../../lib/runtime-env';
+import { getDb, getBusinessSettings } from '../../lib/db';
 
 const locale = resolveRequestLocale(Astro.url, Astro.cookies);
-const turnstileSiteKey = getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY?.trim() || '';
+const db = getDb(Astro);
+const settings = await getBusinessSettings(db);
+const stations = (await fetchPublicStations(db, settings, { includeTest: isIsolatedTestMode(getRuntimeEnv(Astro.locals)) })).filter(s => s.canBookOnline);
 ---
 
 <CustomerLayout title="Book Testing Appointment | HSR Technical Services" activeNav="overview" breadcrumb="Book test">
@@ -18,7 +22,7 @@ const turnstileSiteKey = getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY?
     </p>
   </div>
 
-  <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 2rem;">
-    <InlineBooking client:load locale={locale} turnstileSiteKey={turnstileSiteKey} />
+  <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 0;">
+    <InlineBooking client:load locale={locale} stations={stations} stationPhone={settings.contact_phone} />
   </div>
 </CustomerLayout>

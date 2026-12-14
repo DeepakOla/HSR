@@ -1354,11 +1354,11 @@ describe('Phase 2A Security, Auth, Accounting & Data-Safety Fixes (C-01 to C-07)
       const stnPageSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/pages/stations/index.astro'), 'utf8');
       const hsrPlantSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/pages/hsr-plant/index.astro'), 'utf8');
 
-      for (const uiSrc of [sfSrc, ibSrc, cylSrc, stnPageSrc, hsrPlantSrc]) {
+      for (const uiSrc of [sfSrc, cylSrc, stnPageSrc, hsrPlantSrc]) {
         expect(uiSrc).toContain('turnstile');
       }
-      // InlineBooking, cylinder-test, and stations directory must also pass consentGiven when calling station-demand
-      expect(ibSrc).toContain('consentGiven');
+      // Cylinder-test, and stations directory must also pass consentGiven when calling station-demand
+      expect(ibSrc).not.toContain('/api/public/station-demand/');
       expect(cylSrc).toContain('consentGiven');
       expect(stnPageSrc).toContain('consentGiven');
     });

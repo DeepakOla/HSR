@@ -1,3 +1,4 @@
+import { formatDeduplicatedAddress } from './stations-shared';
 import { sha256 } from './utils';
 
 export interface BookingStatusLookupResult {
@@ -48,7 +49,7 @@ export async function lookupBookingStatusByToken(
     .prepare(
       `SELECT sb.id,
               sb.vehicle_registration as vehicleReg,
-              sb.vehicle_class as vehicleClass,
+              COALESCE(sb.pricing_class, sb.vehicle_class) as vehicleClass,
               sb.booked_cylinder_count as cylinderCount,
               sb.slot_date as slotDate,
               sb.slot_code as slotCode,
@@ -62,9 +63,9 @@ export async function lookupBookingStatusByToken(
               sb.platform_fee_label_snapshot as feeLabel,
               s.name as stationName,
               s.district as stationDistrict,
-              s.address_line as stationAddress,
+              COALESCE(s.display_address, s.address_line) as stationAddress,
               s.peso_license_no as pesoLicense,
-              COALESCE(q.slot_start_time || ' - ' || q.slot_end_time, sb.slot_code) as slotWindow,
+              COALESCE(sb.reporting_slot_time, q.slot_start_time, sb.slot_code) as slotWindow,
               f.payment_status as feeStatus
        FROM station_bookings sb
        LEFT JOIN stations s ON s.id = sb.station_id
@@ -78,5 +79,9 @@ export async function lookupBookingStatusByToken(
     .bind(tokenHash)
     .first<any>();
 
+  if (stationBooking) {
+    stationBooking.stationAddress = formatDeduplicatedAddress(stationBooking.stationAddress, stationBooking.stationDistrict);
+    stationBooking.slotWindow = stationBooking.slotWindow?.replace(/^0/, '');
+  }
   return { booking: null, stationBooking: stationBooking ?? null };
 }

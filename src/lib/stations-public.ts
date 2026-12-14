@@ -1,3 +1,4 @@
+import { mapEmbed, stationRank } from './stations-shared';
 import { addDays } from './booking-wizard-helpers';
 import { isE2eFixtureStation } from './city-catalog';
 import { todayInIndia } from './expiry';
@@ -27,6 +28,8 @@ export interface PublicStationItem {
   district: string;
   cityOrHub: string;
   addressLine: string;
+  registeredAddress?: string;
+  mapsEmbedUrl?: string | null;
   pincode: string;
   latitude: number | null;
   longitude: number | null;
@@ -107,6 +110,9 @@ interface StationRow {
   district: string;
   city_or_hub: string;
   address_line: string;
+  display_address?: string;
+  maps_embed_url?: string;
+  fee_model?: string;
   pincode: string | null;
   latitude: number | null;
   longitude: number | null;
@@ -504,7 +510,9 @@ export async function fetchPublicStations(
       state: row.state || 'Haryana',
       district: row.district,
       cityOrHub: row.city_or_hub,
-      addressLine: row.address_line,
+      addressLine: formatDeduplicatedAddress(row.display_address || row.address_line, row.district, row.state, row.pincode),
+      registeredAddress: row.address_line,
+      mapsEmbedUrl: mapEmbed(row.maps_embed_url),
       pincode: row.pincode || '',
       latitude: lat,
       longitude: lng,
@@ -532,8 +540,8 @@ export async function fetchPublicStations(
       busExactTotalInr: projectedPricing.busExactTotalInr,
       pricingSummary,
       feeRefundPolicy,
-      carPlatformFeeInr: Number(row.default_car_platform_fee_inr ?? 0),
-      truckPlatformFeeInr: Number(row.default_truck_flat_platform_fee_inr ?? 0),
+      carPlatformFeeInr: row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_car_platform_fee_inr ?? 0),
+      truckPlatformFeeInr: row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_truck_flat_platform_fee_inr ?? 0),
       isSponsored: Number(row.is_sponsored ?? 0) === 1,
       isOwnedByHsr: Number(row.is_owned_by_hsr ?? 0) === 1,
       onboardingStatus: row.onboarding_status,
@@ -591,6 +599,8 @@ export async function fetchPublicStations(
   });
 
   items.sort((a, b) => {
+    const rank = stationRank(a.district) - stationRank(b.district);
+    if (rank) return rank;
     if (a.canBookOnline !== b.canBookOnline) return Number(b.canBookOnline) - Number(a.canBookOnline);
     if (a.isSponsored !== b.isSponsored) return Number(b.isSponsored) - Number(a.isSponsored);
     if (a.pesoValid !== b.pesoValid) return Number(b.pesoValid) - Number(a.pesoValid);
