@@ -5,8 +5,10 @@ import { getDb, getBusinessSettings } from '../lib/db';
 import { fetchVehicleCategories } from '../lib/booking-engine';
 import { getSeoMeta } from '../lib/content';
 import { resolveRequestLocale } from '../lib/i18n';
+import { getRuntimeEnv } from '../lib/runtime-env';
 
 const locale = resolveRequestLocale(Astro.url, Astro.cookies);
+const turnstileSiteKey = getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY?.trim() || '';
 const db = getDb(Astro);
 const [settings, seo, categories] = await Promise.all([
   getBusinessSettings(db),
@@ -44,7 +46,7 @@ const businessName = locale === 'hi' ? settings.business_name_hi : settings.busi
             : 'Reserve your dedicated appointment slot at a verified PESO testing centre with 2 to 3 hours express turnaround.'}
         </p>
       </div>
-      <InlineBooking client:load locale={locale} stationPhone={settings.contact_phone} stationCity={cityName} initialFlatAdvancePaise={minAdvancePaise} />
+      <InlineBooking client:load locale={locale} stationPhone={settings.contact_phone} stationCity={cityName} initialFlatAdvancePaise={minAdvancePaise} turnstileSiteKey={turnstileSiteKey} />
     </div>
   </section>
 </BaseLayout>

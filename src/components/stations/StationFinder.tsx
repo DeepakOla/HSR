@@ -29,6 +29,7 @@ import {
 } from '../../lib/stations-shared';
 import type { PublicStationItem } from '../../lib/stations-public';
 import BookingBottomSheet from './BookingBottomSheet';
+import TurnstileWidget from '../common/TurnstileWidget';
 import './StationFinder.css';
 
 export type StationVehicleFilter = 'ALL' | 'CAR' | 'TRUCK' | 'BOOKABLE';
@@ -51,6 +52,7 @@ interface Props {
   enableServerPagination?: boolean;
   enableInPageBooking?: boolean;
   tileConfig?: StationTileConfig;
+  turnstileSiteKey?: string | null;
 }
 
 const SERVER_PAGE_SIZE = 30;
@@ -312,6 +314,7 @@ export default function StationFinder({
   enableServerPagination = false,
   enableInPageBooking = false,
   tileConfig: initialTileConfig = DEFAULT_TILE_CONFIG,
+  turnstileSiteKey,
 }: Props) {
   const hi = locale === 'hi';
   const [tileConfig, setTileConfig] = useState<StationTileConfig>(initialTileConfig);
@@ -339,11 +342,17 @@ export default function StationFinder({
   const [assistSubmitting, setAssistSubmitting] = useState<boolean>(false);
   const [assistConsentById, setAssistConsentById] = useState<Record<string, boolean>>({});
   const [assistFeedback, setAssistFeedback] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [assistTurnstileToken, setAssistTurnstileToken] = useState<string | null>(null);
+  const [assistTurnstileActive, setAssistTurnstileActive] = useState<boolean>(false);
+  const [assistTurnstileReset, setAssistTurnstileReset] = useState<number>(0);
   const [priceReportOpenId, setPriceReportOpenId] = useState<string | null>(null);
   const [priceReportVehicle, setPriceReportVehicle] = useState<string>('CAR');
   const [priceReportPrice, setPriceReportPrice] = useState<string>('');
   const [priceReportNote, setPriceReportNote] = useState<string>('');
   const [priceReportFeedback, setPriceReportFeedback] = useState<Record<string, string>>({});
+  const [priceTurnstileToken, setPriceTurnstileToken] = useState<string | null>(null);
+  const [priceTurnstileActive, setPriceTurnstileActive] = useState<boolean>(false);
+  const [priceTurnstileReset, setPriceTurnstileReset] = useState<number>(0);
   const [priceSort, setPriceSort] = useState<'recommended' | 'low' | 'high' | 'bookable'>('recommended');
   const [bookableOnly, setBookableOnly] = useState<boolean>(false);
 
@@ -721,6 +730,15 @@ export default function StationFinder({
       }));
       return;
     }
+    if (priceTurnstileActive && !priceTurnstileToken) {
+      setPriceReportFeedback((prev) => ({
+        ...prev,
+        [st.id]: hi
+          ? 'कृपया सबमिट करने से पहले मानव सत्यापन (Turnstile) पूरा करें।'
+          : 'Please complete the human verification check before submitting.',
+      }));
+      return;
+    }
     try {
       const res = await fetch('/api/public/station-price-report/', {
         method: 'POST',
@@ -731,6 +749,7 @@ export default function StationFinder({
           reportedPriceInr: priceNum,
           includesPlateCert: true,
           reporterNote: priceReportNote,
+          ...(priceTurnstileToken ? { turnstileToken: priceTurnstileToken } : {}),
         }),
       });
       const json = await res.json();
@@ -742,7 +761,9 @@ export default function StationFinder({
       setPriceReportPrice('');
       setPriceReportNote('');
       setPriceReportOpenId(null);
+      setPriceTurnstileReset((n) => n + 1);
     } catch (err) {
+      setPriceTurnstileReset((n) => n + 1);
       setPriceReportFeedback((prev) => ({
         ...prev,
         [st.id]: err instanceof Error ? err.message : 'Price report could not be submitted',
@@ -764,6 +785,18 @@ export default function StationFinder({
       }));
       return;
     }
+    if (assistTurnstileActive && !assistTurnstileToken) {
+      setAssistFeedback((prev) => ({
+        ...prev,
+        [st.id]: {
+          ok: false,
+          text: hi
+            ? 'कृपया आगे बढ़ने से पहले मानव सत्यापन (Turnstile) पूरा करें।'
+            : 'Please complete the human verification check before submitting.',
+        },
+      }));
+      return;
+    }
     setAssistSubmitting(true);
     try {
       const areaTown = `${st.name} (${st.cityOrHub}, ${st.district})`;
@@ -779,9 +812,11 @@ export default function StationFinder({
           whatsappMobile: assistPhone.trim(),
           consentGiven: true,
           locale: hi ? 'hi' : 'en',
+          ...(assistTurnstileToken ? { turnstileToken: assistTurnstileToken } : {}),
         }),
       });
       const json = (await res.json()) as any;
+      setAssistTurnstileReset((n) => n + 1);
       if (!res.ok) {
         setAssistFeedback((prev) => ({
           ...prev,
@@ -1173,6 +1208,15 @@ export default function StationFinder({
               value={priceReportNote}
               onChange={(e) => setPriceReportNote(e.target.value)}
             />
+            <div style={{ gridColumn: '1 / -1' }}>
+              <TurnstileWidget
+                siteKey={turnstileSiteKey}
+                action="price_report"
+                onTokenChange={setPriceTurnstileToken}
+                onActiveChange={setPriceTurnstileActive}
+                resetSignal={priceTurnstileReset}
+              />
+            </div>
             <button type="submit" className="hsr-btn-dark">
               {hi ? 'रिपोर्ट भेजें' : 'Submit Report'}
             </button>
@@ -1218,6 +1262,15 @@ export default function StationFinder({
                   : 'I consent to HSR CNG Network using my mobile only to call/WhatsApp back with station availability (withdraw/erase via contact@hsrcng.app).'}
               </span>
             </label>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <TurnstileWidget
+                siteKey={turnstileSiteKey}
+                action="station_demand"
+                onTokenChange={setAssistTurnstileToken}
+                onActiveChange={setAssistTurnstileActive}
+                resetSignal={assistTurnstileReset}
+              />
+            </div>
             <button type="submit" disabled={assistSubmitting} className="hsr-btn-dark">
               {assistSubmitting ? '...' : hi ? 'सहायता भेजें' : 'Send'}
             </button>

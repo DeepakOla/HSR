@@ -407,6 +407,10 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
       )
       .get(weekday) as { id: number };
     const cat1 = db.prepare('SELECT id FROM vehicle_categories WHERE cylinder_count = 1 AND is_active = 1 LIMIT 1').get() as { id: number };
+    db.prepare(
+      `INSERT OR REPLACE INTO due_date_assistance_requests (id, vehicle_registration, display_reg_no, mobile, voucher_code, voucher_discount_paise, status)
+       VALUES ('vch_e2e_1', 'HR99HL1002', 'HR-99-HL-1002', '9811334456', 'HSR200-E2E1', 20000, 'PENDING_ASSISTANCE')`
+    ).run();
     db.close();
 
     const holdRes = await page.request.post(`${BASE_URL}/api/booking/create-hold/`, {

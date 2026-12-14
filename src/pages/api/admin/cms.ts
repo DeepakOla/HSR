@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireRole } from '../../../lib/auth';
 import { getDb } from '../../../lib/db';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
+import { validateOrigin } from '../../../lib/security';
 import { errorResponse, jsonResponse } from '../../../lib/utils';
 
 const cmsPostSchema = z.object({
@@ -40,6 +41,9 @@ export const GET: APIRoute = async ({ request, locals }) => {
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
+  const originErr = validateOrigin(request);
+  if (originErr) return originErr;
+
   const auth = await requireRole(request, getRuntimeEnv(locals), ['OWNER']);
   if (!auth.ok) return auth.response;
 

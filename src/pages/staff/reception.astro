@@ -1,6 +1,15 @@
 ---
+import { requireRole } from '../../lib/auth';
+import { getRuntimeEnv } from '../../lib/runtime-env';
 import StaffLayout from '../../layouts/StaffLayout.astro';
 import ReceptionDashboard from '../../components/admin/ReceptionDashboard';
+
+const env = getRuntimeEnv(Astro.locals);
+const auth = await requireRole(Astro.request, env, ['OWNER', 'RECEPTIONIST']);
+if (!auth.ok) return auth.response;
+if (auth.staff.accountScope === 'PARTNER') {
+  return new Response('Forbidden: HSR internal staff access only', { status: 403 });
+}
 ---
 
 <StaffLayout title="Reception Desk & Queue | HSR Operations" activeTab="reception">

@@ -372,7 +372,7 @@ const userInitials = isOwnerPreview
               <div class="user-name">{customerName}</div>
               <div class="user-role">{isOwnerPreview ? 'Owner View' : 'Customer'}</div>
             </div>
-            <a href="/api/auth/logout/" style="margin-left: 0.5rem; color: #94a3b8; text-decoration: none; font-size: 0.75rem;" title="Sign out">✕</a>
+            <button type="button" onclick="hsrCustomerSignOut()" style="margin-left: 0.5rem; background: none; border: none; cursor: pointer; color: #94a3b8; font-size: 0.75rem;" title="Sign out" aria-label="Sign out">✕</button>
           </div>
           <a href="/stations/" class="btn-primary-action">
             <span>+</span> Book a test
@@ -409,5 +409,13 @@ const userInitials = isOwnerPreview
         </a>
       </nav>
     </div>
+    <script is:inline>
+      function hsrCustomerSignOut() {
+        fetch('/api/auth/logout/', { method: 'POST', headers: { 'content-type': 'application/json' } })
+          .finally(function () {
+            window.location.assign('/login/');
+          });
+      }
+    </script>
   </body>
 </html>

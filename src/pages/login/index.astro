@@ -453,6 +453,15 @@ const pageDescription = hi
             {hi ? '6-अंकों का OTP भेजें' : 'Send 6-Digit OTP'}
           </button>
 
+          <div id="magic-link-box" style="display: none; margin-top: 0.75rem; padding: 1rem; border: 1px solid #fed7aa; background: #fff7ed; border-radius: 10px;">
+            <p style="margin: 0 0 0.75rem; font-size: 0.88rem; color: #0a1128; font-weight: 600;">
+              {hi ? 'ईमेल साइन-इन लिंक सत्यापित करने के लिए नीचे क्लिक करें।' : 'Email sign-in link ready. Click below to verify and open your workspace.'}
+            </p>
+            <button type="button" id="magic-link-confirm-btn" class="btn-login-primary">
+              {hi ? 'साइन इन पूरा करें' : 'Complete Email Sign-In'}
+            </button>
+          </div>
+
           <div id="customer-alert" class="alert-box alert-error" style="display: none;"></div>
         </form>
       </div>
@@ -590,6 +599,51 @@ const pageDescription = hi
     const customerAlert = document.getElementById('customer-alert')!;
     const resendBtn = document.getElementById('resend-otp-btn') as HTMLButtonElement;
     const timerLabel = document.getElementById('otp-timer-label')!;
+    const magicLinkBox = document.getElementById('magic-link-box') as HTMLElement | null;
+    const magicLinkConfirmBtn = document.getElementById('magic-link-confirm-btn') as HTMLButtonElement | null;
+
+    const initialSearch = new URLSearchParams(window.location.search);
+    const urlMagicToken = (initialSearch.get('token') || '').trim();
+    const urlChallengeId = (initialSearch.get('challengeId') || '').trim();
+    if (urlMagicToken && magicLinkBox && magicLinkConfirmBtn) {
+      setTab('customer');
+      phoneGroup.style.display = 'none';
+      otpGroup.style.display = 'none';
+      customerBtn.style.display = 'none';
+      magicLinkBox.style.display = 'block';
+
+      magicLinkConfirmBtn.addEventListener('click', async () => {
+        customerAlert.style.display = 'none';
+        magicLinkConfirmBtn.disabled = true;
+        magicLinkConfirmBtn.textContent = 'Verifying Sign-In Link...';
+        try {
+          const res = await fetch('/api/auth/customer/verify-challenge/', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              ...(urlChallengeId ? { challengeId: urlChallengeId } : {}),
+              codeOrToken: urlMagicToken,
+            }),
+          });
+          const raw: any = await res.json();
+          const data: any = raw?.data ?? raw;
+          if (!res.ok || !data?.authenticated) {
+            throw new Error(raw?.error?.message || data?.error?.message || 'Sign-in link expired or invalid.');
+          }
+          customerAlert.className = 'alert-box alert-success';
+          customerAlert.textContent = 'Signed in! Redirecting...';
+          customerAlert.style.display = 'block';
+          const apiRedirect = sanitizeInternalRedirect(data?.session?.redirectUrl || data?.redirectUrl || raw?.redirectUrl);
+          window.location.assign(safeRedirect || apiRedirect || '/user/');
+        } catch (err: any) {
+          customerAlert.className = 'alert-box alert-error';
+          customerAlert.textContent = err?.message || 'Sign-in link verification failed.';
+          customerAlert.style.display = 'block';
+          magicLinkConfirmBtn.disabled = false;
+          magicLinkConfirmBtn.textContent = 'Complete Email Sign-In';
+        }
+      });
+    }
 
     function startResendTimer() {
       if (resendInterval) window.clearInterval(resendInterval);

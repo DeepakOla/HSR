@@ -1,6 +1,8 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { getDb, getBusinessSettings } from '../../../lib/db';
+import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
+import { validateOrigin } from '../../../lib/security';
 import { errorResponse, jsonResponse } from '../../../lib/utils';
 import { generateDirectWaMeLink } from '../../../lib/zero-cost-messaging';
 
@@ -12,7 +14,21 @@ const calcSchema = z.object({
   corridor: z.string().trim().max(100).default('Gurugram-Rewari'),
 });
 
+function generateVoucherSuffix(): string {
+  const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+}
+
 export const POST: APIRoute = async ({ request, locals }) => {
+  const originErr = validateOrigin(request);
+  if (originErr) return originErr;
+
+  if (!checkRateLimit(limitKey(request, 'expiry-calculator'), 20, 60_000)) {
+    return errorResponse('Too many calculation requests. Please wait a minute and try again.', 429, 'RATE_LIMITED');
+  }
+
   const body = await request.json().catch(() => null);
   const parsed = calcSchema.safeParse(body);
   if (!parsed.success) {
@@ -39,7 +55,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const calculatedExpiryDateStr = expiryDate.toISOString().slice(0, 10);
 
   // Generate unique 8-character voucher code e.g. HSR200-7B3A
-  const voucherSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
+  const voucherSuffix = generateVoucherSuffix();
   const voucherCode = `HSR200-${voucherSuffix}`;
 
   const leadId = crypto.randomUUID().replace(/-/g, '');

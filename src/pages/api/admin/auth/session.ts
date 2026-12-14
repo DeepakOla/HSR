@@ -69,11 +69,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
     staff_role?: string | null;
     password_hash?: string | null;
     locked_until?: string | null;
+    token_version?: number | null;
   } | null = null;
 
   try {
     staffUser = await db
-      .prepare('SELECT id, email, role, staff_role, password_hash, locked_until FROM staff_users WHERE lower(email) = ? AND is_active = 1')
+      .prepare('SELECT id, email, role, staff_role, password_hash, locked_until, COALESCE(token_version, 1) AS token_version FROM staff_users WHERE lower(email) = ? AND is_active = 1')
       .bind(email)
       .first();
   } catch (err) {
@@ -115,7 +116,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return errorResponse('Unable to reset account lockout state', 500, 'LOCKOUT_RESET_ERROR');
   }
 
-  const token = await createStaffSessionToken(staffUser.email, staffUser.role, env);
+  const token = await createStaffSessionToken(
+    staffUser.email,
+    staffUser.role,
+    env,
+    Number(staffUser.token_version ?? 1)
+  );
   const secureFlag = isHttpsRequest(request) ? '; Secure' : '';
   const cookie = `${SESSION_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${secureFlag}`;
 

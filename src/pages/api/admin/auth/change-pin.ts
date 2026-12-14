@@ -4,6 +4,7 @@ import { getStaffContext, hashStaffPassword, validateStaffCredentialPolicy, veri
 import { getDb } from '../../../../lib/db';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
 import { validateOrigin } from '../../../../lib/security';
+import { checkRateLimit, limitKey } from '../../../../lib/rate-limit';
 import { errorResponse, jsonResponse } from '../../../../lib/utils';
 
 export const prerender = false;
@@ -16,6 +17,10 @@ const changePinSchema = z.object({
 export const POST: APIRoute = async ({ request, locals }) => {
   const originErr = validateOrigin(request);
   if (originErr) return originErr;
+
+  if (!checkRateLimit(limitKey(request, 'staff-change-pin'), 10, 60_000)) {
+    return errorResponse('Too many PIN update attempts. Please try again shortly.', 429, 'RATE_LIMITED');
+  }
 
   const env = getRuntimeEnv(locals);
   const staff = await getStaffContext(request, env);
@@ -50,11 +55,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return errorResponse('Staff account not found', 404, 'NOT_FOUND');
   }
 
-  if (row.password_hash && row.password_hash.trim().length > 0) {
-    const valid = await verifyStaffPassword(parsed.data.currentPin, row.password_hash);
-    if (!valid) {
-      return errorResponse('Current PIN / password is incorrect', 401, 'INVALID_CURRENT_PIN');
-    }
+  if (!row.password_hash || row.password_hash.trim().length === 0) {
+    return errorResponse(
+      'Security PIN/password is not initialized on this account. Ask an owner to reset it.',
+      401,
+      'INVALID_CURRENT_PIN'
+    );
+  }
+
+  const valid = await verifyStaffPassword(parsed.data.currentPin, row.password_hash);
+  if (!valid) {
+    return errorResponse('Current PIN / password is incorrect', 401, 'INVALID_CURRENT_PIN');
   }
 
   const nextHash = await hashStaffPassword(parsed.data.newPin);

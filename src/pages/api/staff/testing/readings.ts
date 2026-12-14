@@ -4,6 +4,7 @@ import { calculateNextRetestDate, todayInIndia } from '../../../../lib/expiry';
 import { evaluatePesoTestOutcome } from '../../../../types/hsr-contracts';
 import { jsonResponse, errorResponse } from '../../../../lib/utils';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
+import { checkRateLimit, limitKey } from '../../../../lib/rate-limit';
 import { validateOrigin } from '../../../../lib/security';
 import type { SubmitCylinderTestReadingRequest } from '../../../../types/hsr-contracts';
 
@@ -54,6 +55,10 @@ function decodeBase64Bytes(b64: string): Uint8Array | null {
 export const POST: APIRoute = async ({ request, locals }) => {
   const originErr = validateOrigin(request);
   if (originErr) return originErr;
+
+  if (!checkRateLimit(limitKey(request, 'staff-testing-readings'), 60, 60_000)) {
+    return errorResponse('Too many test reading submissions. Please try again shortly.', 429, 'RATE_LIMITED');
+  }
 
   const env = getRuntimeEnv(locals);
   if (!env?.DB) return errorResponse('DB unavailable', 500, 'DB_UNAVAILABLE');

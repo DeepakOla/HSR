@@ -385,6 +385,7 @@ const recentVisits = await queryAll<any>(
 
   <script>
     import * as XLSX from 'xlsx';
+    import { csvCell } from '../../lib/csv';
 
     const uploadForm = document.getElementById('excel-upload-form') as HTMLFormElement | null;
     const uploadStatus = document.getElementById('upload-status') as HTMLElement | null;
@@ -591,17 +592,18 @@ const recentVisits = await queryAll<any>(
     document.getElementById('btn-export-csv')?.addEventListener('click', () => {
       const rows = Array.from(document.querySelectorAll('#leads-tbody tr')).filter((tr) => !(tr as HTMLElement).hidden);
       const headers = ['Lead_ID', 'Cluster', 'Company', 'Phone', 'Total_CNG', 'Next_Due'];
-      const escCsv = (s: string) => `"${s.replace(/"/g, '""')}"`;
       const csvLines = [headers.join(',')];
       rows.forEach((tr) => {
-        const tds = Array.from(tr.querySelectorAll('td')).slice(0, 6).map((td) => escCsv(td.textContent?.trim() || ''));
+        const tds = Array.from(tr.querySelectorAll('td')).slice(0, 6).map((td) => csvCell(td.textContent?.trim() || ''));
         if (tds.length) csvLines.push(tds.join(','));
       });
       const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = blobUrl;
       a.download = `hsr-fleet-leads-${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
     });
 
     const modeInput = document.getElementById('fv-mode') as HTMLInputElement | null;

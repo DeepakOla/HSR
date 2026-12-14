@@ -152,6 +152,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
              can_access_all_stations = 0,
              can_verify_payments = 1,
              is_active = 1,
+             token_version = COALESCE(token_version, 1) + 1,
              updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
          WHERE id = ?`
       )
@@ -190,7 +191,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
     .bind(station.id, cleanEmail)
     .run();
 
-  const sessionToken = await createStaffSessionToken(cleanEmail, 'RECEPTIONIST', env);
+  const staffRow = await db
+    .prepare('SELECT COALESCE(token_version, 1) AS token_version FROM staff_users WHERE lower(email) = ? LIMIT 1')
+    .bind(cleanEmail)
+    .first<{ token_version: number }>();
+
+  const sessionToken = await createStaffSessionToken(
+    cleanEmail,
+    'RECEPTIONIST',
+    env,
+    Number(staffRow?.token_version ?? 1)
+  );
   const secureFlag = isHttpsRequest(request) ? '; Secure' : '';
   const cookie = `${SESSION_COOKIE_NAME}=${sessionToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${secureFlag}`;
 
