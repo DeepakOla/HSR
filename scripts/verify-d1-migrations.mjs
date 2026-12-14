@@ -40,7 +40,7 @@ function assertInvariants(label, persistDir) {
     persistDir,
     '--json',
     '--command',
-    "PRAGMA foreign_key_check; SELECT id, onboarding_status, booking_consent FROM stations WHERE id = 'hsr-primary'; SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name; SELECT contact_email, grievance_officer_email FROM business_settings WHERE id = 1; SELECT grievance_officer_email FROM platform_settings WHERE id = 1; SELECT COUNT(*) AS legacy_cnt FROM localized_content WHERE body LIKE '%contact@hsrgreenenergy.com%'; SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name;",
+    "PRAGMA foreign_key_check; SELECT id, onboarding_status, booking_consent FROM stations WHERE id = 'hsr-primary'; SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name; SELECT contact_email, grievance_officer_email FROM business_settings WHERE id = 1; SELECT grievance_officer_email FROM platform_settings WHERE id = 1; SELECT COUNT(*) AS legacy_cnt FROM localized_content WHERE body LIKE '%contact@hsrgreenenergy.com%'; SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name; SELECT name FROM pragma_table_info('staff_users') WHERE name = 'token_version';",
   ]);
   const parsed = JSON.parse(raw);
   const fkRows = parsed[0]?.results ?? [];
@@ -65,6 +65,10 @@ function assertInvariants(label, persistDir) {
     if (!tables.has(tbl)) {
       throw new Error(`[${label}] Missing required Phase B1 table: ${tbl}`);
     }
+  }
+  const hasTokenVersion = (parsed[7]?.results ?? []).length === 1;
+  if (!hasTokenVersion) {
+    throw new Error(`[${label}] Missing staff_users.token_version column from 0032 migration`);
   }
 
   const bizEmail = parsed[3]?.results?.[0];
@@ -99,8 +103,8 @@ function assertInvariants(label, persistDir) {
 
 const cleanPersist = path.join(ROOT, '.wrangler', 'tmp-d1-clean');
 const upgradePersist = path.join(ROOT, '.wrangler', 'tmp-d1-upgrade');
-const baselineMigDir = path.join(ROOT, '.wrangler', 'tmp-migrations-0030');
-const baselineConfigPath = path.join(ROOT, '.wrangler', 'tmp-wrangler-0030.jsonc');
+const baselineMigDir = path.join(ROOT, '.wrangler', 'tmp-migrations-0031');
+const baselineConfigPath = path.join(ROOT, '.wrangler', 'tmp-wrangler-0031.jsonc');
 
 function cleanupTemps() {
   for (const p of [cleanPersist, upgradePersist, baselineMigDir, baselineConfigPath]) {
@@ -110,20 +114,20 @@ function cleanupTemps() {
 
 cleanupTemps();
 try {
-  // 1) Clean migration check: 0001 -> latest (0031)
+  // 1) Clean migration check: 0001 -> 0032
   fs.mkdirSync(cleanPersist, { recursive: true });
   runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', cleanPersist]);
-  assertInvariants('clean-0001-to-latest', cleanPersist);
+  assertInvariants('clean-0001-to-0032', cleanPersist);
 
-  // 2) Upgrade migration check: 0001..0030 -> latest (0031)
+  // 2) Upgrade migration check: 0001..0031 -> 0032
   fs.mkdirSync(upgradePersist, { recursive: true });
   fs.mkdirSync(baselineMigDir, { recursive: true });
   const migFiles = fs
     .readdirSync(path.join(ROOT, 'migrations'))
-    .filter((f) => /^\d{4}_.*\.sql$/.test(f) && f.slice(0, 4) <= '0030')
+    .filter((f) => /^\d{4}_.*\.sql$/.test(f) && f.slice(0, 4) <= '0031')
     .sort();
   if (migFiles.length === 0) {
-    throw new Error('Expected baseline migrations 0001..0030 in migrations/');
+    throw new Error('Expected baseline migrations 0001..0031 in migrations/');
   }
   for (const file of migFiles) {
     fs.copyFileSync(path.join(ROOT, 'migrations', file), path.join(baselineMigDir, file));
@@ -137,7 +141,7 @@ try {
 
   runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', upgradePersist, '--config', baselineConfigPath]);
   runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', upgradePersist]);
-  assertInvariants('upgrade-0030-to-latest', upgradePersist);
+  assertInvariants('upgrade-0031-to-0032', upgradePersist);
 } finally {
   cleanupTemps();
 }
