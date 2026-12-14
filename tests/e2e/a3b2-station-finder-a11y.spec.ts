@@ -95,10 +95,13 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
     await page.goto('/stations/', { waitUntil: 'networkidle' });
     await expect(page.locator('.hsr-finder-wrap[data-hydrated="true"]')).toBeVisible({ timeout: 15_000 });
 
-    const firstCard = page.locator('.hsr-station-card').first();
-    // Directory stations without own WA number label fallback clearly as WhatsApp HSR Desk; own phone shows Call Station
-    await expect(firstCard.locator('.hsr-card-row3')).toContainText('WhatsApp HSR Desk');
-    const row3Buttons = firstCard.locator('.hsr-card-row3 a, .hsr-card-row3 button');
+    // Mobile shows only four cards initially. Sugam is listed without a direct phone or WhatsApp.
+    await page.getByPlaceholder('Station name, town, or Form GCT...').fill('Sugam');
+    const deskCard = page.locator('.hsr-station-card[data-station-id="sugam-technical-services-llp-rewari-pataudi"]');
+    await expect(deskCard).toBeVisible();
+    await expect(deskCard.locator('.hsr-btn-book, a[href^="tel:"]')).toHaveCount(0);
+    await expect(deskCard.locator('.hsr-card-row3')).toContainText('WhatsApp HSR Desk');
+    const row3Buttons = deskCard.locator('.hsr-card-row3 a, .hsr-card-row3 button');
     const btnCount = await row3Buttons.count();
     expect(btnCount).toBeGreaterThanOrEqual(2);
     for (let i = 0; i < btnCount; i++) {
@@ -107,18 +110,19 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
       expect(box!.height, `Mobile action button #${i} height below 44px`).toBeGreaterThanOrEqual(44);
     }
 
-    const firstTrigger = firstCard.locator('.hsr-station-trigger');
-    await firstTrigger.click();
-    await expect(firstTrigger).toHaveAttribute('aria-expanded', 'true');
-    await expect(firstCard.locator('.hsr-station-panel')).toBeVisible();
+    const deskTrigger = deskCard.locator('.hsr-station-trigger');
+    await deskTrigger.click();
+    await expect(deskTrigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(deskCard.locator('.hsr-station-panel')).toBeVisible();
     await expect(page.locator('#hsr-station-detail-drawer')).toHaveCount(0);
 
     // Ask HSR Desk callback form enforces unchecked DPDP consent checkbox before submission
-    const askBtn = firstCard.locator('.hsr-station-panel button', { hasText: 'Ask HSR Desk' });
+    const askBtn = deskCard.locator('.hsr-station-panel button', { hasText: 'Ask HSR Desk' });
+    await expect(askBtn).toBeVisible();
     await askBtn.click();
-    const consentBox = firstCard.locator('.hsr-station-panel .hsr-dpdp-consent input[type="checkbox"]');
+    const consentBox = deskCard.locator('.hsr-station-panel .hsr-dpdp-consent input[type="checkbox"]');
     await expect(consentBox).not.toBeChecked();
-    await expect(firstCard.locator('.hsr-station-panel .hsr-dpdp-consent')).toContainText('contact@hsrcng.app');
+    await expect(deskCard.locator('.hsr-station-panel .hsr-dpdp-consent')).toContainText('contact@hsrcng.app');
     guard.assertClean();
   });
 
