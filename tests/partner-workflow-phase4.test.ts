@@ -130,12 +130,13 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
           supports_cars, supports_heavy_trucks_buses,
           car_station_tariff_inr, truck_station_tariff_per_cyl_inr,
           default_car_platform_fee_inr, default_truck_flat_platform_fee_inr,
+          price_visibility,
           onboarding_status, booking_consent, peso_verified
         ) VALUES
           ('stn-alpha', 'Alpha Hydrotest', 'Alpha Energy Pvt Ltd', 'A/G/NC/HN/GCT/901', '2028-12-31',
-           'Haryana', 'Rewari', 'Dharuhera', 'NH-48 Sector 4', 1, 1, 1800, 900, 199, 499, 'PARTNER_ACTIVE', 'BOOKING_ENABLED', 1),
+           'Haryana', 'Rewari', 'Dharuhera', 'NH-48 Sector 4', 1, 1, 1800, 900, 199, 499, 'CONFIRMED', 'PARTNER_ACTIVE', 'BOOKING_ENABLED', 1),
           ('stn-beta', 'Beta Hydrotest', 'Beta Fuels Pvt Ltd', 'A/G/NC/HN/GCT/902', '2028-12-31',
-           'Haryana', 'Gurugram', 'Manesar', 'IMT Chowk', 1, 0, 1700, NULL, 199, 499, 'PARTNER_ACTIVE', 'BOOKING_ENABLED', 1)`
+           'Haryana', 'Gurugram', 'Manesar', 'IMT Chowk', 1, 0, 1700, NULL, 199, 499, 'CONFIRMED', 'PARTNER_ACTIVE', 'BOOKING_ENABLED', 1)`
       )
       .run();
 

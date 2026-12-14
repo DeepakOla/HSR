@@ -15,8 +15,8 @@ if (env?.DB && session) {
               COALESCE(v.vehicle_category, 'CAR') as vehicleCategory,
               v.make_model as makeModel,
               COALESCE(v.default_cylinder_count, 1) as cylinderCount,
-              v.last_test_date as lastTestDate,
-              v.next_test_due_date as nextTestDueDate
+              CASE WHEN pva.access_role = 'OWNER' AND COALESCE(pva.can_view_history, 1) = 1 THEN v.last_test_date ELSE NULL END as lastTestDate,
+              CASE WHEN pva.access_role = 'OWNER' AND COALESCE(pva.can_view_history, 1) = 1 THEN v.next_test_due_date ELSE NULL END as nextTestDueDate
        FROM vehicles v
        JOIN party_vehicle_access pva ON pva.vehicle_id = CAST(v.id AS TEXT)
        WHERE pva.party_id = ? AND COALESCE(v.is_active, 1) = 1

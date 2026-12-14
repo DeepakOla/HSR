@@ -1,57 +1,43 @@
 import type { APIRoute } from 'astro';
-import { getDb } from '../lib/db';
+import { getCollection } from 'astro:content';
 
-export const GET: APIRoute = async ({ locals }) => {
-  const db = getDb({ locals } as any);
-  let posts: any[] = [];
+function cleanBlogUrl(id: string, locale: string, siteOrigin: URL): string {
+  const isHi = locale === 'hi';
+  const slug = id.replace(/^(en|hi)\//, '').replace(/\.(md|mdx)$/, '');
+  return new URL(isHi ? `/hi/blog/${slug}/` : `/blog/${slug}/`, siteOrigin).toString();
+}
 
-  try {
-    const res = await db.prepare(
-      'SELECT slug, title_en, summary_en, published_at FROM cms_posts WHERE is_published = 1 ORDER BY published_at DESC LIMIT 25'
-    ).all();
-    posts = res.results || [];
-  } catch {
-    // Graceful fallback
-  }
+export const GET: APIRoute = async ({ site }) => {
+  const siteOrigin = site ?? new URL('https://hsrcng.app');
+  const allPosts = await getCollection('blog', ({ data }) => !data.draft);
+  allPosts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
 
-  if (posts.length === 0) {
-    posts = [
-      {
-        slug: 'cng-cylinder-hydro-testing-safety-guide',
-        title_en: 'Rule 35 Hydro Testing Safety Guide for Motorists',
-        summary_en: 'Statutory guidelines and safety inspection standards for automotive CNG cylinders under Gas Cylinders Rules (2016).',
-        published_at: new Date().toUTCString(),
-      },
-      {
-        slug: '300-bar-water-jacket-stretch-test',
-        title_en: 'How the 300 Bar Water Jacket Test Measures Cylinder Safety',
-        summary_en: 'Understanding permanent expansion and hydrostatic volumetric stretch testing in certified water jacket rigs.',
-        published_at: new Date().toUTCString(),
-      },
-    ];
-  }
-
-  const itemsXml = posts
-    .map(
-      (p) => `
+  const itemsXml = allPosts
+    .map((post) => {
+      const postUrl = cleanBlogUrl(post.id, post.data.locale, siteOrigin);
+      const pubDate = (post.data.updatedDate ?? post.data.pubDate).toUTCString();
+      return `
     <item>
-      <title><![CDATA[${p.title_en}]]></title>
-      <link>https://hsrcng.app/blog/${p.slug}/</link>
-      <guid>https://hsrcng.app/blog/${p.slug}/</guid>
-      <description><![CDATA[${p.summary_en || ''}]]></description>
-      <pubDate>${new Date(p.published_at).toUTCString()}</pubDate>
-    </item>`
-    )
+      <title><![CDATA[${post.data.title}]]></title>
+      <link>${postUrl}</link>
+      <guid>${postUrl}</guid>
+      <description><![CDATA[${post.data.description || ''}]]></description>
+      <pubDate>${pubDate}</pubDate>
+    </item>`;
+    })
     .join('');
+
+  const channelLink = new URL('/', siteOrigin).toString();
+  const selfLink = new URL('/rss.xml', siteOrigin).toString();
 
   const rss = `<?xml version="1.0" encoding="UTF-8" ?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
-    <title>HSR Green Energy — CNG Hydro Testing Updates</title>
-    <link>https://hsrcng.app/</link>
-    <description>PESO Form GCT certified automotive CNG cylinder hydro testing laboratory news, safety guides, and corridor updates.</description>
+    <title>HSR — CNG Testing Network</title>
+    <link>${channelLink}</link>
+    <description>PESO Form GCT CNG cylinder hydrostatic testing rules, Delhi NCR directory coverage, and safety guides.</description>
     <language>en-in</language>
-    <atom:link href="https://hsrcng.app/rss.xml" rel="self" type="application/rss+xml" />
+    <atom:link href="${selfLink}" rel="self" type="application/rss+xml" />
     ${itemsXml}
   </channel>
 </rss>`;

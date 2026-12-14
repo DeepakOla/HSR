@@ -1,4 +1,5 @@
 import { readApiJson } from '../../lib/client-api';
+import { csvCell } from '../../lib/csv';
 import { useCallback, useEffect, useState } from 'react';
 import '../../styles/admin.css';
 
@@ -320,14 +321,19 @@ export default function OwnerSettings(){
       r.status,
       r.created_at,
     ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvLines = [
+      headers.map((h) => csvCell(h)).join(','),
+      ...rows.map((r) => r.map((cell) => csvCell(cell)).join(',')),
+    ];
+    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const blobUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', blobUrl);
     link.setAttribute('download', `hsr_retest_reminders_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
   };
 
   const saveCategories=async()=>{

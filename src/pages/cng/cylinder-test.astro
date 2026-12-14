@@ -1,118 +1,360 @@
 ---
 // File: src/pages/cng/cylinder-test.astro
-// Unified Customer-Facing CNG Cylinder Hydro Testing Landing Page
 import { getCollection } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getDb, getBusinessSettings } from '../../lib/db';
 import { fetchPublicStations } from '../../lib/stations-public';
-import SiteHeader from '../../components/SiteHeader.astro';
-import SiteFooter from '../../components/SiteFooter.astro';
-import ComplianceModal from '../../components/ComplianceModal.astro';
-import FeedbackModal from '../../components/FeedbackModal.astro';
 import RetestDueLauncher from '../../components/home/RetestDueLauncher';
 import StationFinder from '../../components/stations/StationFinder';
-import FloatingWhatsApp from '../../components/FloatingWhatsApp.astro';
 import { localeHref, resolveRequestLocale } from '../../lib/i18n';
-import '../../styles/design-tokens.css';
+import { getRuntimeEnv, isIsolatedTestMode } from '../../lib/runtime-env';
+import { buildBreadcrumbSchema, buildWebAppSchema } from '../../lib/seo';
 
 const locale = resolveRequestLocale(Astro.url, Astro.cookies);
 const hi = locale === 'hi';
+const runtimeEnv = getRuntimeEnv(Astro.locals);
+const turnstileSiteKey = runtimeEnv?.PUBLIC_TURNSTILE_SITE_KEY?.trim() || '';
+const includeTest = isIsolatedTestMode(runtimeEnv);
 const db = getDb(Astro);
 const settings = await getBusinessSettings(db);
-const stations = await fetchPublicStations(db, settings);
+const stations = await fetchPublicStations(db, settings, { includeTest });
 
-const businessName = hi ? (settings.business_name_hi || 'HSR Green Energy') : (settings.business_name_en || 'HSR Green Energy');
-const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.city : 'Rewari';
 const contactPhone = settings.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED' ? settings.contact_phone : '';
 const whatsappNumber = settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED' ? settings.whatsapp_number : '';
-const brandLogo = settings.brand_logo_url || '/images/hsr-gauge-logo.jpg';
 
 const pageTitle = hi
-  ? 'Verified CNG Cylinder Hydro Test सेंटर खोजें | हरियाणा व NCR | HSR'
-  : 'Find Verified CNG Cylinder Hydro Testing Centres | Haryana & NCR | HSR';
+  ? 'Verified CNG Cylinder Hydro Test सेंटर खोजें | Delhi NCR व Haryana | HSR'
+  : 'CNG Cylinder Hydrotesting Centres & Retest Due Checker | Delhi NCR | HSR';
 const pageDescription = hi
-  ? 'हरियाणा और NCR में PESO Form GCT Verified CNG Cylinder Hydro Test सेंटर तुलना करें। 3-साल की Due Date चेक करें और CNG Pump पर गैस बंद होने से बचें।'
-  : 'Compare PESO Form GCT authorized CNG cylinder hydrostatic testing centres across Haryana and NCR. Check 3-year retest due dates and avoid CNG pump refusals.';
-const canonicalUrl = "https://hsrcng.app/cng/cylinder-test/";
+  ? 'दिल्ली-NCR और हरियाणा में PESO Form GCT Verified CNG Cylinder Hydro Test सेंटर तुलना करें, 3-साल Due Date चेक करें और CNG पंप पर गैस बंद होने से बचें।'
+  : 'Compare PESO Form GCT authorized CNG cylinder hydrostatic testing centres across Delhi NCR and Haryana, check your 3-year retest due date, and avoid pump refusals.';
 
-// Preload blog articles
+const siteOrigin = Astro.site ?? new URL('https://hsrcng.app');
+const pageUrl = new URL('/cng/cylinder-test/', siteOrigin).toString();
+
 const allPosts = await getCollection('blog', ({ data }) => !data.draft && data.locale === locale);
 allPosts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
 const articles = allPosts.slice(0, 3);
 
-const structuredData = {
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "Organization",
-      "@id": "https://hsrcng.app/#org",
-      "name": businessName,
-      "url": "https://hsrcng.app/"
-    },
-    {
-      "@type": "Service",
-      "name": "CNG Cylinder Hydrostatic Testing Directory & Booking Network",
-      "provider": { "@id": "https://hsrcng.app/#org" },
-      "serviceType": "CNG Cylinder Hydrostatic Stretch Testing Directory",
-      "areaServed": ["Rewari", "Gurugram", "Manesar", "Dharuhera", "Bhiwadi", "Pataudi", "Haryana"]
-    },
-    {
-      "@type": "FAQPage",
-      "mainEntity": [
-        {
-          "@type": "Question",
-          "name": "Why is CNG cylinder hydro testing required every 3 years?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Under Rule 35 of the Gas Cylinders Rules (2016) and Central Motor Vehicles Rules (CMVR), all automotive CNG cylinders must undergo hydrostatic water-jacket expansion testing every 3 years to ensure structural integrity at 300 Bar pressure."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Why do CNG fuel pumps refuse to fill gas?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Fuel pump attendants are statutorily required to check the brass compliance plate riveted near the fuel filling valve. If the 3-year validity date has passed or the plate is missing/damaged, fuel filling is immediately blocked."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "What documents do I need to bring for the test?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Bring your original vehicle Registration Certificate (RC) and old compliance plate or hydro certificate if previously tested."
-          }
-        }
-      ]
-    }
-  ]
-};
+const extraSchemas = [
+  buildWebAppSchema({
+    url: pageUrl,
+    name: 'HSR CNG Cylinder 3-Year Retest Due Date Checker',
+    description:
+      'Lookup CNG cylinder hydrostatic retest status, 3-year expiry validity, and nearby PESO Form GCT testing centres in Delhi NCR.',
+  }),
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Service',
+    name: 'CNG Cylinder Hydrostatic Testing Directory & Booking Network',
+    provider: { '@id': `${siteOrigin.origin}/#org` },
+    serviceType: 'CNG Cylinder Hydrostatic Testing',
+    areaServed: ['Delhi NCR', 'Gurugram', 'IMT Manesar', 'Dharuhera', 'Rewari', 'Bhiwadi', 'Faridabad'],
+  },
+  buildBreadcrumbSchema([
+    { name: 'Home', url: new URL('/', siteOrigin).toString() },
+    { name: 'CNG Hydrotesting Guide', url: new URL('/cng/', siteOrigin).toString() },
+    { name: 'Centres & Due Checker', url: pageUrl },
+  ]),
+];
 ---
-<!DOCTYPE html>
-<html lang={locale}>
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{pageTitle}</title>
-  <meta name="description" content={pageDescription} />
-  <link rel="canonical" href={canonicalUrl} />
-  <link rel="icon" type="image/jpeg" href={brandLogo} />
 
-  <!-- Open Graph -->
-  <meta property="og:title" content={pageTitle} />
-  <meta property="og:description" content={pageDescription} />
-  <meta property="og:url" content={canonicalUrl} />
-  <meta property="og:type" content="website" />
-  <meta property="og:image" content={brandLogo} />
+<BaseLayout
+  locale={locale}
+  title={pageTitle}
+  description={pageDescription}
+  canonicalPath="/cng/cylinder-test/"
+  businessName={settings.business_name_en || 'HSR — CNG Testing Network'}
+  settings={settings}
+  isMarketplace={true}
+  stations={stations}
+  extraSchemas={extraSchemas}
+>
+  <section class="hero-section">
+    <div class="hero-container">
+      <span class="hero-kicker">
+        {hi ? 'Rule 35 CNG Hydro Test · Delhi NCR व हरियाणा' : 'Rule 35 Statutory Hydrostatic Testing · Delhi NCR & Haryana'}
+      </span>
 
-  <!-- High-Performance Web Fonts (Inter & Plus Jakarta Sans with display=swap) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+      <h1 class="hero-title">
+        <span class="hero-title-alert">{hi ? 'CNG Pump पर गैस बंद होने से बचें' : 'Avoid CNG Pump Refusals'}</span>
+        <span class="hero-title-main">{hi ? 'Verified CNG Cylinder Hydro Test सेंटर खोजें' : 'Find a Verified CNG Cylinder Testing Centre'}</span>
+      </h1>
 
-  <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
+      <p class="hero-subtitle">
+        {hi
+          ? 'हर CNG गाड़ी के लिए 3 साल में Hydro Test जरूरी है। वैलिड Brass Plate न होने पर CNG Pump गैस भरने से मना कर सकते हैं। अपनी गाड़ी, रेट और एरिया के हिसाब से Verified PESO Form GCT सेंटर चुनें।'
+          : 'Every CNG vehicle in India requires mandatory hydrostatic retesting every 3 years. Without an active compliance plate, CNG pumps reject refueling. Compare PESO Form GCT testing stations by vehicle class, confirmed tariff, and location.'}
+      </p>
+
+      <div class="hero-cta-group">
+        <a href={localeHref('/stations/', locale)} class="btn btn-primary">
+          {hi ? 'Verified सेंटर देखें' : 'Browse Verified Testing Stations'}
+        </a>
+
+        <a href="#nearby-stations" class="btn btn-secondary">
+          {hi ? 'नज़दीकी सेंटर खोजें' : 'Search Nearby Stations'}
+        </a>
+
+        <div id="retest-checker">
+          <RetestDueLauncher client:idle locale={locale} initialFlatAdvancePaise={null} />
+        </div>
+      </div>
+
+      <div>
+        <a href="#demand-section" class="hero-ranked-strip">
+          <strong>{hi ? 'पास में कोई सेंटर नहीं दिख रहा या Fleet चलाते हैं?' : 'Need a testing centre near you or managing a fleet?'}</strong>
+          <span>{hi ? 'अपना शहर बताएं या Fleet डेस्क पर WhatsApp करें' : 'Tell us your town or WhatsApp our fleet desk'}</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section class="page-section" id="nearby-stations">
+    <span class="section-eyebrow">{hi ? 'Verified PESO Form GCT डायरेक्टरी' : 'Verified PESO Form GCT Directory'}</span>
+    <h2 class="section-heading">{hi ? 'अपने पास Verified Hydro Test सेंटर खोजें' : 'Find a Verified Testing Centre Near You'}</h2>
+    <p class="section-lead">
+      {hi
+        ? 'दिल्ली-NCR, गुरुग्राम, मानेसर, धारूहेड़ा और रेवाड़ी के Verified PESO Form GCT सेंटर तुलना करें।'
+        : 'Compare verified PESO Form GCT testing facilities across Delhi NCR, Gurugram, Manesar, Dharuhera, and Rewari corridors. Distances shown are approximate estimates.'}
+    </p>
+
+    <StationFinder
+      client:visible
+      stations={stations}
+      locale={locale}
+      showSearch={true}
+      showGpsSort={true}
+      deskPhone={contactPhone}
+      deskWhatsapp={whatsappNumber}
+      emptyActionHref="#demand-section"
+      emptyActionLabel="Request Testing Centre in Your Area"
+      turnstileSiteKey={turnstileSiteKey}
+    />
+  </section>
+
+  <section class="page-section" id="demand-section" hidden={stations.length > 0}>
+    <span class="section-eyebrow">Area Demand &amp; Fleet Coordination</span>
+    <h2 class="section-heading">Need a Testing Centre in Your Area?</h2>
+    <p class="section-lead">
+      Tell us your town and vehicle type. We notify drivers on WhatsApp as soon as a verified PESO station opens in your corridor, and help transport fleets coordinate group testing.
+    </p>
+
+    <div class="demand-box-card">
+      <form id="cng-demand-form" style="display: grid; gap: 0.75rem;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem;">
+          <input type="text" id="cng-demand-area" required placeholder="Town / Area (e.g. Gurugram, Dwarka, Rewari)" class="demand-input" />
+          <select id="cng-demand-vehicle" class="demand-input">
+            <option value="CAR">Car / Taxi / Van</option>
+            <option value="TRUCK_BUS">Heavy Truck / Bus</option>
+          </select>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem;">
+          <input type="tel" id="cng-demand-wa" required placeholder="10-digit WhatsApp number" class="demand-input" />
+          <button type="submit" class="btn btn-primary">Notify Me on WhatsApp</button>
+        </div>
+        <label style="display: flex; gap: 0.45rem; align-items: flex-start; font-size: 0.8rem; color: #475569;">
+          <input type="checkbox" id="cng-demand-consent" required />
+          <span>I consent to HSR CNG Network using my mobile only to call/WhatsApp with station availability (withdraw via contact@hsrcng.app).</span>
+        </label>
+        <div id="cng-demand-turnstile" data-turnstile-site-key={turnstileSiteKey}></div>
+        <div id="cng-demand-msg" hidden style="padding: 0.6rem 0.8rem; border-radius: 8px; font-size: 0.88rem;"></div>
+      </form>
+    </div>
+  </section>
+
+  <section class="page-section" id="guide-steps">
+    <span class="section-eyebrow">{hi ? '8-स्टेप Hydro Test प्रक्रिया' : '8-Step Testing Workflow'}</span>
+    <h2 class="section-heading">{hi ? 'गाड़ी आने से Certificate मिलने तक की प्रक्रिया' : 'How Testing Works from Arrival to Certificate'}</h2>
+    <p class="section-lead">
+      {hi
+        ? 'Booking के 4 आसान स्टेप्स और स्टेशन पर Verified 4-स्टेप Hydro Test प्रक्रिया।'
+        : '4 customer booking steps followed by the certified 4-step hydrostatic testing workflow.'}
+    </p>
+
+    <div class="guide-steps-grid">
+      <div class="guide-step-card">
+        <div class="step-icon-num"><span class="step-num-badge">Step 01</span></div>
+        <h3>Compare Verified Centres</h3>
+        <p>Filter PESO Form GCT stations by area, vehicle suitability (Car, Eeco, Truck, Bus), and confirmed tariff.</p>
+      </div>
+      <div class="guide-step-card">
+        <div class="step-icon-num"><span class="step-num-badge">Step 02</span></div>
+        <h3>Book Online or Call Station</h3>
+        <p>Reserve an appointment where online slots are enabled, or call / WhatsApp the station directly to confirm timings.</p>
+      </div>
+      <div class="guide-step-card">
+        <div class="step-icon-num"><span class="step-num-badge">Step 03</span></div>
+        <h3>Carry RC &amp; Old Plate</h3>
+        <p>Bring your vehicle Registration Certificate (RC) and previous hydro certificate if available for PESO Form C entry.</p>
+      </div>
+      <div class="guide-step-card">
+        <div class="step-icon-num"><span class="step-num-badge">Step 04</span></div>
+        <h3>Pay at Station Gate</h3>
+        <p>Settle the testing station tariff directly at the station counter as disclosed on the station profile.</p>
+      </div>
+      <div class="guide-step-card">
+        <div class="step-icon-num"><span class="step-num-badge">Step 05</span></div>
+        <h3>Reception Check-In</h3>
+        <p>Vehicle scanned, physical cylinder visual check, and assignment to testing rig.</p>
+      </div>
+      <div class="guide-step-card">
+        <div class="step-icon-num"><span class="step-num-badge">Step 06</span></div>
+        <h3>300 Bar Hydro Rig</h3>
+        <p>Degassing, ultrasonic scan, 300 Bar water jacket stretch test, and 80°C hot air drying.</p>
+      </div>
+      <div class="guide-step-card">
+        <div class="step-icon-num"><span class="step-num-badge">Step 07</span></div>
+        <h3>Punching Brass Plate</h3>
+        <p>Heavy-duty brass compliance plate stamped with statutory 3-year validity dates.</p>
+      </div>
+      <div class="guide-step-card">
+        <div class="step-icon-num"><span class="step-num-badge">Step 08</span></div>
+        <h3>PESO Form C Certificate</h3>
+        <p>Official compliance certificate issued for pump and RTO verification.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="page-section" id="pricing-section">
+    <span class="section-eyebrow">{hi ? 'स्टेशन गेट रेट' : 'Station Tariffs'}</span>
+    <h2 class="section-heading">{hi ? 'Hydro Test फीस कैसे काम करती है' : 'How Hydrotesting Tariffs Work'}</h2>
+    <p class="section-lead">
+      {hi
+        ? 'हर PESO Form GCT सेंटर गाड़ी के टाइप और सिलेंडर गिनती के हिसाब से अपना गेट रेट तय करता है। पक्के रेट देखने के लिए रेट चार्ट देखें।'
+        : 'Each PESO Form GCT testing centre sets its own testing rate based on vehicle class and cylinder count. View verified rates on our price comparison chart.'}
+    </p>
+    <a href={localeHref('/pricing/', locale)} class="btn btn-secondary">{hi ? 'रेट चार्ट देखें' : 'Compare Testing Prices'}</a>
+  </section>
+
+  <section class="page-section" id="articles-section">
+    <span class="section-eyebrow">{hi ? 'सेफ्टी जानकारी व गाइड' : 'Safety Knowledge & Compliance Guides'}</span>
+    <h2 class="section-heading">{hi ? 'जरूरी CNG Cylinder सेफ्टी आर्टिकल्स' : 'Essential CNG Cylinder Safety Articles'}</h2>
+    <div class="articles-grid">
+      {articles.map((post) => {
+        const cleanSlug = post.id.replace(/^(en|hi)\//, '').replace(/\.(md|mdx)$/, '');
+        return (
+          <article class="article-preview-card">
+            <div>
+              <span style="font-size: 0.78rem; font-weight: 700; color: var(--hsr-cta-primary, #c2410c);">{hi ? 'गाइड' : 'Technical Guide'}</span>
+              <h3>{post.data.title}</h3>
+              <p>{post.data.description}</p>
+            </div>
+            <a href={`${hi ? '/hi/blog/' : '/blog/'}${cleanSlug}/`} class="article-link">
+              {hi ? 'पूरी गाइड पढ़ें →' : 'Read Full Guide'}
+            </a>
+          </article>
+        );
+      })}
+    </div>
+  </section>
+
+  <section class="page-section" id="faqs-section">
+    <span class="section-eyebrow">{hi ? 'आम सवाल-जवाब' : 'Consumer Knowledge Base'}</span>
+    <h2 class="section-heading">{hi ? 'अक्सर पूछे जाने वाले सवाल (FAQs)' : 'Frequently Asked Questions'}</h2>
+    <div class="cng-faq-stack">
+      <div class="cng-faq-card">
+        <h3>Why is CNG cylinder hydro testing mandatory every 3 years?</h3>
+        <p>Under Rule 35 of the Gas Cylinders Rules (2016) and CMVR, all automotive CNG cylinders must undergo hydrostatic water-jacket expansion testing every 3 years. Without a valid compliance plate, CNG filling stations deny fuel and RTO fitness renewals are blocked.</p>
+      </div>
+      <div class="cng-faq-card">
+        <h3>Why do CNG fuel pumps refuse to fill gas in my vehicle?</h3>
+        <p>Attendants are required to check the brass compliance plate affixed near the fuel filling valve. If the 3-year validity date has passed or the plate is missing or tampered, refueling is blocked.</p>
+      </div>
+      <div class="cng-faq-card">
+        <h3>What documents do I need to bring for the test?</h3>
+        <p>Bring your original vehicle Registration Certificate (RC) and previous hydrotest plate or certificate details if previously tested.</p>
+      </div>
+      <div class="cng-faq-card">
+        <h3>How do online bookings and phone enquiries work?</h3>
+        <p>Partner stations that enable online booking let you reserve a weekday reporting window with a 12-hour free cancellation window and 100% refund on station-side cancellation per our <a href={localeHref('/refund/', locale)} style="color: var(--hsr-cta-primary, #c2410c); font-weight: 600;">Refund Policy</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    import { mountTurnstileWidget } from '../../lib/turnstile-client';
+
+    (function() {
+      const dForm = document.getElementById('cng-demand-form') as HTMLFormElement | null;
+      const dMsg = document.getElementById('cng-demand-msg') as HTMLElement | null;
+      const dSection = document.getElementById('demand-section');
+      const dConsent = document.getElementById('cng-demand-consent') as HTMLInputElement | null;
+      const dTurnstileEl = document.getElementById('cng-demand-turnstile') as HTMLElement | null;
+      let dTurnstileHandle: Awaited<ReturnType<typeof mountTurnstileWidget>> | null = null;
+      if (dTurnstileEl) {
+        mountTurnstileWidget(dTurnstileEl, {
+          siteKey: dTurnstileEl.dataset.turnstileSiteKey ?? '',
+          action: 'station_demand',
+        }).then((h) => {
+          dTurnstileHandle = h;
+        });
+      }
+      document.querySelectorAll('a[href="#demand-section"]').forEach(function(link) {
+        link.addEventListener('click', function() {
+          if (dSection) dSection.hidden = false;
+          const areaEl = document.getElementById('cng-demand-area');
+          if (areaEl && typeof areaEl.focus === 'function') setTimeout(function() { areaEl.focus(); }, 150);
+        });
+      });
+      if (dForm && dMsg) {
+        dForm.addEventListener('submit', async function(e) {
+          e.preventDefault();
+          if (!dConsent?.checked) {
+            dMsg.hidden = false;
+            dMsg.style.background = '#fee2e2';
+            dMsg.style.color = '#991b1b';
+            dMsg.textContent = 'Please tick the DPDP consent checkbox before submitting.';
+            return;
+          }
+          const turnstileToken = dTurnstileHandle?.getToken() || undefined;
+          if (dTurnstileHandle?.active && !turnstileToken) {
+            dMsg.hidden = false;
+            dMsg.style.background = '#fee2e2';
+            dMsg.style.color = '#991b1b';
+            dMsg.textContent = 'Please complete the human verification check before submitting.';
+            return;
+          }
+          dMsg.hidden = false;
+          dMsg.style.background = '#f1f5f9';
+          dMsg.style.color = '#0f172a';
+          dMsg.textContent = 'Submitting...';
+          const areaInput = document.getElementById('cng-demand-area');
+          const vehSelect = document.getElementById('cng-demand-vehicle');
+          const waInput = document.getElementById('cng-demand-wa');
+          const areaTown = areaInput instanceof HTMLInputElement ? areaInput.value.trim() : '';
+          const vehicleType = vehSelect instanceof HTMLSelectElement ? vehSelect.value : 'CAR';
+          const whatsappMobile = waInput instanceof HTMLInputElement ? waInput.value.trim() : '';
+          const res = await fetch('/api/public/station-demand/', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              areaTown,
+              vehicleType,
+              whatsappMobile,
+              consentGiven: true,
+              locale: 'en',
+              ...(turnstileToken ? { turnstileToken } : {}),
+            }),
+          });
+          const j: any = await res.json();
+          dTurnstileHandle?.reset();
+          if (res.ok) {
+            dMsg.style.background = '#dcfce7';
+            dMsg.style.color = '#166534';
+            dMsg.textContent = j?.data?.message || 'Recorded.';
+            dForm.reset();
+          } else {
+            dMsg.style.background = '#fee2e2';
+            dMsg.style.color = '#991b1b';
+            dMsg.textContent = j?.error?.message || 'Failed to submit.';
+          }
+        });
+      }
+    })();
+  </script>
 
   <style>
-    /* Unified Precision Hydro Test Hero & Directory Layout */
     .hero-section {
       background: #ffffff;
       border-bottom: 1px solid var(--border-subtle);
@@ -143,10 +385,7 @@ const structuredData = {
       font-weight: 700;
       margin-bottom: 0.35rem;
     }
-    .hero-title-main {
-      display: block;
-      color: var(--color-navy-900);
-    }
+    .hero-title-main { display: block; color: var(--color-navy-900); }
     .hero-subtitle {
       font-size: 1.05rem;
       color: var(--color-slate-600);
@@ -172,451 +411,27 @@ const structuredData = {
       font-size: 0.85rem;
       color: var(--color-slate-700);
       text-decoration: none;
-      transition: border-color 0.15s ease, background-color 0.15s ease;
     }
-    .hero-ranked-strip:hover {
-      background: var(--color-slate-100);
-      border-color: var(--color-navy-900);
-      color: var(--color-navy-900);
-    }
-
-    /* Sections Common */
-    .page-section {
-      max-width: 1120px;
-      margin: 3.25rem auto;
-      padding: 0 1.25rem;
-    }
-    .section-eyebrow {
-      display: block;
-      font-size: 0.8rem;
-      font-weight: 700;
-      color: var(--color-action);
-      margin-bottom: 0.3rem;
-    }
-    .section-heading {
-      font-family: var(--font-heading);
-      font-size: clamp(1.6rem, 3vw, 2.15rem);
-      font-weight: 800;
-      color: var(--color-navy-900);
-      letter-spacing: -0.02em;
-      margin-bottom: 0.5rem;
-    }
-    .section-lead {
-      color: var(--color-slate-600);
-      font-size: 0.98rem;
-      max-width: 68ch;
-      margin: 0 0 1.75rem;
-    }
-
-    /* Nearby Stations Discovery */
-    #nearby-stations .hsr-finder-wrap {
-      max-width: 100%;
-    }
-
-    /* 8-Step System Guide */
-    .guide-steps-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-      gap: 1rem;
-    }
-    .guide-step-card {
-      background: #ffffff;
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      padding: 1.25rem;
-      box-shadow: var(--shadow-sm);
-    }
-    .step-icon-num {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 0.65rem;
-    }
-    .step-num-badge {
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      font-weight: 700;
-      color: var(--color-steel-600);
-      background: var(--color-steel-50);
-      padding: 0.2rem 0.55rem;
-      border-radius: var(--radius-sm);
-    }
-
-    /* Articles Section */
-    .articles-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-      gap: 1.25rem;
-    }
-    .article-preview-card {
-      background: #ffffff;
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      padding: 1.5rem;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    .article-preview-card h3 {
-      font-size: 1.12rem;
-      font-weight: 800;
-      color: var(--color-navy-900);
-      margin: 0.35rem 0 0.55rem;
-      line-height: 1.35;
-    }
-    .article-preview-card p {
-      font-size: 0.9rem;
-      color: var(--color-slate-600);
-      line-height: 1.55;
-    }
-    .article-link {
-      margin-top: 1rem;
-      font-size: 0.88rem;
-      font-weight: 700;
-      color: var(--color-action);
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-    }
-    .article-link:hover {
-      text-decoration: underline;
-    }
-    .pricing-table-scroll {
-      background: #ffffff;
-      border: 1px solid var(--border-default);
-      border-radius: var(--radius-lg);
-      overflow-x: auto;
-      box-shadow: var(--shadow-sm);
-    }
+    .page-section { max-width: 1120px; margin: 3.25rem auto; padding: 0 1.25rem; }
+    .section-eyebrow { display: block; font-size: 0.8rem; font-weight: 700; color: var(--color-action); margin-bottom: 0.3rem; }
+    .section-heading { font-family: var(--font-heading); font-size: clamp(1.6rem, 3vw, 2.15rem); font-weight: 800; color: var(--color-navy-900); letter-spacing: -0.02em; margin-bottom: 0.5rem; }
+    .section-lead { color: var(--color-slate-600); font-size: 0.98rem; max-width: 68ch; margin: 0 0 1.75rem; }
+    .demand-box-card { background: #fff; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 1.5rem; max-width: 680px; }
+    .demand-input { padding: 0.65rem 0.8rem; border: 1px solid #cbd5e1; border-radius: 8px; }
+    .guide-steps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1rem; }
+    .guide-step-card { background: #fff; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 1.25rem; }
+    .guide-step-card h3 { font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem; }
+    .guide-step-card p { font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0; }
+    .step-icon-num { margin-bottom: 0.65rem; }
+    .step-num-badge { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; color: var(--color-steel-600); background: var(--color-steel-50); padding: 0.2rem 0.55rem; border-radius: var(--radius-sm); }
+    .articles-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1.25rem; }
+    .article-preview-card { background: #fff; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 1.5rem; display: flex; flex-direction: column; justify-content: space-between; }
+    .article-preview-card h3 { font-size: 1.12rem; font-weight: 800; color: var(--color-navy-900); margin: 0.35rem 0 0.55rem; line-height: 1.35; }
+    .article-preview-card p { font-size: 0.9rem; color: var(--color-slate-600); line-height: 1.55; }
+    .article-link { margin-top: 1rem; font-size: 0.88rem; font-weight: 700; color: var(--color-action); text-decoration: none; }
+    .cng-faq-stack { display: flex; flex-direction: column; gap: 1rem; max-width: 860px; margin: 0 auto; }
+    .cng-faq-card { background: #fff; border: 1px solid var(--border-default); border-radius: 14px; padding: 1.35rem; }
+    .cng-faq-card h3 { font-size: 1.05rem; font-weight: 800; color: var(--color-navy-900); margin: 0 0 0.4rem; }
+    .cng-faq-card p { font-size: 0.88rem; color: var(--color-slate-600); line-height: 1.55; margin: 0; }
   </style>
-</head>
-<body>
-  <SiteHeader locale={locale} businessName={businessName} settings={settings} currentPath={Astro.url.pathname} isMarketplace={true} />
-
-  <!-- 2. HERO SECTION -->
-  <section class="hero-section">
-    <div class="hero-container">
-      <span class="hero-kicker">
-        {hi ? `Rule 35 CNG Hydro Test · ${cityName} व हरियाणा NCR` : `Rule 35 Statutory Hydrostatic Testing · ${cityName} & Haryana NCR`}
-      </span>
-
-      <h1 class="hero-title">
-        <span class="hero-title-alert">{hi ? 'CNG Pump पर गैस बंद होने से बचें' : 'Avoid CNG Pump Refusals'}</span>
-        <span class="hero-title-main">{hi ? 'Verified CNG Cylinder Hydro Test सेंटर खोजें' : 'Find a Verified CNG Cylinder Testing Centre'}</span>
-      </h1>
-
-      <p class="hero-subtitle">
-        {hi
-          ? 'हर CNG गाड़ी के लिए 3 साल में Hydro Test जरूरी है। वैलिड Brass Plate न होने पर CNG Pump गैस भरने से मना कर सकते हैं। अपनी गाड़ी, रेट और एरिया के हिसाब से Verified PESO Form GCT सेंटर चुनें।'
-          : 'Every CNG vehicle in India requires mandatory hydrostatic retesting every 3 years. Without an active compliance plate, CNG pumps will reject refueling. Compare PESO Form GCT authorized testing stations by vehicle suitability, confirmed tariff, and location.'}
-      </p>
-
-      <!-- PROMINENT ACTIONS -->
-      <div class="hero-cta-group">
-        <a href={localeHref('/stations/', locale)} class="btn btn-primary">
-          {hi ? 'Verified सेंटर देखें' : 'Browse Verified Testing Stations'}
-        </a>
-
-        <a href="#nearby-stations" class="btn btn-secondary">
-          {hi ? 'नज़दीकी सेंटर खोजें' : 'Search Nearby Stations'}
-        </a>
-
-        <div id="retest-checker">
-          <RetestDueLauncher client:idle locale={locale} initialFlatAdvancePaise={null} />
-        </div>
-      </div>
-
-      <div>
-        <a href="#demand-section" class="hero-ranked-strip">
-          <strong>{hi ? 'पास में कोई सेंटर नहीं दिख रहा या Fleet चलाते हैं?' : 'Need a testing centre near you or managing a fleet?'}</strong>
-          <span>{hi ? 'अपना शहर बताएं या Fleet डेस्क पर WhatsApp करें' : 'Tell us your town or WhatsApp our fleet desk'}</span>
-        </a>
-      </div>
-    </div>
-  </section>
-
-  <main>
-    <!-- 3. NEARBY TESTING STATIONS DISCOVERY -->
-    <section class="page-section" id="nearby-stations">
-      <span class="section-eyebrow">{hi ? 'Verified PESO Form GCT डायरेक्टरी' : 'Verified PESO Form GCT Directory'}</span>
-      <h2 class="section-heading">{hi ? 'अपने पास Verified Hydro Test सेंटर खोजें' : 'Find a Verified Testing Centre Near You'}</h2>
-      <p class="section-lead">
-        {hi
-          ? 'रेवाड़ी, मानेसर, धारूहेड़ा और गुरुग्राम कॉरिडोर के Verified PESO Form GCT सेंटर तुलना करें।'
-          : 'Compare verified PESO Form GCT testing facilities across Rewari, Manesar, Dharuhera, and Gurugram corridors. Distances shown are approximate estimates.'}
-      </p>
-
-      <StationFinder
-        client:visible
-        stations={stations}
-        locale={locale}
-        showSearch={true}
-        showGpsSort={true}
-        deskPhone={contactPhone}
-        deskWhatsapp={whatsappNumber}
-        emptyActionHref="#demand-section"
-        emptyActionLabel="Request Testing Centre in Your Area"
-      />
-    </section>
-
-    <!-- 4. DEMAND CAPTURE & FLEET COORDINATION (Contextual when 0 local stations) -->
-    <section class="page-section" id="demand-section" hidden={stations.length > 0}>
-      <span class="section-eyebrow">Area Demand &amp; Fleet Coordination</span>
-      <h2 class="section-heading">Need a Testing Centre in Your Area?</h2>
-      <p class="section-lead">
-        Tell us your town and vehicle type. We notify drivers on WhatsApp as soon as a verified PESO station opens in your corridor, and help transport fleets coordinate group testing.
-      </p>
-
-      <div style="background: #fff; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 1.5rem; box-shadow: var(--shadow-sm); max-width: 680px;">
-        <form id="cng-demand-form" style="display: grid; gap: 0.75rem;">
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem;">
-            <input type="text" id="cng-demand-area" required placeholder="Town / Area (e.g. Farrukhnagar, Bawal, Rewari)" style="padding: 0.65rem 0.8rem; border: 1px solid #cbd5e1; border-radius: 8px;" />
-            <select id="cng-demand-vehicle" style="padding: 0.65rem 0.8rem; border: 1px solid #cbd5e1; border-radius: 8px;">
-              <option value="CAR">Car / Taxi / Van</option>
-              <option value="TRUCK_BUS">Heavy Truck / Bus</option>
-            </select>
-          </div>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem;">
-            <input type="tel" id="cng-demand-wa" required placeholder="10-digit WhatsApp number" style="padding: 0.65rem 0.8rem; border: 1px solid #cbd5e1; border-radius: 8px;" />
-            <button type="submit" class="btn btn-primary">Notify Me on WhatsApp</button>
-          </div>
-          <div id="cng-demand-msg" hidden style="padding: 0.6rem 0.8rem; border-radius: 8px; font-size: 0.88rem;"></div>
-        </form>
-      </div>
-    </section>
-
-    <!-- 5. STARTING 8 POINTS: VISUAL SYSTEM ARCHITECTURE -->
-    <section class="page-section" id="guide-steps">
-      <span class="section-eyebrow">{hi ? '8-स्टेप Hydro Test प्रक्रिया' : '8-Step Testing Workflow'}</span>
-      <h2 class="section-heading">{hi ? 'गाड़ी आने से Certificate मिलने तक की प्रक्रिया' : 'How Testing Works from Arrival to Certificate'}</h2>
-      <p class="section-lead">
-        {hi
-          ? 'Booking के 4 आसान स्टेप्स और स्टेशन पर Verified 4-स्टेप Hydro Test प्रक्रिया।'
-          : '4 customer booking steps followed by the certified 4-step testing laboratory workflow.'}
-      </p>
-
-      <div class="guide-steps-grid">
-        <div class="guide-step-card">
-          <div class="step-icon-num">
-            <span class="step-num-badge">Step 01</span>
-          </div>
-          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Compare Verified Centres</h3>
-          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Filter PESO Form GCT stations by area, vehicle suitability (Car, Eeco, or Heavy Truck), and confirmed tariff.</p>
-        </div>
-
-        <div class="guide-step-card">
-          <div class="step-icon-num">
-            <span class="step-num-badge">Step 02</span>
-          </div>
-          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Book Online or Call Station</h3>
-          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Reserve an appointment where online slots are enabled, or call / WhatsApp the station directly to confirm timings.</p>
-        </div>
-
-        <div class="guide-step-card">
-          <div class="step-icon-num">
-            <span class="step-num-badge">Step 03</span>
-          </div>
-          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Carry RC &amp; Old Plate</h3>
-          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Bring your vehicle Registration Certificate (RC) and previous hydro certificate if available for PESO Form C entry.</p>
-        </div>
-
-        <div class="guide-step-card">
-          <div class="step-icon-num">
-            <span class="step-num-badge">Step 04</span>
-          </div>
-          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Pay at Station Gate</h3>
-          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Settle the testing station tariff directly at the facility counter as disclosed on the station profile.</p>
-        </div>
-
-        <div class="guide-step-card">
-          <div class="step-icon-num">
-            <span class="step-num-badge">Step 05</span>
-          </div>
-          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Reception Check-In</h3>
-          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Vehicle scanned, physical cylinder visual check, and assignment to testing rig.</p>
-        </div>
-
-        <div class="guide-step-card">
-          <div class="step-icon-num">
-            <span class="step-num-badge">Step 06</span>
-          </div>
-          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">300 Bar Hydro Rig</h3>
-          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Degassing, ultrasonic scan, 300 Bar water jacket stretch test, and 80°C hot air drying.</p>
-        </div>
-
-        <div class="guide-step-card">
-          <div class="step-icon-num">
-            <span class="step-num-badge">Step 07</span>
-          </div>
-          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">Punching Brass Plate</h3>
-          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Heavy-duty brass compliance plate stamped with statutory 3-year validity dates.</p>
-        </div>
-
-        <div class="guide-step-card">
-          <div class="step-icon-num">
-            <span class="step-num-badge">Step 08</span>
-          </div>
-          <h3 style="font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem;">PESO Form C Certificate</h3>
-          <p style="font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0;">Digital compliance certificate uploaded and sent to customer account and WhatsApp.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- 6. INDEPENDENT STATION PRICING NOTE -->
-    <section class="page-section" id="pricing-section">
-      <span class="section-eyebrow">{hi ? 'स्टेशन गेट रेट' : 'Station Tariffs'}</span>
-      <h2 class="section-heading">{hi ? 'Hydro Test फीस कैसे काम करती है' : 'How Hydrotesting Tariffs Work'}</h2>
-      <p class="section-lead">
-        {hi
-          ? 'हर PESO Form GCT सेंटर गाड़ी के टाइप और सिलेंडर गिनती के हिसाब से अपना गेट रेट तय करता है। पक्के रेट देखने के लिए डायरेक्टरी देखें या स्टेशन पर कॉल करें।'
-          : 'Each PESO Form GCT testing centre sets its own testing rate based on vehicle type and number of cylinders. Browse verified listings in the directory to see confirmed tariffs or call the station directly.'}
-      </p>
-      <a href={localeHref('/stations/', locale)} class="btn btn-secondary">{hi ? 'Verified स्टेशन देखें' : 'Compare Verified Stations'}</a>
-    </section>
-
-    <!-- 7. EDUCATIONAL ARTICLES PREVIEWS -->
-    <section class="page-section" id="articles-section">
-      <span class="section-eyebrow">{hi ? 'सेफ्टी जानकारी व गाइड' : 'Safety Knowledge & Compliance Guides'}</span>
-      <h2 class="section-heading">{hi ? 'जरूरी CNG Cylinder सेफ्टी आर्टिकल्स' : 'Essential CNG Cylinder Safety Articles'}</h2>
-      <p class="section-lead">
-        {hi
-          ? 'जानें CNG Pump पर गैस क्यों रोकी जाती है, 3-साल वाला Hydro Test कब जरूरी है और 300 Bar टेस्ट में क्या होता है।'
-          : 'Learn why CNG pumps refuse fuel, when retesting is mandatory by law, and what happens during the 300 Bar water jacket stretch test.'}
-      </p>
-
-      <div class="articles-grid">
-        {articles.map((post) => {
-          const cleanSlug = post.id.replace(/^(en|hi)\//, '').replace(/\.(md|mdx)$/, '');
-          return (
-            <article class="article-preview-card">
-              <div>
-                <span style="font-size: 0.78rem; font-weight: 700; color: var(--hsr-cta-primary, #c2410c);">{hi ? 'गाइड' : 'Technical Guide'}</span>
-                <h3>{post.data.title}</h3>
-                <p>{post.data.description}</p>
-              </div>
-              <a href={`${hi ? '/hi/blog/' : '/blog/'}${cleanSlug}/`} class="article-link">
-                {hi ? 'पूरी गाइड पढ़ें →' : 'Read Full Guide'}
-              </a>
-            </article>
-          );
-        })}
-      </div>
-    </section>
-
-    <!-- 8. FREQUENTLY ASKED QUESTIONS -->
-    <section class="page-section" id="faqs-section">
-      <span class="section-eyebrow">{hi ? 'आम सवाल-जवाब' : 'Consumer Knowledge Base'}</span>
-      <h2 class="section-heading">{hi ? 'अक्सर पूछे जाने वाले सवाल (FAQs)' : 'Frequently Asked Questions'}</h2>
-      <p class="section-lead">
-        {hi
-          ? 'CNG Cylinder Hydro Test और PESO नियमों से जुड़ी जरूरी जानकारी।'
-          : 'Important regulatory and procedural information regarding automotive CNG cylinder hydro testing.'}
-      </p>
-
-      <div style="display: flex; flex-direction: column; gap: 1rem; max-width: 860px; margin: 0 auto;">
-        <div style="background: #fff; border: 1px solid var(--border-color); border-radius: 14px; padding: 1.35rem;">
-          <h3 style="font-size: 1.05rem; font-weight: 800; color: #0a1128; margin-bottom: 0.4rem;">
-            Why is CNG cylinder hydro testing mandatory every 3 years?
-          </h3>
-          <p style="font-size: 0.88rem; color: #475569; line-height: 1.5;">
-            Under Rule 35 of the Gas Cylinders Rules (2016) and Central Motor Vehicles Rules (CMVR), all automotive CNG cylinders must undergo hydrostatic water-jacket expansion testing every 3 years. Without a valid PESO certificate and brass plate, CNG filling stations will deny fuel, and vehicle fitness renewals are blocked.
-          </p>
-        </div>
-
-        <div style="background: #fff; border: 1px solid var(--border-color); border-radius: 14px; padding: 1.35rem;">
-          <h3 style="font-size: 1.05rem; font-weight: 800; color: #0a1128; margin-bottom: 0.4rem;">
-            Why do CNG fuel pumps refuse to fill gas in my vehicle?
-          </h3>
-          <p style="font-size: 0.88rem; color: #475569; line-height: 1.5;">
-            CNG stations operate at 200 Bar pressure. Attendants are statutorily required to check the brass compliance plate riveted near the fuel filling valve. If the 3-year validity date has passed or the plate is missing/damaged, fuel filling is immediately blocked for safety.
-          </p>
-        </div>
-
-        <div style="background: #fff; border: 1px solid var(--border-color); border-radius: 14px; padding: 1.35rem;">
-          <h3 style="font-size: 1.05rem; font-weight: 800; color: #0a1128; margin-bottom: 0.4rem;">
-            What documents do I need to bring for the test?
-          </h3>
-          <p style="font-size: 0.88rem; color: #475569; line-height: 1.5;">
-            Bring your original vehicle Registration Certificate (RC) and an identification document (Aadhaar or Driving License). If a previous hydro test was conducted, bring the old compliance plate or certificate.
-          </p>
-        </div>
-
-        <div style="background: #fff; border: 1px solid var(--border-color); border-radius: 14px; padding: 1.35rem;">
-          <h3 style="font-size: 1.05rem; font-weight: 800; color: #0a1128; margin-bottom: 0.4rem;">
-            How do online bookings and phone enquiries work?
-          </h3>
-          <p style="font-size: 0.88rem; color: #475569; line-height: 1.5;">
-            Partner stations that enable online slot booking allow you to reserve an arrival window directly (with a 12-hour free cancellation window and 100% refund on station-side cancellation per our <a href={localeHref('/refund/', locale)} style="color: var(--hsr-cta-primary, #c2410c); font-weight: 600;">Refund Policy</a>). Other verified directory stations can be called or messaged on WhatsApp directly.
-          </p>
-        </div>
-
-        <div style="background: #fff; border: 1px solid var(--border-color); border-radius: 14px; padding: 1.35rem;">
-          <h3 style="font-size: 1.05rem; font-weight: 800; color: #0a1128; margin-bottom: 0.4rem;">
-            Should I confirm cylinder length and timings before driving to a station?
-          </h3>
-          <p style="font-size: 0.88rem; color: #475569; line-height: 1.5;">
-            Yes, especially for commercial trucks and buses with jumbo cylinders (&ge;1,800 mm). Always check the station profile or call ahead to confirm working hours and equipment suitability.
-          </p>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <SiteFooter locale={locale} businessName={businessName} settings={settings} isMarketplace={true} />
-  <ComplianceModal locale={locale} bookUrl={localeHref('/stations/', locale)} />
-  <FeedbackModal locale={locale} />
-
-  <FloatingWhatsApp
-    whatsappNumber={whatsappNumber}
-    contactPhone={contactPhone}
-    businessName={businessName}
-    locale={locale}
-    showFloating={settings.show_floating_whatsapp ?? 1}
-  />
-
-  <!-- Interactive Scripts (Demand Form) -->
-  <script is:inline>
-    (function() {
-      const dForm = document.getElementById('cng-demand-form');
-      const dMsg = document.getElementById('cng-demand-msg');
-      const dSection = document.getElementById('demand-section');
-      document.querySelectorAll('a[href="#demand-section"]').forEach(function(link) {
-        link.addEventListener('click', function() {
-          if (dSection) dSection.hidden = false;
-          const areaEl = document.getElementById('cng-demand-area');
-          if (areaEl && typeof areaEl.focus === 'function') setTimeout(function() { areaEl.focus(); }, 150);
-        });
-      });
-      if (dForm && dMsg) {
-        dForm.addEventListener('submit', async function(e) {
-          e.preventDefault();
-          dMsg.hidden = false;
-          dMsg.style.background = '#f1f5f9';
-          dMsg.style.color = '#0f172a';
-          dMsg.textContent = 'Submitting...';
-          const areaTown = (document.getElementById('cng-demand-area')?.value || '').trim();
-          const vehicleType = document.getElementById('cng-demand-vehicle')?.value || 'CAR';
-          const whatsappMobile = (document.getElementById('cng-demand-wa')?.value || '').trim();
-          const res = await fetch('/api/public/station-demand/', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ areaTown, vehicleType, whatsappMobile, locale: 'en' }),
-          });
-          const j = await res.json();
-          if (res.ok) {
-            dMsg.style.background = '#dcfce7';
-            dMsg.style.color = '#166534';
-            dMsg.textContent = j?.data?.message || 'Recorded.';
-            dForm.reset();
-          } else {
-            dMsg.style.background = '#fee2e2';
-            dMsg.style.color = '#991b1b';
-            dMsg.textContent = j?.error?.message || 'Failed to submit.';
-          }
-        });
-      }
-    })();
-  </script>
-</body>
-</html>
+</BaseLayout>

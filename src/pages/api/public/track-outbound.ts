@@ -2,9 +2,7 @@ import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { getDb } from '../../../lib/db';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
-import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { validateOrigin } from '../../../lib/security';
-import { verifyTurnstileRequest } from '../../../lib/turnstile';
 import { errorResponse, jsonResponse } from '../../../lib/utils';
 
 const outboundSchema = z.object({
@@ -13,7 +11,6 @@ const outboundSchema = z.object({
   channel: z.enum(['WHATSAPP', 'CALL', 'DIRECTIONS', 'BOOK_NOW']),
   vehicleFilter: z.string().trim().max(32).optional().nullable(),
   pagePath: z.string().trim().max(200).optional().nullable(),
-  turnstileToken: z.string().max(2048).optional().nullable(),
 });
 
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -27,17 +24,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const parsed = outboundSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return errorResponse('Invalid outbound tracking payload', 400, 'VALIDATION_ERROR');
-  }
-
-  const env = getRuntimeEnv(locals);
-  const turnstile = await verifyTurnstileRequest({
-    request,
-    env,
-    token: parsed.data.turnstileToken,
-    expectedAction: 'track_outbound',
-  });
-  if (!turnstile.ok) {
-    return errorResponse(turnstile.error || 'Verification check failed', turnstile.status || 403, 'TURNSTILE_FAILED');
   }
 
   const db = getDb({ locals } as any);

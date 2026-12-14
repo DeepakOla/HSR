@@ -2,9 +2,11 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getDb, getBusinessSettings } from '../../lib/db';
 import { resolveRequestLocale, localeHref } from '../../lib/i18n';
+import { getRuntimeEnv } from '../../lib/runtime-env';
 
 const locale = resolveRequestLocale(Astro.url, Astro.cookies);
 const hi = locale === 'hi';
+const turnstileSiteKey = getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY?.trim() || '';
 const db = getDb(Astro);
 const settings = await getBusinessSettings(db);
 
@@ -92,6 +94,7 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
                   : 'I consent to HSR CNG Network using my mobile only to call/WhatsApp back with station availability (withdraw/erase via contact@hsrcng.app).'}
               </span>
             </label>
+            <div id="prelaunch-turnstile" data-turnstile-site-key={turnstileSiteKey}></div>
           </form>
           <div id="prelaunch-msg" class="prelaunch-msg" hidden></div>
         </div>
@@ -100,12 +103,25 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
   </section>
 
   <script>
+    import { mountTurnstileWidget } from '../../lib/turnstile-client';
+
     const form = document.getElementById('hsr-prelaunch-form') as HTMLFormElement | null;
     const vehicleEl = document.getElementById('prelaunch-vehicle') as HTMLSelectElement | null;
     const waEl = document.getElementById('prelaunch-wa') as HTMLInputElement | null;
     const consentEl = document.getElementById('prelaunch-consent') as HTMLInputElement | null;
     const msgEl = document.getElementById('prelaunch-msg') as HTMLElement | null;
     const btnEl = document.getElementById('prelaunch-submit') as HTMLButtonElement | null;
+    const turnstileEl = document.getElementById('prelaunch-turnstile') as HTMLElement | null;
+
+    let turnstileHandle: Awaited<ReturnType<typeof mountTurnstileWidget>> | null = null;
+    if (turnstileEl) {
+      mountTurnstileWidget(turnstileEl, {
+        siteKey: turnstileEl.dataset.turnstileSiteKey ?? '',
+        action: 'station_demand',
+      }).then((h) => {
+        turnstileHandle = h;
+      });
+    }
 
     form?.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -129,6 +145,15 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
         msgEl.hidden = false;
         return;
       }
+      const turnstileToken = turnstileHandle?.getToken() || undefined;
+      if (turnstileHandle?.active && !turnstileToken) {
+        msgEl.textContent = isHi
+          ? 'कृपया मानव सत्यापन (Turnstile) पूरा करें।'
+          : 'Please complete the human verification check before submitting.';
+        msgEl.className = 'prelaunch-msg error';
+        msgEl.hidden = false;
+        return;
+      }
       if (btnEl) btnEl.disabled = true;
       try {
         const res = await fetch('/api/public/station-demand/', {
@@ -142,9 +167,11 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
             whatsappMobile: phone,
             consentGiven: true,
             locale: isHi ? 'hi' : 'en',
+            ...(turnstileToken ? { turnstileToken } : {}),
           }),
         });
         const raw: any = await res.json().catch(() => ({}));
+        turnstileHandle?.reset();
         if (!res.ok) throw new Error(raw?.error?.message || 'Could not save request.');
         msgEl.textContent =
           raw?.data?.message ||

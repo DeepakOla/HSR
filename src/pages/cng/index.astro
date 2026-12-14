@@ -1,356 +1,77 @@
 ---
 // File: src/pages/cng/index.astro
-// Comprehensive SEO Pillar Page: The Complete Guide to CNG Cylinder Hydrostatic Testing
+// Statutory Authority Guide on CNG Cylinder Hydrostatic Testing
 import { getCollection } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getDb, getBusinessSettings } from '../../lib/db';
-import { fetchVehicleCategories } from '../../lib/booking-engine';
-import { inr } from '../../lib/booking-wizard-helpers';
 import { localeHref, resolveRequestLocale } from '../../lib/i18n';
-import SiteHeader from '../../components/SiteHeader.astro';
-import SiteFooter from '../../components/SiteFooter.astro';
-import ComplianceModal from '../../components/ComplianceModal.astro';
-import FeedbackModal from '../../components/FeedbackModal.astro';
-import FloatingWhatsApp from '../../components/FloatingWhatsApp.astro';
-import '../../styles/design-tokens.css';
+import { buildBreadcrumbSchema } from '../../lib/seo';
 
 const locale = resolveRequestLocale(Astro.url, Astro.cookies);
 const hi = locale === 'hi';
 const db = getDb(Astro);
-const [settings, categories, platformRow] = await Promise.all([
-  getBusinessSettings(db),
-  fetchVehicleCategories(db, locale).catch(() => []),
-  db.prepare('SELECT car_fee_label_en, car_fee_label_hi FROM platform_settings WHERE id = 1').first<{ car_fee_label_en?: string; car_fee_label_hi?: string }>().catch(() => null),
-]);
-const carFeeLabel = hi ? (platformRow?.car_fee_label_hi || 'Express Slot Pass') : (platformRow?.car_fee_label_en || 'Express Slot Pass');
-const configuredAdvances = categories
-  .filter((c) => c.cylinderCount <= 6 && c.advancePaise !== null && c.advancePaise !== undefined)
-  .map((c) => c.advancePaise as number);
-const minAdvancePaise = configuredAdvances.length > 0 ? Math.min(...configuredAdvances) : null;
+const settings = await getBusinessSettings(db);
 
-const businessName = hi ? (settings.business_name_hi || 'HSR Green Energy') : (settings.business_name_en || 'HSR Green Energy');
-const cityName = settings.city || 'Rewari';
-const contactPhone = settings.contact_phone || '+919910055355';
-const whatsappNumber = settings.whatsapp_number || '+919910055355';
-const brandLogo = settings.brand_logo_url || '/images/hsr-gauge-logo.jpg';
-const advanceFormatted = minAdvancePaise === null ? (hi ? 'Phone/WhatsApp डेस्क' : 'Phone/WhatsApp Desk') : minAdvancePaise === 0 ? (hi ? '₹0 (स्टेशन पर भुगतान)' : '₹0 (Pay at Station)') : inr(minAdvancePaise);
-
+const businessName = settings.business_name_en || 'HSR — CNG Testing Network';
 const pageTitle = hi
-  ? `CNG Cylinder Hydro Test गाइड (PESO 3-Year Rule) | ${businessName}`
-  : `CNG Cylinder Hydro Testing Guide India (PESO 3-Year Rule) | ${businessName}`;
+  ? 'CNG Cylinder Hydro Test गाइड (PESO Rule 35) | HSR Network'
+  : 'Complete Guide to CNG Cylinder Hydrostatic Testing in India | HSR Network';
 const pageDescription = hi
-  ? 'India mein CNG Cylinder Hydro Test kaise hota hai — Rule 35, har 3 saal mein retest, Brass Plate, Form C Certificate aur CNG Pump mana karne se bachne ki poori jankari.'
-  : "Comprehensive authority guide on CNG cylinder hydrostatic stretch testing in India. Gas Cylinders Rules 2016 Rule 35, 3-year testing mandate, PESO Form C certification, 300 bar procedure, and avoiding pump refilling refusals.";
-const canonicalUrl = "https://hsrcng.app/cng/";
+  ? 'भारत में CNG Cylinder Hydro Test कैसे होता है — Rule 35, 3-साल नियम, 300-bar टेस्ट, Brass Plate, PESO Form C और दिल्ली-NCR रेट तुलना की पूरी जानकारी।'
+  : 'Authority guide on CNG cylinder hydrostatic testing in India: Gas Cylinders Rules 2016 Rule 35, 3-year testing mandate, 300-bar water-jacket process, brass plate stamping, and PESO Form C certification.';
 
-// Fetch related blog articles
+const siteOrigin = Astro.site ?? new URL('https://hsrcng.app');
+const canonicalUrl = new URL('/cng/', siteOrigin).toString();
+
 const allPosts = await getCollection('blog', ({ data }) => !data.draft && data.locale === locale);
 allPosts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
 const articles = allPosts.slice(0, 3);
 
-const faqSchema = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {
-      "@type": "Question",
-      "name": "Why is CNG cylinder hydrostatic testing mandatory every 3 years in India?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Under Rule 35 of the Gas Cylinders Rules (2016) and Bureau of Indian Standards IS 8451, all compressed natural gas (CNG) on-board vehicle cylinders must undergo high-pressure water-jacket hydrostatic stretch testing every 3 years to ensure structural integrity and prevent catastrophic rupture under 200 bar operating pressure."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Can a CNG pump refuse to fill gas if my hydro test certificate has expired?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Yes. Indian law and Petroleum and Explosives Safety Organization (PESO) regulations strictly prohibit fuel stations from dispensing CNG to any vehicle without an active, verified compliance plate affixed near the filling nozzle or in the engine bay. Fuel pumps face immediate license suspension if they dispense to expired cylinders."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "How long does the CNG cylinder hydrostatic test take at a certified plant?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "At a Class-A PESO approved facility like HSR, testing takes between 90 minutes to 2 hours when booked in an express appointment slot. The vehicle cylinder is degassed, placed in a 300-bar water jacket, dried, stamped with a new brass compliance plate, and issued an instant digital PESO Form C certificate."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "What is the cost of CNG cylinder testing in Haryana and NCR?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": `Standard car cylinder hydrotesting gate tariffs start around ₹1,800–₹2,950 depending on the authorized station. Online booking uses a separate ${advanceFormatted} ${carFeeLabel}, with transparent 12-hour free cancellation.`
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Can a local mechanic or CNG retrofit workshop issue a hydro test certificate?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "No. Only authorized testing stations possessing a valid PESO Class-A Hydro Testing License equipped with calibrated water-jacket stretch testing apparatus are legally recognized. Certificates issued by roadside mechanics or unauthorized garages are invalid and rejected by transport authorities and fuel pumps."
-      }
-    }
-  ]
-};
-
 const articleSchema = {
-  "@context": "https://schema.org",
-  "@type": "Article",
-  "headline": pageTitle,
-  "description": pageDescription,
-  "image": brandLogo,
-  "author": {
-    "@type": "Organization",
-    "name": businessName
+  '@context': 'https://schema.org',
+  '@type': 'Article',
+  headline: pageTitle,
+  description: pageDescription,
+  image: new URL('/images/hydro-test-rig.webp', siteOrigin).toString(),
+  author: {
+    '@type': 'Organization',
+    name: businessName,
   },
-  "publisher": {
-    "@type": "Organization",
-    "name": businessName,
-    "logo": {
-      "@type": "ImageObject",
-      "url": brandLogo
-    }
+  publisher: {
+    '@type': 'Organization',
+    name: businessName,
+    logo: {
+      '@type': 'ImageObject',
+      url: new URL('/images/hydro-test-rig.webp', siteOrigin).toString(),
+    },
   },
-  "datePublished": "2026-01-15T08:00:00Z",
-  "dateModified": new Date().toISOString()
+  datePublished: '2026-01-15T08:00:00Z',
+  dateModified: '2026-12-14T00:00:00Z',
+  mainEntityOfPage: {
+    '@type': 'WebPage',
+    '@id': canonicalUrl,
+  },
 };
+
+const extraSchemas = [
+  articleSchema,
+  buildBreadcrumbSchema([
+    { name: 'Home', url: new URL('/', siteOrigin).toString() },
+    { name: 'CNG Hydrotesting Guide', url: canonicalUrl },
+  ]),
+];
 ---
-<!DOCTYPE html>
-<html lang={locale}>
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{pageTitle}</title>
-  <meta name="description" content={pageDescription} />
-  <link rel="canonical" href={canonicalUrl} />
-  <link rel="icon" type="image/jpeg" href={brandLogo} />
 
-  <!-- Open Graph -->
-  <meta property="og:title" content={pageTitle} />
-  <meta property="og:description" content={pageDescription} />
-  <meta property="og:url" content={canonicalUrl} />
-  <meta property="og:type" content="article" />
-  <meta property="og:image" content={brandLogo} />
-
-  <!-- High-Performance Web Fonts (Inter & Plus Jakarta Sans with display=swap) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-
-  <script type="application/ld+json" set:html={JSON.stringify(faqSchema)} />
-  <script type="application/ld+json" set:html={JSON.stringify(articleSchema)} />
-
-  <style>
-    /* Unified Precision Hydro Test Hero & Article Layout */
-    .pillar-hero {
-      background: #ffffff;
-      border-bottom: 1px solid var(--border-subtle);
-      color: var(--color-navy-900);
-      padding: 3rem 1.25rem 2.75rem;
-    }
-    .hero-container { max-width: 1080px; margin: 0 auto; }
-    .hero-kicker {
-      display: inline-block;
-      font-size: 0.82rem;
-      font-weight: 700;
-      color: var(--color-steel-600);
-      margin-bottom: 0.6rem;
-    }
-    .hero-title {
-      font-family: var(--font-heading);
-      font-size: clamp(1.9rem, 3.8vw, 2.65rem);
-      font-weight: 800;
-      line-height: 1.18;
-      letter-spacing: -0.02em;
-      color: var(--color-navy-900);
-      margin-bottom: 0.9rem;
-      max-width: 24ch;
-    }
-    .hero-subtitle {
-      font-size: 1.05rem;
-      color: var(--color-slate-600);
-      max-width: 68ch;
-      margin: 0 0 1.65rem;
-      line-height: 1.6;
-    }
-    .hero-cta-group {
-      display: flex;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-    }
-
-    /* Content Layout */
-    .pillar-layout {
-      max-width: 1080px;
-      margin: 2.5rem auto;
-      padding: 0 1.25rem;
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 2rem;
-    }
-    .content-article {
-      background: #ffffff;
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      padding: 2.25rem 2rem;
-      box-shadow: var(--shadow-sm);
-    }
-    .content-article h2 {
-      font-family: var(--font-heading);
-      font-size: 1.55rem;
-      font-weight: 800;
-      color: var(--color-navy-900);
-      margin-top: 2.25rem;
-      margin-bottom: 0.9rem;
-      padding-bottom: 0.45rem;
-      border-bottom: 1px solid var(--border-subtle);
-    }
-    .content-article h2:first-of-type { margin-top: 0; }
-    .content-article h3 {
-      font-family: var(--font-heading);
-      font-size: 1.2rem;
-      font-weight: 700;
-      color: var(--color-slate-800);
-      margin: 1.5rem 0 0.65rem;
-    }
-    .content-article p {
-      font-size: 1rem;
-      color: var(--color-slate-700);
-      margin-bottom: 1.1rem;
-      line-height: 1.7;
-    }
-    .highlight-card {
-      background: var(--color-success-bg);
-      border-left: 4px solid var(--color-success);
-      padding: 1.15rem 1.35rem;
-      border-radius: 0 var(--radius-md) var(--radius-md) 0;
-      margin: 0 0 1.75rem;
-      font-size: 0.95rem;
-      color: var(--color-slate-800);
-    }
-    .highlight-card strong {
-      color: var(--color-success);
-    }
-    .highlight-card-title {
-      display: block;
-      font-size: 1rem;
-      margin-bottom: 0.35rem;
-    }
-    .procedure-step-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-      gap: 1rem;
-      margin: 1.5rem 0;
-    }
-    .step-card {
-      background: var(--color-slate-50);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      padding: 1.2rem;
-    }
-    .step-num {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      background: var(--color-navy-900);
-      color: #ffffff;
-      font-family: var(--font-mono);
-      font-size: 0.8rem;
-      font-weight: 700;
-      margin-bottom: 0.65rem;
-    }
-    .step-card h4 {
-      font-family: var(--font-heading);
-      font-size: 1rem;
-      font-weight: 700;
-      color: var(--color-navy-900);
-      margin-bottom: 0.4rem;
-    }
-    .step-card p {
-      font-size: 0.88rem;
-      color: var(--color-slate-600);
-      margin-bottom: 0;
-      line-height: 1.5;
-    }
-
-    /* FAQ Accordion */
-    .faq-list { margin-top: 1.25rem; }
-    .faq-item {
-      border: 1px solid var(--border-default);
-      border-radius: var(--radius-md);
-      margin-bottom: 0.85rem;
-      background: #ffffff;
-    }
-    .faq-summary {
-      padding: 1rem 1.2rem;
-      font-family: var(--font-heading);
-      font-size: 1rem;
-      font-weight: 700;
-      color: var(--color-navy-900);
-      cursor: pointer;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      list-style: none;
-    }
-    .faq-content {
-      padding: 0 1.2rem 1.1rem;
-      font-size: 0.94rem;
-      color: var(--color-slate-600);
-      line-height: 1.6;
-    }
-
-    /* Articles Row */
-    .articles-row {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 1.25rem;
-      margin-top: 1.25rem;
-    }
-    .article-pill-card {
-      background: var(--color-slate-50);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      padding: 1.25rem;
-      text-decoration: none;
-      color: inherit;
-      transition: transform 0.15s ease, box-shadow 0.15s ease;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    .article-pill-card:hover {
-      transform: translateY(-2px);
-      box-shadow: var(--shadow-md);
-    }
-    .article-pill-title {
-      font-family: var(--font-heading);
-      font-size: 1.02rem;
-      font-weight: 700;
-      color: var(--color-navy-900);
-      margin-bottom: 0.45rem;
-    }
-    .article-pill-desc {
-      font-size: 0.86rem;
-      color: var(--color-slate-600);
-      line-height: 1.5;
-      margin-bottom: 0.85rem;
-    }
-    .article-pill-link {
-      font-size: 0.84rem;
-      font-weight: 700;
-      color: var(--color-action);
-    }
-  </style>
-</head>
-<body>
-  <SiteHeader locale={locale} businessName={businessName} settings={settings} currentPath={Astro.url.pathname} isMarketplace={true} />
-
-  <!-- Hero Section -->
+<BaseLayout
+  locale={locale}
+  title={pageTitle}
+  description={pageDescription}
+  canonicalPath="/cng/"
+  businessName={businessName}
+  settings={settings}
+  isMarketplace={true}
+  extraSchemas={extraSchemas}
+>
   <section class="pillar-hero">
     <div class="hero-container">
       <span class="hero-kicker">{hi ? 'Gas Cylinders Rules (2016) · जरूरी गाइड' : 'Gas Cylinders Rules (2016) · Statutory Guide'}</span>
@@ -366,174 +87,106 @@ const articleSchema = {
       </p>
 
       <div class="hero-cta-group">
-        <a href={localeHref('/cng/cylinder-test/', locale)} class="btn btn-primary">
-          {hi ? `Hydro Test Book करें (${advanceFormatted})` : `Book Cylinder Test (${advanceFormatted} Advance)`}
+        <a href={localeHref('/stations/', locale)} class="btn btn-primary">
+          {hi ? 'Verified स्टेशन व रेट देखें' : 'Find Verified Testing Centre'}
         </a>
-        <a href={localeHref('/cng/cylinder-test/?action=check-due-date', locale)} class="btn btn-secondary">
-          {hi ? 'Retest Due Date चेक करें व ₹200 वाउचर पाएं' : 'Check Retest Due Date & Claim ₹200 Voucher'}
+        <a href={localeHref('/pricing/', locale)} class="btn btn-secondary">
+          {hi ? 'रेट चार्ट तुलना करें' : 'Compare Testing Prices'}
+        </a>
+        <a href={localeHref('/cng/cylinder-test/', locale)} class="btn btn-secondary">
+          {hi ? 'Retest Due Date चेक करें' : 'Check Retest Due Date'}
         </a>
       </div>
     </div>
   </section>
 
-  <!-- Main Pillar Content -->
-  <main class="pillar-layout">
+  <div class="pillar-layout">
     <article class="content-article">
-
       <div class="highlight-card">
         <strong class="highlight-card-title">Executive Regulatory Summary</strong>
-        Under <strong>Rule 35 of the Gas Cylinders Rules (2016)</strong> and Indian Standard <strong>IS 8451</strong>, every CNG vehicle cylinder must undergo high-pressure water-jacket hydrostatic testing every <strong>3 years</strong>. Without an active compliance plate stamped by a PESO-certified testing facility, CNG pumps will reject refueling.
+        Under <strong>Rule 35 of the Gas Cylinders Rules (2016)</strong> and Indian Standard <strong>IS 8451 / IS 15975</strong>, every CNG vehicle cylinder must undergo high-pressure water-jacket hydrostatic testing every <strong>3 years</strong>. Without an active compliance plate stamped by a PESO Form GCT authorized facility, CNG pumps reject refueling.
       </div>
 
       <h2 id="rules">1. Why CNG Cylinder Hydro Testing is Mandatory Every 3 Years</h2>
       <p>
-        Compressed Natural Gas (CNG) is stored in automobile cylinders under extreme pressures between <strong>200 to 250 Bar (2,900 to 3,600 PSI)</strong>. Unlike liquid petroleum or diesel tanks which operate at atmospheric pressure, a CNG cylinder is a certified pressure vessel subjected to continuous stress cycles.
+        Compressed Natural Gas (CNG) is stored in onboard vehicle cylinders under pressures up to <strong>200 Bar (approx. 2,900 PSI)</strong>. Over three years of road vibration, temperature swings, and fast-fill pressure cycling, microscopic fatigue or internal compressor-moisture corrosion can develop unseen inside the steel wall.
       </p>
       <p>
-        Every time a vehicle refuels at a CNG station, the cylinder walls expand slightly under high pressure and contract as fuel is consumed during driving. Over 3 years of daily driving on Indian roads, road vibrations, thermal fluctuations, and pressure cycling can induce microscopic fatigue, valve seat degradation, or internal moisture-induced corrosion.
-      </p>
-      <p>
-        The 3-year statutory retest is a life-safety mandate supervised by the <strong>Petroleum and Explosives Safety Organization (PESO)</strong>, Ministry of Commerce and Industry. Its purpose is to guarantee that the vessel has not exceeded its allowable elastic deformation and can safely withstand pressure spikes during fast-fill dispensing.
+        The 3-year statutory retest supervised by the <strong>Petroleum and Explosives Safety Organization (PESO)</strong> verifies that permanent volumetric expansion remains safe under 300-bar test pressure before returning the cylinder to service.
       </p>
 
       <h2 id="procedure">2. What Happens During the 300 Bar Water-Jacket Hydro Test</h2>
-      <p>
-        Hydrostatic stretch testing is performed using a high-precision calibrated water-jacket apparatus. The cylinder is submerged in water, sealed inside an armored jacket, and pressurized to <strong>300 Bar (1.5 times its working operating pressure)</strong>.
-      </p>
-
       <div class="procedure-step-grid">
         <div class="step-card">
           <span class="step-num">1</span>
-          <h4>Degassing & Depressurization</h4>
-          <p>Residual natural gas is safely purged into a flare chimney or recovery system to ensure zero explosive vapor remains.</p>
+          <h4>Degassing &amp; Depressurization</h4>
+          <p>Residual natural gas is safely vented and purged in a controlled outdoor flare/recovery zone.</p>
         </div>
         <div class="step-card">
           <span class="step-num">2</span>
-          <h4>Endoscopic Internal Inspection</h4>
-          <p>An illuminated high-definition borescope is inserted into the cylinder neck to inspect the inner lining for pitting, rust, or oil contamination.</p>
+          <h4>Internal Endoscopic Inspection</h4>
+          <p>An illuminated borescope checks inner walls for rust pitting, scaling, or oil contamination.</p>
         </div>
         <div class="step-card">
           <span class="step-num">3</span>
           <h4>300 Bar Water Jacket Test</h4>
-          <p>The cylinder is filled with water, placed into the water jacket test rig, and pressurized to 300 Bar. Displaced jacket water is measured in a calibrated burette.</p>
+          <p>The water-filled cylinder is sealed in a calibrated jacket and pressurized to 300 Bar (1.5× operating pressure).</p>
         </div>
         <div class="step-card">
           <span class="step-num">4</span>
-          <h4>Permanent Expansion Measurement</h4>
-          <p>Upon pressure release, residual volumetric expansion is measured. By law, permanent expansion must not exceed 10% of total expansion.</p>
+          <h4>Permanent Expansion Check</h4>
+          <p>Residual volumetric expansion after pressure release must remain under 10% of total expansion per statutory standards.</p>
         </div>
         <div class="step-card">
           <span class="step-num">5</span>
-          <h4>Ultrasonic Wall Thickness Check</h4>
-          <p>Multi-point ultrasonic thickness gauges measure cylinder wall thickness to ensure compliance with original manufacturer tolerances.</p>
+          <h4>Ultrasonic Wall Check</h4>
+          <p>Thickness gauges verify cylinder wall integrity against manufacturer tolerances.</p>
         </div>
         <div class="step-card">
           <span class="step-num">6</span>
-          <h4>Hot Air Drying & Valve Torquing</h4>
-          <p>The interior is dried using heated dry air. The cylinder valve is overhauled, fitted with new O-rings, and torqued to specified foot-pounds.</p>
+          <h4>Controlled Drying &amp; Valve Fitment</h4>
+          <p>The interior is heat-dried to eliminate residual moisture before the valve is inspected and re-torqued.</p>
         </div>
         <div class="step-card">
           <span class="step-num">7</span>
-          <h4>Brass Compliance Plate Stamping</h4>
-          <p>A tamper-evident compliance plate is engraved with testing plant identification, test pressure, retest date, and next expiry date.</p>
+          <h4>Brass Plate Stamping</h4>
+          <p>A stamped brass compliance plate is fitted near the filling valve showing the station code and next 3-year due date.</p>
         </div>
         <div class="step-card">
           <span class="step-num">8</span>
-          <h4>PESO Form C Certificate Generation</h4>
-          <p>An official digital PESO Form C test certificate is generated and issued, linking the vehicle chassis number and cylinder serial number.</p>
+          <h4>PESO Form C Certificate</h4>
+          <p>Official Form C hydrotest documentation is issued referencing the vehicle RC and cylinder serial numbers.</p>
         </div>
       </div>
 
       <h2 id="pump-refusal">3. Why CNG Fuel Pumps Refuse Uncertified Vehicles</h2>
       <p>
-        City Gas Distribution (CGD) companies such as Indraprastha Gas Limited (IGL), Haryana City Gas, Adani Total Gas, and Torrent Gas operate under strict safety guidelines. Pump attendants are legally mandated to inspect the brass compliance plate affixed near your vehicle's fueling inlet or under the bonnet before inserting the nozzle.
-      </p>
-      <p>
-        If the compliance plate is missing, unreadable, or past its 3-year validity date:
+        City Gas Distribution (CGD) operators such as IGL, HCG, Adani Total Gas, and Torrent Gas check the brass compliance plate near the filling inlet — and digital ANPR audits in Delhi NCR cross-verify testing dates — before dispensing fuel.
       </p>
       <ul style="margin: 0 0 1.5rem 1.5rem; color: #475569; font-size: 1rem; line-height: 1.7;">
-        <li><strong>Automated Refueling Shutoff:</strong> The station nozzle will not be connected.</li>
-        <li><strong>No Counter Override:</strong> Attendants face criminal penalties and stations face license forfeiture if an uncertified vessel experiences rupture on pump premises.</li>
-        <li><strong>Traffic Police Challans:</strong> Driving a CNG vehicle with an expired compliance plate violates the Motor Vehicles Act, carrying fines up to ₹10,000 and vehicle impoundment.</li>
+        <li><strong>Dispensing Lockout:</strong> Fueling is refused immediately when validity has expired or the plate is missing.</li>
+        <li><strong>Traffic Enforcement:</strong> Operating past compliance validity violates MV Act Section 190(2), carrying fines up to ₹10,000 depending on offence and state enforcement.</li>
+        <li><strong>Motor Insurance Risk:</strong> Outdated statutory safety records can trigger claim disputes after accidents.</li>
       </ul>
 
-      <h2>4. Transparent Pricing: Zero Retail Markups</h2>
+      <h2>4. Independent Station Gate Tariffs</h2>
       <p>
-        Local roadside garages frequently act as middlemen, taking customer cars to distant testing facilities and adding substantial surcharges. Testing directly at an authorized Class-A PESO station guarantees transparent government-aligned pricing:
+        Each PESO Form GCT station on HSR sets its own gate testing charges by vehicle class (Car / Auto, Truck, Bus) and cylinder count, paid directly at the station gate. Compare transparent rates on our <a href={localeHref('/pricing/', locale)}>NCR Price Comparison Chart</a>.
       </p>
-      <ul style="margin: 0 0 1.5rem 1.5rem; color: #475569; font-size: 1rem; line-height: 1.7;">
-        <li><strong>Single Cylinder (Private Car / Taxi):</strong> Compare the live station gate tariff per cylinder in the station finder.</li>
-        <li><strong>Dual Cylinders (Commercial Vans / Tempo):</strong> The station calculates the total from the live per-cylinder gate tariff.</li>
-        <li><strong>Four or More Cylinders (Heavy Commercial Trucks):</strong> Heavy-vehicle tariffs and capacity are shown by each partner station.</li>
-        <li><strong>Online Reservation Fee ({carFeeLabel}):</strong> The current slot-pass fee is loaded from HSR platform settings.</li>
-      </ul>
 
       <div style="text-align: center; margin: 2.25rem 0; padding: 1.75rem; background: var(--color-steel-50); border: 1px solid var(--color-steel-100); border-radius: var(--radius-lg);">
-        <h3 style="margin-top: 0; color: var(--color-navy-900);">Need to Book Your 3-Year CNG Cylinder Hydro Test?</h3>
+        <h3 style="margin-top: 0; color: var(--color-navy-900);">Ready to Compare Stations or Book a Weekday Slot?</h3>
         <p style="color: var(--color-slate-600); font-size: 0.95rem; margin: 0 auto 1.25rem;">
-          Lock your preferred 20-minute arrival slot at our {cityName} Class-A testing plant with express 2-hour turnaround.
+          Compare confirmed per-cylinder rates across Delhi NCR &amp; NH-48 testing centres and reserve a Mon–Fri 1-hour reporting window.
         </p>
-        <a href={localeHref('/cng/cylinder-test/', locale)} class="btn btn-primary">
-          Book Testing Slot ({carFeeLabel}: {advanceFormatted})
+        <a href={localeHref('/book/', locale)} class="btn btn-primary">
+          Book Now
         </a>
-      </div>
-
-      <h2 id="faqs">5. Frequently Asked Questions (FAQs)</h2>
-      <div class="faq-list">
-        <details class="faq-item" open>
-          <summary class="faq-summary">
-            <span>How often must a vehicle CNG cylinder be tested in India?</span>
-            <span>▾</span>
-          </summary>
-          <div class="faq-content">
-            Under Rule 35 of the Gas Cylinders Rules (2016), on-board motor vehicle CNG cylinders must undergo hydrostatic stretch testing every 3 years from the date of initial manufacture or previous test.
-          </div>
-        </details>
-
-        <details class="faq-item">
-          <summary class="faq-summary">
-            <span>What happens if my cylinder fails the hydrostatic test?</span>
-            <span>▾</span>
-          </summary>
-          <div class="faq-content">
-            If permanent volumetric expansion exceeds 10% or structural flaws are detected, the cylinder is condemned by the testing plant in accordance with PESO guidelines to ensure public safety. You will not be charged balance fees, and guidance on certified cylinder replacement is provided.
-          </div>
-        </details>
-
-        <details class="faq-item">
-          <summary class="faq-summary">
-            <span>What is the {carFeeLabel} and cancellation policy?</span>
-            <span>▾</span>
-          </summary>
-          <div class="faq-content">
-            Online reservations use a separate {advanceFormatted} {carFeeLabel} to hold your selected testing window. Confirmed slots include a 12-hour free cancellation &amp; rescheduling window plus a 100% reciprocal refund within 5–7 business days if the station cannot service your verified slot per our <a href={localeHref('/refund/', locale)}>Cancellation &amp; Refund Policy</a>. Gate testing charges are paid directly at the station.
-          </div>
-        </details>
-
-        <details class="faq-item">
-          <summary class="faq-summary">
-            <span>What documents are required for testing?</span>
-            <span>▾</span>
-          </summary>
-          <div class="faq-content">
-            Please bring a copy of your vehicle Registration Certificate (RC) and your previous hydro test certificate (if available). The chassis number and cylinder serial numbers are verified against your RC during check-in.
-          </div>
-        </details>
-
-        <details class="faq-item">
-          <summary class="faq-summary">
-            <span>Can I wait at the facility during testing?</span>
-            <span>▾</span>
-          </summary>
-          <div class="faq-content">
-            Yes. Our facility features a clean, air-conditioned customer lounge with live telemetry displays showing your cylinder's 300-bar test readings in real time. Express turnaround is 90 to 120 minutes.
-          </div>
-        </details>
       </div>
 
       {articles.length > 0 && (
         <div style="margin-top: 3rem;">
-          <h2>6. In-Depth Technical Articles & Safety Advisories</h2>
+          <h2>5. Technical Guides &amp; Safety Advisories</h2>
           <div class="articles-row">
             {articles.map((art) => {
               const cleanSlug = art.id.replace(/^(en|hi)\//, '').replace(/\.(md|mdx)$/, '');
@@ -543,26 +196,40 @@ const articleSchema = {
                     <h4 class="article-pill-title">{art.data.title}</h4>
                     <p class="article-pill-desc">{art.data.description}</p>
                   </div>
-                  <span class="article-pill-link">Read Full Guide</span>
+                  <span class="article-pill-link">{hi ? 'पूरी गाइड पढ़ें' : 'Read Full Guide'}</span>
                 </a>
               );
             })}
           </div>
         </div>
       )}
-
     </article>
-  </main>
+  </div>
 
-  <SiteFooter locale={locale} businessName={businessName} settings={settings} isMarketplace={true} />
-  <ComplianceModal locale={locale} bookUrl={localeHref('/stations/', locale)} />
-  <FeedbackModal locale={locale} />
-  <FloatingWhatsApp
-    whatsappNumber={whatsappNumber}
-    contactPhone={contactPhone}
-    businessName={businessName}
-    locale={locale}
-    showFloating={settings.show_floating_whatsapp ?? 1}
-  />
-</body>
-</html>
+  <style>
+    .pillar-hero { background: #ffffff; border-bottom: 1px solid var(--border-subtle); color: var(--color-navy-900); padding: 3rem 1.25rem 2.75rem; }
+    .hero-container { max-width: 1080px; margin: 0 auto; }
+    .hero-kicker { display: inline-block; font-size: 0.82rem; font-weight: 700; color: var(--color-steel-600); margin-bottom: 0.6rem; }
+    .hero-title { font-family: var(--font-heading); font-size: clamp(1.9rem, 3.8vw, 2.65rem); font-weight: 800; line-height: 1.18; letter-spacing: -0.02em; color: var(--color-navy-900); margin-bottom: 0.9rem; max-width: 24ch; }
+    .hero-subtitle { font-size: 1.05rem; color: var(--color-slate-600); max-width: 68ch; margin: 0 0 1.65rem; line-height: 1.6; }
+    .hero-cta-group { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+    .pillar-layout { max-width: 1080px; margin: 2.5rem auto; padding: 0 1.25rem; display: grid; grid-template-columns: 1fr; gap: 2rem; }
+    .content-article { background: #ffffff; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 2.25rem 2rem; box-shadow: var(--shadow-sm); }
+    .content-article h2 { font-family: var(--font-heading); font-size: 1.55rem; font-weight: 800; color: var(--color-navy-900); margin-top: 2.25rem; margin-bottom: 0.9rem; padding-bottom: 0.45rem; border-bottom: 1px solid var(--border-subtle); }
+    .content-article h2:first-of-type { margin-top: 0; }
+    .content-article p { font-size: 1rem; color: var(--color-slate-700); margin-bottom: 1.1rem; line-height: 1.7; }
+    .highlight-card { background: var(--color-success-bg); border-left: 4px solid var(--color-success); padding: 1.15rem 1.35rem; border-radius: 0 var(--radius-md) var(--radius-md) 0; margin: 0 0 1.75rem; font-size: 0.95rem; color: var(--color-slate-800); }
+    .highlight-card strong { color: var(--color-success); }
+    .highlight-card-title { display: block; font-size: 1rem; margin-bottom: 0.35rem; }
+    .procedure-step-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+    .step-card { background: var(--color-slate-50); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 1.2rem; }
+    .step-num { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--color-navy-900); color: #ffffff; font-family: var(--font-mono); font-size: 0.8rem; font-weight: 700; margin-bottom: 0.65rem; }
+    .step-card h4 { font-family: var(--font-heading); font-size: 1rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.4rem; }
+    .step-card p { font-size: 0.88rem; color: var(--color-slate-600); margin-bottom: 0; line-height: 1.5; }
+    .articles-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem; margin-top: 1.25rem; }
+    .article-pill-card { background: var(--color-slate-50); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 1.25rem; text-decoration: none; color: inherit; display: flex; flex-direction: column; justify-content: space-between; }
+    .article-pill-title { font-family: var(--font-heading); font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.45rem; }
+    .article-pill-desc { font-size: 0.86rem; color: var(--color-slate-600); line-height: 1.5; margin-bottom: 0.85rem; }
+    .article-pill-link { font-size: 0.84rem; font-weight: 700; color: var(--color-action); }
+  </style>
+</BaseLayout>

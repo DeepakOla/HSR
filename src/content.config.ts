@@ -12,6 +12,7 @@ const blog = defineCollection({
     author: z.string().default('HSR Technical Team'),
     tags: z.array(z.string()).default([]),
     locale: z.enum(['en', 'hi']).default('en'),
+    translationSlug: z.string().optional(),
     draft: z.boolean().default(false),
   }),
 });

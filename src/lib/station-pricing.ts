@@ -398,3 +398,185 @@ export function resolveStationPricingSummary(
     },
   };
 }
+
+export const SAFE_PUBLIC_STATION_COLUMNS = `
+  id, name, legal_entity_name, peso_license_no, peso_doc_no, peso_valid_until,
+  peso_registry_vintage, gstin, msme_udyam_no, state, district, city_or_hub,
+  address_line, pincode, latitude, longitude, plus_code, geocode_status,
+  contact_phone_e164, whatsapp_phone_e164, phone_secondary, website_url,
+  supports_cars, supports_heavy_trucks_buses, max_cylinder_length_mm,
+  daily_peso_cap_cylinders, daily_peso_cap_confirmed,
+  car_station_tariff_inr, truck_station_tariff_per_cyl_inr, pricing_display_mode,
+  price_visibility, price_display_mode,
+  car_base_inr, car_gst_mode, car_exact_total_inr,
+  truck_base_inr, truck_gst_mode, truck_exact_total_inr,
+  bus_base_inr, bus_gst_mode, bus_exact_total_inr,
+  fee_refund_policy, fee_model,
+  default_car_platform_fee_inr, default_truck_flat_platform_fee_inr,
+  is_sponsored, is_owned_by_hsr, onboarding_status, booking_consent,
+  google_maps_url, operating_hours_notes, avg_rating, review_count,
+  directory_ref_code, corridor_zone, trade_aliases, verification_badge,
+  operational_alert, highway_landmark, registered_or_booking_office,
+  office_plant_separated, car_price_inr_min, car_price_inr_max,
+  car_price_basis, commercial_price_note, turnaround_time_note,
+  booking_workflow_note, last_verified_date,
+  partner_booking_mode
+`.replace(/\s+/g, ' ').trim();
+
+export interface PublicStationPricingProjection {
+  priceVisibility: PriceVisibility;
+  priceDisplayMode: PriceDisplayMode;
+  legacyPricingDisplayMode: 'FIXED' | 'CALL_FOR_PRICE';
+  carTariffInr: number | null;
+  truckTariffPerCylInr: number | null;
+  busTariffPerCylInr: number | null;
+  carBaseInr: number | null;
+  carGstMode: GstMode;
+  carExactTotalInr: number | null;
+  truckBaseInr: number | null;
+  truckGstMode: GstMode;
+  truckExactTotalInr: number | null;
+  busBaseInr: number | null;
+  busGstMode: GstMode;
+  busExactTotalInr: number | null;
+  carPriceInrMin: number | null;
+  carPriceInrMax: number | null;
+  carPriceBasis: string | null;
+  commercialPriceNote: string | null;
+  pricingSummary: StationPricingSummary;
+  seoTariffPhrase: string;
+  bookingChargeLabel: string;
+}
+
+export interface RawPublicStationPricingRow {
+  price_visibility?: string | null;
+  price_display_mode?: string | null;
+  pricing_display_mode?: string | null;
+  car_station_tariff_inr?: number | null;
+  truck_station_tariff_per_cyl_inr?: number | null;
+  car_base_inr?: number | null;
+  car_gst_mode?: string | null;
+  car_exact_total_inr?: number | null;
+  truck_base_inr?: number | null;
+  truck_gst_mode?: string | null;
+  truck_exact_total_inr?: number | null;
+  bus_base_inr?: number | null;
+  bus_gst_mode?: string | null;
+  bus_exact_total_inr?: number | null;
+  car_price_inr_min?: number | null;
+  car_price_inr_max?: number | null;
+  car_price_basis?: string | null;
+  commercial_price_note?: string | null;
+}
+
+/**
+ * Single authoritative public pricing projection.
+ * Enforces zero leakage of private/unapproved tariffs whenever price_visibility is ON_REQUEST.
+ */
+export function projectPublicStationPricing(
+  row: RawPublicStationPricingRow,
+  hindi = false
+): PublicStationPricingProjection {
+  const pricingSummary = resolveStationPricingSummary(
+    {
+      priceVisibility: row.price_visibility,
+      priceDisplayMode: row.price_display_mode,
+      carBaseInr: row.car_base_inr != null ? Number(row.car_base_inr) : null,
+      carGstMode: row.car_gst_mode,
+      carExactTotalInr: row.car_exact_total_inr != null ? Number(row.car_exact_total_inr) : null,
+      truckBaseInr: row.truck_base_inr != null ? Number(row.truck_base_inr) : null,
+      truckGstMode: row.truck_gst_mode,
+      truckExactTotalInr: row.truck_exact_total_inr != null ? Number(row.truck_exact_total_inr) : null,
+      busBaseInr: row.bus_base_inr != null ? Number(row.bus_base_inr) : null,
+      busGstMode: row.bus_gst_mode,
+      busExactTotalInr: row.bus_exact_total_inr != null ? Number(row.bus_exact_total_inr) : null,
+      legacyCarTariffInr: row.car_station_tariff_inr != null ? Number(row.car_station_tariff_inr) : null,
+      legacyTruckTariffInr:
+        row.truck_station_tariff_per_cyl_inr != null ? Number(row.truck_station_tariff_per_cyl_inr) : null,
+      legacyPricingDisplayMode: row.pricing_display_mode,
+    },
+    hindi
+  );
+
+  if (pricingSummary.priceVisibility === 'ON_REQUEST') {
+    return {
+      priceVisibility: 'ON_REQUEST',
+      priceDisplayMode: pricingSummary.priceDisplayMode,
+      legacyPricingDisplayMode: 'CALL_FOR_PRICE',
+      carTariffInr: null,
+      truckTariffPerCylInr: null,
+      busTariffPerCylInr: null,
+      carBaseInr: null,
+      carGstMode: 'UNCONFIRMED',
+      carExactTotalInr: null,
+      truckBaseInr: null,
+      truckGstMode: 'UNCONFIRMED',
+      truckExactTotalInr: null,
+      busBaseInr: null,
+      busGstMode: 'UNCONFIRMED',
+      busExactTotalInr: null,
+      carPriceInrMin: null,
+      carPriceInrMax: null,
+      carPriceBasis: null,
+      commercialPriceNote: null,
+      pricingSummary,
+      seoTariffPhrase: hindi ? 'कॉल या WhatsApp पर शुल्क कन्फर्म करें' : 'Confirm gate tariff directly with station',
+      bookingChargeLabel: hindi ? 'स्टेशन पर सीधे कन्फर्म करें' : 'Confirm directly with station',
+    };
+  }
+
+  if (pricingSummary.priceVisibility === 'INDICATIVE') {
+    const indicativeLabel = pricingSummary.classes.CAR.primaryLabel;
+    return {
+      priceVisibility: 'INDICATIVE',
+      priceDisplayMode: pricingSummary.priceDisplayMode,
+      legacyPricingDisplayMode: 'CALL_FOR_PRICE',
+      carTariffInr: null,
+      truckTariffPerCylInr: null,
+      busTariffPerCylInr: null,
+      carBaseInr: null,
+      carGstMode: 'UNCONFIRMED',
+      carExactTotalInr: null,
+      truckBaseInr: null,
+      truckGstMode: 'UNCONFIRMED',
+      truckExactTotalInr: null,
+      busBaseInr: null,
+      busGstMode: 'UNCONFIRMED',
+      busExactTotalInr: null,
+      carPriceInrMin: row.car_price_inr_min != null ? Number(row.car_price_inr_min) : null,
+      carPriceInrMax: row.car_price_inr_max != null ? Number(row.car_price_inr_max) : null,
+      carPriceBasis: row.car_price_basis || null,
+      commercialPriceNote: row.commercial_price_note || null,
+      pricingSummary,
+      seoTariffPhrase: hindi ? `${indicativeLabel} अनुमानित गेट शुल्क` : `indicative tariff ${indicativeLabel}`,
+      bookingChargeLabel: pricingSummary.classes.CAR.detailLabel,
+    };
+  }
+
+  return {
+    priceVisibility: 'CONFIRMED',
+    priceDisplayMode: pricingSummary.priceDisplayMode,
+    legacyPricingDisplayMode: 'FIXED',
+    carTariffInr: pricingSummary.classes.CAR.exactTotalInr,
+    truckTariffPerCylInr: pricingSummary.classes.TRUCK.exactTotalInr,
+    busTariffPerCylInr: pricingSummary.classes.BUS.exactTotalInr,
+    carBaseInr: pricingSummary.classes.CAR.baseInr,
+    carGstMode: pricingSummary.classes.CAR.gstMode,
+    carExactTotalInr: pricingSummary.classes.CAR.exactTotalInr,
+    truckBaseInr: pricingSummary.classes.TRUCK.baseInr,
+    truckGstMode: pricingSummary.classes.TRUCK.gstMode,
+    truckExactTotalInr: pricingSummary.classes.TRUCK.exactTotalInr,
+    busBaseInr: pricingSummary.classes.BUS.baseInr,
+    busGstMode: pricingSummary.classes.BUS.gstMode,
+    busExactTotalInr: pricingSummary.classes.BUS.exactTotalInr,
+    carPriceInrMin: row.car_price_inr_min != null ? Number(row.car_price_inr_min) : null,
+    carPriceInrMax: row.car_price_inr_max != null ? Number(row.car_price_inr_max) : null,
+    carPriceBasis: row.car_price_basis || null,
+    commercialPriceNote: row.commercial_price_note || null,
+    pricingSummary,
+    seoTariffPhrase: hindi
+      ? `${pricingSummary.classes.CAR.primaryLabel} गेट फीस`
+      : `independent gate tariff ${pricingSummary.classes.CAR.primaryLabel}`,
+    bookingChargeLabel: pricingSummary.classes.CAR.detailLabel,
+  };
+}

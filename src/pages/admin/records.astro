@@ -361,6 +361,14 @@ if (env?.DB) {
       if (e.target === modal) modal.hidden = true;
     });
 
+    const esc = (s) =>
+      String(s ?? '—')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
     document.querySelectorAll('[data-doc-preview]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const docId = btn.getAttribute('data-doc-preview');
@@ -371,11 +379,11 @@ if (env?.DB) {
           const res = await fetch(`/api/admin/documents/?id=${encodeURIComponent(docId)}&mode=json`);
           const json = await res.json();
           if (!res.ok || !json.success) {
-            modalBody.innerHTML = `<p style="color:#dc2626">${json?.error?.message || 'Document preview unavailable.'}</p>`;
+            modalBody.innerHTML = `<p style="color:#dc2626">${esc(json?.error?.message || 'Document preview unavailable.')}</p>`;
             return;
           }
           const d = json.data.document;
-          const esc = (s) => String(s ?? '—').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const safeRawUrl = typeof d.rawUrl === 'string' && d.rawUrl.startsWith('/api/admin/documents/') ? d.rawUrl : '';
           modalBody.innerHTML = `
             <div style="display:grid;gap:0.5rem;font-size:0.88rem;">
               <div><strong>File:</strong> ${esc(d.fileName)}</div>
@@ -383,7 +391,7 @@ if (env?.DB) {
               <div><strong>Booking ID:</strong> #${esc(d.bookingId)}</div>
               <div><strong>R2 Key:</strong> <code>${esc(d.r2ObjectKey)}</code></div>
               <div><strong>Uploaded:</strong> ${esc(d.createdAt)}</div>
-              ${d.r2Available ? `<a href="${esc(d.rawUrl)}" target="_blank" rel="noopener noreferrer" class="admin-button" style="display:inline-block;margin-top:0.5rem;text-decoration:none;">Open Raw Document ↗</a>` : '<p class="admin-note">R2 storage object unavailable in preview mode; metadata verified in D1.</p>'}
+              ${d.r2Available && safeRawUrl ? `<a href="${esc(safeRawUrl)}" target="_blank" rel="noopener noreferrer" class="admin-button" style="display:inline-block;margin-top:0.5rem;text-decoration:none;">Open Raw Document ↗</a>` : '<p class="admin-note">R2 storage object unavailable in preview mode; metadata verified in D1.</p>'}
             </div>
           `;
         } catch {

@@ -1,11 +1,30 @@
 ---
 import { requireRole } from '../../lib/auth';
 import { getRuntimeEnv } from '../../lib/runtime-env';
+import { resolveAdminWorkspace } from '../../lib/admin-workspaces';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 
 const env = getRuntimeEnv(Astro.locals);
 const auth = await requireRole(Astro.request, env, ['OWNER']);
 if (!auth.ok) return auth.response;
+
+const workspace = resolveAdminWorkspace(
+  Astro.url.pathname,
+  Astro.url.searchParams,
+  auth.staff.role,
+  auth.staff.accountScope
+);
+
+// Strictly isolated Marketplace Fee Ledger (HSR Network) vs Own-Plant Cash/UPI Ledger (HSR Plant)
+let marketFees: any[] = [];
+let marketTotals = {
+  paidInr: 0,
+  pendingInr: 0,
+  gstPaise: 0,
+  paidCount: 0,
+  pendingCount: 0,
+  refundPendingCount: 0,
+};
 
 let payments: any[] = [];
 let totals = {
@@ -17,142 +36,267 @@ let totals = {
 };
 
 if (env?.DB) {
-  try {
-    const stats = await env.DB.prepare(`
-      SELECT 
-        SUM(amount_paise) as totalPaid,
-        SUM(CASE WHEN payment_mode = 'UPI_QR' THEN amount_paise ELSE 0 END) as upiTotal,
-        SUM(CASE WHEN payment_mode = 'CASH' THEN amount_paise ELSE 0 END) as cashTotal,
-        SUM(CASE WHEN payment_state = 'VERIFIED' THEN 1 ELSE 0 END) as verifiedCount,
-        SUM(CASE WHEN payment_state = 'PENDING_VERIFICATION' THEN 1 ELSE 0 END) as pendingCount
-      FROM payments
-    `).first<any>();
+  if (workspace === 'network') {
+    try {
+      const [feeStats, feeRows] = await Promise.all([
+        env.DB.prepare(`
+          SELECT
+            SUM(CASE WHEN payment_status = 'PAID' THEN gross_fee_inr ELSE 0 END) AS paidInr,
+            SUM(CASE WHEN payment_status = 'PENDING' THEN gross_fee_inr ELSE 0 END) AS pendingInr,
+            SUM(CASE WHEN payment_status = 'PAID' THEN cgst_paise + sgst_paise + igst_paise ELSE 0 END) AS gstPaise,
+            SUM(CASE WHEN payment_status = 'PAID' THEN 1 ELSE 0 END) AS paidCount,
+            SUM(CASE WHEN payment_status = 'PENDING' THEN 1 ELSE 0 END) AS pendingCount,
+            SUM(CASE WHEN payment_status = 'REFUND_PENDING' THEN 1 ELSE 0 END) AS refundPendingCount
+          FROM booking_platform_fees
+        `).first<any>().catch(() => null),
+        env.DB.prepare(`
+          SELECT f.booking_id AS bookingId, f.fee_type AS feeType, f.gross_fee_inr AS grossFeeInr,
+                 f.cgst_paise + f.sgst_paise + f.igst_paise AS gstPaise, f.payment_status AS paymentStatus,
+                 f.created_at AS createdAt, sb.vehicle_registration AS regNo,
+                 COALESCE(s.name, f.station_id) AS stationName
+          FROM booking_platform_fees f
+          LEFT JOIN station_bookings sb ON sb.id = f.booking_id
+          LEFT JOIN stations s ON s.id = f.station_id
+          ORDER BY f.created_at DESC
+          LIMIT 50
+        `).all<any>().catch(() => ({ results: [] })),
+      ]);
 
-    if (stats) {
-      totals.totalPaidPaise = stats.totalPaid || 0;
-      totals.upiPaise = stats.upiTotal || 0;
-      totals.cashPaise = stats.cashTotal || 0;
-      totals.verifiedCount = stats.verifiedCount || 0;
-      totals.pendingCount = stats.pendingCount || 0;
+      if (feeStats) {
+        marketTotals.paidInr = Number(feeStats.paidInr ?? 0);
+        marketTotals.pendingInr = Number(feeStats.pendingInr ?? 0);
+        marketTotals.gstPaise = Number(feeStats.gstPaise ?? 0);
+        marketTotals.paidCount = Number(feeStats.paidCount ?? 0);
+        marketTotals.pendingCount = Number(feeStats.pendingCount ?? 0);
+        marketTotals.refundPendingCount = Number(feeStats.refundPendingCount ?? 0);
+      }
+      marketFees = feeRows?.results || [];
+    } catch (e) {
+      console.error('Failed to query marketplace fee ledger:', e);
     }
+  } else {
+    try {
+      const stats = await env.DB.prepare(`
+        SELECT 
+          SUM(amount_paise) as totalPaid,
+          SUM(CASE WHEN payment_mode = 'UPI_QR' THEN amount_paise ELSE 0 END) as upiTotal,
+          SUM(CASE WHEN payment_mode = 'CASH' THEN amount_paise ELSE 0 END) as cashTotal,
+          SUM(CASE WHEN payment_state = 'VERIFIED' THEN 1 ELSE 0 END) as verifiedCount,
+          SUM(CASE WHEN payment_state = 'PENDING_VERIFICATION' THEN 1 ELSE 0 END) as pendingCount
+        FROM payments
+      `).first<any>();
 
-    const rows = await env.DB.prepare(`
-      SELECT p.id, p.booking_group_id as groupId, p.amount_paise as amountPaise,
-             p.payment_mode as mode, p.utr_or_reference as utr, p.payment_state as state,
-             p.paid_at as paidAt, p.verified_at as verifiedAt,
-             b.booking_code as bookingCode,
-             COALESCE(v.display_reg_no, v.registration_display, 'HR-26') as regNo
-      FROM payments p
-      LEFT JOIN bookings b ON b.id = p.booking_id
-      LEFT JOIN vehicles v ON v.id = b.vehicle_id
-      ORDER BY p.paid_at DESC LIMIT 50
-    `).all<any>();
-    payments = rows.results || [];
-  } catch (e) {
-    console.error('Failed to query payments ledger:', e);
+      if (stats) {
+        totals.totalPaidPaise = stats.totalPaid || 0;
+        totals.upiPaise = stats.upiTotal || 0;
+        totals.cashPaise = stats.cashTotal || 0;
+        totals.verifiedCount = stats.verifiedCount || 0;
+        totals.pendingCount = stats.pendingCount || 0;
+      }
+
+      const rows = await env.DB.prepare(`
+        SELECT p.id, p.booking_group_id as groupId, p.amount_paise as amountPaise,
+               p.payment_mode as mode, p.utr_or_reference as utr, p.payment_state as state,
+               p.paid_at as paidAt, p.verified_at as verifiedAt,
+               b.booking_code as bookingCode,
+               COALESCE(v.display_reg_no, v.registration_display, 'HR-26') as regNo
+        FROM payments p
+        LEFT JOIN bookings b ON b.id = p.booking_id
+        LEFT JOIN vehicles v ON v.id = b.vehicle_id
+        ORDER BY p.paid_at DESC LIMIT 50
+      `).all<any>();
+      payments = rows.results || [];
+    } catch (e) {
+      console.error('Failed to query plant payments ledger:', e);
+    }
   }
 }
 ---
 
-<AdminLayout title="Financial Reconciliation & Ledger" owner={true} activeNav="finance">
+<AdminLayout
+  title={workspace === 'network' ? 'Marketplace Finance & Platform Fee Ledger' : 'Plant Payments & Revenue Ledger'}
+  owner={true}
+  workspace={workspace}
+  activeNav="finance"
+>
   <div class="admin-app">
-    <!-- Header -->
-    <div class="admin-heading">
-      <div>
-        <p class="admin-eyebrow">FINANCIAL ACCOUNTING & COUNTER RECONCILIATION</p>
-        <h1>Payments & Revenue Ledger</h1>
-        <p class="admin-subtitle">
-          Real-time statutory accounting ledger. Track cash receipts, 12-digit UPI UTR settlements, and verified online advances.
-        </p>
-      </div>
+    {workspace === 'network' ? (
+      <>
+        <div class="admin-heading">
+          <div>
+            <p class="admin-eyebrow">HSR NETWORK • MARKETPLACE SLOT FEES &amp; GST RECONCILIATION</p>
+            <h1>Marketplace Finance</h1>
+            <p class="admin-subtitle">
+              Platform slot reservation fees collected online (station gate tariffs are settled directly at each partner gate).
+            </p>
+          </div>
+          <div class="admin-actions">
+            <a href="/admin/controls/" class="admin-button secondary">🛡️ Platform Controls</a>
+            <a href="/admin/finance/?workspace=plant" class="admin-button secondary">🏗️ Own-Plant Ledger</a>
+          </div>
+        </div>
 
-      <div class="admin-actions">
-        <a href="/api/admin/exports/bookings.csv" class="admin-button secondary">
-          📥 Export Accounting CSV
-        </a>
-      </div>
-    </div>
+        <div class="admin-metrics">
+          <div class="admin-card">
+            <div class="admin-metric-label">Collected Slot Fees</div>
+            <div class="admin-metric-value">₹{marketTotals.paidInr.toLocaleString('en-IN')}</div>
+            <div class="admin-metric-note">Paid: {marketTotals.paidCount} • Pending: {marketTotals.pendingCount}</div>
+          </div>
+          <div class="admin-card">
+            <div class="admin-metric-label">Pending Settlement</div>
+            <div class="admin-metric-value text-steel">₹{marketTotals.pendingInr.toLocaleString('en-IN')}</div>
+            <div class="admin-metric-note">Awaiting UPI UTR confirmation</div>
+          </div>
+          <div class="admin-card">
+            <div class="admin-metric-label">GST Component (Paid)</div>
+            <div class="admin-metric-value text-pass">₹{(marketTotals.gstPaise / 100).toLocaleString('en-IN')}</div>
+            <div class="admin-metric-note">CGST + SGST split on HSR fees</div>
+          </div>
+          <div class="admin-card">
+            <div class="admin-metric-label">Refund Pending</div>
+            <div class="admin-metric-value text-warn">{marketTotals.refundPendingCount}</div>
+            <div class="admin-metric-note">Station-fault or 12h cancellations</div>
+          </div>
+        </div>
 
-    <!-- Financial KPI Metrics -->
-    <div class="admin-metrics">
-      <div class="admin-card">
-        <div class="admin-metric-label">Total Collections</div>
-        <div class="admin-metric-value">₹{(totals.totalPaidPaise / 100).toLocaleString('en-IN')}</div>
-        <div class="admin-metric-note">Verified: {totals.verifiedCount} • Pending: {totals.pendingCount}</div>
-      </div>
-
-      <div class="admin-card">
-        <div class="admin-metric-label">UPI Online Settlements</div>
-        <div class="admin-metric-value text-steel">₹{(totals.upiPaise / 100).toLocaleString('en-IN')}</div>
-        <div class="admin-metric-note">QR & VPA direct payments</div>
-      </div>
-
-      <div class="admin-card">
-        <div class="admin-metric-label">Cash Drawer</div>
-        <div class="admin-metric-value text-pass">₹{(totals.cashPaise / 100).toLocaleString('en-IN')}</div>
-        <div class="admin-metric-note">Counter cash received</div>
-      </div>
-
-      <div class="admin-card">
-        <div class="admin-metric-label">Pending Verification</div>
-        <div class="admin-metric-value text-warn">{totals.pendingCount}</div>
-        <div class="admin-metric-note">Requires UTR reconciliation</div>
-      </div>
-    </div>
-
-    <!-- Payments Ledger Table -->
-    <section class="admin-card">
-      <h2 class="admin-section-title">Recent Payment Transactions</h2>
-
-      <div class="admin-table-wrap">
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th>Date / Time</th>
-              <th>Vehicle / Booking</th>
-              <th>Mode</th>
-              <th>Reference / UTR</th>
-              <th>Amount</th>
-              <th>Payment State</th>
-            </tr>
-          </thead>
-          <tbody>
-            {payments.length === 0 ? (
-              <tr>
-                <td colspan="6" class="table-empty-cell">
-                  No payment transactions recorded yet.
-                </td>
-              </tr>
-            ) : (
-              payments.map((p) => (
+        <section class="admin-card">
+          <h2 class="admin-section-title">Recent Marketplace Fee Entries</h2>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
                 <tr>
-                  <td class="font-mono-col">
-                    {p.paidAt ? new Date(p.paidAt).toLocaleString('en-IN') : '—'}
-                  </td>
-                  <td>
-                    <span class="reg-pill">{p.regNo || p.bookingCode || '—'}</span>
-                  </td>
-                  <td>
-                    <span class="admin-tag">{p.mode}</span>
-                  </td>
-                  <td class="font-mono-col text-steel">
-                    {p.utr || '—'}
-                  </td>
-                  <td class="font-mono-col font-bold">
-                    ₹{(p.amountPaise / 100).toLocaleString('en-IN')}
-                  </td>
-                  <td>
-                    <span class={`admin-status ${p.state === 'VERIFIED' ? '' : 'pending'}`}>
-                      {p.state}
-                    </span>
-                  </td>
+                  <th>Booking ID</th>
+                  <th>Station</th>
+                  <th>Vehicle</th>
+                  <th>Fee Type</th>
+                  <th>Gross Fee</th>
+                  <th>Status</th>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-    </section>
+              </thead>
+              <tbody>
+                {marketFees.length === 0 ? (
+                  <tr>
+                    <td colspan="6" class="table-empty-cell">No marketplace fee records logged yet.</td>
+                  </tr>
+                ) : (
+                  marketFees.map((f) => (
+                    <tr>
+                      <td class="font-mono-col">{f.bookingId}</td>
+                      <td>{f.stationName}</td>
+                      <td><span class="reg-pill">{f.regNo || '—'}</span></td>
+                      <td><span class="admin-tag">{f.feeType}</span></td>
+                      <td class="font-mono-col font-bold">₹{Number(f.grossFeeInr ?? 0).toLocaleString('en-IN')}</td>
+                      <td><span class={`admin-status ${f.paymentStatus === 'PAID' || f.paymentStatus === 'WAIVED' ? '' : 'pending'}`}>{f.paymentStatus}</span></td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </>
+    ) : (
+      <>
+        <!-- Header -->
+        <div class="admin-heading">
+          <div>
+            <p class="admin-eyebrow">HSR PLANT (DRAFT) • OWN-PLANT COUNTER RECONCILIATION</p>
+            <h1>Plant Payments &amp; Revenue Ledger</h1>
+            <p class="admin-subtitle">
+              Real-time statutory accounting ledger for own-plant bookings. Track cash receipts, 12-digit UPI UTR settlements, and verified online advances.
+            </p>
+          </div>
+
+          <div class="admin-actions">
+            <a href="/admin/finance/" class="admin-button secondary">🌐 Marketplace Finance</a>
+            <a href="/api/admin/exports/bookings.csv" class="admin-button secondary">
+              📥 Export Accounting CSV
+            </a>
+          </div>
+        </div>
+
+        <!-- Financial KPI Metrics -->
+        <div class="admin-metrics">
+          <div class="admin-card">
+            <div class="admin-metric-label">Total Collections</div>
+            <div class="admin-metric-value">₹{(totals.totalPaidPaise / 100).toLocaleString('en-IN')}</div>
+            <div class="admin-metric-note">Verified: {totals.verifiedCount} • Pending: {totals.pendingCount}</div>
+          </div>
+
+          <div class="admin-card">
+            <div class="admin-metric-label">UPI Online Settlements</div>
+            <div class="admin-metric-value text-steel">₹{(totals.upiPaise / 100).toLocaleString('en-IN')}</div>
+            <div class="admin-metric-note">QR &amp; VPA direct payments</div>
+          </div>
+
+          <div class="admin-card">
+            <div class="admin-metric-label">Cash Drawer</div>
+            <div class="admin-metric-value text-pass">₹{(totals.cashPaise / 100).toLocaleString('en-IN')}</div>
+            <div class="admin-metric-note">Counter cash received</div>
+          </div>
+
+          <div class="admin-card">
+            <div class="admin-metric-label">Pending Verification</div>
+            <div class="admin-metric-value text-warn">{totals.pendingCount}</div>
+            <div class="admin-metric-note">Requires UTR reconciliation</div>
+          </div>
+        </div>
+
+        <!-- Payments Ledger Table -->
+        <section class="admin-card">
+          <h2 class="admin-section-title">Recent Plant Payment Transactions</h2>
+
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Date / Time</th>
+                  <th>Vehicle / Booking</th>
+                  <th>Mode</th>
+                  <th>Reference / UTR</th>
+                  <th>Amount</th>
+                  <th>Payment State</th>
+                </tr>
+              </thead>
+              <tbody>
+                {payments.length === 0 ? (
+                  <tr>
+                    <td colspan="6" class="table-empty-cell">
+                      No payment transactions recorded yet.
+                    </td>
+                  </tr>
+                ) : (
+                  payments.map((p) => (
+                    <tr>
+                      <td class="font-mono-col">
+                        {p.paidAt ? new Date(p.paidAt).toLocaleString('en-IN') : '—'}
+                      </td>
+                      <td>
+                        <span class="reg-pill">{p.regNo || p.bookingCode || '—'}</span>
+                      </td>
+                      <td>
+                        <span class="admin-tag">{p.mode}</span>
+                      </td>
+                      <td class="font-mono-col text-steel">
+                        {p.utr || '—'}
+                      </td>
+                      <td class="font-mono-col font-bold">
+                        ₹{(p.amountPaise / 100).toLocaleString('en-IN')}
+                      </td>
+                      <td>
+                        <span class={`admin-status ${p.state === 'VERIFIED' ? '' : 'pending'}`}>
+                          {p.state}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </>
+    )}
   </div>
 </AdminLayout>
 

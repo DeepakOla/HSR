@@ -83,7 +83,7 @@ describe('Milestone A3-B1: Brand SVG Logos, Fuse Search Header, Login Guard, Cle
     expect(home).toContain('id="why-3-years"');
     expect(home).not.toContain('<details class="process-accordion">');
     expect(home).toContain('Shantipath CNG Station');
-    expect(home).toContain('₹2,000–₹10,000');
+    expect(home).toContain('up to ₹10,000');
   });
 
   it('verifies login page uses single centered 420px card, 2-tab pill switcher, and sanitizeInternalRedirect', async () => {

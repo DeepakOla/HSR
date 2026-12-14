@@ -52,14 +52,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
       full_name: string | null;
       role: string;
       staff_role: string | null;
+      account_scope: string | null;
       password_hash: string | null;
       is_active: number;
       can_verify_payments: number;
       locked_until?: string | null;
+      token_version?: number | null;
     };
 
     const staff = await env.DB.prepare(
-      `SELECT id, email, username_or_email, full_name, role, staff_role, password_hash, is_active, can_verify_payments, locked_until
+      `SELECT id, email, username_or_email, full_name, role, staff_role, account_scope, password_hash, is_active, can_verify_payments, locked_until, COALESCE(token_version, 1) AS token_version
        FROM staff_users
        WHERE (lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ?) AND is_active = 1`
     )
@@ -105,14 +107,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     await resetStaffLoginLockout(env.DB, staff.id);
 
-    let redirectUrl: '/staff/reception/' | '/staff/testing/' | '/admin/' = '/staff/reception/';
+    let redirectUrl: '/partner/' | '/staff/reception/' | '/staff/testing/' | '/admin/' =
+      staff.account_scope === 'PARTNER' ? '/partner/' : '/staff/reception/';
     if (effectiveRole === 'ADMIN_OWNER' || effectiveRole === 'OWNER') {
       redirectUrl = '/admin/';
-    } else if (effectiveRole === 'TECHNICIAN') {
+    } else if (effectiveRole === 'TECHNICIAN' && staff.account_scope !== 'PARTNER') {
       redirectUrl = '/staff/testing/';
     }
 
-    const sessionToken = await createStaffSessionToken(staff.email, sessionRole, env);
+    const sessionToken = await createStaffSessionToken(
+      staff.email,
+      sessionRole,
+      env,
+      Number(staff.token_version ?? 1)
+    );
 
     const secureFlag = isHttpsRequest(request) ? '; Secure' : '';
     const cookieHeader = `${SESSION_COOKIE_NAME}=${sessionToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${secureFlag}`;

@@ -4,6 +4,7 @@ import { assertStationAccess, getStaffContext, hashStaffPassword, requireStation
 import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
 import { getDb, queryAll } from '../../../lib/db';
 import { todayInIndia } from '../../../lib/expiry';
+import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { validateOrigin } from '../../../lib/security';
 import {
@@ -71,6 +72,10 @@ const partnerPostSchema = z.discriminatedUnion('action', [
 ]);
 
 export const GET: APIRoute = async ({ request, url, locals }) => {
+  if (!checkRateLimit(limitKey(request, 'partner-schedule-get'), 60, 60_000)) {
+    return errorResponse('Too many schedule requests. Please wait a moment.', 429, 'RATE_LIMITED');
+  }
+
   const env = getRuntimeEnv(locals);
   if (!env?.DB) return errorResponse('Database unavailable', 500, 'DB_UNAVAILABLE');
 
@@ -219,6 +224,10 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
 export const POST: APIRoute = async ({ request, locals }) => {
   const originErr = validateOrigin(request);
   if (originErr) return originErr;
+
+  if (!checkRateLimit(limitKey(request, 'partner-schedule-post'), 30, 60_000)) {
+    return errorResponse('Too many schedule updates. Please wait a moment.', 429, 'RATE_LIMITED');
+  }
 
   const env = getRuntimeEnv(locals);
   if (!env?.DB) return errorResponse('Database unavailable', 500, 'DB_UNAVAILABLE');

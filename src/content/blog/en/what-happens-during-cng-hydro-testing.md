@@ -5,6 +5,7 @@ pubDate: 2026-11-05
 author: "HSR Technical Team"
 tags: ["Technical", "Hydro Testing", "Workshop", "Maintenance"]
 locale: "en"
+translationSlug: "cng-hydro-testing-prakriya-jankari"
 draft: false
 ---
 

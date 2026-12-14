@@ -7,20 +7,57 @@ import { getRuntimeEnv } from './lib/runtime-env';
 export const onRequest: MiddlewareHandler = async (context, next) => {
   const { pathname, hostname } = context.url;
 
-  // Permanent 301 redirect from legacy /en and /en/* to clean root /*
+  // Single-hop permanent 301 redirects for legacy /en, /Searchcng, /customer, /app/*, /directory/*
+  const normalizeLegacyTarget = (rawPath: string): string | null => {
+    const clean = rawPath.toLowerCase();
+    if (clean === '/searchcng' || clean === '/searchcng/' || clean === '/search-cng' || clean === '/search-cng/') {
+      return '/stations/';
+    }
+    if (clean === '/customer' || clean === '/customer/') {
+      return '/user/';
+    }
+    if (clean === '/portal' || clean === '/portal/') {
+      return '/login/';
+    }
+    if (clean === '/admin/login' || clean === '/admin/login/') {
+      return '/login/?role=staff';
+    }
+    if (clean === '/directory' || clean.startsWith('/directory/')) {
+      return '/stations/';
+    }
+    if (clean === '/app' || clean.startsWith('/app/')) {
+      const rest = rawPath.slice(4).replace(/^\/+|\/+$/g, '');
+      return rest ? `/user/${rest}/` : '/user/';
+    }
+    return null;
+  };
+
   if (pathname === '/en' || pathname.startsWith('/en/')) {
     const stripped = pathname === '/en' || pathname === '/en/' ? '/' : pathname.slice(3);
     const isCheckExpiry = stripped === '/check-expiry' || stripped === '/check-expiry/';
     const isRss = stripped === '/rss.xml';
+    const consolidated = normalizeLegacyTarget(stripped);
     const targetPath = isCheckExpiry
       ? '/cng/cylinder-test/?action=check-due-date#retest-checker'
       : isRss
         ? '/rss.xml'
-        : stripped.endsWith('/') || stripped.includes('.')
-          ? stripped
-          : `${stripped}/`;
+        : consolidated
+          ? consolidated
+          : stripped.endsWith('/') || stripped.includes('.')
+            ? stripped
+            : `${stripped}/`;
     context.cookies.set('hsr_lang', 'en', { path: '/', maxAge: 60 * 60 * 24 * 365, sameSite: 'lax' });
-    return context.redirect(`${targetPath}${isCheckExpiry ? '' : context.url.search}`, 301);
+    const hasOwnQuery = targetPath.includes('?');
+    return context.redirect(
+      `${targetPath}${isCheckExpiry || hasOwnQuery ? '' : context.url.search}`,
+      301
+    );
+  }
+
+  const directConsolidated = normalizeLegacyTarget(pathname);
+  if (directConsolidated) {
+    const hasQuery = directConsolidated.includes('?');
+    return context.redirect(`${directConsolidated}${hasQuery ? '' : context.url.search}`, 301);
   }
 
   // Legacy /check-expiry/ & removed dynamic /hi/* duplicate redirects
@@ -63,16 +100,6 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
     }
   }
 
-  // 301 Permanent Redirects for consolidated routes
-  if (pathname === '/app' || pathname.startsWith('/app/')) {
-    const target = pathname.replace(/^\/app\/?/, '/user/') || '/user/';
-    return context.redirect(target + context.url.search, 301);
-  }
-
-  if (pathname === '/directory' || pathname.startsWith('/directory/')) {
-    return context.redirect('/stations/', 301);
-  }
-
   if (pathname === '/tools/cng-expiry-checker' || pathname.startsWith('/tools/cng-expiry-checker/')) {
     return context.redirect('/cng/cylinder-test/?action=check-due-date#retest-checker', 301);
   }
@@ -85,29 +112,44 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
   const env = getRuntimeEnv(context.locals);
 
   // 1. Customer Workspace Guard (/user/*) — allow customers OR an authenticated OWNER previewing Customer View
-  if (pathname.startsWith('/user') && env) {
+  if (pathname === '/user' || pathname.startsWith('/user/')) {
+    if (!env?.DB) {
+      return new Response('Service Unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
     const customerSession = await getCustomerSessionFromCookie(context.request, env);
     if (!customerSession) {
       const ownerPreview = await getStaffContext(context.request, env);
-      if (!ownerPreview || ownerPreview.role !== 'OWNER') {
+      if (!ownerPreview || ownerPreview.role !== 'OWNER' || ownerPreview.accountScope === 'PARTNER') {
         const redirectUrl = `/login/?role=customer&redirect=${encodeURIComponent(pathname + context.url.search)}`;
         return context.redirect(redirectUrl, 302);
       }
     }
   }
 
-  // 2. Staff Workspace Guard (/staff/*) — supports Cloudflare Access JWT and HMAC session cookie
-  if (pathname.startsWith('/staff') && env) {
+  // 2. Staff Workspace Guard (/staff/*) — internal HSR staff only (CF Access JWT / HMAC cookie)
+  if (pathname === '/staff' || pathname.startsWith('/staff/')) {
+    if (!env?.DB) {
+      return new Response('Service Unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
     const staffSession = await getStaffContext(context.request, env);
     if (!staffSession) {
       const redirectUrl = `/login/?role=staff&redirect=${encodeURIComponent(pathname + context.url.search)}`;
       return context.redirect(redirectUrl, 302);
     }
+    if (staffSession.accountScope === 'PARTNER') {
+      return new Response('Forbidden: HSR internal staff access only', {
+        status: 403,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
   }
 
   // 3. Partner Workspace Guard (/partner and /partner/*, excluding /partner/invite*)
   const isPartnerInvitePath = pathname === '/partner/invite' || pathname.startsWith('/partner/invite/');
-  if ((pathname === '/partner' || pathname.startsWith('/partner/')) && !isPartnerInvitePath && env) {
+  if ((pathname === '/partner' || pathname.startsWith('/partner/')) && !isPartnerInvitePath) {
+    if (!env?.DB) {
+      return new Response('Service Unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
     const staffSession = await getStaffContext(context.request, env);
     if (!staffSession) {
       const redirectUrl = `/login/?role=partner&redirect=${encodeURIComponent(pathname + context.url.search)}`;
@@ -116,14 +158,20 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
   }
 
   // 4. Admin Workspace Guard (/admin/*, excluding /admin/login)
-  if (pathname.startsWith('/admin') && !pathname.startsWith('/admin/login') && env) {
+  if ((pathname === '/admin' || pathname.startsWith('/admin/')) && !pathname.startsWith('/admin/login')) {
+    if (!env?.DB) {
+      return new Response('Service Unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
     const staffSession = await getStaffContext(context.request, env);
     if (!staffSession) {
       const redirectUrl = `/login/?role=admin&redirect=${encodeURIComponent(pathname + context.url.search)}`;
       return context.redirect(redirectUrl, 302);
     }
     if (staffSession.accountScope === 'PARTNER') {
-      return new Response('Forbidden: HSR internal access only', { status: 403 });
+      return new Response('Forbidden: HSR internal access only', {
+        status: 403,
+        headers: { 'Cache-Control': 'no-store' },
+      });
     }
   }
 
@@ -139,9 +187,27 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
   headers.set('Cross-Origin-Opener-Policy', 'same-origin');
 
-  if (pathname.startsWith('/booking-status/')) {
-    headers.set('Cache-Control', 'no-store');
+  const isPrivatePortalPath =
+    pathname === '/login' ||
+    pathname.startsWith('/login/') ||
+    pathname === '/user' ||
+    pathname.startsWith('/user/') ||
+    pathname === '/staff' ||
+    pathname.startsWith('/staff/') ||
+    pathname === '/partner' ||
+    pathname.startsWith('/partner/') ||
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/') ||
+    pathname === '/booking-status' ||
+    pathname.startsWith('/booking-status/');
+
+  if (isPrivatePortalPath) {
+    const isBookingStatus = pathname === '/booking-status' || pathname.startsWith('/booking-status/');
+    headers.set('Cache-Control', isBookingStatus ? 'no-store' : 'private, no-store');
     headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  }
+
+  if (pathname.startsWith('/booking-status/')) {
     headers.set('Referrer-Policy', 'no-referrer');
   }
 

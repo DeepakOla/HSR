@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { requireRole } from '../../../../lib/auth';
+import { csvCell } from '../../../../lib/csv';
 import { getDb } from '../../../../lib/db';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
 
@@ -43,11 +44,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
   for (const row of rows.results ?? []) {
     lines.push(
       header
-        .map((key) => {
-          const value = (row as Record<string, unknown>)[key] ?? '';
-          const escaped = String(value).replaceAll('"', '""');
-          return `"${escaped}"`;
-        })
+        .map((key) => csvCell((row as Record<string, unknown>)[key] ?? ''))
         .join(',')
     );
   }

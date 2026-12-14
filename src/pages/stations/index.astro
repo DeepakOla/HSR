@@ -3,26 +3,37 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import StationFinder from '../../components/stations/StationFinder';
 import { getBusinessSettings, getDb } from '../../lib/db';
 import { fetchPublicStations, fetchStationTileConfig } from '../../lib/stations-public';
+import { resolveRequestLocale } from '../../lib/i18n';
+import { buildBreadcrumbSchema, buildItemListSchema } from '../../lib/seo';
+import { getRuntimeEnv, isIsolatedTestMode } from '../../lib/runtime-env';
+
+const turnstileSiteKey = getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY?.trim() || '';
+const includeTest = isIsolatedTestMode(getRuntimeEnv(Astro.locals));
 
 const db = getDb(Astro);
 const settings = await getBusinessSettings(db);
 const [stations, tileConfig] = await Promise.all([
-  fetchPublicStations(db, settings),
+  fetchPublicStations(db, settings, { includeTest }),
   fetchStationTileConfig(db),
 ]);
 
-const langParam = Astro.url.searchParams.get('lang');
-const cookieLang = Astro.cookies.get('hsr_lang')?.value;
-const locale: 'en' | 'hi' =
-  langParam === 'hi' || (langParam !== 'en' && cookieLang === 'hi') ? 'hi' : 'en';
-
-if (langParam === 'en' || langParam === 'hi') {
-  Astro.cookies.set('hsr_lang', langParam, {
-    path: '/',
-    maxAge: 31536000,
-    sameSite: 'lax',
-  });
-}
+const locale = resolveRequestLocale(Astro.url, Astro.cookies);
+const siteOrigin = Astro.site ?? new URL('https://hsrcng.app');
+const dirUrl = new URL('/stations/', siteOrigin).toString();
+const extraSchemas = [
+  buildItemListSchema({
+    name: 'Verified PESO Form GCT CNG Hydrotesting Centres (Delhi NCR & Haryana)',
+    url: dirUrl,
+    items: stations.map((s) => ({
+      name: s.name,
+      url: new URL(`/stations/${s.id}/`, siteOrigin).toString(),
+    })),
+  }),
+  buildBreadcrumbSchema([
+    { name: 'Home', url: new URL('/', siteOrigin).toString() },
+    { name: 'Hydrotesting Centres', url: dirUrl },
+  ]),
+];
 
 const hi = locale === 'hi';
 const deskPhone = settings.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED' ? settings.contact_phone : '';
@@ -41,6 +52,7 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
   settings={settings}
   isMarketplace={true}
   stations={stations}
+  extraSchemas={extraSchemas}
 >
   <section class="section" style="padding: 2.5rem 0 4rem;">
     <div class="container">
@@ -85,6 +97,15 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
               placeholder={hi ? '10 अंकों का WhatsApp नंबर' : '10-digit WhatsApp number'}
               class="f-input"
             />
+            <label style="display:flex;gap:0.45rem;align-items:flex-start;font-size:0.78rem;color:#475569;">
+              <input type="checkbox" id="dir-demand-consent" required />
+              <span>
+                {hi
+                  ? 'मैं सहमत हूँ कि मेरा मोबाइल केवल HSR CNG Network द्वारा स्टेशन उपलब्धता पर कॉल/WhatsApp करने हेतु उपयोग होगा (contact@hsrcng.app)।'
+                  : 'I consent to HSR CNG Network using my mobile only to call/WhatsApp with station availability (contact@hsrcng.app).'}
+              </span>
+            </label>
+            <div id="dir-demand-turnstile" data-turnstile-site-key={turnstileSiteKey}></div>
             <button type="submit" class="btn-primary">
               {hi ? 'WhatsApp पर सूचित करें' : 'Notify Me on WhatsApp'}
             </button>
@@ -126,6 +147,7 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
           enableFilterIds={true}
           deskPhone={deskPhone}
           deskWhatsapp={deskWhatsapp}
+          turnstileSiteKey={turnstileSiteKey}
         />
       )}
 
@@ -156,6 +178,15 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
               placeholder={hi ? '10 अंकों का WhatsApp नंबर' : '10-digit WhatsApp number'}
               class="f-input"
             />
+            <label style="display:flex;gap:0.45rem;align-items:flex-start;font-size:0.78rem;color:#475569;">
+              <input type="checkbox" id="filter-demand-consent" required />
+              <span>
+                {hi
+                  ? 'मैं सहमत हूँ कि मेरा मोबाइल केवल HSR CNG Network द्वारा स्टेशन उपलब्धता पर कॉल/WhatsApp करने हेतु उपयोग होगा (contact@hsrcng.app)।'
+                  : 'I consent to HSR CNG Network using my mobile only to call/WhatsApp with station availability (contact@hsrcng.app).'}
+              </span>
+            </label>
+            <div id="filter-demand-turnstile" data-turnstile-site-key={turnstileSiteKey}></div>
             <button type="submit" class="btn-primary">
               {hi ? 'WhatsApp पर सूचित करें' : 'Notify Me on WhatsApp'}
             </button>
@@ -167,6 +198,8 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
   </section>
 
   <script>
+    import { mountTurnstileWidget } from '../../lib/turnstile-client';
+
     const filterEmptyBox = document.getElementById('filter-empty-demand') as HTMLElement | null;
     const filterAreaInput = document.getElementById('filter-demand-area') as HTMLInputElement | null;
     const pageLocale = document.documentElement.lang === 'hi' ? 'hi' : 'en';
@@ -181,12 +214,49 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
       }
     });
 
-    const bindDemandForm = (formId: string, areaId: string, vehId: string, waId: string, msgId: string) => {
+    const bindDemandForm = (
+      formId: string,
+      areaId: string,
+      vehId: string,
+      waId: string,
+      consentId: string,
+      turnstileId: string,
+      msgId: string
+    ) => {
       const demandForm = document.getElementById(formId) as HTMLFormElement | null;
       const demandMsg = document.getElementById(msgId) as HTMLElement | null;
+      const turnstileEl = document.getElementById(turnstileId) as HTMLElement | null;
+      let turnstileHandle: Awaited<ReturnType<typeof mountTurnstileWidget>> | null = null;
+      if (turnstileEl) {
+        mountTurnstileWidget(turnstileEl, {
+          siteKey: turnstileEl.dataset.turnstileSiteKey ?? '',
+          action: 'station_demand',
+        }).then((h) => {
+          turnstileHandle = h;
+        });
+      }
       demandForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!demandMsg) return;
+        const consentEl = document.getElementById(consentId);
+        const consentGiven = consentEl instanceof HTMLInputElement ? consentEl.checked : false;
+        if (!consentGiven) {
+          demandMsg.hidden = false;
+          demandMsg.className = 'demand-msg err';
+          demandMsg.textContent = pageLocale === 'hi'
+            ? 'कृपया आगे बढ़ने के लिए सहमति चेकबॉक्स चुनें।'
+            : 'Please tick the consent checkbox before submitting.';
+          return;
+        }
+        const turnstileToken = turnstileHandle?.getToken() || undefined;
+        if (turnstileHandle?.active && !turnstileToken) {
+          demandMsg.hidden = false;
+          demandMsg.className = 'demand-msg err';
+          demandMsg.textContent = pageLocale === 'hi'
+            ? 'कृपया मानव सत्यापन (Turnstile) पूरा करें।'
+            : 'Please complete the human verification check before submitting.';
+          return;
+        }
         demandMsg.hidden = false;
         demandMsg.textContent = pageLocale === 'hi' ? 'भेजा जा रहा है...' : 'Submitting...';
         const areaEl = document.getElementById(areaId);
@@ -198,9 +268,17 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
         const res = await fetch('/api/public/station-demand/', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ areaTown, vehicleType, whatsappMobile, locale: pageLocale }),
+          body: JSON.stringify({
+            areaTown,
+            vehicleType,
+            whatsappMobile,
+            consentGiven: true,
+            locale: pageLocale,
+            ...(turnstileToken ? { turnstileToken } : {}),
+          }),
         });
         const j: any = await res.json();
+        turnstileHandle?.reset();
         demandMsg.className = res.ok ? 'demand-msg ok' : 'demand-msg err';
         demandMsg.textContent = res.ok
           ? (j.data?.message || (pageLocale === 'hi' ? 'अनुरोध दर्ज हो गया।' : 'Request recorded.'))
@@ -209,8 +287,8 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
       });
     };
 
-    bindDemandForm('dir-demand-form', 'dir-demand-area', 'dir-demand-vehicle', 'dir-demand-wa', 'dir-demand-msg');
-    bindDemandForm('filter-demand-form', 'filter-demand-area', 'filter-demand-vehicle', 'filter-demand-wa', 'filter-demand-msg');
+    bindDemandForm('dir-demand-form', 'dir-demand-area', 'dir-demand-vehicle', 'dir-demand-wa', 'dir-demand-consent', 'dir-demand-turnstile', 'dir-demand-msg');
+    bindDemandForm('filter-demand-form', 'filter-demand-area', 'filter-demand-vehicle', 'filter-demand-wa', 'filter-demand-consent', 'filter-demand-turnstile', 'filter-demand-msg');
   </script>
 
   <style>

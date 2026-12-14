@@ -5,6 +5,7 @@ export default defineConfig({
   resolve: {
     alias: {
       'cloudflare:workers': path.resolve(process.cwd(), 'tests/helpers/cloudflare-mock.ts'),
+      'astro:content': path.resolve(process.cwd(), 'tests/helpers/astro-content-mock.ts'),
     },
   },
   test: {

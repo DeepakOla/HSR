@@ -1,3 +1,5 @@
+import { csvCell } from './csv';
+
 export interface ZohoInvoiceExportRow {
   invoiceDate: string;           // YYYY-MM-DD
   invoiceNumber: string;         // e.g. HSR-B2C-20261115 or HSR-INV-0012
@@ -33,32 +35,23 @@ export function formatZohoBooksCsv(rows: ZohoInvoiceExportRow[]): string {
     'Payment Mode'
   ];
 
-  const escapeCsv = (str: string | number | undefined | null) => {
-    if (str === null || str === undefined) return '';
-    const text = String(str);
-    if (text.includes(',') || text.includes('"') || text.includes('\n')) {
-      return `"${text.replace(/"/g, '""')}"`;
-    }
-    return text;
-  };
-
   const lines = [
     headers.join(','),
     ...rows.map(r => [
-      escapeCsv(r.invoiceDate),
-      escapeCsv(r.invoiceNumber),
-      escapeCsv(r.customerName),
-      escapeCsv(r.gstin || ''),
-      escapeCsv(r.placeOfSupply),
-      escapeCsv(r.itemName),
-      escapeCsv(r.hsnSac),
-      escapeCsv(r.quantity),
-      escapeCsv((r.ratePaise / 100).toFixed(2)),
-      escapeCsv((r.taxableAmountPaise / 100).toFixed(2)),
-      escapeCsv((r.cgstPaise / 100).toFixed(2)),
-      escapeCsv((r.sgstPaise / 100).toFixed(2)),
-      escapeCsv((r.totalPaise / 100).toFixed(2)),
-      escapeCsv(r.paymentMode)
+      csvCell(r.invoiceDate),
+      csvCell(r.invoiceNumber),
+      csvCell(r.customerName),
+      csvCell(r.gstin || ''),
+      csvCell(r.placeOfSupply),
+      csvCell(r.itemName),
+      csvCell(r.hsnSac),
+      csvCell(r.quantity),
+      csvCell((r.ratePaise / 100).toFixed(2)),
+      csvCell((r.taxableAmountPaise / 100).toFixed(2)),
+      csvCell((r.cgstPaise / 100).toFixed(2)),
+      csvCell((r.sgstPaise / 100).toFixed(2)),
+      csvCell((r.totalPaise / 100).toFixed(2)),
+      csvCell(r.paymentMode)
     ].join(','))
   ];
 

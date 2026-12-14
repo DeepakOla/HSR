@@ -2,8 +2,10 @@
 import CustomerLayout from '../../layouts/CustomerLayout.astro';
 import InlineBooking from '../../components/booking/InlineBooking';
 import { resolveRequestLocale } from '../../lib/i18n';
+import { getRuntimeEnv } from '../../lib/runtime-env';
 
 const locale = resolveRequestLocale(Astro.url, Astro.cookies);
+const turnstileSiteKey = getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY?.trim() || '';
 ---
 
 <CustomerLayout title="Book Testing Appointment | HSR Technical Services" activeNav="overview" breadcrumb="Book test">
@@ -17,6 +19,6 @@ const locale = resolveRequestLocale(Astro.url, Astro.cookies);
   </div>
 
   <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 2rem;">
-    <InlineBooking client:load locale={locale} />
+    <InlineBooking client:load locale={locale} turnstileSiteKey={turnstileSiteKey} />
   </div>
 </CustomerLayout>

@@ -1,129 +1,138 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { CITY_CATALOG, filterStationsForCity } from '../../lib/city-catalog';
 import { getBusinessSettings, getDb, queryAll } from '../../lib/db';
 import { todayInIndia } from '../../lib/expiry';
-import { resolveRequestLocale } from '../../lib/i18n';
+import { localeHref, resolveRequestLocale } from '../../lib/i18n';
+import { getRuntimeEnv, isIsolatedTestMode } from '../../lib/runtime-env';
+import { buildBreadcrumbSchema, buildItemListSchema } from '../../lib/seo';
+import { projectPublicStationPricing, SAFE_PUBLIC_STATION_COLUMNS } from '../../lib/station-pricing';
+import { formatAreaDistrictLabel } from '../../lib/stations-shared';
 
-const CITY_CATALOG: Record<
-  string,
-  { name: string; district: string; corridor: string; filterTerms: string[]; summary: string }
-> = {
-  'imt-manesar': {
-    name: 'IMT Manesar',
-    district: 'Gurugram',
-    corridor: 'NH-48 / Manesar Industrial Zone',
-    filterTerms: ['manesar', 'gurugram', 'bilaspur'],
-    summary: 'Rule 35 CNG cylinder hydrotesting stations serving IMT Manesar, Bilaspur Chowk, and commercial logistic fleets on NH-48.',
-  },
-  dharuhera: {
-    name: 'Dharuhera',
-    district: 'Rewari',
-    corridor: 'NH-48 / Dharuhera-Bhiwadi Belt',
-    filterTerms: ['dharuhera', 'rewari', 'bhiwadi'],
-    summary: 'Authorized 300-bar CNG hydrotesting slots for passenger cabs, Maruti Eeco vans, and industrial logistics fleets around Dharuhera.',
-  },
-  'imt-bawal': {
-    name: 'IMT Bawal',
-    district: 'Rewari',
-    corridor: 'NH-48 / Bawal Industrial Estate',
-    filterTerms: ['bawal', 'rewari', 'dharuhera'],
-    summary: 'Book fixed Mon-Fri testing slots for trucks, buses, and fleet cars near IMT Bawal and Rewari industrial sectors.',
-  },
-  rewari: {
-    name: 'Rewari',
-    district: 'Rewari',
-    corridor: 'Rewari-Pataudi-Narnaul Corridor',
-    filterTerms: ['rewari', 'khol', 'pataudi', 'bawal'],
-    summary: 'Authorized PESO Form GCT CNG hydrotesting access and 3-year compliance verification across Rewari district.',
-  },
-  bhiwadi: {
-    name: 'Bhiwadi',
-    district: 'Khairthal-Tijara / Alwar',
-    corridor: 'Bhiwadi-Tapukara-Khushkhera Corridor',
-    filterTerms: ['bhiwadi', 'dharuhera', 'tijara'],
-    summary: 'Cross-border NCR hydrotesting options near Bhiwadi industrial clusters and Dharuhera bypass.',
-  },
-  behror: {
-    name: 'Behror',
-    district: 'Kotputli-Behror',
-    corridor: 'NH-48 Delhi-Jaipur Highway',
-    filterTerms: ['behror', 'kotputli', 'bawal'],
-    summary: 'Heavy highway CNG truck, cascade, and cab cylinder retesting access along the Behror-Neemrana NH-48 stretch.',
-  },
-};
+const citySlug = (Astro.params.city || '').toLowerCase().trim();
+const hub = CITY_CATALOG[citySlug];
 
-const citySlug = (Astro.params.city || 'rewari').toLowerCase();
-const hub = CITY_CATALOG[citySlug] ?? {
-  name: citySlug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-  district: 'Haryana-NCR',
-  corridor: 'NH-48 Industrial Belt',
-  filterTerms: [citySlug.replace(/-/g, ' ')],
-  summary: 'Find authorized PESO Form GCT CNG cylinder hydrotesting stations and Mon-Fri appointment slots.',
-};
+if (!hub) {
+  return new Response('City hydrotesting hub not found', { status: 404 });
+}
 
 const db = getDb(Astro);
 const settings = await getBusinessSettings(db);
 const todayIst = todayInIndia();
+const includeTest = isIsolatedTestMode(getRuntimeEnv(Astro.locals));
 
 const allStations = await queryAll<any>(
   db,
-  `SELECT * FROM stations WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED') ORDER BY is_sponsored DESC, avg_rating DESC`
+  `SELECT ${SAFE_PUBLIC_STATION_COLUMNS}
+   FROM stations
+   WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+   ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END ASC,
+            is_sponsored DESC,
+            avg_rating DESC,
+            name ASC`
 ).catch(() => []);
 
-const matchedStations = allStations.filter((s) => {
-  const hay = `${s.name} ${s.district} ${s.city_or_hub} ${s.address_line}`.toLowerCase();
-  return hub.filterTerms.some((term) => hay.includes(term));
-});
-const displayStations = matchedStations.length > 0 ? matchedStations : allStations;
+const displayStations = filterStationsForCity(allStations, hub, includeTest);
 
 const locale = resolveRequestLocale(Astro.url, Astro.cookies);
 const hi = locale === 'hi';
+const siteOrigin = Astro.site ?? new URL('https://hsrcng.app');
+const cityUrl = new URL(`/cng-hydrotesting/${citySlug}/`, siteOrigin).toString();
 const otherCities = Object.entries(CITY_CATALOG).filter(([slug]) => slug !== citySlug);
+
+const extraSchemas = [
+  buildItemListSchema({
+    name: `PESO Form GCT CNG Hydrotesting Stations in ${hub.name}`,
+    url: cityUrl,
+    items: displayStations.map((s) => ({
+      name: s.name,
+      url: new URL(`/stations/${s.id}/`, siteOrigin).toString(),
+    })),
+  }),
+  buildBreadcrumbSchema([
+    { name: 'Home', url: new URL('/', siteOrigin).toString() },
+    { name: 'Hydrotesting Centres', url: new URL('/stations/', siteOrigin).toString() },
+    { name: hub.name, url: cityUrl },
+  ]),
+];
 ---
 
 <BaseLayout
   locale={locale}
-  title={hi ? `${hub.name} में CNG Hydro Test (${hub.corridor}) | Slot Book करें` : `CNG Hydrotesting in ${hub.name} (${hub.corridor}) | Book Rule 35 Slot`}
-  description={hub.summary}
+  title={
+    hi
+      ? `${hub.nameHi} में CNG Hydro Test (${hub.corridor}) | रेट व स्लॉट देखें`
+      : `CNG Cylinder Hydrotesting in ${hub.name} (${hub.district}) | Compare Rates & Book Slot`
+  }
+  description={hi ? hub.summaryHi : hub.summary}
   canonicalPath={`/cng-hydrotesting/${citySlug}/`}
-  businessName={hi ? settings.business_name_hi : settings.business_name_en}
+  businessName={settings.business_name_en || 'HSR — CNG Testing Network'}
   settings={settings}
+  noindex={displayStations.length === 0}
+  extraSchemas={extraSchemas}
+  isMarketplace={true}
 >
   <section class="section" style="padding: 2.5rem 0 4rem;">
     <div class="container city-shell">
       <header class="city-hero">
         <span class="trust-badge trust-badge-amber">{hub.corridor}</span>
-        <h1>CNG Cylinder Hydrotesting in {hub.name}</h1>
-        <p class="lead">{hub.summary}</p>
+        <h1>
+          {hi ? `${hub.nameHi} में CNG Cylinder Hydrotesting` : `CNG Cylinder Hydrotesting in ${hub.name}`}
+        </h1>
+        <p class="lead">{hi ? hub.summaryHi : hub.summary}</p>
+        <p class="local-note">{hi ? hub.localGuidanceHi : hub.localGuidance}</p>
         <div class="cta-row">
-          <a href="/stations/" class="btn-primary">Browse All Authorized Stations</a>
-          <a href="/#due-date-checker" class="btn-outline">Check 3-Year Cylinder Due Date</a>
+          <a href={localeHref('/stations/', locale)} class="btn-primary">
+            {hi ? 'सभी Verified स्टेशन देखें' : 'Browse All Verified Stations'}
+          </a>
+          <a href={localeHref('/pricing/', locale)} class="btn-outline">
+            {hi ? 'रेट चार्ट तुलना करें' : 'Compare Testing Prices'}
+          </a>
+          <a href="/#due-check" class="btn-outline">
+            {hi ? '3-साल Due Date चेक करें' : 'Check 3-Year Due Date'}
+          </a>
         </div>
       </header>
 
       <section class="city-section">
-        <h2>Authorized Stations Serving {hub.name}</h2>
+        <h2>
+          {hi ? `${hub.nameHi} के Verified PESO स्टेशन` : `Authorized Stations Serving ${hub.name}`}
+        </h2>
         {displayStations.length === 0 ? (
-          <div class="card">
-            <p>Partner stations serving {hub.name} are onboarding and verifying PESO Form GCT credentials. <a href="/book/">Request priority fleet/car scheduling here</a>.</p>
+          <div class="card city-empty-card">
+            <p style="margin: 0 0 0.85rem;">
+              {hi
+                ? `${hub.nameHi} में अभी कोई सक्रिय Verified स्टेशन सूचीबद्ध नहीं है — हम किसी दूसरे शहर के असंबद्ध स्टेशन यहाँ नहीं दिखाते। नज़दीकी सक्रिय NCR केंद्र देखने के लिए डायरेक्टरी खोलें या HSR डेस्क से स्लॉट सहायता माँगें।`
+                : `No verified PESO Form GCT testing station is listed inside ${hub.name} yet. Rather than showing unrelated distant listings, use our NCR directory or ask the HSR Desk to coordinate a slot nearby.`}
+            </p>
+            <div class="cta-row">
+              <a href={localeHref('/stations/', locale)} class="btn-primary">
+                {hi ? 'NCR स्टेशन डायरेक्टरी खोलें' : 'Find Testing Centre in NCR'}
+              </a>
+              <a href={localeHref('/book/', locale)} class="btn-outline">
+                {hi ? 'ऑनलाइन बुकिंग सहायता' : 'Ask HSR Desk'}
+              </a>
+            </div>
           </div>
         ) : (
           <div class="grid-cards">
             {displayStations.map((s) => {
               const pesoOk = Boolean(s.peso_license_no && s.peso_valid_until && String(s.peso_valid_until) >= todayIst);
-              const bookable = s.onboarding_status === 'PARTNER_ACTIVE' && pesoOk;
+              const bookable = s.onboarding_status === 'PARTNER_ACTIVE' && pesoOk && s.booking_consent !== 'LISTED_ONLY';
+              const pricing = projectPublicStationPricing(s, hi);
+              const locText = formatAreaDistrictLabel(s.city_or_hub, s.district, s.state);
               return (
                 <article class="card">
                   <div class="top-tags">
                     {s.is_sponsored === 1 && <span class="sp-badge">Sponsored</span>}
-                    <span class="loc-tag">{s.city_or_hub}, {s.district}</span>
+                    <span class="loc-tag">{locText}</span>
                   </div>
                   <h3><a href={`/stations/${s.id}/`}>{s.name}</a></h3>
-                  <p class="meta">PESO License: <strong>{s.peso_license_no || 'Pending'}</strong> (Valid until {s.peso_valid_until || 'Pending'})</p>
-                  <p class="meta">Station Gate Tariff: <strong>&#8377;{s.car_station_tariff_inr}</strong> (Car) &bull; {s.supports_heavy_trucks_buses ? 'Trucks/Buses Supported' : 'Cars Only'}</p>
+                  <p class="meta">PESO Form GCT: <strong>{s.peso_license_no || 'Pending'}</strong> (Valid until {s.peso_valid_until || 'Pending'})</p>
+                  <p class="meta">Car Tariff: <strong>{pricing.pricingSummary.classes.CAR.detailLabel}</strong> &bull; {s.supports_heavy_trucks_buses ? 'Cars, Trucks & Buses' : 'Cars Only'}</p>
                   <div class="actions">
-                    <a href={`/stations/${s.id}/`} class="link">Details</a>
-                    {bookable && <a href={`/book/${s.id}/`} class="btn-sm">Book Slot</a>}
+                    <a href={`/stations/${s.id}/`} class="link">{hi ? 'पूरा विवरण' : 'Station Profile'}</a>
+                    {bookable && <a href={`/book/${s.id}/`} class="btn-sm">{hi ? 'Slot Book करें' : 'Book Slot'}</a>}
                   </div>
                 </article>
               );
@@ -133,10 +142,12 @@ const otherCities = Object.entries(CITY_CATALOG).filter(([slug]) => slug !== cit
       </section>
 
       <section class="city-section other-corridors">
-        <h2>Nearby Industrial &amp; Highway Hubs</h2>
+        <h2>{hi ? 'अन्य NCR व NH-48 हब' : 'Other Delhi NCR & Highway Testing Hubs'}</h2>
         <div class="hub-pills">
           {otherCities.map(([slug, item]) => (
-            <a href={`/cng-hydrotesting/${slug}/`} class="hub-pill">{item.name} CNG Testing</a>
+            <a href={`/cng-hydrotesting/${slug}/`} class="hub-pill">
+              {hi ? item.nameHi : item.name} CNG Testing
+            </a>
           ))}
         </div>
       </section>
@@ -147,23 +158,30 @@ const otherCities = Object.entries(CITY_CATALOG).filter(([slug]) => slug !== cit
     .city-shell { max-width: 980px; margin: 0 auto; display: grid; gap: 2rem; }
     .city-hero { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 2rem; }
     .city-hero h1 { margin: 0.6rem 0 0.5rem; font-size: clamp(1.7rem, 3.2vw, 2.25rem); color: #0a1128; }
-    .lead { color: #475569; font-size: 1rem; margin: 0 0 1.25rem; }
+    .lead { color: #334155; font-size: 1rem; margin: 0 0 0.65rem; }
+    .local-note { color: #475569; font-size: 0.92rem; margin: 0 0 1.25rem; line-height: 1.55; }
     .cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; }
-    .btn-primary { background: #ea580c; color: #fff; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 700; text-decoration: none; }
+    .btn-primary { background: #c2410c; color: #fff; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 700; text-decoration: none; }
     .btn-outline { border: 1px solid #0a1128; color: #0a1128; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 700; text-decoration: none; }
     .city-section h2 { font-size: 1.25rem; color: #0a1128; margin: 0 0 0.85rem; }
-    .grid-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
-    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 1.25rem; }
-    .top-tags { display: flex; gap: 0.4rem; margin-bottom: 0.4rem; font-size: 0.74rem; }
+    .grid-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; align-items: stretch; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 1.25rem; display: flex; flex-direction: column; height: 100%; }
+    .top-tags { display: flex; gap: 0.4rem; margin-bottom: 0.4rem; font-size: 0.74rem; flex-wrap: wrap; }
     .sp-badge { background: #fef3c7; color: #92400e; padding: 0.15rem 0.45rem; border-radius: 5px; font-weight: 800; }
-    .loc-tag { background: #f1f5f9; color: #475569; padding: 0.15rem 0.5rem; border-radius: 999px; font-weight: 600; }
-    .card h3 { margin: 0 0 0.45rem; font-size: 1.08rem; }
+    .loc-tag { background: #f1f5f9; color: #334155; padding: 0.15rem 0.45rem; border-radius: 5px; font-weight: 600; }
+    .card h3 { margin: 0.25rem 0 0.5rem; font-size: 1.05rem; }
     .card h3 a { color: #0a1128; text-decoration: none; }
-    .meta { margin: 0.25rem 0; font-size: 0.84rem; color: #475569; }
-    .actions { display: flex; gap: 0.75rem; align-items: center; margin-top: 0.85rem; }
-    .link { color: #0284c7; font-weight: 700; text-decoration: none; font-size: 0.85rem; }
-    .btn-sm { background: #0a1128; color: #fff; padding: 0.45rem 0.85rem; border-radius: 7px; font-weight: 700; text-decoration: none; font-size: 0.82rem; }
+    .meta { margin: 0 0 0.4rem; font-size: 0.85rem; color: #475569; }
+    .actions { margin-top: auto; padding-top: 0.75rem; display: flex; justify-content: space-between; align-items: center; }
+    .link { color: #0284c7; font-weight: 700; text-decoration: none; font-size: 0.86rem; }
+    .btn-sm { background: #c2410c; color: #fff; padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.82rem; font-weight: 700; text-decoration: none; }
     .hub-pills { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-    .hub-pill { background: #fff; border: 1px solid #cbd5e1; color: #0a1128; padding: 0.45rem 0.85rem; border-radius: 999px; font-size: 0.84rem; font-weight: 600; text-decoration: none; }
+    .hub-pill { background: #eef2f6; border: 1px solid #cbd5e1; color: #0f172a; padding: 0.45rem 0.85rem; border-radius: 999px; font-size: 0.84rem; font-weight: 600; text-decoration: none; }
+    .hub-pill:hover { border-color: #0f172a; background: #fff; }
+    :global(html.dark) .city-hero, :global(html.dark) .card { background: #131b2e; border-color: #1e293b; }
+    :global(html.dark) .city-hero h1, :global(html.dark) .city-section h2, :global(html.dark) .card h3 a { color: #f8fafc; }
+    :global(html.dark) .lead, :global(html.dark) .local-note, :global(html.dark) .meta { color: #cbd5e1; }
+    :global(html.dark) .btn-outline { border-color: #64748b; color: #f8fafc; }
+    :global(html.dark) .hub-pill { background: #1e293b; border-color: #334155; color: #f8fafc; }
   </style>
 </BaseLayout>

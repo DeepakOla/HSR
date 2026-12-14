@@ -3,12 +3,14 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import HomePage from '../../components/HomePage.astro';
 import { getDb, getBusinessSettings } from '../../lib/db';
 import { getSeoMeta } from '../../lib/content';
+import { getRuntimeEnv, isIsolatedTestMode } from '../../lib/runtime-env';
 import { fetchPublicStations, fetchStationTileConfig } from '../../lib/stations-public';
 
 const db = getDb(Astro);
+const includeTest = isIsolatedTestMode(getRuntimeEnv(Astro.locals));
 const [settings, seo] = await Promise.all([getBusinessSettings(db), getSeoMeta(db, 'hi')]);
 const [stations, tileConfig] = await Promise.all([
-  fetchPublicStations(db, settings),
+  fetchPublicStations(db, settings, { includeTest }),
   fetchStationTileConfig(db),
 ]);
 ---

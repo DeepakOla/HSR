@@ -15,8 +15,8 @@ import {
 import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { validateOrigin } from '../../../lib/security';
 import {
+  projectPublicStationPricing,
   resolveEffectiveFeeRefundPolicy,
-  resolveStationPricingSummary,
 } from '../../../lib/station-pricing';
 import { errorResponse, jsonResponse, normalizePhoneIndian, nowIso, sha256 } from '../../../lib/utils';
 import { validateVehicleRegistration } from '../../../lib/vehicle-registration';
@@ -33,7 +33,8 @@ const postSchema = z.object({
   slotCode: z.string().trim().min(2).max(64),
   reportingSlotTime: z.string().trim().max(32).optional().nullable(),
   vehicleRegistration: z.string().trim().min(4).max(20),
-  vehicleClass: z.enum(['CAR', 'TRUCK_BUS']),
+  vehicleClass: z.enum(['CAR', 'TRUCK', 'BUS', 'TRUCK_BUS']),
+  pricingClass: z.enum(['CAR', 'TRUCK', 'BUS']).optional(),
   bookedCylinderCount: z.number().int().min(1).max(12),
   cylinderLengthMm: z.number().positive().max(10000).optional().nullable(),
   customerName: z.string().trim().max(120).optional().nullable(),
@@ -258,23 +259,8 @@ export const GET: APIRoute = async ({ url, locals }) => {
     station.fee_refund_policy,
     platform?.fee_refund_policy
   );
-  const pricingSummary = resolveStationPricingSummary({
-    priceVisibility: station.price_visibility,
-    priceDisplayMode: station.price_display_mode,
-    carBaseInr: station.car_base_inr != null ? Number(station.car_base_inr) : null,
-    carGstMode: station.car_gst_mode,
-    carExactTotalInr: station.car_exact_total_inr != null ? Number(station.car_exact_total_inr) : null,
-    truckBaseInr: station.truck_base_inr != null ? Number(station.truck_base_inr) : null,
-    truckGstMode: station.truck_gst_mode,
-    truckExactTotalInr: station.truck_exact_total_inr != null ? Number(station.truck_exact_total_inr) : null,
-    busBaseInr: station.bus_base_inr != null ? Number(station.bus_base_inr) : null,
-    busGstMode: station.bus_gst_mode,
-    busExactTotalInr: station.bus_exact_total_inr != null ? Number(station.bus_exact_total_inr) : null,
-    legacyCarTariffInr: station.car_station_tariff_inr != null ? Number(station.car_station_tariff_inr) : null,
-    legacyTruckTariffInr:
-      station.truck_station_tariff_per_cyl_inr != null ? Number(station.truck_station_tariff_per_cyl_inr) : null,
-    legacyPricingDisplayMode: station.pricing_display_mode,
-  });
+  const projectedPricing = projectPublicStationPricing(station);
+  const pricingSummary = projectedPricing.pricingSummary;
 
   return jsonResponse({
     station: {
@@ -290,9 +276,11 @@ export const GET: APIRoute = async ({ url, locals }) => {
       supportsCars: Boolean(station.supports_cars),
       supportsHeavyTrucksBuses: Boolean(station.supports_heavy_trucks_buses),
       maxCylinderLengthMm: station.max_cylinder_length_mm,
-      carStationTariffInr: station.car_station_tariff_inr,
-      truckStationTariffPerCylInr: station.truck_station_tariff_per_cyl_inr,
-      pricingDisplayMode: station.pricing_display_mode || 'FIXED',
+      carStationTariffInr: projectedPricing.carTariffInr,
+      truckStationTariffPerCylInr: projectedPricing.truckTariffPerCylInr,
+      busStationTariffPerCylInr: projectedPricing.busTariffPerCylInr,
+      pricingDisplayMode: projectedPricing.legacyPricingDisplayMode,
+      priceVisibility: projectedPricing.priceVisibility,
       pricingSummary,
       feeRefundPolicy: effectiveRefundPolicy,
       feeModel: station.fee_model,
@@ -347,6 +335,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   const input = parsed.data;
+  // Separate Car/Truck/Bus pricing class while keeping D1 CHECK ('CAR' | 'TRUCK_BUS') intact without schema rewrite
+  const effectivePricingClass: 'CAR' | 'TRUCK' | 'BUS' =
+    input.pricingClass ??
+    (input.vehicleClass === 'BUS'
+      ? 'BUS'
+      : input.vehicleClass === 'TRUCK' || input.vehicleClass === 'TRUCK_BUS'
+        ? 'TRUCK'
+        : 'CAR');
+  const dbVehicleClass: 'CAR' | 'TRUCK_BUS' = effectivePricingClass === 'CAR' ? 'CAR' : 'TRUCK_BUS';
+
   if (input.bookingSource !== 'FLEET_DESK' && input.bookedCylinderCount > 6) {
     return errorResponse(
       'Public online booking is limited to 1–6 cylinders. For fleets or >6 cylinders, contact our concierge desk.',
@@ -449,10 +447,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
-  if (input.vehicleClass === 'CAR' && !station.supports_cars) {
+  if (dbVehicleClass === 'CAR' && !station.supports_cars) {
     return errWithCors('This station does not accept passenger cars.', 400, 'VEHICLE_CLASS_UNSUPPORTED');
   }
-  if (input.vehicleClass === 'TRUCK_BUS' && !station.supports_heavy_trucks_buses) {
+  if (dbVehicleClass === 'TRUCK_BUS' && !station.supports_heavy_trucks_buses) {
     return errWithCors(
       'This station is not equipped for heavy commercial truck/bus cylinders.',
       400,
@@ -471,6 +469,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
+  // Atomic capacity note (preserving D1 schema): station_weekday_quotas + station_slot_allocations enforce BOTH
+  // booked_vehicles < max_vehicles AND booked_cylinders + N <= max_cylinders inside atomic D1 INSERT triggers.
+  // If a slot configures e.g. max_vehicles=1 and max_cylinders=6, a 1-cylinder vehicle consumes the sole vehicle slot
+  // while leaving 5 cylinder units unused; vice versa, a 4-cylinder truck can consume cylinder units before vehicle slots.
   const dayOfWeek = new Date(`${input.slotDate}T00:00:00Z`).getUTCDay();
   const quota = await db
     .prepare(
@@ -488,7 +490,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
-  if (quota.vehicle_class !== 'ANY' && quota.vehicle_class !== input.vehicleClass) {
+  if (quota.vehicle_class !== 'ANY' && quota.vehicle_class !== dbVehicleClass) {
     return errWithCors(
       `Slot ${input.slotCode} is reserved for ${quota.vehicle_class} vehicles only.`,
       409,
@@ -538,38 +540,34 @@ export const POST: APIRoute = async ({ request, locals }) => {
     station.fee_refund_policy,
     platform?.fee_refund_policy
   );
-  const stationPricingSummary = resolveStationPricingSummary({
-    priceVisibility: station.price_visibility,
-    priceDisplayMode: station.price_display_mode,
-    carBaseInr: station.car_base_inr != null ? Number(station.car_base_inr) : null,
-    carGstMode: station.car_gst_mode,
-    carExactTotalInr: station.car_exact_total_inr != null ? Number(station.car_exact_total_inr) : null,
-    truckBaseInr: station.truck_base_inr != null ? Number(station.truck_base_inr) : null,
-    truckGstMode: station.truck_gst_mode,
-    truckExactTotalInr: station.truck_exact_total_inr != null ? Number(station.truck_exact_total_inr) : null,
-    busBaseInr: station.bus_base_inr != null ? Number(station.bus_base_inr) : null,
-    busGstMode: station.bus_gst_mode,
-    busExactTotalInr: station.bus_exact_total_inr != null ? Number(station.bus_exact_total_inr) : null,
-    legacyCarTariffInr: station.car_station_tariff_inr != null ? Number(station.car_station_tariff_inr) : null,
-    legacyTruckTariffInr:
-      station.truck_station_tariff_per_cyl_inr != null ? Number(station.truck_station_tariff_per_cyl_inr) : null,
-    legacyPricingDisplayMode: station.pricing_display_mode,
-  });
+  const projectedPricing = projectPublicStationPricing(station);
+  const stationPricingSummary = projectedPricing.pricingSummary;
+
+  const confirmedClassUnitRate =
+    projectedPricing.priceVisibility === 'CONFIRMED'
+      ? effectivePricingClass === 'BUS'
+        ? (projectedPricing.busTariffPerCylInr ?? projectedPricing.truckTariffPerCylInr ?? projectedPricing.carTariffInr)
+        : effectivePricingClass === 'TRUCK'
+          ? (projectedPricing.truckTariffPerCylInr ?? projectedPricing.carTariffInr)
+          : projectedPricing.carTariffInr
+      : null;
 
   const stationPayableInr =
-    input.vehicleClass === 'CAR'
-      ? Number(station.car_exact_total_inr ?? station.car_station_tariff_inr ?? 0)
-      : Number(
-          station.truck_exact_total_inr ??
-            station.truck_station_tariff_per_cyl_inr ??
-            station.car_exact_total_inr ??
-            station.car_station_tariff_inr ??
-            0
-        ) * input.bookedCylinderCount;
+    confirmedClassUnitRate != null
+      ? effectivePricingClass === 'CAR'
+        ? confirmedClassUnitRate
+        : confirmedClassUnitRate * input.bookedCylinderCount
+      : 0;
+  const publicStationPayableInr =
+    confirmedClassUnitRate != null ? stationPayableInr : null;
+  const stationPayableDisplay =
+    publicStationPayableInr != null
+      ? `₹${publicStationPayableInr.toLocaleString('en-IN')}`
+      : projectedPricing.bookingChargeLabel;
 
   const platformFeeInr =
     station.fee_model === 'CUSTOMER_PLATFORM_FEE'
-      ? input.vehicleClass === 'CAR'
+      ? effectivePricingClass === 'CAR'
         ? Number(station.default_car_platform_fee_inr ?? 0)
         : Number(station.default_truck_flat_platform_fee_inr ?? 0)
       : 0;
@@ -613,7 +611,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       slotDate: input.slotDate,
       slotCode: input.slotCode,
       vehicleRegistration: regValidation.normalized,
-      vehicleClass: input.vehicleClass,
+      vehicleClass: dbVehicleClass,
+      pricingClass: effectivePricingClass,
       bookedCylinderCount: input.bookedCylinderCount,
       customerMobile: mobileNormalized,
     })
@@ -675,7 +674,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       ? new Date(Date.now() + holdMinutes * 60_000).toISOString()
       : null;
   const platformFeeLabelSnapshot =
-    input.vehicleClass === 'TRUCK_BUS'
+    dbVehicleClass === 'TRUCK_BUS'
       ? (platform?.truck_fee_label_en || 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee')
       : (platform?.car_fee_label_en || 'Express Slot Pass');
 
@@ -718,7 +717,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           input.slotCode,
           resolvedReportingSlotTime,
           regValidation.normalized,
-          input.vehicleClass,
+          dbVehicleClass,
           input.bookedCylinderCount,
           cleanCustomerName,
           mobileNormalized,
@@ -752,7 +751,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         .bind(
           bookingId,
           input.stationId,
-          input.vehicleClass === 'TRUCK_BUS' ? 'FLEET_COORDINATION_FEE' : 'PLATFORM_CONVENIENCE_FEE',
+          dbVehicleClass === 'TRUCK_BUS' ? 'FLEET_COORDINATION_FEE' : 'PLATFORM_CONVENIENCE_FEE',
           platformFeeInr,
           taxableValuePaise,
           cgstPaise,
@@ -795,7 +794,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   };
   const configuredNoshow = Number(platform?.truck_noshow_station_share_inr ?? 0);
   const effectiveNoshowShare =
-    platformFeeInr > 0 && input.vehicleClass === 'TRUCK_BUS' && configuredNoshow > 0
+    platformFeeInr > 0 && dbVehicleClass === 'TRUCK_BUS' && configuredNoshow > 0
       ? Math.min(platformFeeInr, configuredNoshow)
       : 0;
 
@@ -822,11 +821,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
       feeRefundPolicy: effectiveRefundPolicy,
       stationPricingSummary,
       vehicleRegistration: regValidation.normalized,
-      vehicleClass: input.vehicleClass,
+      vehicleClass: dbVehicleClass,
+      pricingClass: effectivePricingClass,
       bookedCylinderCount: input.bookedCylinderCount,
       customerName: cleanCustomerName,
       customerMobile: mobileNormalized,
-      stationPayableInr,
+      stationPayableInr: publicStationPayableInr,
+      stationPayableDisplay,
       platformFeeInr,
       platformFeeLabelSnapshot,
       upiUri,

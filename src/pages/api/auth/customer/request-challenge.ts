@@ -1,8 +1,8 @@
 import type { APIRoute } from 'astro';
+import { z } from 'zod';
 import { hashSha256 } from '../../../../lib/customer-auth';
 import { isNonProdDevOrTest } from '../../../../lib/auth';
 import { dispatchOtpChallenge } from '../../../../lib/zero-cost-messaging';
-import { normalizeIndianPhoneE164 } from '../../../../types/hsr-contracts';
 import { jsonResponse, errorResponse } from '../../../../lib/utils';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
 import { validateOrigin } from '../../../../lib/security';
@@ -53,15 +53,41 @@ export const POST: APIRoute = async ({ request, locals }) => {
     let channel: AuthChallengeChannel = 'SMS_OTP';
 
     if (isEmail) {
-      identifier = rawIdentifier.toLowerCase();
+      const normalizedEmail = rawIdentifier.toLowerCase();
+      const emailCheck = z.email().safeParse(normalizedEmail);
+      if (!emailCheck.success || normalizedEmail.length > 254) {
+        return errorResponse('Please enter a valid email address', 400, 'INVALID_EMAIL');
+      }
+      identifier = normalizedEmail;
       channel = 'EMAIL_MAGIC_LINK';
     } else {
+      if (/[a-zA-Z]/.test(rawIdentifier)) {
+        return errorResponse('Please enter a valid 10-digit Indian mobile number', 400, 'INVALID_PHONE');
+      }
       const digits = rawIdentifier.replace(/\D/g, '');
-      if (digits.length < 10) {
+      const validTenDigit = /^[6-9]\d{9}$/.test(digits);
+      const validWithCountryCode = /^91[6-9]\d{9}$/.test(digits);
+      if (!validTenDigit && !validWithCountryCode) {
         return errorResponse('Please enter a valid 10-digit mobile number', 400, 'INVALID_PHONE');
       }
-      identifier = normalizeIndianPhoneE164(rawIdentifier);
+      const cleanTenDigit = validWithCountryCode ? digits.slice(2) : digits;
+      identifier = `+91${cleanTenDigit}`;
       channel = body.preferredChannel === 'WHATSAPP_OTP' ? 'WHATSAPP_OTP' : 'SMS_OTP';
+    }
+
+    const recentActive = await env.DB.prepare(
+      `SELECT id FROM auth_challenges
+       WHERE identifier = ?
+         AND consumed_at IS NULL
+         AND expires_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+         AND created_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-30 seconds')
+       LIMIT 1`
+    )
+      .bind(identifier)
+      .first<{ id: string }>();
+
+    if (recentActive) {
+      return errorResponse('Please wait 30 seconds before requesting a new verification code.', 429, 'OTP_COOLDOWN');
     }
 
     let isWorkersDev = false;
@@ -81,12 +107,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const challengeId = `chal_${crypto.randomUUID()}`;
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString(); // 10 minutes
 
-    await env.DB.prepare(
-      `INSERT INTO auth_challenges (
-        id, target_channel, identifier, code_hash, magic_token_hash, vehicle_reg_context, expires_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)`
-    )
-      .bind(
+    await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE auth_challenges
+         SET consumed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+         WHERE identifier = ? AND consumed_at IS NULL`
+      ).bind(identifier),
+      env.DB.prepare(
+        `INSERT INTO auth_challenges (
+          id, target_channel, identifier, code_hash, magic_token_hash, vehicle_reg_context, expires_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
         challengeId,
         channel,
         identifier,
@@ -94,8 +125,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         magicTokenHash,
         body.vehicleRegContext ? body.vehicleRegContext.toUpperCase().replace(/[^A-Z0-9]/g, '') : null,
         expiresAt
-      )
-      .run();
+      ),
+    ]);
 
     // Dispatch OTP via Resend / Cloudflare Email / SMS / WhatsApp provider (non-blocking if fallback mode)
     const dispatchResult = await dispatchOtpChallenge(env, {

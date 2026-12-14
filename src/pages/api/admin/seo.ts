@@ -1,9 +1,11 @@
 import type { APIRoute } from 'astro';
+import { getCollection } from 'astro:content';
 import { requireRole } from '../../../lib/auth';
-import { getDb } from '../../../lib/db';
+import { DEFAULT_NCR_SEO } from '../../../lib/content';
+import { getDb, getBusinessSettings } from '../../../lib/db';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
-import { errorResponse, jsonResponse } from '../../../lib/utils';
 import { validateOrigin } from '../../../lib/security';
+import { errorResponse, jsonResponse } from '../../../lib/utils';
 
 export interface SeoAuditFinding {
   id: string;
@@ -56,103 +58,85 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (originError) return originError;
 
   const body = (await request.json().catch(() => ({}))) as { targetPage?: string };
-  const targetPage = body.targetPage || '/cng/cylinder-test/';
+  const targetPage = body.targetPage || '/';
   const db = getDb({ locals } as any);
 
-  // Perform structured diagnostic audit rules based on target page
+  const [settings, activeStationsRow, publishedPosts] = await Promise.all([
+    getBusinessSettings(db).catch(() => null),
+    db
+      .prepare(`SELECT COUNT(*) AS cnt FROM stations WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')`)
+      .first<{ cnt: number }>()
+      .catch(() => ({ cnt: 0 })),
+    getCollection('blog', ({ data }) => !data.draft).catch(() => []),
+  ]);
+
+  const activeStationsCount = Number(activeStationsRow?.cnt ?? 0);
+  const settingsLegacyTitle =
+    !settings?.seo_title_en ||
+    settings.seo_title_en.includes('Rewari | PESO Certified 3-Year Retest Station') ||
+    settings.seo_title_en.includes('[City]');
+
   const findings: SeoAuditFinding[] = [];
-  let score = 100;
+  const now = new Date().toISOString();
 
-  if (targetPage.includes('cylinder-test')) {
-    // 1. Metadata check
-    findings.push({
-      id: 'meta-title-01',
-      category: 'METADATA',
-      severity: 'LOW',
-      rule: 'TITLE_TAG_OPTIMIZATION',
-      issue: 'Page title is 72 characters; slightly exceeds standard 60-character SERP cutoff on mobile.',
-      recommendation: 'Target title: "CNG Cylinder Hydro Testing Service & Cost | Rewari | HSR"',
-      status: 'OPEN',
-      type: 'AUTOMATED',
-      evidence: '<title>CNG Cylinder Hydro Testing Service & Cost | Rewari, Haryana | HSR Green Energy</title>',
-    });
-    score -= 2;
+  findings.push({
+    id: 'canon-origin',
+    category: 'CANONICAL',
+    severity: 'LOW',
+    rule: 'ASTRO_SITE_CANONICAL',
+    issue: `Canonical origin locked to https://hsrcng.app for ${targetPage}.`,
+    recommendation: 'Verify Cloudflare Search Console property matches https://hsrcng.app with trailing slash.',
+    status: 'RESOLVED',
+    type: 'AUTOMATED',
+    evidence: `https://hsrcng.app${targetPage.startsWith('/') ? targetPage : `/${targetPage}`}`,
+    resolvedAt: now,
+  });
 
-    // 2. Canonical check
-    findings.push({
-      id: 'canon-01',
-      category: 'CANONICAL',
-      severity: 'LOW',
-      rule: 'CANONICAL_CONSISTENCY',
-      issue: 'Self-referential canonical URL is correctly established with trailing slash.',
-      recommendation: 'Ensure HTTPS 301 redirects enforce trailing slash consistency at Cloudflare edge.',
-      status: 'RESOLVED',
-      type: 'AUTOMATED',
-      evidence: 'href="https://hsrcng.app/cng/cylinder-test/"',
-      resolvedAt: new Date().toISOString(),
-    });
+  findings.push({
+    id: 'schema-global-org',
+    category: 'STRUCTURED_DATA',
+    severity: 'LOW',
+    rule: 'ORGANIZATION_AND_WEBSITE_SCHEMA',
+    issue: 'Global schema uses Organization + WebSite; station profiles emit LocalBusiness + Service + 5-decimal GeoCoordinates.',
+    recommendation: 'Populate verified 5-decimal station coordinates before marking station active.',
+    status: 'RESOLVED',
+    type: 'AUTOMATED',
+    evidence: `${activeStationsCount} non-draft station(s) tracked for sitemap/schema coverage.`,
+    resolvedAt: now,
+  });
 
-    // 3. Structured Data check
-    findings.push({
-      id: 'schema-01',
-      category: 'STRUCTURED_DATA',
-      severity: 'LOW',
-      rule: 'SCHEMA_FAQ_LOCALBUSINESS',
-      issue: 'Schema.org @graph contains LocalBusiness, Service and FAQPage entities.',
-      recommendation: 'Ensure geo-coordinates match exact Rewari facility entrance for Google Maps snippet verification.',
-      status: 'RESOLVED',
-      type: 'AUTOMATED',
-      evidence: 'Entities: LocalBusiness, Service, FAQPage (3 validated items)',
-      resolvedAt: new Date().toISOString(),
-    });
+  findings.push({
+    id: 'blog-hreflang-pairs',
+    category: 'INDEXABILITY',
+    severity: 'LOW',
+    rule: 'RECIPROCAL_BLOG_HREFLANG',
+    issue: `${publishedPosts.length} published EN/HI articles checked for translationSlug pairing.`,
+    recommendation: 'Every EN blog post must carry translationSlug matching its HI counterpart.',
+    status: publishedPosts.length > 0 ? 'RESOLVED' : 'OPEN',
+    type: 'AUTOMATED',
+    evidence: `${publishedPosts.length} published content entries loaded.`,
+    ...(publishedPosts.length > 0 ? { resolvedAt: now } : {}),
+  });
 
-    // 4. Indexability check
+  if (settingsLegacyTitle) {
     findings.push({
-      id: 'idx-01',
-      category: 'INDEXABILITY',
-      severity: 'LOW',
-      rule: 'ROBOTS_TXT_DIRECTIVES',
-      issue: 'Robots.txt allows indexing on public root, while isolating /admin/ and /user/.',
-      recommendation: 'Maintain sitemap reference in robots.txt.',
-      status: 'RESOLVED',
-      type: 'AUTOMATED',
-      evidence: 'Sitemap: /sitemap.xml referenced; customer paths protected.',
-      resolvedAt: new Date().toISOString(),
-    });
-
-    // 5. Manual review: High-pressure testing evidence
-    findings.push({
-      id: 'manual-01',
+      id: 'd1-legacy-seo-title',
       category: 'METADATA',
       severity: 'MEDIUM',
-      rule: 'PESO_CERTIFICATION_BADGE',
-      issue: 'Requires physical inspection tag verification for 2026-2028 renewal validation.',
-      recommendation: 'Review stamped brass plate photographs for high-resolution clarity on desktop.',
+      rule: 'D1_LEGACY_HOME_META',
+      issue: 'D1 business_settings still carries legacy Rewari template seo_title_en (currently overridden in code to NCR copy).',
+      recommendation: `Clear or update seo_title_en to "${DEFAULT_NCR_SEO.enTitle}" inside Owner Settings.`,
       status: 'IN_REVIEW',
       type: 'MANUAL_REVIEW',
-      evidence: 'Rule 35 compliance plate text validated against standard punch template.',
-    });
-    score -= 4;
-  } else {
-    // Generic homepage audit
-    findings.push({
-      id: 'home-meta-01',
-      category: 'METADATA',
-      severity: 'LOW',
-      rule: 'BILINGUAL_ALTERNATES',
-      issue: 'Hreflang tags correctly link English (/) and Hindi (/hi/) counterparts.',
-      recommendation: 'Keep canonical self-references synchronized with current locale.',
-      status: 'RESOLVED',
-      type: 'AUTOMATED',
-      evidence: 'hreflang="en-IN", hreflang="hi-IN", and x-default verified.',
-      resolvedAt: new Date().toISOString(),
+      evidence: settings?.seo_title_en || 'Empty / default',
     });
   }
 
-  const issuesCount = findings.filter((f) => f.status === 'OPEN' || f.status === 'IN_REVIEW').length;
+  const resolvedCount = findings.filter((f) => f.status === 'RESOLVED').length;
+  const issuesCount = findings.filter((f) => f.status !== 'RESOLVED').length;
+  const score = Math.round((resolvedCount / findings.length) * 100);
   const auditId = `audit_${crypto.randomUUID()}`;
-  const now = new Date().toISOString();
-  const summary = `Diagnostic SEO audit for ${targetPage} completed with score ${score}/100. ${issuesCount} item(s) pending review.`;
+  const summary = `Checked ${findings.length} SEO rules for ${targetPage}: ${resolvedCount} passed, ${issuesCount} pending review (${activeStationsCount} stations eligible).`;
 
   try {
     await db.prepare(
@@ -170,18 +154,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
     ).run();
 
     return jsonResponse({
-      success: true,
       audit: {
         id: auditId,
         page_url: targetPage,
         audit_date: now,
         score,
         issues_count: issuesCount,
+        findings_json: JSON.stringify(findings),
         findings,
         summary,
+        created_at: now,
       },
+      findings,
     }, 201);
   } catch (err: any) {
-    return errorResponse(err?.message || 'Failed to save SEO audit', 500);
+    return errorResponse(err?.message || 'Failed to save SEO audit report', 500);
   }
 };

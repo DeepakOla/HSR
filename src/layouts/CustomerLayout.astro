@@ -268,14 +268,15 @@ const userInitials = isOwnerPreview
         width: 100%;
         margin: 0 auto;
       }
-      /* Mobile Nav Bar */
+      /* Mobile Nav Bar (< 1024px) */
       .mobile-tab-bar {
         display: none;
         position: fixed;
         bottom: 0;
         left: 0;
         right: 0;
-        height: 56px;
+        min-height: 60px;
+        padding: 0.25rem 0.4rem calc(0.25rem + env(safe-area-inset-bottom));
         background: #ffffff;
         border-top: 1px solid var(--color-border);
         z-index: 50;
@@ -286,29 +287,60 @@ const userInitials = isOwnerPreview
         display: flex;
         flex-direction: column;
         align-items: center;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
         text-decoration: none;
         color: #64748b;
         font-size: 0.7rem;
         font-weight: 600;
+        padding: 4px 6px;
       }
       .mobile-tab-item.active {
         color: var(--color-primary-dark);
       }
-      @media (max-width: 768px) {
+      @media (max-width: 1023px) {
         .sidebar {
           display: none;
         }
         .main-wrapper {
           margin-left: 0;
+          min-width: 0;
         }
         .top-navbar {
-          padding: 0 1rem;
+          padding: 0 0.75rem;
+          gap: 0.5rem;
+        }
+        .breadcrumbs {
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          font-size: 0.8rem;
+        }
+        .top-nav-right {
+          gap: 0.45rem;
+          flex-shrink: 0;
+        }
+        .user-pill {
+          padding: 0.25rem 0.45rem;
+          gap: 0.25rem;
+        }
+        .btn-primary-action {
+          padding: 0.42rem 0.65rem;
+          font-size: 0.78rem;
+          white-space: nowrap;
         }
         .page-content {
-          padding: 1.25rem 1rem 5rem;
+          padding: 1.25rem 1rem calc(5.25rem + env(safe-area-inset-bottom));
         }
         .mobile-tab-bar {
           display: flex;
+        }
+      }
+      @media (max-width: 639px) {
+        .user-meta {
+          display: none;
         }
       }
     </style>
@@ -372,7 +404,7 @@ const userInitials = isOwnerPreview
               <div class="user-name">{customerName}</div>
               <div class="user-role">{isOwnerPreview ? 'Owner View' : 'Customer'}</div>
             </div>
-            <a href="/api/auth/logout/" style="margin-left: 0.5rem; color: #94a3b8; text-decoration: none; font-size: 0.75rem;" title="Sign out">✕</a>
+            <button type="button" onclick="hsrCustomerSignOut()" style="margin-left: 0.5rem; background: none; border: none; cursor: pointer; color: #94a3b8; font-size: 0.75rem;" title="Sign out" aria-label="Sign out">✕</button>
           </div>
           <a href="/stations/" class="btn-primary-action">
             <span>+</span> Book a test
@@ -390,24 +422,32 @@ const userInitials = isOwnerPreview
         <slot />
       </main>
 
-      <!-- Mobile Tab Bar -->
-      <nav class="mobile-tab-bar">
-        <a href="/user" class={`mobile-tab-item ${activeNav === 'overview' ? 'active' : ''}`}>
-          <span>⌂</span> Overview
+      <!-- Mobile Tab Bar (< 1024px) -->
+      <nav class="mobile-tab-bar" aria-label="Mobile Customer Navigation">
+        <a href="/user/" class={`mobile-tab-item ${activeNav === 'overview' ? 'active' : ''}`}>
+          <span aria-hidden="true">⌂</span> Home
         </a>
-        <a href="/user/vehicles" class={`mobile-tab-item ${activeNav === 'vehicles' ? 'active' : ''}`}>
-          <span>🚗</span> Vehicles
+        <a href="/user/history/" class={`mobile-tab-item ${activeNav === 'history' ? 'active' : ''}`}>
+          <span aria-hidden="true">📅</span> Bookings
         </a>
-        <a href="/user/history" class={`mobile-tab-item ${activeNav === 'history' ? 'active' : ''}`}>
-          <span>🕒</span> History
+        <a href="/user/vehicles/" class={`mobile-tab-item ${activeNav === 'vehicles' ? 'active' : ''}`}>
+          <span aria-hidden="true">🚗</span> Vehicles
         </a>
-        <a href="/user/payments" class={`mobile-tab-item ${activeNav === 'payments' ? 'active' : ''}`}>
-          <span>💳</span> Payments
+        <a href="/user/documents/" class={`mobile-tab-item ${activeNav === 'documents' ? 'active' : ''}`}>
+          <span aria-hidden="true">📄</span> Docs
         </a>
-        <a href="/user/documents" class={`mobile-tab-item ${activeNav === 'documents' ? 'active' : ''}`}>
-          <span>📄</span> Docs
+        <a href="/user/profile/" class={`mobile-tab-item ${activeNav === 'profile' ? 'active' : ''}`}>
+          <span aria-hidden="true">⚙</span> Profile
         </a>
       </nav>
     </div>
+    <script is:inline>
+      function hsrCustomerSignOut() {
+        fetch('/api/auth/logout/', { method: 'POST', headers: { 'content-type': 'application/json' } })
+          .finally(function () {
+            window.location.assign('/login/');
+          });
+      }
+    </script>
   </body>
 </html>

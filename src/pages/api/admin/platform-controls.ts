@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { requireRole } from '../../../lib/auth';
+import { csvCell } from '../../../lib/csv';
 import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
 import { getDb, queryAll } from '../../../lib/db';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
@@ -76,10 +77,9 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       'paid_at',
       'refunded_at',
     ];
-    const escCsv = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const csv = [
       headers.join(','),
-      ...ledger.map((row) => headers.map((h) => escCsv(row[h])).join(',')),
+      ...ledger.map((row) => headers.map((h) => csvCell(row[h])).join(',')),
     ].join('\n');
 
     return new Response(csv, {

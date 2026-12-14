@@ -3,6 +3,7 @@ import { assertStationAccess, requireRole } from '../../../lib/auth';
 import { getDb } from '../../../lib/db';
 import { errorResponse } from '../../../lib/utils';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
+import { buildSafeDownloadHeaders } from '../../../lib/safe-download';
 
 export const GET: APIRoute = async ({ request, locals, url }) => {
   const env = getRuntimeEnv(locals);
@@ -59,9 +60,6 @@ export const GET: APIRoute = async ({ request, locals, url }) => {
   if (!object) return errorResponse('Evidence object missing', 404);
 
   return new Response(object.body, {
-    headers: {
-      'content-type': evidence.mimeType,
-      'cache-control': 'private, no-store',
-    },
+    headers: buildSafeDownloadHeaders(evidence.mimeType, `evidence-${bookingCode}`, 'evidence'),
   });
 };

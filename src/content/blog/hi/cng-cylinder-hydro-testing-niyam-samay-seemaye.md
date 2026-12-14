@@ -5,6 +5,7 @@ pubDate: 2026-11-02
 author: "एचएसआर तकनीकी टीम"
 tags: ["सुरक्षा", "नियम", "अनुपालन", "सीएनजी"]
 locale: "hi"
+translationSlug: "cng-cylinder-testing-rules-frequency-peso"
 draft: false
 ---
 

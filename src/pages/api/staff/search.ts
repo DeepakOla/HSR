@@ -2,9 +2,14 @@ import type { APIRoute } from 'astro';
 import { assertStationAccess, getStaffContext } from '../../../lib/auth';
 import { jsonResponse, errorResponse } from '../../../lib/utils';
 import { normalizeVehicleRegistration } from '../../../lib/vehicle-registration';
+import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
 
 export const GET: APIRoute = async ({ request, locals }) => {
+  if (!checkRateLimit(limitKey(request, 'staff-search'), 60, 60_000)) {
+    return errorResponse('Too many search requests. Please wait a moment.', 429, 'RATE_LIMITED');
+  }
+
   const env = getRuntimeEnv(locals);
   if (!env?.DB) return errorResponse('DB unavailable', 500, 'DB_UNAVAILABLE');
 

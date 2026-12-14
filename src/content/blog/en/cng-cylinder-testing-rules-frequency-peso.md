@@ -5,6 +5,7 @@ pubDate: 2026-11-01
 author: "HSR Technical Team"
 tags: ["Safety", "Regulations", "PESO", "Compliance"]
 locale: "en"
+translationSlug: "cng-cylinder-hydro-testing-niyam-samay-seemaye"
 draft: false
 ---
 

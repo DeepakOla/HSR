@@ -31,8 +31,22 @@ export const POST: APIRoute = async ({ request }) => {
   });
 };
 
-export const GET: APIRoute = async ({ request }) => {
-  const headers = buildClearCookiesHeaders(request);
-  headers.set('Location', '/login/');
-  return new Response(null, { status: 302, headers });
+export const GET: APIRoute = async () => {
+  return new Response(
+    JSON.stringify({
+      success: false,
+      error: {
+        code: 'METHOD_NOT_ALLOWED',
+        message: 'Use POST /api/auth/logout/ to sign out.',
+      },
+    }),
+    {
+      status: 405,
+      headers: {
+        Allow: 'POST',
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+      },
+    }
+  );
 };

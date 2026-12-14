@@ -107,8 +107,8 @@ describe('public station 0023 metadata', () => {
       `INSERT INTO stations (
         id, name, district, city_or_hub, address_line,
         onboarding_status, booking_consent, verification_badge,
-        partner_booking_mode, public_rating_summary, review_count
-      ) VALUES (?, ?, 'Rewari', 'NH-48', 'Real address', 'LISTED_UNCLAIMED', 'LISTED_ONLY', ?, ?, 'Public summary', 0)`
+        partner_booking_mode, review_count
+      ) VALUES (?, ?, 'Rewari', 'NH-48', 'Real address', 'LISTED_UNCLAIMED', 'LISTED_ONLY', ?, ?, 0)`
     ).bind(`badge-${badge}`, `Badge ${badge}`, badge, partnerMode).run();
 
     const stations = await fetchPublicStations(db as unknown as D1Database);
@@ -116,6 +116,6 @@ describe('public station 0023 metadata', () => {
     expect(station?.verificationBadge).toBe(badge);
     expect(station?.partnerBookingMode).toBe(partnerMode);
     expect(station?.avgRating).toBeNull();
-    expect(station?.publicRatingSummary).toBe('Public summary');
+    expect((station as unknown as Record<string, unknown>)?.publicRatingSummary).toBeUndefined();
   });
 });

@@ -5,7 +5,7 @@ import { getRuntimeEnv } from '../../lib/runtime-env';
 
 const env = getRuntimeEnv(Astro.locals);
 const session = await getCustomerSessionFromCookie(Astro.request, env);
-const customerName = session?.fullName || 'Deepak';
+const customerName = session?.fullName || 'Customer';
 const firstName = customerName.split(' ')[0];
 
 // Format date like Sugam reference: SATURDAY, 14 NOVEMBER 2026
@@ -35,6 +35,8 @@ if (env?.DB && session) {
       `SELECT COUNT(*) as count FROM vehicles v
        JOIN party_vehicle_access pva ON pva.vehicle_id = CAST(v.id AS TEXT)
        WHERE pva.party_id = ?
+         AND pva.access_role = 'OWNER'
+         AND COALESCE(pva.can_view_history, 1) = 1
          AND COALESCE(v.is_active, 1) = 1
          AND v.next_test_due_date IS NOT NULL
          AND v.next_test_due_date <= date('now', '+90 days')`
@@ -85,12 +87,12 @@ if (env?.DB && session) {
             SELECT v.registration_normalized
             FROM vehicles v
             JOIN party_vehicle_access pva ON pva.vehicle_id = CAST(v.id AS TEXT)
-            WHERE pva.party_id = ? AND v.registration_normalized IS NOT NULL
+            WHERE pva.party_id = ? AND pva.access_role = 'OWNER' AND COALESCE(pva.can_view_history, 1) = 1 AND v.registration_normalized IS NOT NULL
             UNION
             SELECT v.normalized_reg_no
             FROM vehicles v
             JOIN party_vehicle_access pva ON pva.vehicle_id = CAST(v.id AS TEXT)
-            WHERE pva.party_id = ? AND v.normalized_reg_no IS NOT NULL
+            WHERE pva.party_id = ? AND pva.access_role = 'OWNER' AND COALESCE(pva.can_view_history, 1) = 1 AND v.normalized_reg_no IS NOT NULL
           )
           OR mobile IN (
             SELECT cp.display_phone FROM contact_phones cp

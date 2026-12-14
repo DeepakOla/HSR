@@ -51,6 +51,17 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   const statusFilter = (url.searchParams.get('status') || '').trim().toUpperCase();
   const stationFilter = (url.searchParams.get('stationId') || '').trim();
   const qFilter = (url.searchParams.get('q') || '').trim();
+  const runtimeEnv = env as unknown as Record<string, string | undefined> | null;
+  const includeTest =
+    url.searchParams.get('includeTest') === '1' ||
+    runtimeEnv?.TEST_MODE === '1' ||
+    runtimeEnv?.E2E_TEST_MODE === '1';
+  const testStationExclusion = includeTest
+    ? ''
+    : "AND LOWER(id) NOT LIKE 'e2e-%' AND LOWER(name) NOT LIKE 'e2e %'";
+  const testLeaderboardExclusion = includeTest
+    ? ''
+    : "AND LOWER(s.id) NOT LIKE 'e2e-%' AND LOWER(s.name) NOT LIKE 'e2e %'";
 
   const where: string[] = [];
   const binds: unknown[] = [];
@@ -86,6 +97,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       `SELECT id, name, city_or_hub, district, onboarding_status
        FROM stations
        WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+         ${testStationExclusion}
        ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END, name ASC`
     ).catch(() => []),
     queryAll<any>(
@@ -102,6 +114,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
               COALESCE((SELECT COUNT(*) FROM station_bookings sb WHERE sb.station_id = s.id AND sb.status IN ('CHECKED_IN', 'COMPLETED')), 0) AS arrived_checkins
        FROM stations s
        WHERE s.onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+         ${testLeaderboardExclusion}
        ORDER BY (
          COALESCE((SELECT COUNT(*) FROM station_outbound_events soe WHERE soe.station_id = s.id), 0) +
          COALESCE((SELECT COUNT(*) FROM enquiries e WHERE e.station_id = s.id AND e.customer_mobile != 'ERASED'), 0) * 2 +
@@ -111,12 +124,14 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     ).catch(() => []),
   ]);
 
+  const arrivedCheckinsTotal = leaderboardRows.reduce((sum, r) => sum + Number(r.arrived_checkins || 0), 0);
   const counts = {
     total: enquiries.length,
     newCount: enquiries.filter((r) => r.status === 'NEW').length,
     contactedCount: enquiries.filter((r) => r.status === 'CONTACTED').length,
     bookedCount: enquiries.filter((r) => r.status === 'BOOKED').length,
     lostCount: enquiries.filter((r) => r.status === 'LOST').length,
+    arrivedCheckinsTotal,
   };
 
   return jsonResponse({ enquiries, stations, leaderboard: leaderboardRows, counts });

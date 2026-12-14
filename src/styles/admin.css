@@ -319,7 +319,7 @@
   font-size: 0.92rem;
   color: #0f172a;
   outline: none;
-  transition: all 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
   box-sizing: border-box;
 }
 
@@ -1034,3 +1034,17 @@ html.dark .owner-tab.active { background: #ea580c; border-color: #ea580c; color:
 html.dark .owner-preview-box { background: #0f172a; border-color: #334155; }
 html.dark .owner-preview-title { color: #f8fafc; }
 html.dark .owner-preview-body { color: #cbd5e1; }
+
+@media (max-width: 768px) {
+  .admin-input,
+  .admin-select,
+  .admin-textarea,
+  .mgmt-content input:not([type='checkbox']):not([type='radio']):not([type='hidden']):not([type='file']),
+  .mgmt-content select,
+  .mgmt-content textarea {
+    font-size: max(16px, 1rem) !important;
+    transition-property: border-color, box-shadow, background-color;
+    max-width: 100%;
+    min-width: 0 !important;
+  }
+}

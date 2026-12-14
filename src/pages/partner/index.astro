@@ -40,7 +40,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
       </div>
     </section>
 
-    <div class="partner-grid">
+    <div id="partner-schedule-section" class="partner-grid">
       <section class="admin-card">
         <h2 class="admin-section-title">Weekly Quotas (Mon–Fri Active)</h2>
         <div class="admin-table-wrap">
@@ -90,8 +90,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
       </section>
     </div>
 
-    <section class="admin-card" style="margin-top: 1.5rem;">
-      <h2 class="admin-section-title">Station Arrivals &amp; Scheduled Bookings</h2>
+    <section id="partner-bookings-section" class="admin-card" style="margin-top: 1.5rem;">
       <div class="admin-table-wrap">
         <table class="admin-table">
           <thead>
@@ -113,7 +112,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
       </div>
     </section>
 
-    <section class="admin-card" style="margin-top: 1.5rem;">
+    <section id="partner-pricing-section" class="admin-card" style="margin-top: 1.5rem;">
       <h2 class="admin-section-title">Request Price Update (Admin Approval Required)</h2>
       <p class="admin-subtitle" style="margin-top: 0.15rem;">
         Enter your station&apos;s per-cylinder rates between ₹1,000 and ₹5,000 (typical NCR hydrotesting range: ₹1,500–₹3,500). HSR Admins review and publish approved prices.
@@ -596,7 +595,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
 
   <style>
     .partner-wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.25rem; }
-    .partner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1.25rem; align-items: start; }
+    .partner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 1.25rem; align-items: start; }
     .partner-price-form { display: flex; flex-direction: column; gap: 0.75rem; }
     .partner-price-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
     .partner-price-class-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; align-items: start; }

@@ -4,6 +4,7 @@ import { localeHref } from '../lib/i18n';
 import type { BusinessSettings } from '../lib/types';
 import type { PublicStationItem, StationTileConfig } from '../lib/stations-public';
 import { DEFAULT_TILE_CONFIG } from '../lib/stations-public';
+import { getRuntimeEnv } from '../lib/runtime-env';
 import DueDateChecker from './home/DueDateChecker';
 import StationFinder from './stations/StationFinder';
 
@@ -15,22 +16,18 @@ interface Props {
 }
 
 const { locale, settings, stations = [], tileConfig = DEFAULT_TILE_CONFIG } = Astro.props;
+const turnstileSiteKey = getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY?.trim() || '';
 const phoneReady = settings.contact_phone !== 'SETUP_REQUIRED';
 const whatsappReady = Boolean(settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED');
 const whatsappDigits = whatsappReady ? settings.whatsapp_number.replace(/\D/g, '') : '919910055355';
 const helplineNumber = phoneReady ? settings.contact_phone : '+919910055355';
 
 const heading = locale === 'en'
-  ? 'Book Verified CNG Cylinder Hydrotesting'
-  : 'Verified CNG Hydro Test Centre चुनें और Slot Book करें';
+  ? 'CNG Cylinder Hydrotesting in Delhi NCR'
+  : 'दिल्ली-NCR में CNG Cylinder Hydrotesting';
 const subHeading = locale === 'en'
-  ? 'Compare PESO-authorized testing centres near NH-48 by town, vehicle suitability, confirmed gate tariff, and slot availability.'
-  : 'NH-48 और दिल्ली-NCR में Verified PESO Testing Centres देखें — लोकेशन, गाड़ी का टाइप, पक्का रेट और Mon–Fri Slot की तुलना करें।';
-
-const heroWaText = locale === 'en'
-  ? 'Hi HSR, I want to book a CNG cylinder hydro test slot.'
-  : 'नमस्ते HSR, मुझे अपने वाहन के CNG Cylinder का Hydro Test Slot Book करना है।';
-const heroWaHref = `https://wa.me/${whatsappDigits || '919910055355'}?text=${encodeURIComponent(heroWaText)}`;
+  ? 'Compare verified PESO Form GCT testing centres across Delhi, Gurugram, Manesar, Dharuhera, Rewari, and Noida by per-cylinder rate, vehicle class, and Mon–Fri slots.'
+  : 'दिल्ली, गुरुग्राम, मानेसर, धारूहेड़ा, रेवाड़ी और नोएडा में Verified PESO Form GCT केंद्र चुनें — प्रति सिलेंडर पक्का रेट, वाहन श्रेणी और Mon–Fri स्लॉट की तुलना करें।';
 
 const fleetWaText = locale === 'en'
   ? 'Hi HSR, I want to enquire about CNG cylinder hydrotesting for a commercial fleet.'
@@ -65,7 +62,7 @@ const blogLinks = locale === 'en'
       {
         tag: 'Legal & Claims',
         title: 'Fines & Insurance Risk',
-        summary: 'Expired plates risk MV Act Sec. 190(2) penalties (₹2,000–₹10,000 depending on state/offence) and insurance claim disputes.',
+        summary: 'Expired plates risk MV Act Sec. 190(2) penalties (up to ₹10,000 depending on offence and state enforcement) and insurance claim disputes.',
         href: '/blog/cng-expired-plate-fines-insurance-risk/',
       },
     ]
@@ -91,7 +88,7 @@ const blogLinks = locale === 'en'
       {
         tag: 'Challan & Claim',
         title: 'जुर्माना और Insurance जोखिम',
-        summary: 'एक्सपायर्ड Plate पर MV Act Sec. 190(2) में ₹2,000–₹10,000 चालान और एक्सीडेंट क्लेम अटकने का खतरा रहता है।',
+        summary: 'एक्सपायर्ड Plate पर MV Act Sec. 190(2) में अपराध व राज्य नियम अनुसार ₹10,000 तक चालान और एक्सीडेंट क्लेम अटकने का खतरा रहता है।',
         href: '/hi/blog/cng-expired-plate-jurmana-insurance-risk/',
       },
     ];
@@ -103,26 +100,21 @@ const blogLinks = locale === 'en'
     <div class="hero-content">
       <p class="hero-eyebrow">
         {locale === 'en'
-          ? 'HSR — CNG Testing Network · Authorized PESO Centres'
+          ? 'HSR — CNG Testing Network · PESO Form GCT Directory'
           : 'HSR — CNG Testing Network · Verified PESO केंद्र'}
       </p>
       <h1 class="hero-title">{heading}</h1>
       <p class="hero-subtitle-trust">{subHeading}</p>
 
       <div class="hero-actions">
-        <a class="btn btn-primary hero-btn-main" href="#station-finder">
-          {locale === 'en' ? 'Find Hydrotesting Centre' : 'Hydrotesting Centre खोजें'}
+        <a class="btn btn-primary hero-btn-main" href={localeHref('/book/', locale)}>
+          {locale === 'en' ? 'Book Now' : 'अभी बुक करें'}
         </a>
-        <a
-          class="btn btn-wa-hero hero-btn-main"
-          href={heroWaHref}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {locale === 'en' ? 'Book on WhatsApp' : 'WhatsApp पर Book करें'}
+        <a class="btn btn-secondary hero-btn-secondary" href="#station-finder">
+          {locale === 'en' ? 'Find Testing Centre' : 'टेस्टिंग केंद्र खोजें'}
         </a>
-        <a class="btn btn-secondary hero-btn-phone" href={`tel:${helplineNumber}`}>
-          {locale === 'en' ? `Call ${helplineNumber}` : `कॉल करें ${helplineNumber}`}
+        <a class="hero-link-compact" href={localeHref('/pricing/', locale)}>
+          {locale === 'en' ? 'Compare Testing Prices →' : 'रेट चार्ट तुलना करें →'}
         </a>
       </div>
     </div>
@@ -177,19 +169,20 @@ const blogLinks = locale === 'en'
       stations={stations}
       locale={locale}
       tileConfig={tileConfig}
-      showSearch={false}
+      showSearch={true}
       showBookableFilter={true}
       enableFilterIds={true}
       enableInPageBooking={true}
       deskPhone={phoneReady ? settings.contact_phone : null}
       deskWhatsapp={whatsappReady ? settings.whatsapp_number : null}
       directoryHref="/stations/"
+      turnstileSiteKey={turnstileSiteKey}
     />
   </div>
 </section>
 
 <!-- SECTION 4: SIMPLE DUE-DATE CHECK -->
-<section class="section due-date-section" id="due-check">
+<section class="section due-date-section home-below-fold" id="due-check">
   <div class="container">
     <DueDateChecker
       client:visible
@@ -201,7 +194,7 @@ const blogLinks = locale === 'en'
 </section>
 
 <!-- SECTION 5: VISIBLE 5-STEP HYDROTESTING STANDARD (NEVER COLLAPSED) -->
-<section class="section process-section" id="how-hydrotesting">
+<section class="section process-section home-below-fold" id="how-hydrotesting">
   <div class="container">
     <div class="section-title-wrap">
       <h2 class="section-heading">
@@ -244,7 +237,7 @@ const blogLinks = locale === 'en'
 </section>
 
 <!-- SECTION 6: WHY 3-YEAR COMPLIANCE MATTERS (4 BLOG TILES) -->
-<section class="section why-compliance-section" id="why-3-years">
+<section class="section why-compliance-section home-below-fold" id="why-3-years">
   <div class="container">
     <div class="section-title-wrap">
       <h2 class="section-heading">
@@ -266,7 +259,7 @@ const blogLinks = locale === 'en'
 </section>
 
 <!-- SECTION 7: FLEETS, PARTNER CTA & 4 ACCORDION FAQS -->
-<section class="section location-faq-section" id="fleets">
+<section class="section location-faq-section home-below-fold" id="fleets">
   <div class="container">
     <div class="fleet-partner-row">
       <div class="facility-info-card">
@@ -372,6 +365,11 @@ const blogLinks = locale === 'en'
 </section>
 
 <style>
+  .home-below-fold {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 400px;
+  }
+
   .section-title-wrap {
     text-align: center;
     max-width: 720px;
@@ -432,23 +430,27 @@ const blogLinks = locale === 'en'
   .hero-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.65rem;
+    align-items: center;
+    gap: 0.75rem 1rem;
   }
   .hero-btn-main,
-  .hero-btn-phone {
+  .hero-btn-secondary {
     min-height: 48px;
-    padding: 0.7rem 1.25rem;
+    padding: 0.7rem 1.35rem;
     font-size: 0.96rem;
   }
-  .btn-wa-hero {
-    background-color: #15803d;
-    color: #ffffff !important;
-    border: 1px solid #15803d;
-  }
-  .btn-wa-hero:hover {
-    background-color: #166534;
-    border-color: #166534;
+  .hero-link-compact {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--hsr-brand-green, #047857);
     text-decoration: none;
+    padding: 0.25rem 0.2rem;
+  }
+  .hero-link-compact:hover {
+    text-decoration: underline;
   }
   .hero-visual-card {
     border-radius: var(--radius-lg);
@@ -679,6 +681,9 @@ const blogLinks = locale === 'en'
     border-color: #334155;
     color: #f8fafc;
   }
+  :global(html.dark) .hero-link-compact {
+    color: #5ce6a0;
+  }
   :global(html.dark) .why-blog-tile {
     background: #131b2e;
     border-color: #1e293b;
@@ -744,8 +749,13 @@ const blogLinks = locale === 'en'
       grid-template-columns: 1fr;
     }
     .hero-actions .hero-btn-main,
-    .hero-actions .hero-btn-phone {
+    .hero-actions .hero-btn-secondary {
       flex: 1 1 100%;
+    }
+    .hero-actions .hero-link-compact {
+      width: 100%;
+      justify-content: center;
+      text-align: center;
     }
   }
 </style>

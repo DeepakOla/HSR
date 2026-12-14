@@ -1,4 +1,9 @@
 import { expireDueHolds } from './booking-engine';
+import {
+  buildCreditGatedSettlementStatements,
+  ELIGIBLE_GROUP_CLAIM_SQL,
+  resolveAuthoritativeCreditMatch,
+} from './zero-cost-upi';
 import { generateDailyB2cConsolidation } from './zoho-books-free';
 
 /**
@@ -98,32 +103,52 @@ export async function handleMultiplexedCron(db: D1Database): Promise<{
   let reconciledCredits = 0;
   if (unmatchedCredits.results && unmatchedCredits.results.length > 0) {
     for (const credit of unmatchedCredits.results) {
-      if (credit.reference_id) {
-        const group = await db
-          .prepare(
-            `SELECT id FROM booking_groups
-             WHERE (group_reference = ? OR id = ?) AND payment_status IN ('UNPAID', 'VERIFICATION_PENDING')`
-          )
-          .bind(credit.reference_id, credit.reference_id)
-          .first<{ id: string }>();
+      if (credit.reference_id || credit.utr_number) {
+        const res = await resolveAuthoritativeCreditMatch(db, {
+          utrNumber: credit.utr_number,
+          amountPaise: credit.amount_paise,
+          referenceId: credit.reference_id,
+        });
 
-        if (group) {
-          await db.batch([
+        if (res.status === 'RECONCILED' && res.reconciledGroupId) {
+          const batchResults = await db.batch([
             db
               .prepare(
-                `UPDATE bank_upi_credits_inbox SET status = 'RECONCILED', matched_booking_group_id = ?, matched_at = ? WHERE id = ?`
+                `UPDATE bank_upi_credits_inbox
+                 SET status = CASE WHEN ${ELIGIBLE_GROUP_CLAIM_SQL} THEN 'RECONCILED' ELSE 'MANUAL_REVIEW' END,
+                     matched_booking_group_id = ?,
+                     matched_at = CASE WHEN ${ELIGIBLE_GROUP_CLAIM_SQL} THEN ? ELSE NULL END
+                 WHERE id = ? AND status = 'UNMATCHED'`
               )
-              .bind(group.id, nowIso, credit.id),
-            db
-              .prepare(`UPDATE booking_groups SET payment_status = 'PAID', updated_at = ? WHERE id = ?`)
-              .bind(nowIso, group.id),
-            db
-              .prepare(
-                `UPDATE bookings SET reservation_state = 'CONFIRMED', payment_state = 'ADVANCE_VERIFIED', updated_at = ? WHERE booking_group_id = ?`
-              )
-              .bind(nowIso, group.id),
+              .bind(
+                res.reconciledGroupId,
+                credit.utr_number,
+                res.reconciledGroupId,
+                res.reconciledGroupId,
+                credit.utr_number,
+                nowIso,
+                credit.id
+              ),
+            ...buildCreditGatedSettlementStatements(
+              db,
+              credit.id,
+              res.reconciledGroupId,
+              res.expectedReconciledPaise,
+              nowIso
+            ),
           ]);
-          reconciledCredits++;
+          if ((batchResults[2]?.meta?.changes ?? 0) === 1) {
+            reconciledCredits++;
+          }
+        } else if (res.status === 'MANUAL_REVIEW') {
+          await db
+            .prepare(
+              `UPDATE bank_upi_credits_inbox
+               SET status = 'MANUAL_REVIEW', matched_booking_group_id = ?
+               WHERE id = ? AND status = 'UNMATCHED'`
+            )
+            .bind(res.matchedGroupId, credit.id)
+            .run();
         }
       }
     }
