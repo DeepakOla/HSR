@@ -60,6 +60,8 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
         sb.station_payable_inr AS stationPayableInr,
         sb.platform_fee_inr AS platformFeeInr,
         s.name AS stationName,
+        s.price_visibility AS priceVisibility,
+        s.pricing_display_mode AS pricingDisplayMode,
         q.slot_start_time AS slotStartTime,
         q.slot_end_time AS slotEndTime
       FROM station_bookings sb
@@ -84,6 +86,8 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
       stationPayableInr: number;
       platformFeeInr: number;
       stationName: string | null;
+      priceVisibility: string | null;
+      pricingDisplayMode: string | null;
       slotStartTime: string | null;
       slotEndTime: string | null;
     }>();
@@ -98,6 +102,10 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
     sb.status === 'PENDING' && sb.paymentSubmittedAt ? 'PENDING_VERIFICATION' : sb.status;
   const slotLabel =
     sb.slotStartTime && sb.slotEndTime ? `${sb.slotStartTime} - ${sb.slotEndTime}` : sb.slotCode;
+  const isPrivateRate =
+    sb.priceVisibility === 'ON_REQUEST' ||
+    sb.pricingDisplayMode === 'CALL_FOR_PRICE' ||
+    (sb.stationPayableInr === 0 && sb.priceVisibility !== 'CONFIRMED');
 
   return jsonResponse({
     bookingCode: sb.bookingCode,
@@ -111,7 +119,10 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
     cylinderCount: sb.bookedCylinderCount,
     vehicleClass: sb.vehicleClass,
     stationName: sb.stationName || 'HSR Partner Station',
-    stationPayableInr: sb.stationPayableInr,
+    stationPayableInr: isPrivateRate ? null : sb.stationPayableInr,
+    stationPayableDisplay: isPrivateRate
+      ? 'Confirm directly with station'
+      : `₹${Number(sb.stationPayableInr || 0).toLocaleString('en-IN')}`,
     platformFeeInr: sb.platformFeeInr,
   });
 };

@@ -268,14 +268,15 @@ const userInitials = isOwnerPreview
         width: 100%;
         margin: 0 auto;
       }
-      /* Mobile Nav Bar */
+      /* Mobile Nav Bar (< 1024px) */
       .mobile-tab-bar {
         display: none;
         position: fixed;
         bottom: 0;
         left: 0;
         right: 0;
-        height: 56px;
+        min-height: 60px;
+        padding: 0.25rem 0.4rem calc(0.25rem + env(safe-area-inset-bottom));
         background: #ffffff;
         border-top: 1px solid var(--color-border);
         z-index: 50;
@@ -286,15 +287,19 @@ const userInitials = isOwnerPreview
         display: flex;
         flex-direction: column;
         align-items: center;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
         text-decoration: none;
         color: #64748b;
         font-size: 0.7rem;
         font-weight: 600;
+        padding: 4px 6px;
       }
       .mobile-tab-item.active {
         color: var(--color-primary-dark);
       }
-      @media (max-width: 768px) {
+      @media (max-width: 1023px) {
         .sidebar {
           display: none;
         }
@@ -305,7 +310,7 @@ const userInitials = isOwnerPreview
           padding: 0 1rem;
         }
         .page-content {
-          padding: 1.25rem 1rem 5rem;
+          padding: 1.25rem 1rem calc(5.25rem + env(safe-area-inset-bottom));
         }
         .mobile-tab-bar {
           display: flex;
@@ -390,22 +395,22 @@ const userInitials = isOwnerPreview
         <slot />
       </main>
 
-      <!-- Mobile Tab Bar -->
-      <nav class="mobile-tab-bar">
-        <a href="/user" class={`mobile-tab-item ${activeNav === 'overview' ? 'active' : ''}`}>
-          <span>⌂</span> Overview
+      <!-- Mobile Tab Bar (< 1024px) -->
+      <nav class="mobile-tab-bar" aria-label="Mobile Customer Navigation">
+        <a href="/user/" class={`mobile-tab-item ${activeNav === 'overview' ? 'active' : ''}`}>
+          <span aria-hidden="true">⌂</span> Home
         </a>
-        <a href="/user/vehicles" class={`mobile-tab-item ${activeNav === 'vehicles' ? 'active' : ''}`}>
-          <span>🚗</span> Vehicles
+        <a href="/user/history/" class={`mobile-tab-item ${activeNav === 'history' ? 'active' : ''}`}>
+          <span aria-hidden="true">📅</span> Bookings
         </a>
-        <a href="/user/history" class={`mobile-tab-item ${activeNav === 'history' ? 'active' : ''}`}>
-          <span>🕒</span> History
+        <a href="/user/vehicles/" class={`mobile-tab-item ${activeNav === 'vehicles' ? 'active' : ''}`}>
+          <span aria-hidden="true">🚗</span> Vehicles
         </a>
-        <a href="/user/payments" class={`mobile-tab-item ${activeNav === 'payments' ? 'active' : ''}`}>
-          <span>💳</span> Payments
+        <a href="/user/documents/" class={`mobile-tab-item ${activeNav === 'documents' ? 'active' : ''}`}>
+          <span aria-hidden="true">📄</span> Docs
         </a>
-        <a href="/user/documents" class={`mobile-tab-item ${activeNav === 'documents' ? 'active' : ''}`}>
-          <span>📄</span> Docs
+        <a href="/user/profile/" class={`mobile-tab-item ${activeNav === 'profile' ? 'active' : ''}`}>
+          <span aria-hidden="true">⚙</span> Profile
         </a>
       </nav>
     </div>

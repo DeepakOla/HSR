@@ -4,7 +4,7 @@ import { buildStationWhatsAppEnquiryMessage, generateEnquiryRefCode } from '../.
 import { getBusinessSettings, getDb, queryAll } from '../../lib/db';
 import { todayInIndia } from '../../lib/expiry';
 import { localeHref, resolveRequestLocale } from '../../lib/i18n';
-import { resolveStationPricingSummary } from '../../lib/station-pricing';
+import { projectPublicStationPricing, SAFE_PUBLIC_STATION_COLUMNS } from '../../lib/station-pricing';
 import { formatAreaDistrictLabel } from '../../lib/stations-shared';
 
 const locale = resolveRequestLocale(Astro.url, Astro.cookies);
@@ -16,7 +16,7 @@ const todayIst = todayInIndia();
 
 const station = slug
   ? await db
-      .prepare('SELECT * FROM stations WHERE id = ? AND onboarding_status != ?')
+      .prepare(`SELECT ${SAFE_PUBLIC_STATION_COLUMNS} FROM stations WHERE id = ? AND onboarding_status != ?`)
       .bind(slug, 'DRAFT')
       .first<any>()
       .catch(() => null)
@@ -46,26 +46,8 @@ const canBook =
   station.onboarding_status === 'PARTNER_ACTIVE' &&
   pesoValid &&
   station.booking_consent !== 'LISTED_ONLY';
-const pricingSummary = resolveStationPricingSummary(
-  {
-    priceVisibility: station.price_visibility,
-    priceDisplayMode: station.price_display_mode,
-    carBaseInr: station.car_base_inr != null ? Number(station.car_base_inr) : null,
-    carGstMode: station.car_gst_mode,
-    carExactTotalInr: station.car_exact_total_inr != null ? Number(station.car_exact_total_inr) : null,
-    truckBaseInr: station.truck_base_inr != null ? Number(station.truck_base_inr) : null,
-    truckGstMode: station.truck_gst_mode,
-    truckExactTotalInr: station.truck_exact_total_inr != null ? Number(station.truck_exact_total_inr) : null,
-    busBaseInr: station.bus_base_inr != null ? Number(station.bus_base_inr) : null,
-    busGstMode: station.bus_gst_mode,
-    busExactTotalInr: station.bus_exact_total_inr != null ? Number(station.bus_exact_total_inr) : null,
-    legacyCarTariffInr: station.car_station_tariff_inr != null ? Number(station.car_station_tariff_inr) : null,
-    legacyTruckTariffInr:
-      station.truck_station_tariff_per_cyl_inr != null ? Number(station.truck_station_tariff_per_cyl_inr) : null,
-    legacyPricingDisplayMode: station.pricing_display_mode,
-  },
-  hi
-);
+const publicPricing = projectPublicStationPricing(station, hi);
+const pricingSummary = publicPricing.pricingSummary;
 const whatsappDigits = station.whatsapp_phone_e164
   ? String(station.whatsapp_phone_e164).replace(/\D/g, '')
   : String(settings.whatsapp_number || '919910055355').replace(/\D/g, '');
@@ -96,8 +78,8 @@ const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   title={`${station.name} | ${hi ? 'PESO CNG Hydro Test स्टेशन' : 'PESO CNG Hydrotesting Station'}`}
   description={
     hi
-      ? `${station.district} में ${station.name} की PESO Form GCT डिटेल, ₹${station.car_station_tariff_inr} गेट फीस और Slot टाइम देखें।`
-      : `Verified details, PESO Form GCT license ${station.peso_license_no || 'pending'}, independent gate tariff ₹${station.car_station_tariff_inr}, and customer reviews for ${station.name} in ${station.district}.`
+      ? `${station.district} में ${station.name} की PESO Form GCT डिटेल, ${publicPricing.seoTariffPhrase} और Slot टाइम देखें।`
+      : `Verified details, PESO Form GCT license ${station.peso_license_no || 'pending'}, ${publicPricing.seoTariffPhrase}, and customer reviews for ${station.name} in ${station.district}.`
   }
   canonicalPath={`/stations/${station.id}/`}
   businessName={hi ? settings.business_name_hi : settings.business_name_en}

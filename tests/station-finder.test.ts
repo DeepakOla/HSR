@@ -13,10 +13,10 @@ describe('StationFinder & fetchPublicStations', () => {
         `INSERT INTO stations (
           id, name, legal_entity_name, peso_license_no, peso_valid_until,
           district, city_or_hub, address_line, car_station_tariff_inr,
-          truck_station_tariff_per_cyl_inr, pricing_display_mode,
+          truck_station_tariff_per_cyl_inr, pricing_display_mode, price_visibility,
           supports_cars, supports_heavy_trucks_buses, max_cylinder_length_mm,
           is_sponsored, onboarding_status, booking_consent, avg_rating, review_count
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED', ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         'st-active-bookable',

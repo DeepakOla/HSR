@@ -3,7 +3,8 @@ import { addDays } from '../../../lib/booking-wizard-helpers';
 import { getDb, queryAll } from '../../../lib/db';
 import { todayInIndia } from '../../../lib/expiry';
 import {
-  resolveStationPricingSummary,
+  projectPublicStationPricing,
+  SAFE_PUBLIC_STATION_COLUMNS,
   type FeeRefundPolicy,
   type GstMode,
   type PriceDisplayMode,
@@ -299,22 +300,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       ),
       queryAll<any>(
         db,
-        `SELECT id, name, legal_entity_name, peso_license_no, peso_doc_no, peso_valid_until,
-                gstin, msme_udyam_no, state, district, city_or_hub, address_line, pincode,
-                corridor_zone, highway_landmark, trade_aliases, verification_badge,
-                partner_booking_mode, office_plant_separated, registered_or_booking_office,
-                operational_alert, car_price_inr_min, car_price_inr_max, last_verified_date,
-                latitude, longitude, car_station_tariff_inr, truck_station_tariff_per_cyl_inr,
-                fee_model, pricing_display_mode, default_car_platform_fee_inr, default_truck_flat_platform_fee_inr,
-                price_visibility, price_display_mode,
-                car_base_inr, car_gst_mode, car_exact_total_inr,
-                truck_base_inr, truck_gst_mode, truck_exact_total_inr,
-                bus_base_inr, bus_gst_mode, bus_exact_total_inr,
-                fee_refund_policy,
-                supports_cars, supports_heavy_trucks_buses, max_cylinder_length_mm,
-                onboarding_status, booking_consent, contact_phone_e164, whatsapp_phone_e164,
-                google_maps_url, operating_hours_notes, is_owned_by_hsr, is_sponsored,
-                avg_rating, review_count
+        `SELECT ${SAFE_PUBLIC_STATION_COLUMNS}
          FROM stations
          WHERE ${whereClauses.join(' AND ')}
          ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END ASC,
@@ -410,38 +396,12 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         pesoValid &&
         bookingConsent !== 'LISTED_ONLY';
 
-      const pricingSummary = resolveStationPricingSummary({
-        priceVisibility: row.price_visibility,
-        priceDisplayMode: row.price_display_mode,
-        carBaseInr: row.car_base_inr != null ? Number(row.car_base_inr) : null,
-        carGstMode: row.car_gst_mode,
-        carExactTotalInr: row.car_exact_total_inr != null ? Number(row.car_exact_total_inr) : null,
-        truckBaseInr: row.truck_base_inr != null ? Number(row.truck_base_inr) : null,
-        truckGstMode: row.truck_gst_mode,
-        truckExactTotalInr: row.truck_exact_total_inr != null ? Number(row.truck_exact_total_inr) : null,
-        busBaseInr: row.bus_base_inr != null ? Number(row.bus_base_inr) : null,
-        busGstMode: row.bus_gst_mode,
-        busExactTotalInr: row.bus_exact_total_inr != null ? Number(row.bus_exact_total_inr) : null,
-        legacyCarTariffInr: row.car_station_tariff_inr != null ? Number(row.car_station_tariff_inr) : null,
-        legacyTruckTariffInr:
-          row.truck_station_tariff_per_cyl_inr != null ? Number(row.truck_station_tariff_per_cyl_inr) : null,
-        legacyPricingDisplayMode: row.pricing_display_mode,
-      });
-
-      const pricingMode =
-        row.pricing_display_mode === 'CALL_FOR_PRICE' || !row.car_station_tariff_inr
-          ? 'CALL_FOR_PRICE'
-          : 'FIXED';
-      const carPrice =
-        pricingSummary.classes.CAR.exactTotalInr ??
-        (pricingMode === 'FIXED' ? Number(row.car_station_tariff_inr) : null);
-      const truckPrice =
-        pricingSummary.classes.TRUCK.exactTotalInr ??
-        (pricingMode === 'FIXED' &&
-        row.truck_station_tariff_per_cyl_inr != null &&
-        Number(row.truck_station_tariff_per_cyl_inr) > 0
-          ? Number(row.truck_station_tariff_per_cyl_inr)
-          : null);
+      const projectedPricing = projectPublicStationPricing(row);
+      const pricingSummary = projectedPricing.pricingSummary;
+      const pricingMode = projectedPricing.legacyPricingDisplayMode;
+      const carPrice = projectedPricing.carTariffInr;
+      const truckPrice = projectedPricing.truckTariffPerCylInr;
+      const busPrice = projectedPricing.busTariffPerCylInr;
       const lat = row.latitude != null && !Number.isNaN(Number(row.latitude)) ? Number(row.latitude) : null;
       const lng = row.longitude != null && !Number.isNaN(Number(row.longitude)) ? Number(row.longitude) : null;
       const directionsUrl =
@@ -491,8 +451,8 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         office_plant_separated: Number(row.office_plant_separated ?? 0) === 1,
         registered_or_booking_office: row.registered_or_booking_office || null,
         operational_alert: row.operational_alert || null,
-        car_price_inr_min: row.car_price_inr_min != null ? Number(row.car_price_inr_min) : null,
-        car_price_inr_max: row.car_price_inr_max != null ? Number(row.car_price_inr_max) : null,
+        car_price_inr_min: projectedPricing.carPriceInrMin,
+        car_price_inr_max: projectedPricing.carPriceInrMax,
         last_verified_date: row.last_verified_date || null,
         approved_price_report: approvedReportMap.get(row.id) ?? null,
         pincode: row.pincode || '',
@@ -502,19 +462,21 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         car_station_tariff_inr: carPrice,
         truck_price_inr: truckPrice,
         truck_station_tariff_per_cyl_inr: truckPrice,
+        bus_price_inr: busPrice,
+        bus_station_tariff_per_cyl_inr: busPrice,
         fee_model: row.fee_model || 'CUSTOMER_PLATFORM_FEE',
         pricing_display_mode: pricingMode,
-        price_visibility: pricingSummary.priceVisibility,
-        price_display_mode: pricingSummary.priceDisplayMode,
-        car_base_inr: pricingSummary.classes.CAR.baseInr,
-        car_gst_mode: pricingSummary.classes.CAR.gstMode,
-        car_exact_total_inr: pricingSummary.classes.CAR.exactTotalInr,
-        truck_base_inr: pricingSummary.classes.TRUCK.baseInr,
-        truck_gst_mode: pricingSummary.classes.TRUCK.gstMode,
-        truck_exact_total_inr: pricingSummary.classes.TRUCK.exactTotalInr,
-        bus_base_inr: pricingSummary.classes.BUS.baseInr,
-        bus_gst_mode: pricingSummary.classes.BUS.gstMode,
-        bus_exact_total_inr: pricingSummary.classes.BUS.exactTotalInr,
+        price_visibility: projectedPricing.priceVisibility,
+        price_display_mode: projectedPricing.priceDisplayMode,
+        car_base_inr: projectedPricing.carBaseInr,
+        car_gst_mode: projectedPricing.carGstMode,
+        car_exact_total_inr: projectedPricing.carExactTotalInr,
+        truck_base_inr: projectedPricing.truckBaseInr,
+        truck_gst_mode: projectedPricing.truckGstMode,
+        truck_exact_total_inr: projectedPricing.truckExactTotalInr,
+        bus_base_inr: projectedPricing.busBaseInr,
+        bus_gst_mode: projectedPricing.busGstMode,
+        bus_exact_total_inr: projectedPricing.busExactTotalInr,
         pricing_summary: pricingSummary,
         fee_refund_policy:
           row.fee_refund_policy === 'NON_REFUNDABLE_NO_SHOW' || row.fee_refund_policy === 'FREE_12H_CANCEL'
