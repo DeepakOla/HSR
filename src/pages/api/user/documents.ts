@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getCustomerSessionFromCookie } from '../../../lib/customer-auth';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
+import { buildSafeDownloadHeaders } from '../../../lib/safe-download';
 import { errorResponse, jsonResponse } from '../../../lib/utils';
 
 export const GET: APIRoute = async ({ request, url, locals }) => {
@@ -46,11 +47,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     if (obj) {
       return new Response(obj.body, {
         status: 200,
-        headers: {
-          'content-type': doc.mime_type || 'application/octet-stream',
-          'content-disposition': `inline; filename="${doc.file_name.replace(/"/g, '')}"`,
-          'cache-control': 'private, no-store',
-        },
+        headers: buildSafeDownloadHeaders(doc.mime_type, doc.file_name, `document-${doc.id}`),
       });
     }
   }

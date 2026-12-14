@@ -6,6 +6,7 @@ import { queryAll } from '../../../../lib/db';
 import { calculateNextRetestDate, isValidIsoDate } from '../../../../lib/expiry';
 import { jsonResponse, errorResponse, normalizeVehicleRegistration } from '../../../../lib/utils';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
+import { checkRateLimit, limitKey } from '../../../../lib/rate-limit';
 import { validateOrigin } from '../../../../lib/security';
 
 const ALLOWED_DOC_TYPES = new Set([
@@ -108,6 +109,10 @@ function isValidOptionalTestedAt(rawInput: string | null | undefined): boolean {
 export const POST: APIRoute = async ({ request, locals }) => {
   const originErr = validateOrigin(request);
   if (originErr) return originErr;
+
+  if (!checkRateLimit(limitKey(request, 'staff-cert-upload'), 30, 60_000)) {
+    return errorResponse('Too many certificate upload requests. Please try again shortly.', 429, 'RATE_LIMITED');
+  }
 
   const env = getRuntimeEnv(locals);
   if (!env?.DB) return errorResponse('DB unavailable', 500, 'DB_UNAVAILABLE');

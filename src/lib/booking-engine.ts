@@ -299,6 +299,7 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
   let discountPaise = 0;
   let appliedCode: string | null = null;
   let redeemedVoucherId: string | null = null;
+  let redeemedVoucherPriorStatus: string | null = null;
 
   if (promoInput) {
     const voucherRow = await db
@@ -312,19 +313,24 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
       .first<{ id: string; voucher_discount_paise: number | null; status: string }>()
       .catch(() => null);
 
-    if (voucherRow && voucherRow.status !== 'BOOKED') {
+    if (voucherRow) {
+      if (voucherRow.status === 'BOOKED') {
+        throw new Error('This voucher code has already been redeemed.');
+      }
       discountPaise = Math.max(0, Number(voucherRow.voucher_discount_paise ?? (settings.voucher_amount_paise ?? 20000)));
       appliedCode = promoInput;
       redeemedVoucherId = voucherRow.id;
-    } else if (promoInput.startsWith('HSR200-') && settings.voucher_enabled !== 0) {
-      discountPaise = Math.max(0, Number(settings.voucher_amount_paise ?? 20000));
-      appliedCode = promoInput;
+      redeemedVoucherPriorStatus = voucherRow.status;
+    } else if (promoInput.startsWith('HSR200-')) {
+      throw new Error('This voucher code is invalid or expired.');
     } else if (settings.promo_code && promoInput === settings.promo_code.trim().toUpperCase()) {
       discountPaise =
         settings.promo_discount_type === 'PERCENT'
           ? Math.round((price.totalPricePaise * Number(settings.promo_discount_value ?? 0)) / 100)
           : Math.max(0, Number(settings.promo_discount_value ?? 0) * 100);
       appliedCode = promoInput;
+    } else {
+      throw new Error('Invalid promo or voucher code.');
     }
   }
 
@@ -413,6 +419,20 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
     },
   };
 
+  if (redeemedVoucherId) {
+    const voucherClaim = await db
+      .prepare(
+        `UPDATE due_date_assistance_requests
+         SET status = 'BOOKED'
+         WHERE id = ? AND status != 'BOOKED'`
+      )
+      .bind(redeemedVoucherId)
+      .run();
+    if ((voucherClaim.meta?.changes ?? 0) !== 1) {
+      throw new Error('This voucher code has already been redeemed.');
+    }
+  }
+
   try {
     await db.batch([
       db.prepare(
@@ -457,6 +477,13 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
       ).bind(input.idempotencyKey, 'create-hold', JSON.stringify(responseSnapshot), now),
     ]);
   } catch (error) {
+    if (redeemedVoucherId && redeemedVoucherPriorStatus) {
+      await db
+        .prepare(`UPDATE due_date_assistance_requests SET status = ? WHERE id = ? AND status = 'BOOKED'`)
+        .bind(redeemedVoucherPriorStatus, redeemedVoucherId)
+        .run()
+        .catch(() => {});
+    }
     const existing = await readIdempotentResult();
     if (existing) return existing;
     throw error;
@@ -471,7 +498,18 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
   // Synchronize into Unified Monolith Tables (0008 Schema)
   try {
     const phoneId = `ph_${crypto.randomUUID()}`;
-    const partyId = `pty_${crypto.randomUUID()}`;
+    const existingPhoneParty = await db
+      .prepare(
+        `SELECT pp.party_id AS partyId
+         FROM party_phones pp
+         JOIN contact_phones cp ON cp.id = pp.phone_id
+         WHERE cp.phone_e164 = ?
+         ORDER BY pp.is_primary DESC, pp.id ASC
+         LIMIT 1`
+      )
+      .bind(normalizedPhone)
+      .first<{ partyId: string }>();
+    const partyId = existingPhoneParty?.partyId || `pty_${crypto.randomUUID()}`;
     const bgId = `bg_${bookingCode}`;
     const displayPhone = normalizedPhone.replace('+91', '');
     const vehicleCategory = categoryRow.cylinderCount <= 1 ? 'CAR' : (categoryRow.cylinderCount <= 2 ? 'TEMPO_LCV' : 'TRUCK_BUS');
@@ -484,25 +522,37 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
         ON CONFLICT(phone_e164) DO NOTHING
       `).bind(phoneId, normalizedPhone, displayPhone),
 
-      // 2. Ensure party exists
-      db.prepare(`
-        INSERT INTO parties (id, full_name, party_type)
-        VALUES (?, ?, 'INDIVIDUAL')
-      `).bind(partyId, input.customerName.trim()),
+      ...(!existingPhoneParty
+        ? [
+            // 2. Create party only when none exists for this verified phone yet
+            db.prepare(`
+              INSERT INTO parties (id, full_name, party_type)
+              VALUES (?, ?, 'INDIVIDUAL')
+            `).bind(partyId, input.customerName.trim()),
 
-      // 3. Link party to phone
-      db.prepare(`
-        INSERT INTO party_phones (id, party_id, phone_id, relationship_label, is_primary)
-        SELECT ?, ?, id, 'SELF', 1 FROM contact_phones WHERE phone_e164 = ?
-        ON CONFLICT(party_id, phone_id) DO NOTHING
-      `).bind(`pp_${crypto.randomUUID()}`, partyId, normalizedPhone),
+            // 3. Link party to phone
+            db.prepare(`
+              INSERT INTO party_phones (id, party_id, phone_id, relationship_label, is_primary)
+              SELECT ?, ?, id, 'SELF', 1 FROM contact_phones WHERE phone_e164 = ?
+              ON CONFLICT(party_id, phone_id) DO NOTHING
+            `).bind(`pp_${crypto.randomUUID()}`, partyId, normalizedPhone),
+          ]
+        : []),
 
-      // 4. Link vehicle access
+      // 4. Link vehicle access only when unowned or already owned by this party
       db.prepare(`
         INSERT INTO party_vehicle_access (id, party_id, vehicle_id, access_role)
-        SELECT ?, ?, id, 'OWNER' FROM vehicles WHERE registration_normalized = ?
+        SELECT ?, ?, v.id, 'OWNER' FROM vehicles v
+        WHERE v.registration_normalized = ?
+          AND (v.owner_party_id IS NULL OR v.owner_party_id = ?)
+          AND NOT EXISTS (
+            SELECT 1 FROM party_vehicle_access pva2
+            WHERE pva2.vehicle_id = CAST(v.id AS TEXT)
+              AND pva2.access_role = 'OWNER'
+              AND pva2.party_id != ?
+          )
         ON CONFLICT(party_id, vehicle_id) DO NOTHING
-      `).bind(`pva_${crypto.randomUUID()}`, partyId, normalizedReg),
+      `).bind(`pva_${crypto.randomUUID()}`, partyId, normalizedReg, partyId, partyId),
 
       // 5. Create booking group
       db.prepare(`
@@ -551,13 +601,6 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
         reservationState === 'CONFIRMED' ? 'CONFIRMED' : 'HOLD',
         bookingCode
       ),
-      ...(redeemedVoucherId
-        ? [
-            db
-              .prepare(`UPDATE due_date_assistance_requests SET status = 'BOOKED' WHERE id = ?`)
-              .bind(redeemedVoucherId),
-          ]
-        : []),
     ]);
   } catch (err) {
     // Non-blocking sync error logging so legacy booking always succeeds

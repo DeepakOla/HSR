@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { requireRole } from '../../../lib/auth';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
+import { validateOrigin } from '../../../lib/security';
 import { jsonResponse, errorResponse } from '../../../lib/utils';
 
 export const GET: APIRoute = async ({ request, locals }) => {
@@ -27,6 +28,9 @@ export const GET: APIRoute = async ({ request, locals }) => {
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
+  const originErr = validateOrigin(request);
+  if (originErr) return originErr;
+
   const env = getRuntimeEnv(locals);
   const auth = await requireRole(request, env, ['OWNER']);
   if (!auth.ok) return auth.response;

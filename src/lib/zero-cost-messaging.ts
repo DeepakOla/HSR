@@ -304,7 +304,11 @@ export async function dispatchOtpChallenge(
 
   if (channel === 'EMAIL_MAGIC_LINK') {
     const siteBase = (env?.PUBLIC_SITE_URL || env?.APP_BASE_URL || 'https://hsrcng.app').replace(/\/$/, '');
-    const magicLink = magicToken ? `${siteBase}/login/?token=${encodeURIComponent(magicToken)}` : '';
+    const magicLink = magicToken
+      ? `${siteBase}/login/?token=${encodeURIComponent(magicToken)}${
+          idempotencyKey ? `&challengeId=${encodeURIComponent(idempotencyKey)}` : ''
+        }`
+      : '';
     const text = [
       `Your HSR CNG verification code is ${code}. Valid for 10 minutes.`,
       magicLink ? `Or click to sign in directly: ${magicLink}` : '',

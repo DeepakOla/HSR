@@ -24,6 +24,7 @@ import type { Locale } from '../../lib/constants';
 import { localeHref } from '../../lib/i18n';
 import { readApiJson } from '../../lib/client-api';
 import { validateVehicleRegistration } from '../../lib/vehicle-registration';
+import TurnstileWidget from '../common/TurnstileWidget';
 import {
   DEFAULT_CONTACT_PHONE,
   DEFAULT_CONTACT_WHATSAPP,
@@ -170,6 +171,7 @@ export interface Props {
   stationPhone?: string;
   stationCity?: string;
   initialFlatAdvancePaise?: number | null;
+  turnstileSiteKey?: string | null;
 }
 
 export interface VehicleTier {
@@ -229,7 +231,7 @@ interface MultiVehicleRow {
   registration: string;
 }
 
-export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_PHONE, stationCity: _stationCity = '', initialFlatAdvancePaise }: Props) {
+export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_PHONE, stationCity: _stationCity = '', initialFlatAdvancePaise, turnstileSiteKey }: Props) {
   const hindi = locale === 'hi';
 
   // Mode: single vehicle or multiple fleet
@@ -282,6 +284,10 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
   // Honest Request Slot Assistance State (when 0 verified partners or no slots)
   const [assistanceArea, setAssistanceArea] = useState<string>('');
   const [assistancePhone, setAssistancePhone] = useState<string>('');
+  const [assistanceConsent, setAssistanceConsent] = useState<boolean>(false);
+  const [assistanceTurnstileToken, setAssistanceTurnstileToken] = useState<string | null>(null);
+  const [assistanceTurnstileActive, setAssistanceTurnstileActive] = useState<boolean>(false);
+  const [assistanceTurnstileReset, setAssistanceTurnstileReset] = useState<number>(0);
   const [assistanceSubmitting, setAssistanceSubmitting] = useState<boolean>(false);
   const [assistanceResult, setAssistanceResult] = useState<string>('');
   const [assistanceError, setAssistanceError] = useState<string>('');
@@ -784,6 +790,14 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
       setAssistanceError(hindi ? 'कृपया 10-अंकों का मान्य मोबाइल / WhatsApp नंबर दर्ज करें।' : 'Please enter a valid 10-digit Indian mobile / WhatsApp number.');
       return;
     }
+    if (!assistanceConsent) {
+      setAssistanceError(hindi ? 'कृपया आगे बढ़ने के लिए सहमति चेकबॉक्स चुनें।' : 'Please tick the DPDP consent checkbox before submitting.');
+      return;
+    }
+    if (assistanceTurnstileActive && !assistanceTurnstileToken) {
+      setAssistanceError(hindi ? 'कृपया मानव सत्यापन (Turnstile) पूरा करें।' : 'Please complete the human verification check before submitting.');
+      return;
+    }
     setAssistanceSubmitting(true);
     try {
       const res = await fetch('/api/public/station-demand/', {
@@ -793,9 +807,12 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
           areaTown: areaVal,
           vehicleType: partnerVehicleClass,
           whatsappMobile: phoneVal,
+          consentGiven: true,
           locale,
+          ...(assistanceTurnstileToken ? { turnstileToken: assistanceTurnstileToken } : {}),
         }),
       });
+      setAssistanceTurnstileReset((n) => n + 1);
       const json: any = await readApiJson(res);
       if (!res.ok) {
         throw new Error(json?.error?.message || (hindi ? 'अनुरोध दर्ज करने में त्रुटि' : 'Could not log assistance request'));
@@ -2300,6 +2317,26 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                         className="form-input font-mono-num"
                         required
                       />
+                      <label style={{ display: 'flex', gap: '0.45rem', alignItems: 'flex-start', fontSize: '0.78rem', color: '#475569' }}>
+                        <input
+                          type="checkbox"
+                          checked={assistanceConsent}
+                          onChange={(e) => setAssistanceConsent(e.target.checked)}
+                          required
+                        />
+                        <span>
+                          {hindi
+                            ? 'मैं सहमत हूँ कि HSR CNG Network मेरे नंबर का उपयोग केवल स्टेशन उपलब्धता हेतु कॉल/WhatsApp करने के लिए करेगा (संपर्क: contact@hsrcng.app)।'
+                            : 'I consent to HSR CNG Network using my mobile only to call/WhatsApp with slot availability (contact@hsrcng.app).'}
+                        </span>
+                      </label>
+                      <TurnstileWidget
+                        siteKey={turnstileSiteKey}
+                        action="station_demand"
+                        onTokenChange={setAssistanceTurnstileToken}
+                        onActiveChange={setAssistanceTurnstileActive}
+                        resetSignal={assistanceTurnstileReset}
+                      />
                       <button type="submit" className="btn btn-primary" disabled={assistanceSubmitting}>
                         {assistanceSubmitting
                           ? '...'
@@ -2491,6 +2528,26 @@ export default function InlineBooking({ locale, stationPhone = DEFAULT_CONTACT_P
                                 onChange={(e) => setAssistancePhone(e.target.value.replace(/\D/g, ''))}
                                 className="form-input font-mono-num"
                                 required
+                              />
+                              <label style={{ display: 'flex', gap: '0.45rem', alignItems: 'flex-start', fontSize: '0.78rem', color: '#475569' }}>
+                                <input
+                                  type="checkbox"
+                                  checked={assistanceConsent}
+                                  onChange={(e) => setAssistanceConsent(e.target.checked)}
+                                  required
+                                />
+                                <span>
+                                  {hindi
+                                    ? 'मैं सहमत हूँ कि HSR CNG Network मेरे नंबर का उपयोग केवल स्टेशन उपलब्धता हेतु कॉल/WhatsApp करने के लिए करेगा (संपर्क: contact@hsrcng.app)।'
+                                    : 'I consent to HSR CNG Network using my mobile only to call/WhatsApp with slot availability (contact@hsrcng.app).'}
+                                </span>
+                              </label>
+                              <TurnstileWidget
+                                siteKey={turnstileSiteKey}
+                                action="station_demand"
+                                onTokenChange={setAssistanceTurnstileToken}
+                                onActiveChange={setAssistanceTurnstileActive}
+                                resetSignal={assistanceTurnstileReset}
                               />
                               <button type="submit" className="btn btn-secondary" disabled={assistanceSubmitting}>
                                 {assistanceSubmitting

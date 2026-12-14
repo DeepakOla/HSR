@@ -4,6 +4,7 @@ import { localeHref } from '../lib/i18n';
 import type { BusinessSettings } from '../lib/types';
 import type { PublicStationItem, StationTileConfig } from '../lib/stations-public';
 import { DEFAULT_TILE_CONFIG } from '../lib/stations-public';
+import { getRuntimeEnv } from '../lib/runtime-env';
 import DueDateChecker from './home/DueDateChecker';
 import StationFinder from './stations/StationFinder';
 
@@ -15,6 +16,7 @@ interface Props {
 }
 
 const { locale, settings, stations = [], tileConfig = DEFAULT_TILE_CONFIG } = Astro.props;
+const turnstileSiteKey = getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY?.trim() || '';
 const phoneReady = settings.contact_phone !== 'SETUP_REQUIRED';
 const whatsappReady = Boolean(settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED');
 const whatsappDigits = whatsappReady ? settings.whatsapp_number.replace(/\D/g, '') : '919910055355';
@@ -184,6 +186,7 @@ const blogLinks = locale === 'en'
       deskPhone={phoneReady ? settings.contact_phone : null}
       deskWhatsapp={whatsappReady ? settings.whatsapp_number : null}
       directoryHref="/stations/"
+      turnstileSiteKey={turnstileSiteKey}
     />
   </div>
 </section>

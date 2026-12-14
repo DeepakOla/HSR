@@ -325,13 +325,30 @@ const resolvedTruckTariff =
         : `Report at ${hr} (45-min grace; late arrivals join the daylight queue before 3:30 PM).`;
     };
 
+    const escHtml = (v: unknown) =>
+      String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    const isSafeQrDataUrl = (uri: unknown) =>
+      typeof uri === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(uri.trim());
+
     const syncReportingOptions = () => {
       if (!slotSel || !reportSel) return;
       const slot = loadedSlotMap.get(slotSel.value);
       const hours: string[] = Array.isArray(slot?.reportingHours) && slot.reportingHours.length
         ? slot.reportingHours
         : [slot?.defaultReportingSlotTime || '09:00 AM'];
-      reportSel.innerHTML = hours.map((hr) => `<option value="${hr}">${hr}</option>`).join('');
+      reportSel.replaceChildren(
+        ...hours.map((hr) => {
+          const opt = document.createElement('option');
+          opt.value = String(hr);
+          opt.textContent = String(hr);
+          return opt;
+        })
+      );
       syncArrivalNote();
     };
 
@@ -418,14 +435,16 @@ const resolvedTruckTariff =
         return;
       }
       loadedSlotMap = new Map(matching.map((s) => [s.slotCode, s]));
-      slotSel.innerHTML = matching
-        .map(
-          (s) =>
-            `<option value="${s.slotCode}">${s.slotStartTime}–${s.slotEndTime} (${s.remainingVehicles} ${
-              isHi ? 'वाहन' : 'veh'
-            } / ${s.remainingCylinders} ${isHi ? 'सिलेंडर शेष' : 'cyl left'})</option>`
-        )
-        .join('');
+      slotSel.replaceChildren(
+        ...matching.map((s) => {
+          const opt = document.createElement('option');
+          opt.value = String(s.slotCode || '');
+          opt.textContent = `${s.slotStartTime}–${s.slotEndTime} (${s.remainingVehicles} ${
+            isHi ? 'वाहन' : 'veh'
+          } / ${s.remainingCylinders} ${isHi ? 'सिलेंडर शेष' : 'cyl left'})`;
+          return opt;
+        })
+      );
       syncReportingOptions();
     };
 
@@ -564,13 +583,16 @@ const resolvedTruckTariff =
         }
         const d = json.data;
         statusBox.className = 'status-msg ok';
-        const qrBlock = d.upiQrDataUrl
+        const safeQrSrc = isSafeQrDataUrl(d.upiQrDataUrl) ? d.upiQrDataUrl.trim() : '';
+        const safeUpiHref = typeof d.upiUri === 'string' && d.upiUri.startsWith('upi://') ? escHtml(d.upiUri) : '';
+        const safeTrackerHref = typeof d.statusTrackerUrl === 'string' && d.statusTrackerUrl.startsWith('/') ? escHtml(d.statusTrackerUrl) : '';
+        const qrBlock = safeQrSrc
           ? `<div style="margin-top:0.75rem;padding:0.75rem;background:#fff;border:1px solid #cbd5e1;border-radius:10px;display:inline-block;">
                <div style="font-weight:700;margin-bottom:0.35rem;color:#0a1128;">${
                  isHi ? 'UPI QR स्कैन करें' : 'Scan UPI QR'
-               } (${d.platformFeeLabelSnapshot || (isHi ? 'ऑनलाइन शुल्क' : 'Online Fee')}: ₹${d.platformFeeInr})</div>
-               <img src="${d.upiQrDataUrl}" alt="UPI Payment QR" width="160" height="160" style="display:block;border-radius:6px;" />
-               ${d.upiUri ? `<a href="${d.upiUri}" style="display:inline-block;margin-top:0.4rem;color:#ea580c;font-weight:700;text-decoration:underline;">${isHi ? 'UPI ऐप में खोलें' : 'Open in UPI App'}</a>` : ''}
+               } (${escHtml(d.platformFeeLabelSnapshot || (isHi ? 'ऑनलाइन शुल्क' : 'Online Fee'))}: ₹${escHtml(d.platformFeeInr)})</div>
+               <img src="${escHtml(safeQrSrc)}" alt="UPI Payment QR" width="160" height="160" style="display:block;border-radius:6px;" />
+               ${safeUpiHref ? `<a href="${safeUpiHref}" style="display:inline-block;margin-top:0.4rem;color:#ea580c;font-weight:700;text-decoration:underline;">${isHi ? 'UPI ऐप में खोलें' : 'Open in UPI App'}</a>` : ''}
              </div>`
           : '';
         const arrivalTip = isHi
@@ -582,12 +604,12 @@ const resolvedTruckTariff =
               ? 'स्लॉट पुष्ट (CONFIRMED)!'
               : 'Slot Confirmed (CONFIRMED)!'
             : isHi
-              ? `स्लॉट अस्थायी रूप से रोका गया (${d.status}) — शुल्क भुगतान बाकी है`
-              : `Slot Held (${d.status}) — Complete HSR Fee Payment to Confirm`;
-        const trackerLink = d.statusTrackerUrl
-          ? `<br/><a href="${d.statusTrackerUrl}" style="display:inline-block;margin-top:0.45rem;color:#0284c7;font-weight:700;text-decoration:underline;">${isHi ? 'लाइव स्टेटस ट्रैक करें →' : 'Track Live Booking Status →'}</a>`
+              ? `स्लॉट अस्थायी रूप से रोका गया (${escHtml(d.status)}) — शुल्क भुगतान बाकी है`
+              : `Slot Held (${escHtml(d.status)}) — Complete HSR Fee Payment to Confirm`;
+        const trackerLink = safeTrackerHref
+          ? `<br/><a href="${safeTrackerHref}" style="display:inline-block;margin-top:0.45rem;color:#0284c7;font-weight:700;text-decoration:underline;">${isHi ? 'लाइव स्टेटस ट्रैक करें →' : 'Track Live Booking Status →'}</a>`
           : '';
-        statusBox.innerHTML = `<strong>${statusHeading}</strong><br/>${isHi ? 'बुकिंग आईडी' : 'Booking ID'}: <code>${d.bookingId}</code><br/>${isHi ? 'गेट पर देय' : 'Gate Payable'}: ₹${d.stationPayableInr} | ${d.platformFeeLabelSnapshot || (isHi ? 'HSR शुल्क' : 'HSR Fee')}: ₹${d.platformFeeInr}<br/>${isHi ? 'स्लॉट समय' : 'Window'}: ${d.slotDate} (${d.slotTimeWindow})<br/><span style="display:inline-block;margin-top:0.35rem;">${arrivalTip}</span>${trackerLink}${qrBlock}`;
+        statusBox.innerHTML = `<strong>${statusHeading}</strong><br/>${isHi ? 'बुकिंग आईडी' : 'Booking ID'}: <code>${escHtml(d.bookingId)}</code><br/>${isHi ? 'गेट पर देय' : 'Gate Payable'}: ₹${escHtml(d.stationPayableInr)} | ${escHtml(d.platformFeeLabelSnapshot || (isHi ? 'HSR शुल्क' : 'HSR Fee'))}: ₹${escHtml(d.platformFeeInr)}<br/>${isHi ? 'स्लॉट समय' : 'Window'}: ${escHtml(d.slotDate)} (${escHtml(d.slotTimeWindow)})<br/><span style="display:inline-block;margin-top:0.35rem;">${arrivalTip}</span>${trackerLink}${qrBlock}`;
       });
     }
   </script>

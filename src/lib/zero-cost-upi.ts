@@ -84,9 +84,11 @@ export async function recordAndAutoReconcileUpiCredit(db: D1Database, alert: Par
   }
 
   let matchedGroupId: string | null = null;
+  let reconciledGroupId: string | null = null;
+  let expectedReconciledPaise = 0;
   let newStatus: 'UNMATCHED' | 'RECONCILED' | 'MANUAL_REVIEW' = 'UNMATCHED';
 
-  // 1. Try matching by explicit reference token
+  // 1. Try matching by explicit reference token (require amount >= expected total before auto-reconciling)
   if (alert.referenceId) {
     const group = await db.prepare(
       `SELECT id, payment_status, total_payable_paise 
@@ -96,21 +98,30 @@ export async function recordAndAutoReconcileUpiCredit(db: D1Database, alert: Par
 
     if (group) {
       matchedGroupId = group.id;
-      newStatus = 'RECONCILED';
+      const expectedTotalPaise = Number(group.total_payable_paise || 0);
+      if (expectedTotalPaise > 0 && alert.amountPaise >= expectedTotalPaise) {
+        reconciledGroupId = group.id;
+        expectedReconciledPaise = expectedTotalPaise;
+        newStatus = 'RECONCILED';
+      } else {
+        newStatus = 'MANUAL_REVIEW';
+      }
     }
   }
 
   // 2. Fallback matching by exact advance amount and pending state
   if (!matchedGroupId && alert.amountPaise > 0) {
     const candidate = await db.prepare(
-      `SELECT id, group_reference 
+      `SELECT id, group_reference, total_payable_paise
        FROM booking_groups 
-       WHERE payment_status = 'VERIFICATION_PENDING' AND total_payable_paise = ?
+       WHERE payment_status = 'VERIFICATION_PENDING' AND total_payable_paise > 0 AND total_payable_paise = ?
        ORDER BY created_at DESC LIMIT 1`
-    ).bind(alert.amountPaise).first<{ id: string; group_reference: string }>();
+    ).bind(alert.amountPaise).first<{ id: string; group_reference: string; total_payable_paise: number }>();
 
-    if (candidate) {
+    if (candidate && alert.amountPaise >= Number(candidate.total_payable_paise || 0)) {
       matchedGroupId = candidate.id;
+      reconciledGroupId = candidate.id;
+      expectedReconciledPaise = Number(candidate.total_payable_paise || 0);
       newStatus = 'RECONCILED';
     }
   }
@@ -137,23 +148,31 @@ export async function recordAndAutoReconcileUpiCredit(db: D1Database, alert: Par
       newStatus === 'RECONCILED' ? now : null,
       now
     ),
-    ...(matchedGroupId ? [
+    ...(reconciledGroupId ? [
       db.prepare(`
         UPDATE booking_groups 
         SET payment_status = 'PAID', updated_at = ? 
         WHERE id = ?
-      `).bind(now, matchedGroupId),
+      `).bind(now, reconciledGroupId),
       db.prepare(`
         UPDATE bookings 
-        SET reservation_state = 'CONFIRMED', payment_state = 'ADVANCE_VERIFIED', booking_status = 'CONFIRMED' 
+        SET reservation_state = 'CONFIRMED',
+            payment_state = 'ADVANCE_VERIFIED',
+            booking_status = 'CONFIRMED',
+            amount_paid_paise = CASE
+              WHEN (SELECT COUNT(*) FROM bookings b2 WHERE b2.booking_group_id = ?) = 1 THEN ?
+              WHEN COALESCE(advance_paise_snapshot, 0) > 0 THEN advance_paise_snapshot
+              ELSE COALESCE(total_price_paise_snapshot, 0)
+            END,
+            updated_at = ?
         WHERE booking_group_id = ?
-      `).bind(matchedGroupId),
+      `).bind(reconciledGroupId, expectedReconciledPaise, now, reconciledGroupId),
       db.prepare(`
         INSERT INTO booking_audit_events (booking_id, event_type, actor_type, actor_id, event_payload_json)
         VALUES (NULL, 'AUTO_RECONCILED_VIA_BANK_ALERT', 'SYSTEM', 'UPI_INBOX', ?)
-      `).bind(JSON.stringify({ utr: alert.utrNumber, amountPaise: alert.amountPaise, matchedGroupId }))
+      `).bind(JSON.stringify({ utr: alert.utrNumber, amountPaise: alert.amountPaise, matchedGroupId: reconciledGroupId }))
     ] : [])
   ]);
 
-  return { reconciled: newStatus === 'RECONCILED', bookingGroupId: matchedGroupId || undefined };
+  return { reconciled: newStatus === 'RECONCILED', bookingGroupId: reconciledGroupId || undefined };
 }

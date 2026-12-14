@@ -6,7 +6,20 @@
   var stationId = scriptEl.getAttribute('data-hsr-station') || '';
   if (!stationId) return;
 
-  var baseUrl = scriptEl.getAttribute('data-hsr-origin') || new URL(scriptEl.src).origin;
+  var rawOrigin = scriptEl.getAttribute('data-hsr-origin') || new URL(scriptEl.src).origin;
+  var baseUrl = /^https?:\/\//i.test(rawOrigin) ? rawOrigin.replace(/\/+$/, '') : new URL(scriptEl.src).origin;
+  var escHtml = function (v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  };
+  var isSafeDataImage = function (uri) {
+    return typeof uri === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(uri.trim());
+  };
+  var safeOriginAttr = escHtml(baseUrl);
   var containerId = scriptEl.getAttribute('data-hsr-target') || '';
   var host = containerId ? document.getElementById(containerId) : document.createElement('div');
   if (!host) return;
@@ -36,7 +49,7 @@
     '<div class="hsr-field"><span>Vehicle Reg No.</span><input type="text" id="hsr-reg" placeholder="HR47X1234" class="hsr-inp" required /></div>' +
     '<div class="hsr-field"><span>Owner Name (as per RC)</span><input type="text" id="hsr-name" placeholder="Owner Legal Name" class="hsr-inp" required /></div>' +
     '<div class="hsr-field"><span>10-Digit Mobile</span><input type="tel" id="hsr-mobile" placeholder="9811XXXXXX" class="hsr-inp" required /></div>' +
-    '<div class="hsr-field"><label><input type="checkbox" id="hsr-terms" required /> I accept empty-tank (&lt;10%) arrival, gate tariff vs fee split, and <a href="' + baseUrl + '/terms/" target="_blank" rel="noopener">Terms</a> &amp; <a href="' + baseUrl + '/refund/" target="_blank" rel="noopener">Refund Policy</a>.</label></div>' +
+    '<div class="hsr-field"><label><input type="checkbox" id="hsr-terms" required /> I accept empty-tank (&lt;10%) arrival, gate tariff vs fee split, and <a href="' + safeOriginAttr + '/terms/" target="_blank" rel="noopener">Terms</a> &amp; <a href="' + safeOriginAttr + '/refund/" target="_blank" rel="noopener">Refund Policy</a>.</label></div>' +
     '<button type="submit" class="hsr-btn">Reserve Verified Slot</button>' +
     '<div class="hsr-msg" id="hsr-msg" style="display:none"></div>' +
     '</form></div>';
@@ -89,13 +102,20 @@
             Number(s.remainingCylinders || 0) >= reqCyl
           );
         });
+        slotEl.textContent = '';
         if (!slots.length) {
-          slotEl.innerHTML = '<option value="">No open slots on this date</option>';
+          var emptyOpt = document.createElement('option');
+          emptyOpt.value = '';
+          emptyOpt.textContent = 'No open slots on this date';
+          slotEl.appendChild(emptyOpt);
           return;
         }
-        slotEl.innerHTML = slots.map(function (s) {
-          return '<option value="' + s.slotCode + '">' + s.slotStartTime + '-' + s.slotEndTime + ' (' + s.remainingVehicles + ' left)</option>';
-        }).join('');
+        slots.forEach(function (s) {
+          var opt = document.createElement('option');
+          opt.value = String(s.slotCode || '');
+          opt.textContent = String(s.slotStartTime || '') + '-' + String(s.slotEndTime || '') + ' (' + String(s.remainingVehicles ?? 0) + ' left)';
+          slotEl.appendChild(opt);
+        });
       })
       .catch(function () {
         metaEl.textContent = 'Unable to connect to HSR booking server.';
@@ -119,12 +139,19 @@
     msgEl.style.display = 'block';
     var rawCylCount = Number((cylEl && cylEl.value) || (classEl.value === 'CAR' ? 1 : 4));
     if (!Number.isFinite(rawCylCount) || rawCylCount < 1 || rawCylCount > 6) {
-      msgEl.innerHTML =
-        rawCylCount > 6
-          ? 'Self-service embed supports 1–6 cylinders. For 7–12 cylinders, book via <a href="' +
-            baseUrl +
-            '/#book-cng" target="_blank" rel="noopener">HSR Fleet Concierge</a> or phone.'
-          : 'Please choose between 1 and 6 cylinders.';
+      msgEl.textContent = '';
+      if (rawCylCount > 6) {
+        msgEl.appendChild(document.createTextNode('Self-service embed supports 1–6 cylinders. For 7–12 cylinders, book via '));
+        var link = document.createElement('a');
+        link.href = baseUrl + '/#book-cng';
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'HSR Fleet Concierge';
+        msgEl.appendChild(link);
+        msgEl.appendChild(document.createTextNode(' or phone.'));
+      } else {
+        msgEl.textContent = 'Please choose between 1 and 6 cylinders.';
+      }
       return;
     }
     var cylCount = Math.round(rawCylCount);
@@ -156,11 +183,19 @@
           d.status === 'CONFIRMED'
             ? 'Confirmed! Ref: '
             : 'Held (' + d.status + ') — Pay HSR Fee to Confirm. Ref: ';
-        var text = statusPrefix + d.bookingId + ' | Gate: ₹' + d.stationPayableInr + ' + Fee: ₹' + d.platformFeeInr;
-        if (d.upiQrDataUrl) {
-          msgEl.innerHTML = '<div>' + text + '</div><img src="' + d.upiQrDataUrl + '" alt="UPI QR" width="140" height="140" style="margin-top:8px;display:block;border-radius:6px" />';
-        } else {
-          msgEl.textContent = text;
+        var text = statusPrefix + String(d.bookingId || '') + ' | Gate: ₹' + String(d.stationPayableInr ?? 0) + ' + Fee: ₹' + String(d.platformFeeInr ?? 0);
+        msgEl.textContent = '';
+        var summaryDiv = document.createElement('div');
+        summaryDiv.textContent = text;
+        msgEl.appendChild(summaryDiv);
+        if (isSafeDataImage(d.upiQrDataUrl)) {
+          var qrImg = document.createElement('img');
+          qrImg.src = d.upiQrDataUrl.trim();
+          qrImg.alt = 'UPI QR';
+          qrImg.width = 140;
+          qrImg.height = 140;
+          qrImg.style.cssText = 'margin-top:8px;display:block;border-radius:6px';
+          msgEl.appendChild(qrImg);
         }
       })
       .catch(function () {

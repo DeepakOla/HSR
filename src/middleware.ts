@@ -85,29 +85,44 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
   const env = getRuntimeEnv(context.locals);
 
   // 1. Customer Workspace Guard (/user/*) — allow customers OR an authenticated OWNER previewing Customer View
-  if (pathname.startsWith('/user') && env) {
+  if (pathname === '/user' || pathname.startsWith('/user/')) {
+    if (!env?.DB) {
+      return new Response('Service Unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
     const customerSession = await getCustomerSessionFromCookie(context.request, env);
     if (!customerSession) {
       const ownerPreview = await getStaffContext(context.request, env);
-      if (!ownerPreview || ownerPreview.role !== 'OWNER') {
+      if (!ownerPreview || ownerPreview.role !== 'OWNER' || ownerPreview.accountScope === 'PARTNER') {
         const redirectUrl = `/login/?role=customer&redirect=${encodeURIComponent(pathname + context.url.search)}`;
         return context.redirect(redirectUrl, 302);
       }
     }
   }
 
-  // 2. Staff Workspace Guard (/staff/*) — supports Cloudflare Access JWT and HMAC session cookie
-  if (pathname.startsWith('/staff') && env) {
+  // 2. Staff Workspace Guard (/staff/*) — internal HSR staff only (CF Access JWT / HMAC cookie)
+  if (pathname === '/staff' || pathname.startsWith('/staff/')) {
+    if (!env?.DB) {
+      return new Response('Service Unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
     const staffSession = await getStaffContext(context.request, env);
     if (!staffSession) {
       const redirectUrl = `/login/?role=staff&redirect=${encodeURIComponent(pathname + context.url.search)}`;
       return context.redirect(redirectUrl, 302);
     }
+    if (staffSession.accountScope === 'PARTNER') {
+      return new Response('Forbidden: HSR internal staff access only', {
+        status: 403,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
   }
 
   // 3. Partner Workspace Guard (/partner and /partner/*, excluding /partner/invite*)
   const isPartnerInvitePath = pathname === '/partner/invite' || pathname.startsWith('/partner/invite/');
-  if ((pathname === '/partner' || pathname.startsWith('/partner/')) && !isPartnerInvitePath && env) {
+  if ((pathname === '/partner' || pathname.startsWith('/partner/')) && !isPartnerInvitePath) {
+    if (!env?.DB) {
+      return new Response('Service Unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
     const staffSession = await getStaffContext(context.request, env);
     if (!staffSession) {
       const redirectUrl = `/login/?role=partner&redirect=${encodeURIComponent(pathname + context.url.search)}`;
@@ -116,14 +131,20 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
   }
 
   // 4. Admin Workspace Guard (/admin/*, excluding /admin/login)
-  if (pathname.startsWith('/admin') && !pathname.startsWith('/admin/login') && env) {
+  if ((pathname === '/admin' || pathname.startsWith('/admin/')) && !pathname.startsWith('/admin/login')) {
+    if (!env?.DB) {
+      return new Response('Service Unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
     const staffSession = await getStaffContext(context.request, env);
     if (!staffSession) {
       const redirectUrl = `/login/?role=admin&redirect=${encodeURIComponent(pathname + context.url.search)}`;
       return context.redirect(redirectUrl, 302);
     }
     if (staffSession.accountScope === 'PARTNER') {
-      return new Response('Forbidden: HSR internal access only', { status: 403 });
+      return new Response('Forbidden: HSR internal access only', {
+        status: 403,
+        headers: { 'Cache-Control': 'no-store' },
+      });
     }
   }
 

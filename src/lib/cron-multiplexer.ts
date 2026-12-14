@@ -101,29 +101,49 @@ export async function handleMultiplexedCron(db: D1Database): Promise<{
       if (credit.reference_id) {
         const group = await db
           .prepare(
-            `SELECT id FROM booking_groups
+            `SELECT id, total_payable_paise FROM booking_groups
              WHERE (group_reference = ? OR id = ?) AND payment_status IN ('UNPAID', 'VERIFICATION_PENDING')`
           )
           .bind(credit.reference_id, credit.reference_id)
-          .first<{ id: string }>();
+          .first<{ id: string; total_payable_paise: number }>();
 
         if (group) {
-          await db.batch([
-            db
+          const expectedTotalPaise = Number(group.total_payable_paise || 0);
+          if (expectedTotalPaise > 0 && credit.amount_paise >= expectedTotalPaise) {
+            await db.batch([
+              db
+                .prepare(
+                  `UPDATE bank_upi_credits_inbox SET status = 'RECONCILED', matched_booking_group_id = ?, matched_at = ? WHERE id = ?`
+                )
+                .bind(group.id, nowIso, credit.id),
+              db
+                .prepare(`UPDATE booking_groups SET payment_status = 'PAID', updated_at = ? WHERE id = ?`)
+                .bind(nowIso, group.id),
+              db
+                .prepare(
+                  `UPDATE bookings
+                   SET reservation_state = 'CONFIRMED',
+                       payment_state = 'ADVANCE_VERIFIED',
+                       booking_status = 'CONFIRMED',
+                       amount_paid_paise = CASE
+                         WHEN (SELECT COUNT(*) FROM bookings b2 WHERE b2.booking_group_id = ?) = 1 THEN ?
+                         WHEN COALESCE(advance_paise_snapshot, 0) > 0 THEN advance_paise_snapshot
+                         ELSE COALESCE(total_price_paise_snapshot, 0)
+                       END,
+                       updated_at = ?
+                   WHERE booking_group_id = ?`
+                )
+                .bind(group.id, expectedTotalPaise, nowIso, group.id),
+            ]);
+            reconciledCredits++;
+          } else {
+            await db
               .prepare(
-                `UPDATE bank_upi_credits_inbox SET status = 'RECONCILED', matched_booking_group_id = ?, matched_at = ? WHERE id = ?`
+                `UPDATE bank_upi_credits_inbox SET status = 'MANUAL_REVIEW', matched_booking_group_id = ? WHERE id = ?`
               )
-              .bind(group.id, nowIso, credit.id),
-            db
-              .prepare(`UPDATE booking_groups SET payment_status = 'PAID', updated_at = ? WHERE id = ?`)
-              .bind(nowIso, group.id),
-            db
-              .prepare(
-                `UPDATE bookings SET reservation_state = 'CONFIRMED', payment_state = 'ADVANCE_VERIFIED', updated_at = ? WHERE booking_group_id = ?`
-              )
-              .bind(nowIso, group.id),
-          ]);
-          reconciledCredits++;
+              .bind(group.id, credit.id)
+              .run();
+          }
         }
       }
     }

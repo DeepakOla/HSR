@@ -1333,6 +1333,8 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
              SET default_station_id = CASE WHEN ? = 1 THEN ? ELSE default_station_id END,
                  can_access_all_stations = COALESCE(?, can_access_all_stations),
                  password_hash = COALESCE(?, password_hash),
+                 is_active = CASE WHEN ? = 1 THEN 1 ELSE is_active END,
+                 token_version = CASE WHEN ? = 0 THEN COALESCE(token_version, 1) + 1 ELSE COALESCE(token_version, 1) END,
                  updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
              WHERE id = ?`
           )
@@ -1341,6 +1343,8 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
             p.stationId,
             p.canAccessAllStations !== undefined ? (p.canAccessAllStations ? 1 : 0) : null,
             nextPasswordHash,
+            isActive ? 1 : 0,
+            isActive ? 1 : 0,
             matchingStaff.id
           )
       );
@@ -1386,12 +1390,28 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
       db
         .prepare(
           `UPDATE staff_users
-           SET default_station_id = NULL,
+           SET default_station_id = CASE WHEN default_station_id = ? THEN NULL ELSE default_station_id END,
+               token_version = COALESCE(token_version, 1) + 1,
+               is_active = CASE
+                 WHEN COALESCE(can_access_all_stations, 0) = 0
+                   AND role != 'OWNER'
+                   AND NOT EXISTS (
+                     SELECT 1 FROM station_staff_access ssa
+                     WHERE ssa.station_id != ?
+                       AND ssa.is_active = 1
+                       AND (
+                         lower(ssa.user_identifier) = lower(staff_users.email)
+                         OR (staff_users.username_or_email IS NOT NULL AND lower(ssa.user_identifier) = lower(staff_users.username_or_email))
+                         OR (staff_users.phone_e164 IS NOT NULL AND lower(ssa.user_identifier) = lower(staff_users.phone_e164))
+                       )
+                   )
+                 THEN 0
+                 ELSE is_active
+               END,
                updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-           WHERE (lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ? OR lower(phone_e164) = ?)
-             AND default_station_id = ?`
+           WHERE lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ? OR lower(COALESCE(phone_e164, '')) = ?`
         )
-        .bind(identifier, identifier, identifier, p.stationId),
+        .bind(p.stationId, p.stationId, identifier, identifier, identifier),
       prepareAuditLogStatement(db, {
         actorType: 'ADMIN',
         actorId: String(auth.staff.id),

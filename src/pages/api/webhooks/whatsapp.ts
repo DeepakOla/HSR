@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { maskVehicleRegistration } from '../../../lib/audit';
 import { getDb } from '../../../lib/db';
+import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
 import {
   sendMetaFreeServiceReply,
@@ -30,7 +31,11 @@ function normalizeLast10Digits(phone: string | null | undefined): string {
 }
 
 // 1. Meta Webhook Verification Handshake (GET)
-export const GET: APIRoute = async ({ url, locals }) => {
+export const GET: APIRoute = async ({ request, url, locals }) => {
+  if (!checkRateLimit(limitKey(request, 'whatsapp-webhook-get'), 120, 60_000)) {
+    return textResponse('Too many webhook verification requests', 429);
+  }
+
   const env = getRuntimeEnv(locals);
   const expectedToken = env?.WHATSAPP_VERIFY_TOKEN;
   if (!isConfiguredSecret(expectedToken)) {
@@ -49,6 +54,10 @@ export const GET: APIRoute = async ({ url, locals }) => {
 
 // 2. Inbound Customer Message & Status Callback Receiver (POST)
 export const POST: APIRoute = async ({ request, locals }) => {
+  if (!checkRateLimit(limitKey(request, 'whatsapp-webhook-post'), 120, 60_000)) {
+    return textResponse('Too many webhook requests', 429);
+  }
+
   const env = getRuntimeEnv(locals);
   const appSecret = env?.WHATSAPP_APP_SECRET;
   if (!isConfiguredSecret(appSecret)) {
@@ -76,37 +85,57 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
-  const changeValue = payload?.entry?.[0]?.changes?.[0]?.value;
-  if (!changeValue) {
-    return textResponse('OK', 200);
+  const entries = Array.isArray(payload?.entry) ? payload.entry : [];
+  const incomingMessages: any[] = [];
+  for (const entry of entries) {
+    const changes = Array.isArray(entry?.changes) ? entry.changes : [];
+    for (const change of changes) {
+      const valueMessages = change?.value?.messages;
+      if (Array.isArray(valueMessages)) {
+        for (const msg of valueMessages) {
+          if (msg && msg.type === 'text') {
+            incomingMessages.push(msg);
+          }
+        }
+      }
+    }
   }
 
   // Cleanly acknowledge Meta delivery/read status callbacks with zero DB churn
-  const messages = Array.isArray(changeValue.messages) ? changeValue.messages : [];
-  if (messages.length === 0) {
+  if (incomingMessages.length === 0) {
     return textResponse('OK', 200);
   }
 
   const db = getDb({ locals } as any);
+  if (!db) {
+    console.error(JSON.stringify({ event: 'whatsapp_dedup_db_unavailable' }));
+    return textResponse('Service temporarily unavailable', 503);
+  }
+
+  try {
+    await db
+      .prepare("DELETE FROM whatsapp_webhook_dedup WHERE created_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days')")
+      .run();
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: 'whatsapp_dedup_cleanup_failed',
+        error: err instanceof Error ? err.message : String(err),
+      })
+    );
+    return textResponse('Service temporarily unavailable', 503);
+  }
+
   const siteBase = (env?.PUBLIC_SITE_URL || env?.APP_BASE_URL || 'https://hsrcng.app').replace(/\/$/, '');
 
-  for (const messageObj of messages) {
-    if (!messageObj || messageObj.type !== 'text') continue;
-
+  for (const messageObj of incomingMessages) {
     const messageId = typeof messageObj.id === 'string' ? messageObj.id.trim() : '';
     if (!messageId) {
       console.warn(JSON.stringify({ event: 'whatsapp_missing_message_id' }));
       continue;
     }
-    if (!db) {
-      console.error(JSON.stringify({ event: 'whatsapp_dedup_db_unavailable', messageId }));
-      return textResponse('Service temporarily unavailable', 503);
-    }
 
     try {
-      await db
-        .prepare("DELETE FROM whatsapp_webhook_dedup WHERE created_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days')")
-        .run();
       const dedupRes = await db
         .prepare('INSERT OR IGNORE INTO whatsapp_webhook_dedup (message_id) VALUES (?)')
         .bind(messageId)
@@ -186,7 +215,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
         `• Status: ${sb.status}\n` +
         `Portal: ${siteBase}/login/`;
 
-      await sendMetaFreeServiceReply(env, senderWaDigits, replyText);
+      const replySent = await sendMetaFreeServiceReply(env, senderWaDigits, replyText);
+      if (!replySent) {
+        console.warn(
+          JSON.stringify({
+            event: 'whatsapp_reply_dispatch_failed',
+            messageId,
+            bookingId: sb.id,
+          })
+        );
+      }
     } catch (err) {
       console.warn('WhatsApp webhook booking lookup error:', err);
     }

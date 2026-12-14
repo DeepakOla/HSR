@@ -48,6 +48,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
       `SELECT COUNT(*) as count FROM vehicles v
        JOIN party_vehicle_access pva ON pva.vehicle_id = CAST(v.id AS TEXT)
        WHERE pva.party_id = ?
+         AND pva.access_role = 'OWNER'
+         AND COALESCE(pva.can_view_history, 1) = 1
          AND COALESCE(v.is_active, 1) = 1
          AND v.next_test_due_date IS NOT NULL
          AND v.next_test_due_date <= date('now', '+90 days')`

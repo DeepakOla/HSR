@@ -345,10 +345,16 @@ export async function verifyAccessJwt(request: Request, env: Env): Promise<strin
   }
 }
 
-export async function createStaffSessionToken(email: string, role: StaffRole, env: Env): Promise<string> {
+export async function createStaffSessionToken(
+  email: string,
+  role: StaffRole,
+  env: Env,
+  tokenVersion = 1
+): Promise<string> {
   const secret = getSessionSecret(env);
   const exp = Math.floor(Date.now() / 1000) + 7 * 24 * 3600; // 7 days
-  const payloadObj = { email: email.trim().toLowerCase(), role, exp };
+  const tv = Number.isInteger(tokenVersion) && tokenVersion >= 1 ? tokenVersion : 1;
+  const payloadObj = { email: email.trim().toLowerCase(), role, exp, tv };
   const payloadStr = JSON.stringify(payloadObj);
   const encoder = new TextEncoder();
   const payloadB64 = toBase64Url(encoder.encode(payloadStr));
@@ -365,7 +371,10 @@ export async function createStaffSessionToken(email: string, role: StaffRole, en
   return `${payloadB64}.${sigB64}`;
 }
 
-export async function verifyStaffSessionToken(token: string, env: Env): Promise<{ email: string; role: StaffRole } | null> {
+export async function verifyStaffSessionToken(
+  token: string,
+  env: Env
+): Promise<{ email: string; role: StaffRole; tokenVersion: number } | null> {
   try {
     const parts = token.split('.');
     if (parts.length !== 2) return null;
@@ -382,16 +391,28 @@ export async function verifyStaffSessionToken(token: string, env: Env): Promise<
     const sigBytes = decodeBase64Url(sigB64);
     const valid = await crypto.subtle.verify('HMAC', key, sigBytes, encoder.encode(payloadB64));
     if (!valid) return null;
-    const payload = JSON.parse(new TextDecoder().decode(decodeBase64Url(payloadB64))) as { email?: string; role?: StaffRole; exp?: number };
+    const payload = JSON.parse(new TextDecoder().decode(decodeBase64Url(payloadB64))) as {
+      email?: string;
+      role?: StaffRole;
+      exp?: number;
+      tv?: number;
+    };
     const now = Math.floor(Date.now() / 1000);
     if (!payload.exp || payload.exp <= now || !payload.email || !payload.role) return null;
-    return { email: payload.email.trim().toLowerCase(), role: payload.role };
+    return {
+      email: payload.email.trim().toLowerCase(),
+      role: payload.role,
+      tokenVersion: typeof payload.tv === 'number' && Number.isInteger(payload.tv) ? payload.tv : 1,
+    };
   } catch {
     return null;
   }
 }
 
-export async function getStaffSessionFromCookie(request: Request, env: Env): Promise<{ email: string; role: StaffRole } | null> {
+export async function getStaffSessionFromCookie(
+  request: Request,
+  env: Env
+): Promise<{ email: string; role: StaffRole; tokenVersion: number } | null> {
   const cookieHeader = request.headers.get('cookie') || '';
   const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE_NAME}=([^;]+)`));
   if (!match) return null;
@@ -408,6 +429,7 @@ interface StaffUserRow {
   staff_role?: string | null;
   default_station_id?: string | null;
   can_access_all_stations?: number | null;
+  token_version?: number | null;
 }
 
 export async function getStaffContext(request: Request, env: Env): Promise<StaffContext | null> {
@@ -415,6 +437,7 @@ export async function getStaffContext(request: Request, env: Env): Promise<Staff
   const hasAccessHeader = request.headers.has('cf-access-jwt-assertion');
   let email: string | null = null;
   let sessionRole: StaffRole | null = null;
+  let sessionTokenVersion: number | null = null;
 
   if (hasAccessHeader) {
     email = await verifyAccessJwt(request, env);
@@ -424,6 +447,7 @@ export async function getStaffContext(request: Request, env: Env): Promise<Staff
     if (session) {
       email = session.email;
       sessionRole = session.role;
+      sessionTokenVersion = session.tokenVersion;
     }
   }
 
@@ -432,7 +456,8 @@ export async function getStaffContext(request: Request, env: Env): Promise<Staff
   let staff: StaffUserRow | null = null;
   try {
     staff = await env.DB.prepare(
-      `SELECT id, email, username_or_email, phone_e164, role, staff_role, account_scope, default_station_id, can_access_all_stations
+      `SELECT id, email, username_or_email, phone_e164, role, staff_role, account_scope,
+              default_station_id, can_access_all_stations, COALESCE(token_version, 1) AS token_version
        FROM staff_users
        WHERE (lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ?) AND is_active = 1`
     )
@@ -452,6 +477,8 @@ export async function getStaffContext(request: Request, env: Env): Promise<Staff
 
   if (!staff || (staff.role !== 'OWNER' && staff.role !== 'RECEPTIONIST')) return null;
   if (sessionRole && staff.role !== sessionRole) return null;
+  const dbTokenVersion = typeof staff.token_version === 'number' ? staff.token_version : 1;
+  if (sessionTokenVersion !== null && dbTokenVersion !== sessionTokenVersion) return null;
 
   const staffRole: UnifiedStaffRole =
     staff.staff_role === 'ADMIN_OWNER' || staff.staff_role === 'RECEPTIONIST' || staff.staff_role === 'TECHNICIAN'

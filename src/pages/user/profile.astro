@@ -16,8 +16,8 @@ if (env?.DB && session) {
     // Graceful fallback
   }
 }
-const fullName = party?.full_name || session?.fullName || 'Deepak Kumar';
-const phone = session?.phoneE164 || '+919876543210';
+const fullName = party?.full_name || session?.fullName || '';
+const phone = session?.phoneE164 || '';
 const email = party?.email || session?.email || '';
 const gstin = party?.gstin || '';
 ---

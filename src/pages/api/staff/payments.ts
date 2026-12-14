@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { assertStationAccess, getStaffContext } from '../../../lib/auth';
 import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
+import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { validateOrigin } from '../../../lib/security';
 import { errorResponse, jsonResponse, normalizeUtr, nowIso } from '../../../lib/utils';
@@ -21,6 +22,10 @@ const paymentMutationSchema = z
   .strict();
 
 export const GET: APIRoute = async ({ request, locals }) => {
+  if (!checkRateLimit(limitKey(request, 'staff-payments-get'), 60, 60_000)) {
+    return errorResponse('Too many requests. Please wait a moment.', 429, 'RATE_LIMITED');
+  }
+
   const env = getRuntimeEnv(locals);
   if (!env?.DB) return errorResponse('DB unavailable', 500, 'DB_UNAVAILABLE');
 
@@ -136,6 +141,10 @@ export const GET: APIRoute = async ({ request, locals }) => {
 export const POST: APIRoute = async ({ request, locals }) => {
   const originErr = validateOrigin(request);
   if (originErr) return originErr;
+
+  if (!checkRateLimit(limitKey(request, 'staff-payments-post'), 30, 60_000)) {
+    return errorResponse('Too many payment actions. Please wait a moment.', 429, 'RATE_LIMITED');
+  }
 
   const env = getRuntimeEnv(locals);
   if (!env?.DB) return errorResponse('DB unavailable', 500, 'DB_UNAVAILABLE');

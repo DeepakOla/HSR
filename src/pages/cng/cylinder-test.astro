@@ -12,10 +12,12 @@ import RetestDueLauncher from '../../components/home/RetestDueLauncher';
 import StationFinder from '../../components/stations/StationFinder';
 import FloatingWhatsApp from '../../components/FloatingWhatsApp.astro';
 import { localeHref, resolveRequestLocale } from '../../lib/i18n';
+import { getRuntimeEnv } from '../../lib/runtime-env';
 import '../../styles/design-tokens.css';
 
 const locale = resolveRequestLocale(Astro.url, Astro.cookies);
 const hi = locale === 'hi';
+const turnstileSiteKey = getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY?.trim() || '';
 const db = getDb(Astro);
 const settings = await getBusinessSettings(db);
 const stations = await fetchPublicStations(db, settings);
@@ -381,6 +383,11 @@ const structuredData = {
             <input type="tel" id="cng-demand-wa" required placeholder="10-digit WhatsApp number" style="padding: 0.65rem 0.8rem; border: 1px solid #cbd5e1; border-radius: 8px;" />
             <button type="submit" class="btn btn-primary">Notify Me on WhatsApp</button>
           </div>
+          <label style="display: flex; gap: 0.45rem; align-items: flex-start; font-size: 0.8rem; color: #475569;">
+            <input type="checkbox" id="cng-demand-consent" required />
+            <span>I consent to HSR CNG Network using my mobile only to call/WhatsApp with station availability (withdraw via contact@hsrcng.app).</span>
+          </label>
+          <div id="cng-demand-turnstile" data-turnstile-site-key={turnstileSiteKey}></div>
           <div id="cng-demand-msg" hidden style="padding: 0.6rem 0.8rem; border-radius: 8px; font-size: 0.88rem;"></div>
         </form>
       </div>
@@ -576,11 +583,24 @@ const structuredData = {
   />
 
   <!-- Interactive Scripts (Demand Form) -->
-  <script is:inline>
+  <script>
+    import { mountTurnstileWidget } from '../../lib/turnstile-client';
+
     (function() {
-      const dForm = document.getElementById('cng-demand-form');
-      const dMsg = document.getElementById('cng-demand-msg');
+      const dForm = document.getElementById('cng-demand-form') as HTMLFormElement | null;
+      const dMsg = document.getElementById('cng-demand-msg') as HTMLElement | null;
       const dSection = document.getElementById('demand-section');
+      const dConsent = document.getElementById('cng-demand-consent') as HTMLInputElement | null;
+      const dTurnstileEl = document.getElementById('cng-demand-turnstile') as HTMLElement | null;
+      let dTurnstileHandle: Awaited<ReturnType<typeof mountTurnstileWidget>> | null = null;
+      if (dTurnstileEl) {
+        mountTurnstileWidget(dTurnstileEl, {
+          siteKey: dTurnstileEl.dataset.turnstileSiteKey ?? '',
+          action: 'station_demand',
+        }).then((h) => {
+          dTurnstileHandle = h;
+        });
+      }
       document.querySelectorAll('a[href="#demand-section"]').forEach(function(link) {
         link.addEventListener('click', function() {
           if (dSection) dSection.hidden = false;
@@ -591,19 +611,45 @@ const structuredData = {
       if (dForm && dMsg) {
         dForm.addEventListener('submit', async function(e) {
           e.preventDefault();
+          if (!dConsent?.checked) {
+            dMsg.hidden = false;
+            dMsg.style.background = '#fee2e2';
+            dMsg.style.color = '#991b1b';
+            dMsg.textContent = 'Please tick the DPDP consent checkbox before submitting.';
+            return;
+          }
+          const turnstileToken = dTurnstileHandle?.getToken() || undefined;
+          if (dTurnstileHandle?.active && !turnstileToken) {
+            dMsg.hidden = false;
+            dMsg.style.background = '#fee2e2';
+            dMsg.style.color = '#991b1b';
+            dMsg.textContent = 'Please complete the human verification check before submitting.';
+            return;
+          }
           dMsg.hidden = false;
           dMsg.style.background = '#f1f5f9';
           dMsg.style.color = '#0f172a';
           dMsg.textContent = 'Submitting...';
-          const areaTown = (document.getElementById('cng-demand-area')?.value || '').trim();
-          const vehicleType = document.getElementById('cng-demand-vehicle')?.value || 'CAR';
-          const whatsappMobile = (document.getElementById('cng-demand-wa')?.value || '').trim();
+          const areaInput = document.getElementById('cng-demand-area');
+          const vehSelect = document.getElementById('cng-demand-vehicle');
+          const waInput = document.getElementById('cng-demand-wa');
+          const areaTown = areaInput instanceof HTMLInputElement ? areaInput.value.trim() : '';
+          const vehicleType = vehSelect instanceof HTMLSelectElement ? vehSelect.value : 'CAR';
+          const whatsappMobile = waInput instanceof HTMLInputElement ? waInput.value.trim() : '';
           const res = await fetch('/api/public/station-demand/', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ areaTown, vehicleType, whatsappMobile, locale: 'en' }),
+            body: JSON.stringify({
+              areaTown,
+              vehicleType,
+              whatsappMobile,
+              consentGiven: true,
+              locale: 'en',
+              ...(turnstileToken ? { turnstileToken } : {}),
+            }),
           });
-          const j = await res.json();
+          const j: any = await res.json();
+          dTurnstileHandle?.reset();
           if (res.ok) {
             dMsg.style.background = '#dcfce7';
             dMsg.style.color = '#166534';

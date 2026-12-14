@@ -251,9 +251,9 @@ const derivedBreadcrumb = breadcrumb || (
           <button id="theme-toggle-btn" class="btn-icon" onclick="toggleTheme()" aria-label="Toggle Dark/Light Mode" title="Toggle Theme">
             🌓
           </button>
-          <a href="/api/auth/logout/" class="btn-icon btn-logout" title="Sign out / Logout">
+          <button type="button" onclick="hsrSignOut()" class="btn-icon btn-logout" title="Sign out / Logout" aria-label="Sign out">
             🚪
-          </a>
+          </button>
         </div>
       </div>
     </aside>
@@ -315,9 +315,9 @@ const derivedBreadcrumb = breadcrumb || (
           <a href="/" target="_blank" rel="noopener noreferrer" class="quick-nav-icon-btn" title="View Public Website">
             <span>🌐</span>
           </a>
-          <a href="/api/auth/logout/" class="quick-nav-icon-btn" title="Sign Out / Log Out" aria-label="Log Out">
+          <button type="button" onclick="hsrSignOut()" class="quick-nav-icon-btn" title="Sign Out / Log Out" aria-label="Log Out">
             <span>🚪</span>
-          </a>
+          </button>
         </div>
       </header>
 
@@ -401,6 +401,13 @@ const derivedBreadcrumb = breadcrumb || (
           html.classList.add('dark');
           localStorage.setItem('hsr_theme', 'dark');
         }
+      }
+
+      function hsrSignOut() {
+        fetch('/api/auth/logout/', { method: 'POST', headers: { 'content-type': 'application/json' } })
+          .finally(() => {
+            window.location.assign('/login/');
+          });
       }
 
       // Initialize desktop collapse state from localStorage

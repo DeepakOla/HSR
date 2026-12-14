@@ -303,8 +303,8 @@ describe('Milestone M1-A: Migration 0018, Auth Hardening & Station Scoping', () 
       const logoutGetRes = await logoutGet({
         request: new Request('https://hsr.example/api/auth/logout/'),
       } as any);
-      expect(logoutGetRes.status).toBe(302);
-      expect(logoutGetRes.headers.get('set-cookie')).toContain('; Secure');
+      expect(logoutGetRes.status).toBe(405);
+      expect(logoutGetRes.headers.get('set-cookie')).toBeNull();
 
       const delNoOrigin = await adminSessionDelete({
         request: new Request('https://hsr.example/api/admin/auth/session/', { method: 'DELETE' }),
