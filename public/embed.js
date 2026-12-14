@@ -1,4 +1,4 @@
-/* global document, fetch, URL */
+/* global document, fetch, URL, window */
 (function () {
   var scriptEl = document.currentScript;
   if (!scriptEl) return;
@@ -6,20 +6,42 @@
   var stationId = scriptEl.getAttribute('data-hsr-station') || '';
   if (!stationId) return;
 
-  var rawOrigin = scriptEl.getAttribute('data-hsr-origin') || new URL(scriptEl.src).origin;
-  var baseUrl = /^https?:\/\//i.test(rawOrigin) ? rawOrigin.replace(/\/+$/, '') : new URL(scriptEl.src).origin;
-  var escHtml = function (v) {
-    return String(v == null ? '' : v)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+  var FALLBACK_ORIGIN = 'https://hsrcng.app';
+  var resolveSafeHttpOrigin = function (candidate, fallback, allowRelative) {
+    if (!candidate) return fallback;
+    try {
+      var trimmed = String(candidate).trim();
+      if (!allowRelative && !/^https?:\/\//i.test(trimmed)) {
+        return fallback;
+      }
+      var parsed = allowRelative
+        ? new URL(trimmed, window.location.origin)
+        : new URL(trimmed);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.origin;
+      }
+    } catch {
+      // Ignore malformed or relative origin overrides and fall back safely
+    }
+    return fallback;
+  };
+  var scriptOrigin = resolveSafeHttpOrigin(scriptEl.src, FALLBACK_ORIGIN, true);
+  var rawBaseUrl = scriptEl.getAttribute('data-hsr-origin');
+  var baseUrl = rawBaseUrl ? resolveSafeHttpOrigin(rawBaseUrl, FALLBACK_ORIGIN, false) : scriptOrigin;
+  var buildSafeUrl = function (path) {
+    try {
+      var target = new URL(path, baseUrl);
+      if (target.protocol === 'https:' || target.protocol === 'http:') {
+        return target.href;
+      }
+    } catch {
+      // Fall back to canonical https origin below
+    }
+    return FALLBACK_ORIGIN + (path.charAt(0) === '/' ? path : '/' + path);
   };
   var isSafeDataImage = function (uri) {
     return typeof uri === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(uri.trim());
   };
-  var safeOriginAttr = escHtml(baseUrl);
   var containerId = scriptEl.getAttribute('data-hsr-target') || '';
   var host = containerId ? document.getElementById(containerId) : document.createElement('div');
   if (!host) return;
@@ -49,10 +71,15 @@
     '<div class="hsr-field"><span>Vehicle Reg No.</span><input type="text" id="hsr-reg" placeholder="HR47X1234" class="hsr-inp" required /></div>' +
     '<div class="hsr-field"><span>Owner Name (as per RC)</span><input type="text" id="hsr-name" placeholder="Owner Legal Name" class="hsr-inp" required /></div>' +
     '<div class="hsr-field"><span>10-Digit Mobile</span><input type="tel" id="hsr-mobile" placeholder="9811XXXXXX" class="hsr-inp" required /></div>' +
-    '<div class="hsr-field"><label><input type="checkbox" id="hsr-terms" required /> I accept empty-tank (&lt;10%) arrival, gate tariff vs fee split, and <a href="' + safeOriginAttr + '/terms/" target="_blank" rel="noopener">Terms</a> &amp; <a href="' + safeOriginAttr + '/refund/" target="_blank" rel="noopener">Refund Policy</a>.</label></div>' +
+    '<div class="hsr-field"><label><input type="checkbox" id="hsr-terms" required /> I accept empty-tank (&lt;10%) arrival, gate tariff vs fee split, and <a id="hsr-terms-link" target="_blank" rel="noopener noreferrer">Terms</a> &amp; <a id="hsr-refund-link" target="_blank" rel="noopener noreferrer">Refund Policy</a>.</label></div>' +
     '<button type="submit" class="hsr-btn">Reserve Verified Slot</button>' +
     '<div class="hsr-msg" id="hsr-msg" style="display:none"></div>' +
     '</form></div>';
+
+  var termsLinkEl = root.getElementById('hsr-terms-link');
+  var refundLinkEl = root.getElementById('hsr-refund-link');
+  if (termsLinkEl) termsLinkEl.href = buildSafeUrl('/terms/');
+  if (refundLinkEl) refundLinkEl.href = buildSafeUrl('/refund/');
 
   var dateEl = root.getElementById('hsr-date');
   var classEl = root.getElementById('hsr-class');
@@ -143,7 +170,7 @@
       if (rawCylCount > 6) {
         msgEl.appendChild(document.createTextNode('Self-service embed supports 1–6 cylinders. For 7–12 cylinders, book via '));
         var link = document.createElement('a');
-        link.href = baseUrl + '/#book-cng';
+        link.href = buildSafeUrl('/#fleets');
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         link.textContent = 'HSR Fleet Concierge';
@@ -183,7 +210,17 @@
           d.status === 'CONFIRMED'
             ? 'Confirmed! Ref: '
             : 'Held (' + d.status + ') — Pay HSR Fee to Confirm. Ref: ';
-        var text = statusPrefix + String(d.bookingId || '') + ' | Gate: ₹' + String(d.stationPayableInr ?? 0) + ' + Fee: ₹' + String(d.platformFeeInr ?? 0);
+        var gateChargeText =
+          d.stationPayableInr != null
+            ? '₹' + String(d.stationPayableInr)
+            : String(d.stationPayableDisplay || 'Confirm directly with station');
+        var text =
+          statusPrefix +
+          String(d.bookingId || '') +
+          ' | Gate: ' +
+          gateChargeText +
+          ' + Fee: ₹' +
+          String(d.platformFeeInr ?? 0);
         msgEl.textContent = '';
         var summaryDiv = document.createElement('div');
         summaryDiv.textContent = text;

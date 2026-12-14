@@ -266,10 +266,10 @@ test.describe('Phase 2B-2 Multi-Viewport Layout Audit, Search, Pricing & Privacy
     await loginStaff(page, { role: 'OWNER' });
     for (const route of ['/admin/enquiries/', '/admin/stations/']) {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(route, { waitUntil: 'domcontentloaded' });
+      await page.goto(route, { waitUntil: 'networkidle' });
       for (const vp of VIEWPORTS) {
         await page.setViewportSize({ width: vp.width, height: vp.height });
-        await page.waitForTimeout(60);
+        await page.waitForTimeout(100);
         await assertZeroOverflowAndHeaderFit(page, route, vp.width);
       }
     }
@@ -316,10 +316,10 @@ test.describe('Phase 2B-2 Multi-Viewport Layout Audit, Search, Pricing & Privacy
     // 2. Partner Portal (/partner/)
     await loginStaff(page, { email: STAFF_EMAIL, role: 'RECEPTIONIST' });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/partner/', { waitUntil: 'domcontentloaded' });
+    await page.goto('/partner/', { waitUntil: 'networkidle' });
     for (const vp of VIEWPORTS) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
-      await page.waitForTimeout(60);
+      await page.waitForTimeout(100);
       await assertZeroOverflowAndHeaderFit(page, '/partner/', vp.width);
     }
 
@@ -327,10 +327,10 @@ test.describe('Phase 2B-2 Multi-Viewport Layout Audit, Search, Pricing & Privacy
     await page.context().clearCookies();
     await loginCustomer(page, 'e2e-audit@example.test');
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/user/', { waitUntil: 'domcontentloaded' });
+    await page.goto('/user/', { waitUntil: 'networkidle' });
     for (const vp of VIEWPORTS) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
-      await page.waitForTimeout(60);
+      await page.waitForTimeout(100);
       await assertZeroOverflowAndHeaderFit(page, '/user/', vp.width);
     }
 
