@@ -1,4 +1,5 @@
 ---
+import { stationRank } from '../lib/stations-shared';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { CITY_CATALOG, isE2eFixtureStation } from '../lib/city-catalog';
 import { buildStationWhatsAppEnquiryMessage, generateEnquiryRefCode } from '../lib/crm-refs';
@@ -45,6 +46,8 @@ const waRefCode = generateEnquiryRefCode();
 const cityEntries = Object.entries(CITY_CATALOG);
 
 function resolveCityGroup(row: any): { slug: string; name: string } {
+  if (row.district === 'Rewari') return /dharuhera/i.test(row.city_or_hub)
+    ? {slug:'dharuhera',name:'Dharuhera'} : {slug:'rewari',name:'Rewari'};
   const haystack = [row.city_or_hub, row.district, row.corridor_zone, row.address_line]
     .filter(Boolean)
     .join(' ')
@@ -64,7 +67,7 @@ function resolveNumericSortRate(
   isPrivate: boolean
 ): string {
   if (isPrivate) return '';
-  const n = cls.shownInr ?? cls.exactTotalInr ?? cls.baseInr;
+  const n = cls.exactTotalInr ?? cls.shownInr ?? cls.baseInr;
   return n != null && n > 0 ? String(n) : '';
 }
 
@@ -75,7 +78,7 @@ function formatCompactPrice(
   if (visibility === 'ON_REQUEST') {
     return { main: hi ? 'कॉल पर दर' : 'On Call', sub: '' };
   }
-  const total = cls.shownInr ?? cls.exactTotalInr ?? cls.baseInr;
+  const total = cls.exactTotalInr ?? cls.shownInr ?? cls.baseInr;
   if (!total || total <= 0) {
     return { main: hi ? 'कॉल पर दर' : 'On Call', sub: '' };
   }
@@ -108,7 +111,7 @@ const projectedRows = visibleStations.map((row) => {
 
   const stationPhone = row.contact_phone_e164 ? String(row.contact_phone_e164).trim() : '';
   const rawWa = row.whatsapp_phone_e164 ? String(row.whatsapp_phone_e164).replace(/\D/g, '') : '';
-  const waDigits = rawWa || deskWa;
+  const waDigits = rawWa || stationPhone.replace(/\D/g, '') || deskWa;
   const waText = buildStationWhatsAppEnquiryMessage({
     stationName: row.name,
     townOrArea: areaDistrict,
@@ -120,7 +123,7 @@ const projectedRows = visibleStations.map((row) => {
   const lat = row.latitude != null && !Number.isNaN(Number(row.latitude)) ? Number(row.latitude) : null;
   const lng = row.longitude != null && !Number.isNaN(Number(row.longitude)) ? Number(row.longitude) : null;
   const mapsHref =
-    row.google_maps_url || (lat != null && lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}` : '');
+    (lat != null && lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}` : '');
 
   return {
     id: String(row.id),
@@ -146,7 +149,7 @@ const projectedRows = visibleStations.map((row) => {
     stationPhone,
     callHref: stationPhone ? `tel:${stationPhone}` : deskPhone ? `tel:${deskPhone}` : '',
     hasOwnPhone: Boolean(stationPhone),
-    hasOwnWa: Boolean(rawWa && rawWa !== deskWa && rawWa !== '919910055355'),
+    hasOwnWa: Boolean(stationPhone || rawWa),
     waHref,
     mapsHref,
     searchBlob: `${row.name} ${cityGroup.name} ${areaDistrict} ${row.peso_license_no || ''}`.toLowerCase(),
@@ -162,7 +165,7 @@ for (const row of projectedRows) {
   if (existing) existing.items.push(row);
   else cityGroupsMap.set(row.cityGroup.slug, { slug: row.cityGroup.slug, name: row.cityGroup.name, items: [row] });
 }
-const cityGroups = Array.from(cityGroupsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+const cityGroups = Array.from(cityGroupsMap.values()).sort((a, b) => stationRank(a.name) - stationRank(b.name) || a.name.localeCompare(b.name));
 
 const siteOrigin = Astro.site ?? new URL('https://hsrcng.app');
 const pageUrl = new URL('/pricing/', siteOrigin).toString();
@@ -351,9 +354,7 @@ const extraSchemas = [
                           <span class="desktop-label">Book Slot</span>
                           <span class="mobile-label">Book</span>
                         </a>
-                      ) : (
-                        <>
-                          <span class="desktop-only call-only-muted">Call Direct</span>
+                      ) : <span class="desktop-only call-only-muted">Call Direct</span>}
                           <button
                             type="button"
                             class="mobile-only pricing-contact-btn is-compact"
@@ -369,8 +370,7 @@ const extraSchemas = [
                           >
                             Contact
                           </button>
-                        </>
-                      )}
+
                     </td>
                   </tr>
                 ))}
@@ -406,6 +406,7 @@ const extraSchemas = [
         <a id="pc-call-link" href="#" class="pc-btn is-primary" hidden>Call Station</a>
         <a id="pc-wa-link" href="#" target="_blank" rel="noreferrer" class="pc-btn is-wa" hidden>WhatsApp Enquiry</a>
         <a id="pc-maps-link" href="#" target="_blank" rel="noreferrer" class="pc-btn is-outline" hidden>Google Maps Directions</a>
+        <a id="pc-report" class="pc-btn is-outline" href="/contact/">Update / Report Station Info</a>
         <a id="pc-profile-link" href="#" class="pc-btn is-outline">View Full Station Details</a>
       </div>
     </div>
@@ -637,6 +638,8 @@ const extraSchemas = [
             mapsLink.hidden = true;
           }
         }
+        var report = document.getElementById('pc-report');
+        if (report) report.href = 'mailto:contact@hsrcng.app?subject=' + encodeURIComponent('Station information update - ' + activeStationId);
         if (profileLink) {
           profileLink.href = '/stations/' + encodeURIComponent(activeStationId) + '/';
         }
@@ -1108,5 +1111,18 @@ const extraSchemas = [
     :global(html.dark) .pc-sub {
       color: #cbd5e1;
     }
+    @media(max-width:479px) {
+      .pricing-table {table-layout:fixed}
+      .pricing-table .col-station {width:28%; overflow-wrap:anywhere;}
+      .pricing-table .col-rate {width:17%; padding-inline:1px; text-align:center;}
+      .pricing-table .col-action {width:21%; padding-inline:1px; text-align:center}
+      .pricing-table .rate-val {font-size:clamp(.64rem,3vw,.75rem); white-space:normal;}
+      .pricing-table .pricing-contact-btn.is-compact,.pricing-table .pricing-book-btn {padding-inline:2px; width:100%; box-sizing:border-box; min-height:44px;}
+      .pricing-table .pricing-book-btn {margin-block-end:.35rem;}
+      .pricing-table .st-tag {white-space:normal;}
+    }
+    .pricing-modal { max-inline-size:100%; box-sizing:border-box; overflow-wrap:anywhere; max-height:90dvh; overflow:auto; }
+    .pc-actions > * { min-width:0; white-space:normal; }
+    @media(max-width:480px) { .rate-sub {display:none} .pc-actions {grid-template-columns:minmax(0,1fr)} }
   </style>
 </BaseLayout>

@@ -13,7 +13,7 @@ if (!auth.ok) return auth.response;
     <p class="admin-subtitle" style="margin: 0.25rem 0 1rem;">
       Signed in as <strong>{auth.staff.email}</strong>. Update your 6-digit numeric PIN (or password) here anytime.
     </p>
-    <form id="owner-change-pin-form" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; align-items: end;">
+    <form id="owner-change-pin-form" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 0.75rem; align-items: end;">
       <label class="admin-field">
         Current PIN / Password *
         <input id="ocp-current" type="password" required placeholder="Current PIN" class="admin-input" autocomplete="current-password" />

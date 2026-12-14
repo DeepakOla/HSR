@@ -1,4 +1,7 @@
 ---
+import SellerDetails from '../../components/booking/SellerDetails';
+import { checkoutPrice, mapEmbed } from '../../lib/stations-shared';
+import { deriveDefaultReportingSlotTime } from '../../lib/reporting-slots';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { isE2eFixtureStation } from '../../lib/city-catalog';
 import { buildStationWhatsAppEnquiryMessage, generateEnquiryRefCode } from '../../lib/crm-refs';
@@ -20,8 +23,8 @@ const todayIst = todayInIndia();
 
 const station = slug
   ? await db
-      .prepare(`SELECT ${SAFE_PUBLIC_STATION_COLUMNS} FROM stations WHERE id = ? AND onboarding_status != ?`)
-      .bind(slug, 'DRAFT')
+      .prepare(`SELECT ${SAFE_PUBLIC_STATION_COLUMNS} FROM stations WHERE id = ? AND onboarding_status IN ('PARTNER_ACTIVE','LISTED_UNCLAIMED')`)
+      .bind(slug)
       .first<any>()
       .catch(() => null)
   : null;
@@ -76,9 +79,10 @@ const lng = station.longitude != null && !Number.isNaN(Number(station.longitude)
 const mapsHref =
   lat != null && lng != null
     ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
-    : station.google_maps_url || null;
+    : null;
 const areaDistrict = formatAreaDistrictLabel(station.city_or_hub, station.district, station.state);
-const cleanAddress = formatDeduplicatedAddress(station.address_line, station.district, station.state, station.pincode);
+const embed = mapEmbed(station.maps_embed_url);
+const cleanAddress = formatDeduplicatedAddress(station.display_address || station.address_line, station.district, station.state, station.pincode);
 const waRefCode = generateEnquiryRefCode();
 const waEnquiryText = buildStationWhatsAppEnquiryMessage({
   stationName: station.name,
@@ -103,7 +107,7 @@ const extraSchemas = buildStationSchemas({
     longitude: lng,
     contactPhone: station.contact_phone_e164 || null,
     pesoLicense: station.peso_license_no || null,
-    googleMapsUrl: station.google_maps_url || mapsHref,
+    googleMapsUrl: mapsHref,
   },
   avgRating,
   reviewCount: totalReviewCount,
@@ -137,6 +141,12 @@ const extraSchemas = buildStationSchemas({
         <h1>{station.name}</h1>
         <p class="sub">{station.legal_entity_name || station.name} &bull; {cleanAddress}</p>
 
+        <SellerDetails hi={hi} station={{
+          name: station.name, legalEntityName: station.legal_entity_name, pesoLicense: station.peso_license_no,
+          pesoValidUntil: station.peso_valid_until, gstin: station.gstin, registeredAddress: station.address_line,
+          contactPhone: station.contact_phone_e164
+        }}/>
+        {embed && <iframe src={embed} title={station.name + ' map'} loading="lazy" style="width:100%;height:240px;border:0;border-radius:12px"></iframe>}
         <div class="spec-grid">
           <div><span>PESO License No.</span><strong class="mono">{station.peso_license_no || 'Pending'}</strong></div>
           <div><span>Valid Until</span><strong>{station.peso_valid_until || 'Pending'}</strong></div>
@@ -149,44 +159,17 @@ const extraSchemas = buildStationSchemas({
           <div><span>Truck / Bus Support</span><strong>{station.supports_heavy_trucks_buses ? `Yes (${station.max_cylinder_length_mm ? `up to ${station.max_cylinder_length_mm} mm` : 'Confirm cylinder length'})` : 'Cars / LCV Only'}</strong></div>
         </div>
 
-        <div class="class-pricing-box" style="margin-bottom: 1rem; border: 1px solid #e2e8f0; border-radius: 12px; padding: 0.9rem; background: #fff;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.55rem;">
-            <strong style="font-size:0.9rem;color:#0f172a;">{hi ? 'गाड़ी के अनुसार हाइड्रोटेस्टिंग रेट (GST सहित)' : 'Per-Cylinder Hydrotesting Rates & GST Breakdown'}</strong>
-            <span style={`padding:0.15rem 0.55rem;border-radius:999px;font-size:0.74rem;font-weight:700;background:${pricingSummary.badge.bgColor};color:${pricingSummary.badge.textColor};border:1px solid ${pricingSummary.badge.borderColor};`}>
-              {hi ? pricingSummary.badge.labelHi : pricingSummary.badge.label}
-            </span>
-          </div>
-          <table class="q-table">
-            <thead>
-              <tr>
-                <th>{hi ? 'वाहन श्रेणी' : 'Vehicle Class'}</th>
-                <th>{hi ? 'बेस रेट' : 'Base Rate'}</th>
-                <th>{hi ? 'GST विवरण' : 'GST Breakdown'}</th>
-                <th>{hi ? 'कुल अनुमान / पक्का रेट' : 'Published / Est. Total'}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Car / Auto</strong></td>
-                <td class="mono">{pricingSummary.classes.CAR.baseInr ? `₹${pricingSummary.classes.CAR.baseInr}` : '—'}</td>
-                <td>{pricingSummary.classes.CAR.noteLabel}</td>
-                <td><strong>{pricingSummary.classes.CAR.detailLabel}</strong></td>
-              </tr>
-              <tr>
-                <td><strong>Truck</strong></td>
-                <td class="mono">{pricingSummary.classes.TRUCK.baseInr ? `₹${pricingSummary.classes.TRUCK.baseInr}` : '—'}</td>
-                <td>{pricingSummary.classes.TRUCK.noteLabel}</td>
-                <td><strong>{pricingSummary.classes.TRUCK.detailLabel}</strong></td>
-              </tr>
-              <tr>
-                <td><strong>Bus</strong></td>
-                <td class="mono">{pricingSummary.classes.BUS.baseInr ? `₹${pricingSummary.classes.BUS.baseInr}` : '—'}</td>
-                <td>{pricingSummary.classes.BUS.noteLabel}</td>
-                <td><strong>{pricingSummary.classes.BUS.detailLabel}</strong></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <section class="class-pricing-box">
+          <h2>{hi ? 'प्रति सिलेंडर' : 'Price per cylinder'}</h2>
+          {(['CAR','TRUCK','BUS'] as const).map(kind => {
+            const rate = pricingSummary.classes[kind];
+            return <div class="class-rate">
+              <span>{kind[0] + kind.slice(1).toLowerCase()}</span>
+              <strong>{publicPricing.priceVisibility === 'CONFIRMED' && rate.exactTotalInr != null
+                ? checkoutPrice(rate, 1).label : rate.primaryLabel}</strong>
+            </div>;
+          })}
+        </section>
         {station.operating_hours_notes && (
           <p class="sub" style="margin-top: -0.4rem;"><strong>Hours:</strong> {station.operating_hours_notes}</p>
         )}
@@ -248,13 +231,13 @@ const extraSchemas = buildStationSchemas({
             <p class="sub">No active weekly schedule published yet.</p>
           ) : (
             <table class="q-table">
-              <thead><tr><th>Day</th><th>Window</th><th>Class</th><th>Cap (Veh / Cyl)</th></tr></thead>
+              <thead><tr><th>Day</th><th>Time</th><th>Class</th><th>Cap (Veh / Cyl)</th></tr></thead>
               <tbody>
                 {quotas.map((q) => (
                   <tr>
                     <td>{dayNames[q.day_of_week]}</td>
-                    <td class="mono">{q.slot_start_time}–{q.slot_end_time}</td>
-                    <td>{q.vehicle_class}</td>
+                    <td class="mono">{deriveDefaultReportingSlotTime(q.slot_code,q.slot_start_time)?.replace(/^0/, '')}</td>
+                    <td>{q.vehicle_class === 'ANY' ? 'All' : q.vehicle_class === 'TRUCK_BUS' ? 'Truck / Bus' : 'Car'}</td>
                     <td>{q.max_vehicles} veh / {q.max_cylinders} cyl</td>
                   </tr>
                 ))}
@@ -275,7 +258,7 @@ const extraSchemas = buildStationSchemas({
             </div>
             {mapsHref && (
               <a
-                href={station.google_maps_url || mapsHref}
+                href={mapsHref}
                 target="_blank"
                 rel="noreferrer"
                 class="btn-outline"
@@ -416,10 +399,14 @@ const extraSchemas = buildStationSchemas({
   </script>
 
   <style>
+    :global(html.dark) .st-profile :is(h1,h2,h3,.sub,.spec-grid strong,.spec-grid span,.q-table) {color: #e2e8f0;}
     .st-profile { max-width: 1020px; margin: 0 auto; }
     .crumbs { font-size: 0.85rem; color: #64748b; margin-bottom: 1rem; }
     .crumbs a { color: #0284c7; text-decoration: none; font-weight: 600; }
-    .hero-card, .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.5rem; margin-bottom: 1.25rem; }
+    .class-pricing-box {margin-block:1rem; background:var(--hsr-surface-subtle); border-radius:1rem; padding:1rem;}
+    .class-rate {display:flex; justify-content:space-between; gap:.75rem; padding-block:.35rem;}
+    .class-rate strong {text-align:end;}
+    .hero-card, .card { background:var(--hsr-surface-card); min-width:0; overflow-wrap:anywhere; border-radius: 16px; padding: 1.5rem; margin-bottom: 1.25rem; }
     .badges { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; }
     .badge { font-size: 0.74rem; font-weight: 700; padding: 0.2rem 0.6rem; border-radius: 999px; }
     .badge.ok { background: #dcfce7; color: #166534; }
@@ -427,7 +414,7 @@ const extraSchemas = buildStationSchemas({
     .badge.sp { background: #e0f2fe; color: #0369a1; }
     .hero-card h1 { margin: 0 0 0.35rem; font-size: 1.75rem; color: #0a1128; }
     .sub { color: #64748b; font-size: 0.9rem; margin: 0 0 1rem; }
-    .spec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; background: #f8fafc; padding: 1rem; border-radius: 12px; margin-bottom: 1rem; }
+    .spec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; background: var(--hsr-surface-subtle); padding: 1rem; border-radius: 12px; margin-bottom: 1rem; }
     .spec-grid span { display: block; font-size: 0.72rem; color: #64748b; }
     .spec-grid strong { color: #0a1128; font-size: 0.92rem; }
     .mono { font-family: monospace; }
@@ -435,7 +422,7 @@ const extraSchemas = buildStationSchemas({
     .btn-primary { background: #ea580c; color: #fff; padding: 0.7rem 1.25rem; border-radius: 8px; font-weight: 700; text-decoration: none; }
     .btn-outline { border: 1px solid #cbd5e1; color: #0a1128; padding: 0.65rem 1rem; border-radius: 8px; font-weight: 700; text-decoration: none; }
     .blocked-note { color: #991b1b; font-weight: 600; font-size: 0.88rem; }
-    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 1rem; }
     .card h2 { margin: 0 0 0.75rem; font-size: 1.1rem; color: #0a1128; }
     .q-table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
     .q-table th, .q-table td { text-align: left; padding: 0.45rem; border-bottom: 1px solid #e2e8f0; }

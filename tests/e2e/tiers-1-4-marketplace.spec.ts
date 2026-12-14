@@ -1,3 +1,4 @@
+import { assertFleet, assertFourSteps, checkout, chooseTime, fillOwner, selectTruck } from './helpers/checkout';
 import { expect, test, type Page } from '@playwright/test';
 import { attachStrictRuntimeGuard, type PlaywrightRuntimeGuard } from './helpers/runtime-guard';
 import {
@@ -46,12 +47,30 @@ async function mountEmbedHostPage(page: Page, html: string): Promise<void> {
   await page.unroute(routeUrl);
 }
 
+async function openEmbedded(page: Page, stationId: string) {
+  const host = page.locator('#partner-widget-mount, #partner-slot');
+  const link = host.getByRole('link', { name: 'Book a testing slot' });
+  const url = BASE_URL + '/book/' + stationId + '/';
+  await expect(link).toHaveAttribute('href', url);
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(host.locator('form, input, iframe')).toHaveCount(0);
+  const [popup] = await Promise.all([page.waitForEvent('popup'), link.click()]);
+  const guard = attachStrictRuntimeGuard(popup);
+  if (stationId === E2E_STATIONS.EXPIRED_PESO) guard.allowStatus(new RegExp('/book/' + stationId + '/$'), [404]);
+  runtimeGuards.set(popup, guard);
+  await expect(popup).toHaveURL(url);
+  expect(await popup.evaluate(() => window.opener === null)).toBe(true);
+  return popup;
+}
+
+
 test.beforeEach(({ page }) => {
   runtimeGuards.set(page, attachStrictRuntimeGuard(page));
 });
 
 test.afterEach(({ page }) => {
-  runtimeGuards.get(page)?.assertClean();
+  for (const tab of page.context().pages()) runtimeGuards.get(tab)?.assertClean();
 });
 
 // ============================================================================
@@ -323,10 +342,10 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
 
     const bookRes = await page.goto('/book/');
     expect(bookRes?.status()).toBe(200);
-    await expect(page.locator('.inline-booking-box')).toBeVisible();
+    await assertFourSteps(page);
     const text = await page.locator('main').innerText();
-    expect(text).toContain('Choose Verified Testing Station');
-    expect(text).toContain('Select Date & 1-Hour Reporting Window');
+    expect(text).toContain('Choose Testing Station & Confirm');
+    expect(text).toContain('Date & Time');
     expect(text).not.toContain('Advance Booking Fee');
     expect(text).not.toContain('Twin / iCNG');
   });
@@ -350,47 +369,33 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
   }) => {
     const weekday = getNextWeekdayIst(1);
     await page.goto('/book/');
-    await page.waitForLoadState('networkidle');
-    await expect(page.locator('.inline-booking-box')).toBeVisible();
-
-    await page.locator('.choose-station-modal-btn').click();
-    const partnerCard = page.locator('.modal-station-card', { hasText: 'E2E Active PESO Partner Plant' });
-    await expect(partnerCard).toBeVisible({ timeout: 10_000 });
-    await partnerCard.click();
-
-    await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
-      page.locator('#booking-date-picker').fill(weekday, { force: true }),
-    ]);
-    await page.locator('.slot-cards-grid .slot-card').first().waitFor({ state: 'visible', timeout: 10_000 });
-    await page.locator('.slot-cards-grid .slot-card').first().click();
-
-    await expect(page.locator('.advance-highlight-banner')).toBeVisible();
-    await page.locator('#reg-input').fill('HR99HL1001');
-    await page.locator('#name-input').fill('E2E Hold Customer');
-    await page.locator('#phone-input').fill('9811334455');
-    await page.locator('#booking-terms-checkbox').check();
+    await assertFourSteps(page);
+    await checkout(page).station.selectOption(E2E_STATIONS.ACTIVE);
+    await expect(checkout(page).fee).toHaveText('₹199');
+    await expect(checkout(page).price).toHaveText('₹1,800');
+    await chooseTime(page, weekday);
+    await fillOwner(page, 'HR99HL1001', 'E2E Hold Customer', '9811334455');
 
     const [reserveRes] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.request().method() === 'POST'),
-      page.locator('.submit-book-btn').click(),
+      page.locator('.hsr-checkout button.confirm').click(),
     ]);
     expect(reserveRes.status()).toBe(201);
     const reserveJson = (await reserveRes.json()) as any;
     expect(reserveJson.data.platformFeeInr).toBeGreaterThan(0);
     expect(reserveJson.data.upiQrDataUrl).toMatch(/^data:image\/png;base64,/);
 
-    await expect(page.locator('.verified-confirmation-pane')).toBeVisible();
-    await expect(page.locator('.qr-img')).toBeVisible();
+    await expect(page.locator('.hsr-booking-confirmation')).toBeVisible();
+    await expect(page.locator('img[alt="UPI Payment QR"]')).toBeVisible();
 
-    await page.locator('#utr-input').fill(`41234567${String(Date.now()).slice(-4)}`);
+    await page.locator('input[placeholder="432198765432"]').fill(`41234567${String(Date.now()).slice(-4)}`);
     const [utrRes] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/booking/submit-evidence/') && r.request().method() === 'POST'),
-      page.locator('.utr-submission-pane button[type="submit"]').click(),
+      page.getByRole('button', { name: /Submit UPI UTR Reference/ }).click(),
     ]);
     expect(utrRes.status()).toBe(200);
-    await expect(page.locator('.verified-confirmation-pane')).toContainText('PENDING VERIFICATION');
-    await expect(page.locator('.status-tracker-link')).toHaveAttribute(
+    await expect(page.locator('.hsr-booking-confirmation')).toContainText('Payment Evidence Submitted — Verification Pending');
+    await expect(page.locator('.hsr-booking-confirmation a[href^="/booking-status/"]')).toHaveAttribute(
       'href',
       new RegExp(`/booking-status/${reserveJson.data.statusToken}/`)
     );
@@ -448,7 +453,7 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
     await trigger.click();
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
     if ((page.viewportSize()?.width ?? 1280) >= 1024) {
-      const detailDrawer = page.locator('#hsr-station-detail-drawer');
+      const detailDrawer = page.locator('.station-split.has-pane .station-pane');
       await expect(detailDrawer).toBeVisible();
       await expect(detailDrawer).toContainText('A/G/NC/HN/E2E/01');
       await detailDrawer.locator(`a[href="/book/${E2E_STATIONS.ACTIVE}/"]`).click();
@@ -464,20 +469,16 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
   }) => {
     const weekday = getNextWeekdayIst(1);
     await page.goto(`/book/${E2E_STATIONS.ACTIVE}/`);
-    await expect(page.locator('.disclosure-card')).toContainText('A/G/NC/HN/E2E/01');
-    await expect(page.locator('.disclosure-card')).toContainText('06AAACE1234F1Z5');
-
-    await page.locator('#ms-date').fill(weekday);
-    await page.locator('#ms-slot option[value="AM_0900_CAR"]').waitFor({ state: 'attached', timeout: 10_000 });
-    await page.locator('#ms-slot').selectOption('AM_0900_CAR');
-    await page.locator('#ms-reg').fill('HR99CA2001');
-    await page.locator('#ms-name').fill('E2E Car Owner');
-    await page.locator('#ms-mobile').fill('9811445566');
-    await page.locator('#ms-consent').check();
+    await assertFourSteps(page);
+    await checkout(page).seller.locator('summary').click();
+    await expect(checkout(page).seller).toContainText('A/G/NC/HN/E2E/01');
+    await expect(checkout(page).seller).toContainText('06AAACE1234F1Z5');
+    await chooseTime(page, weekday);
+    await fillOwner(page, 'HR99CA2001', 'E2E Car Owner', '9811445566');
 
     const [res] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.request().method() === 'POST'),
-      page.locator('#ms-book-form button[type="submit"]').click(),
+      page.locator('.hsr-checkout button[type="submit"]').click(),
     ]);
     expect(res.status()).toBe(201);
     const json = (await res.json()) as any;
@@ -486,8 +487,8 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
     expect(json.data.upiQrDataUrl).toMatch(/^data:image\/png;base64,/);
     expect(json.data.platformFeeLabelSnapshot).toBe('Express Slot Pass');
 
-    await expect(page.locator('#ms-status')).toBeVisible();
-    await expect(page.locator('#ms-status img[src^="data:image/"]')).toBeVisible();
+    await expect(page.locator('.hsr-booking-confirmation')).toBeVisible();
+    await expect(page.locator('.hsr-booking-confirmation img[src^="data:image/"]')).toBeVisible();
   });
 
   test('F3-T1-06 [DEPENDS:M3] Multi-station zero-fee station (e2e-partner-zero-fee) preserves ON_REQUEST privacy & ₹0 fee without || coercion', async ({
@@ -496,26 +497,18 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
     const weekday = getNextWeekdayIst(1);
     await page.goto(`/book/${E2E_STATIONS.ZERO_FEE}/`);
 
-    await expect(page.locator('#fee-station')).toHaveText('Confirm directly with station');
-    await expect(page.locator('#fee-hsr')).toHaveText('₹0');
-
-    await page.locator('#ms-class').selectOption('TRUCK');
-    await expect(page.locator('#fee-station')).toHaveText('Confirm directly with station');
-    await expect(page.locator('#fee-hsr')).toHaveText('₹0');
-
-    await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
-      page.locator('#ms-date').fill(weekday),
-    ]);
-    await page.locator('#ms-slot option[value="AM_1100_TRUCK"]').waitFor({ state: 'attached', timeout: 10_000 });
-    await page.locator('#ms-slot').selectOption('AM_1100_TRUCK');
-    await page.locator('#ms-reg').fill('HR99ZR2002');
-    await page.locator('#ms-mobile').fill('9811445567');
-    await page.locator('#ms-consent').check();
+    await assertFourSteps(page);
+    await expect(checkout(page).price).toHaveText('Confirm directly with station');
+    await expect(checkout(page).fee).toHaveText('₹0');
+    await selectTruck(page);
+    await expect(checkout(page).price).toHaveText('Confirm directly with station');
+    await expect(checkout(page).fee).toHaveText('₹0');
+    await chooseTime(page, weekday, true);
+    await fillOwner(page, 'HR99ZR2002', 'Zero Fee Owner', '9811445567');
 
     const [res] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.request().method() === 'POST'),
-      page.locator('#ms-book-form button[type="submit"]').click(),
+      page.locator('.hsr-checkout button[type="submit"]').click(),
     ]);
     expect(res.status()).toBe(201);
     const json = (await res.json()) as any;
@@ -639,7 +632,7 @@ test.describe('Tier 1 — F4: Customer Portal (/user/*) & OTP Auth Guard', () =>
         );
         expect(overflow).toBeLessThanOrEqual(1);
       }
-      await expect(page.locator('.inline-booking-box')).toBeVisible();
+      await assertFourSteps(page);
     }
 
     expect(errs.pageErrors).toEqual([]);
@@ -746,6 +739,25 @@ test.describe('Tier 1 — F5: Staff, Partner, Reception Concierge & Admin Portal
     expect(searchRes.status()).toBe(200);
     const payPage = await page.goto('/staff/payments/');
     expect(payPage?.status()).toBe(200);
+  });
+
+  test('Reception toolbar fits a 360px viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await loginStaff(page, { email: OWNER_EMAIL, role: 'OWNER' });
+    await page.goto('/admin/reception/');
+    const toolbar = page.locator('.reception-toolbar');
+    await expect(toolbar.locator('#concierge-station-select')).toBeVisible();
+    await expect(toolbar.locator('input[type=date]')).toBeVisible();
+    for (const label of ['Station', 'Quick-Add Vehicle', 'Vouchers', 'Appointment date', 'Refresh']) {
+      await expect(toolbar.getByText(label, { exact: label === 'Station' }).first()).toBeVisible();
+    }
+    const clipped = await toolbar.locator(':scope > *, select, input').evaluateAll(nodes =>
+      nodes.filter(node => {
+        const rect = node.getBoundingClientRect();
+        return rect.left < 0 || rect.right > innerWidth || node.scrollWidth > node.clientWidth + 1;
+      }).map(node => node.outerHTML)
+    );
+    expect(clipped).toEqual([]);
   });
 
   test('F5-T1-03 [DEPENDS:M1+M5] Admin Reception Concierge Desk (/admin/reception/): Station Switcher, 30-45d queue, Quick-Add & /admin/concierge-book/ redirect', async ({
@@ -926,7 +938,7 @@ test.describe('Tier 1 — F5: Staff, Partner, Reception Concierge & Admin Portal
 });
 
 test.describe('Tier 1 — F6: Embed Widget (embed.js) & Legal Compliance Pages', () => {
-  test('F6-T1-01 [DEPENDS:M3] public/embed.js mounts in Shadow DOM & fetches PESO, car & truck tariffs, and open weekday slots', async ({
+  test('F6-T1-01 [DEPENDS:M3] public/embed.js links to first-party checkout with PESO, car & truck tariffs, and open weekday slots', async ({
     page,
   }) => {
     const weekday = getNextWeekdayIst(1);
@@ -938,17 +950,18 @@ test.describe('Tier 1 — F6: Embed Widget (embed.js) & Legal Compliance Pages',
     </body></html>`
     );
 
-    const host = page.locator('#partner-widget-mount');
-    await expect(host).toBeVisible();
-    await expect(host.locator('#hsr-meta')).toContainText('A/G/NC/HN/E2E/01', { timeout: 10_000 });
-    await expect(host.locator('#hsr-meta')).toContainText('1800');
-    await expect(host.locator('#hsr-meta')).toContainText('1500');
-
-    await host.locator('#hsr-date').fill(weekday);
-    await expect(host.locator('#hsr-slot option[value="AM_0900_CAR"]')).toBeAttached({ timeout: 10_000 });
+    const popup = await openEmbedded(page, E2E_STATIONS.ACTIVE);
+    await assertFourSteps(popup);
+    await checkout(popup).seller.locator('summary').click();
+    await expect(checkout(popup).seller).toContainText('A/G/NC/HN/E2E/01');
+    await expect(checkout(popup).price).toHaveText('₹1,800');
+    await chooseTime(popup, weekday);
+    await selectTruck(popup);
+    await expect(checkout(popup).price).toHaveText('₹6,000');
+    await chooseTime(popup, weekday, true);
   });
 
-  test('F6-T1-02 [DEPENDS:M3] embed.js exposes cylinder count (1-6), customer name & mobile fields and submits EMBED_WIDGET reservation', async ({
+  test('F6-T1-02 [DEPENDS:M3] embed.js opens a first-party two-cylinder reservation', async ({
     page,
   }) => {
     const weekday = getNextWeekdayIst(1);
@@ -960,24 +973,21 @@ test.describe('Tier 1 — F6: Embed Widget (embed.js) & Legal Compliance Pages',
     </body></html>`
     );
 
-    const host = page.locator('#partner-widget-mount');
-    await host.locator('#hsr-date').fill(weekday);
-    await host.locator('#hsr-slot option[value="AM_0900_CAR"]').waitFor({ state: 'attached', timeout: 10_000 });
-    await host.locator('#hsr-cyls').fill('2');
-    await host.locator('#hsr-reg').fill('HR99EM6001');
-    await host.locator('#hsr-name').fill('E2E Embed Driver');
-    await host.locator('#hsr-mobile').fill('9811667788');
-    await host.locator('#hsr-terms').check();
-
+    const popup = await openEmbedded(page, E2E_STATIONS.ACTIVE);
+    await assertFourSteps(popup);
+    await checkout(popup).count.selectOption('2');
+    await chooseTime(popup, weekday);
+    await fillOwner(popup, 'HR99EM6001', 'E2E Embed Driver', '9811667788');
     const [res] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.request().method() === 'POST'),
-      host.locator('button[type="submit"]').click(),
+      popup.waitForResponse(r => r.url().includes('/api/booking/reserve-slot/') && r.request().method() === 'POST'),
+      checkout(popup).submit.click(),
     ]);
+    expect(res.request().postDataJSON().bookingSource).toBe('DIRECT_WEB');
     expect(res.status()).toBe(201);
     const json = (await res.json()) as any;
     expect(json.data.bookedCylinderCount).toBe(2);
     expect(json.data.customerName).toBe('E2E Embed Driver');
-    await expect(host.locator('#hsr-msg')).toContainText(json.data.bookingId);
+    await expect(popup.locator('.hsr-booking-confirmation')).toContainText(json.data.bookingId);
   });
 
   test('F6-T1-03 [READY_NOW] Statutory legal compliance pages render complete disclosures', async ({
@@ -1011,14 +1021,18 @@ test.describe('Tier 1 — F6: Embed Widget (embed.js) & Legal Compliance Pages',
     await expect(switchLink).toHaveAttribute('href', '/refund/');
   });
 
-  test('F6-T1-05 [READY_NOW] Pre-checkout disclosure on /book/[station]/ links to terms, refund, grievance & shows ₹250 split', async ({
+  test('F6-T1-05 [READY_NOW] Pre-checkout disclosure on /book/[station]/ links to terms, refund, grievance & shows class-specific fees', async ({
     page,
   }) => {
     await page.goto(`/book/${E2E_STATIONS.ACTIVE}/`);
-    await expect(page.locator('#ms-book-form a[href="/terms/"]')).toBeVisible();
-    await expect(page.locator('#ms-book-form a[href="/refund/"]')).toBeVisible();
-    await expect(page.locator('#ms-book-form a[href="/legal/grievance/"]')).toBeVisible();
-    await expect(page.locator('#ms-book-form')).toContainText('₹250');
+    await expect(page.locator('.hsr-checkout a[href="/terms/"]')).toBeVisible();
+    await expect(page.locator('.hsr-checkout a[href="/refund/"]')).toBeVisible();
+    await expect(page.locator('.hsr-checkout a[href="/legal/grievance/"]')).toBeVisible();
+    await assertFourSteps(page);
+    await expect(checkout(page).fee).toHaveText('₹199');
+    await selectTruck(page);
+    await expect(checkout(page).price).toHaveText('₹6,000');
+    await expect(checkout(page).fee).toHaveText('₹499');
   });
 });
 
@@ -1226,11 +1240,12 @@ test.describe('Tier 2 — F2: Due Date Lookup & Reminder Boundaries', () => {
 });
 
 test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
-  test('F3-T2-01 [DEPENDS:M1+M3] Public 1-6 cylinder cap: UI max=6 & create-hold + reserve-slot DIRECT_WEB reject 7 cylinders', async ({
+  test('F3-T2-01 [DEPENDS:M1+M3] Public 1-6 cylinder cap: UI fleet referral above 6 & create-hold + reserve-slot DIRECT_WEB reject 7 cylinders', async ({
     page,
   }) => {
     await page.goto(`/book/${E2E_STATIONS.ACTIVE}/`);
-    await expect(page.locator('#ms-cyls')).toHaveAttribute('max', '6');
+    await assertFourSteps(page);
+    await assertFleet(page);
 
     const weekday = getNextWeekdayIst(1);
     const rReserve = await page.request.post(`${BASE_URL}/api/booking/reserve-slot/`, {
@@ -1242,6 +1257,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
         vehicleClass: 'TRUCK_BUS',
         bookedCylinderCount: 7,
         vehicleRegistration: 'HR99CP7001',
+        customerName: 'E2E Vehicle Owner',
         customerMobile: '9811223344',
         bookingSource: 'DIRECT_WEB',
         acceptedDisclosures: true,
@@ -1284,11 +1300,11 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
     page,
   }) => {
     await page.goto(`/book/${E2E_STATIONS.ACTIVE}/`);
-    await page.locator('#ms-class').selectOption('TRUCK');
-    await expect(page.locator('#ms-cyls')).toHaveValue('4');
-    await expect(page.locator('#fee-station')).toHaveText('₹6,000');
-    await expect(page.locator('#fee-hsr')).toHaveText('₹499');
-    await expect(page.locator('#ms-book-form')).toContainText('Same-Day Truck Bay Reservation');
+    await assertFourSteps(page);
+    await selectTruck(page);
+    await expect(checkout(page).price).toHaveText('₹6,000');
+    await expect(checkout(page).fee).toHaveText('₹499');
+    await expect(checkout(page).form.locator('.totals > div')).toHaveText(['Slot Pass: ₹499', 'Pay at Station: ₹6,000']);
   });
 
   test('F3-T2-03 [READY_NOW] Expired PESO & PAUSED stations block booking in UI & reserve-slot API (403)', async ({
@@ -1299,9 +1315,11 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
       [E2E_STATIONS.EXPIRED_PESO, 'PESO_LICENSE_EXPIRED'],
       [E2E_STATIONS.PAUSED, 'STATION_NOT_ACTIVE'],
     ] as const) {
-      await page.goto(`/book/${sid}/`);
-      await expect(page.locator('.blocked-box')).toBeVisible();
-      await expect(page.locator('#ms-book-form')).toHaveCount(0);
+      runtimeGuards.get(page)?.allowStatus(new RegExp('/book/' + sid + '/$'), [404]);
+      const blocked = await page.goto('/book/' + sid + '/');
+      expect(blocked?.status()).toBe(404);
+      await expect(page.locator('body')).toContainText('Station unavailable');
+      await expect(checkout(page).form).toHaveCount(0);
 
       const res = await page.request.post(`${BASE_URL}/api/booking/reserve-slot/`, {
         headers: { Origin: BASE_URL, 'Content-Type': 'application/json', 'cf-connecting-ip': '10.10.3.3' },
@@ -1312,6 +1330,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
           vehicleClass: 'CAR',
           bookedCylinderCount: 1,
           vehicleRegistration: 'HR99BK3003',
+          customerName: 'E2E Vehicle Owner',
           customerMobile: '9811223344',
           bookingSource: 'DIRECT_WEB',
           acceptedDisclosures: true,
@@ -1337,6 +1356,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
         vehicleClass: 'CAR',
         bookedCylinderCount: 1,
         vehicleRegistration: 'HR99WK3004',
+        customerName: 'E2E Vehicle Owner',
         customerMobile: '9811223344',
         bookingSource: 'DIRECT_WEB',
         acceptedDisclosures: true,
@@ -1353,6 +1373,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
         vehicleClass: 'CAR',
         bookedCylinderCount: 1,
         vehicleRegistration: 'HR99PS3004',
+        customerName: 'E2E Vehicle Owner',
         customerMobile: '9811223344',
         bookingSource: 'DIRECT_WEB',
         acceptedDisclosures: true,
@@ -1389,18 +1410,10 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
     // State 1: advance_paise === 0 -> CONFIRMED free
     await withCategoryAdvance(1, 0, async () => {
       await page.goto('/book/');
-      await page.waitForLoadState('networkidle');
-      await page.locator('.choose-station-modal-btn').click();
-      const zeroFeeCard = page.locator('.modal-station-card', { hasText: 'E2E Zero-Fee Community Station' });
-      await expect(zeroFeeCard).toBeVisible({ timeout: 10_000 });
-      await zeroFeeCard.click();
-      await Promise.all([
-        page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
-        page.locator('#booking-date-picker').fill(weekday, { force: true }),
-      ]);
-      await page.locator('.slot-cards-grid .slot-card').first().waitFor({ state: 'visible', timeout: 10_000 });
-      await page.locator('.slot-cards-grid .slot-card').first().click();
-      await expect(page.locator('.advance-highlight-banner')).toContainText('Free Online Slot Reservation');
+      await assertFourSteps(page);
+      await checkout(page).station.selectOption(E2E_STATIONS.ZERO_FEE);
+      await chooseTime(page, weekday);
+      await expect(checkout(page).fee).toHaveText('₹0');
 
       const res = await page.request.post(`${BASE_URL}/api/booking/create-hold/`, {
         headers: { Origin: BASE_URL, 'Content-Type': 'application/json', 'cf-connecting-ip': '10.10.3.5' },
@@ -1425,7 +1438,9 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
     // State 2: advance_paise === null -> disabled + 422
     await withCategoryAdvance(1, null, async () => {
       await page.goto('/book/');
-      await expect(page.locator('.submit-book-btn')).toBeDisabled();
+      await assertFourSteps(page);
+      await expect(checkout(page).time).toHaveValue('');
+      await expect(checkout(page).submit).toBeDisabled();
 
       const res = await page.request.post(`${BASE_URL}/api/booking/create-hold/`, {
         headers: { Origin: BASE_URL, 'Content-Type': 'application/json', 'cf-connecting-ip': '10.10.3.5' },
@@ -1460,6 +1475,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
         vehicleClass: 'TRUCK_BUS',
         bookedCylinderCount: 8,
         vehicleRegistration: 'HR99UN4001',
+        customerName: 'E2E Vehicle Owner',
         customerMobile: '9811223344',
         bookingSource: 'FLEET_DESK',
         acceptedDisclosures: true,
@@ -1482,19 +1498,18 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
     db.close();
 
     try {
-      const first = await page.request.post(`${BASE_URL}/api/booking/reserve-slot/`, {
-        headers: { Origin: BASE_URL, 'Content-Type': 'application/json', 'cf-connecting-ip': '10.10.3.7' },
-        data: {
-          stationId: E2E_STATIONS.ACTIVE,
-          slotDate: weekday,
-          slotCode: 'AM_0900_CAR',
-          vehicleClass: 'CAR',
-          bookedCylinderCount: 1,
-          vehicleRegistration: 'HR99QT1001',
-          customerMobile: '9811223344',
-          bookingSource: 'DIRECT_WEB',
-          acceptedDisclosures: true,
-        },
+      const endpoint = BASE_URL + '/api/booking/reserve-slot/';
+      const headers = { Origin: BASE_URL, 'Content-Type': 'application/json', 'cf-connecting-ip': '10.10.3.7' };
+      const booking = {
+        stationId: E2E_STATIONS.ACTIVE, slotDate: weekday, slotCode: 'AM_0900_CAR',
+        vehicleClass: 'CAR', bookedCylinderCount: 1, vehicleRegistration: 'HR99QT1001',
+        customerMobile: '9811223344', bookingSource: 'DIRECT_WEB', acceptedDisclosures: true,
+      };
+      const missingOwner = await page.request.post(endpoint, { headers, data: booking });
+      expect(missingOwner.status()).toBe(400);
+      expect((await missingOwner.json()).error.code).toBe('OWNER_REQUIRED');
+      const first = await page.request.post(endpoint, {
+        headers, data: { ...booking, customerName: 'Quota Owner' },
       });
       expect(first.status()).toBe(201);
       const firstData = ((await first.json()) as any).data;
@@ -1508,6 +1523,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
           vehicleClass: 'CAR',
           bookedCylinderCount: 1,
           vehicleRegistration: 'HR99QT1002',
+          customerName: 'E2E Vehicle Owner',
           customerMobile: '9811223344',
           bookingSource: 'DIRECT_WEB',
           acceptedDisclosures: true,
@@ -1537,6 +1553,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
           vehicleClass: 'CAR',
           bookedCylinderCount: 1,
           vehicleRegistration: 'HR99QT1003',
+          customerName: 'E2E Vehicle Owner',
           customerMobile: '9811223344',
           bookingSource: 'DIRECT_WEB',
           acceptedDisclosures: true,
@@ -1756,6 +1773,7 @@ test.describe('Tier 2 — F5: Staff, Partner & Admin Security/Scoping Boundaries
         vehicleClass: 'CAR',
         bookedCylinderCount: 1,
         vehicleRegistration: 'HR99CR5003',
+        customerName: 'E2E Vehicle Owner',
         customerMobile: '9811223344',
         bookingSource: 'FLEET_DESK',
         acceptedDisclosures: true,
@@ -1779,6 +1797,7 @@ test.describe('Tier 2 — F5: Staff, Partner & Admin Security/Scoping Boundaries
         vehicleClass: 'TRUCK_BUS',
         bookedCylinderCount: 4,
         vehicleRegistration: 'HR99WK5004',
+        customerName: 'E2E Vehicle Owner',
         customerMobile: '9811223344',
         bookingSource: 'FLEET_DESK',
         acceptedDisclosures: true,
@@ -1796,6 +1815,7 @@ test.describe('Tier 2 — F5: Staff, Partner & Admin Security/Scoping Boundaries
         vehicleClass: 'CAR',
         bookedCylinderCount: 1,
         vehicleRegistration: 'HR99EX5004',
+        customerName: 'E2E Vehicle Owner',
         customerMobile: '9811223344',
         bookingSource: 'FLEET_DESK',
         acceptedDisclosures: true,
@@ -1857,6 +1877,7 @@ test.describe('Tier 2 — F5: Staff, Partner & Admin Security/Scoping Boundaries
         vehicleClass: 'TRUCK_BUS',
         bookedCylinderCount: 7,
         vehicleRegistration: 'HR99WB7006',
+        customerName: 'E2E Vehicle Owner',
         customerMobile: '9811223344',
         bookingSource: 'DIRECT_WEB',
         acceptedDisclosures: true,
@@ -1873,6 +1894,7 @@ test.describe('Tier 2 — F5: Staff, Partner & Admin Security/Scoping Boundaries
         vehicleClass: 'TRUCK_BUS',
         bookedCylinderCount: 10,
         vehicleRegistration: 'HR99DK1006',
+        customerName: 'E2E Vehicle Owner',
         customerMobile: '9811223344',
         bookingSource: 'FLEET_DESK',
         acceptedDisclosures: true,
@@ -1890,6 +1912,7 @@ test.describe('Tier 2 — F5: Staff, Partner & Admin Security/Scoping Boundaries
         vehicleClass: 'TRUCK_BUS',
         bookedCylinderCount: 10,
         vehicleRegistration: 'HR99DK1007',
+        customerName: 'E2E Vehicle Owner',
         customerMobile: '9811223344',
         bookingSource: 'FLEET_DESK',
         acceptedDisclosures: true,
@@ -1958,10 +1981,15 @@ test.describe('Tier 2 — F6: Embed Widget & Legal Disclosure Boundaries', () =>
     </body></html>`
     );
 
-    const host = page.locator('#partner-widget-mount');
-    await expect(host.locator('#hsr-cyls')).toHaveAttribute('max', '6');
-    await expect(host.locator('#hsr-terms')).not.toBeChecked();
-    await expect(host.locator('#hsr-terms')).toHaveAttribute('required', '');
+    const popup = await openEmbedded(page, E2E_STATIONS.ACTIVE);
+    await assertFourSteps(popup);
+    await assertFleet(popup);
+    const { mobile, registration } = checkout(popup);
+    await mobile.fill('1234567890');
+    await registration.pressSequentially('HR');
+    for (const field of [mobile, registration]) {
+      expect(await field.evaluate((el: HTMLInputElement) => el.checkValidity())).toBe(false);
+    }
   });
 
   test('F6-T2-02 [READY_NOW] embed.js CORS allows whitelisted origin (204) and blocks untrusted origin on EMBED_WIDGET POST (403)', async ({
@@ -1991,6 +2019,7 @@ test.describe('Tier 2 — F6: Embed Widget & Legal Disclosure Boundaries', () =>
         vehicleClass: 'CAR',
         bookedCylinderCount: 1,
         vehicleRegistration: 'HR99EV6002',
+        customerName: 'E2E Vehicle Owner',
         customerMobile: '9811223344',
         bookingSource: 'EMBED_WIDGET',
         acceptedDisclosures: true,
@@ -2012,9 +2041,9 @@ test.describe('Tier 2 — F6: Embed Widget & Legal Disclosure Boundaries', () =>
     </body></html>`
     );
 
-    const host = page.locator('#partner-widget-mount');
-    await expect(host.locator('#hsr-meta')).toBeVisible();
-    await expect(host.locator('#hsr-slot')).toContainText(/No open slots/i, { timeout: 10_000 });
+    const popup = await openEmbedded(page, E2E_STATIONS.EXPIRED_PESO);
+    await expect(popup.locator('body')).toContainText('Station unavailable');
+    await expect(checkout(popup).form).toHaveCount(0);
     expect(errs.pageErrors).toEqual([]);
   });
 
@@ -2031,6 +2060,7 @@ test.describe('Tier 2 — F6: Embed Widget & Legal Disclosure Boundaries', () =>
         vehicleClass: 'CAR',
         bookedCylinderCount: 1,
         vehicleRegistration: 'HR99DS6004',
+        customerName: 'E2E Vehicle Owner',
         customerMobile: '9811223344',
         bookingSource: 'DIRECT_WEB',
         acceptedDisclosures: false,
@@ -2044,7 +2074,7 @@ test.describe('Tier 2 — F6: Embed Widget & Legal Disclosure Boundaries', () =>
     page,
   }) => {
     await page.goto(`/book/${E2E_STATIONS.ACTIVE}/`);
-    await expect(page.locator('#ms-consent')).not.toBeChecked();
+    await expect(page.locator('#booking-terms-checkbox')).not.toBeChecked();
     expect(await page.locator('main').innerText()).not.toContain('Advance Booking Fee');
 
     await page.goto('/book/');
@@ -2079,15 +2109,16 @@ test.describe('Tier 3 — Pairwise Combinations', () => {
 
     await page.goto('/book/?lang=hi');
     await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
-    await expect(page.locator('main')).toContainText('CNG Cylinder Hydro Test Slot Book Karein');
+    await expect(page.locator('main')).toContainText('टेस्टिंग स्लॉट बुक करें');
 
     await page.goto(`/book/${E2E_STATIONS.ZERO_FEE}/`);
-    await expect(page.locator('#fee-station')).toHaveText('स्टेशन पर सीधे कन्फर्म करें');
-    await expect(page.locator('#fee-hsr')).toHaveText('₹0');
+    await expect(checkout(page).form).toContainText('स्टेशन पर दें');
+    await expect(checkout(page).price).toHaveText('Confirm directly with station');
+    await expect(checkout(page).fee).toHaveText('₹0');
 
     await page.goto(`/book/${E2E_STATIONS.ZERO_FEE}/?lang=en`);
-    await expect(page.locator('#fee-station')).toHaveText('Confirm directly with station');
-    await expect(page.locator('#fee-hsr')).toHaveText('₹0');
+    await expect(checkout(page).price).toHaveText('Confirm directly with station');
+    await expect(checkout(page).fee).toHaveText('₹0');
   });
 
   test('T3-02 [DEPENDS:M2] Viewport (1440x900, 375x812) x Routes (/, /cng/, /stations/, /book/) overflow, drawer, modal & FAB', async ({
@@ -2109,15 +2140,15 @@ test.describe('Tier 3 — Pairwise Combinations', () => {
     }
   });
 
-  test('T3-03 [DEPENDS:M1+M3] Vehicle Class (CAR, TRUCK_BUS) x Source (DIRECT_WEB, EMBED_WIDGET) auto-4 & dynamic fee label', async ({
+  test('T3-03 [DEPENDS:M1+M3] Car and Truck from direct and partner links auto-4 & dynamic fee label', async ({
     page,
   }) => {
     await page.goto(`/book/${E2E_STATIONS.ACTIVE}/`);
-    await page.locator('#ms-class').selectOption('CAR');
-    await expect(page.locator('#ms-cyls')).toHaveValue('1');
-    await page.locator('#ms-class').selectOption('TRUCK');
-    await expect(page.locator('#ms-cyls')).toHaveValue('4');
-    await expect(page.locator('#fee-station')).toHaveText('₹6,000');
+    await assertFourSteps(page);
+    await expect(checkout(page).count).toHaveValue('1');
+    await selectTruck(page);
+    await expect(checkout(page).price).toHaveText('₹6,000');
+    await expect(checkout(page).fee).toHaveText('₹499');
 
     await mountEmbedHostPage(
       page,
@@ -2126,9 +2157,11 @@ test.describe('Tier 3 — Pairwise Combinations', () => {
       <script src="${BASE_URL}/embed.js" data-hsr-station="${E2E_STATIONS.ACTIVE}" data-hsr-origin="${BASE_URL}" data-hsr-target="partner-widget-mount"></script>
     </body></html>`
     );
-    const host = page.locator('#partner-widget-mount');
-    await host.locator('#hsr-class').selectOption('TRUCK_BUS');
-    await expect(host.locator('#hsr-cyls')).toHaveValue('4');
+    const popup = await openEmbedded(page, E2E_STATIONS.ACTIVE);
+    await assertFourSteps(popup);
+    await selectTruck(popup);
+    await expect(checkout(popup).price).toHaveText('₹6,000');
+    await expect(checkout(popup).fee).toHaveText('₹499');
   });
 
   test('T3-04 [DEPENDS:M1] Lookup Mode (regNumber, mobile, manualDate) x Source (register, Priority-3) zero PII', async ({
@@ -2294,41 +2327,28 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     await page.keyboard.press('Escape');
 
     await page.goto('/book/');
-    await page.waitForLoadState('networkidle');
-    await expect(page.locator('.inline-booking-box')).toBeVisible();
-
-    await page.locator('.choose-station-modal-btn').click();
-    const partnerCard = page.locator('.modal-station-card', { hasText: 'E2E Active PESO Partner Plant' });
-    await expect(partnerCard).toBeVisible({ timeout: 10_000 });
-    await partnerCard.click();
-
-    await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
-      page.locator('#booking-date-picker').fill(weekday, { force: true }),
-    ]);
-    await page.locator('.slot-cards-grid .slot-card').first().waitFor({ state: 'visible', timeout: 10_000 });
-    await page.locator('.slot-cards-grid .slot-card').first().click();
-
-    await page.locator('#reg-input').fill('HR99TF4001');
-    await page.locator('#name-input').fill('T4 Express Motorist');
-    await page.locator('#phone-input').fill('9811401401');
-    await page.locator('#booking-terms-checkbox').check();
+    await assertFourSteps(page);
+    await checkout(page).station.selectOption(E2E_STATIONS.ACTIVE);
+    await expect(checkout(page).fee).toHaveText('₹199');
+    await expect(checkout(page).price).toHaveText('₹1,800');
+    await chooseTime(page, weekday);
+    await fillOwner(page, 'HR99TF4001', 'T4 Express Motorist', '9811401401');
 
     const [reserveRes] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.request().method() === 'POST'),
-      page.locator('.submit-book-btn').click(),
+      page.locator('.hsr-checkout button.confirm').click(),
     ]);
     expect(reserveRes.status()).toBe(201);
     const reserveJson = ((await reserveRes.json()) as any).data;
     expect(reserveJson.platformFeeInr).toBeGreaterThan(0);
 
-    await page.locator('#utr-input').fill(`4901401${String(Date.now()).slice(-5)}`);
+    await page.locator('input[placeholder="432198765432"]').fill(`4901401${String(Date.now()).slice(-5)}`);
     const [utrRes] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/booking/submit-evidence/') && r.request().method() === 'POST'),
-      page.locator('.utr-submission-pane button[type="submit"]').click(),
+      page.getByRole('button', { name: /Submit UPI UTR Reference/ }).click(),
     ]);
     expect(utrRes.status()).toBe(200);
-    await expect(page.locator('.verified-confirmation-pane')).toContainText('PENDING VERIFICATION');
+    await expect(page.locator('.hsr-booking-confirmation')).toContainText('Payment Evidence Submitted — Verification Pending');
 
     await page.goto(`/booking-status/${reserveJson.statusToken}/`);
     await expect(page.locator('main')).toContainText('HR99TF4001');
@@ -2352,7 +2372,7 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
 
     if ((page.viewportSize()?.width ?? 1280) >= 1024) {
-      const detailDrawer = page.locator('#hsr-station-detail-drawer');
+      const detailDrawer = page.locator('.station-split.has-pane .station-pane');
       await expect(detailDrawer).toBeVisible();
       await detailDrawer.locator(`a[href="/stations/${E2E_STATIONS.ACTIVE}/"]`).first().click();
     } else {
@@ -2362,32 +2382,27 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     await page.locator(`a[href="/book/${E2E_STATIONS.ACTIVE}/"]`).click();
     await page.waitForURL(new RegExp(`/book/${E2E_STATIONS.ACTIVE}/`));
 
-    await page.locator('#ms-class').selectOption('TRUCK');
-    await expect(page.locator('#ms-cyls')).toHaveValue('4');
-    await page.locator('#ms-cyls').fill('6');
-    await expect(page.locator('#fee-station')).toHaveText('₹9,000');
-    await expect(page.locator('#fee-hsr')).toHaveText('₹499');
-
-    await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
-      page.locator('#ms-date').fill(weekday),
-    ]);
-    await page.locator('#ms-slot option[value="AM_1100_TRUCK"]').waitFor({ state: 'attached', timeout: 10_000 });
-    await page.locator('#ms-slot').selectOption('AM_1100_TRUCK');
-    await page.locator('#ms-reg').fill('HR99TK4002');
-    await page.locator('#ms-name').fill('T4 Heavy Fleet');
-    await page.locator('#ms-mobile').fill('9811402402');
-    await page.locator('#ms-consent').check();
+    await assertFourSteps(page);
+    await selectTruck(page);
+    await expect(checkout(page).price).toHaveText('₹6,000');
+    await expect(checkout(page).fee).toHaveText('₹499');
+    await checkout(page).count.selectOption('6');
+    await expect(checkout(page).price).toHaveText('₹9,000');
+    await expect(checkout(page).fee).toHaveText('₹499');
+    await chooseTime(page, weekday, true);
+    await fillOwner(page, 'HR99TK4002', 'T4 Heavy Fleet', '9811402402');
 
     const [res] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.request().method() === 'POST'),
-      page.locator('#ms-book-form button[type="submit"]').click(),
+      page.locator('.hsr-checkout button[type="submit"]').click(),
     ]);
     expect(res.status()).toBe(201);
     const data = ((await res.json()) as any).data;
     expect(data.stationPayableInr).toBe(9000);
     expect(data.platformFeeInr).toBe(499);
     expect(data.upiQrDataUrl).toMatch(/^data:image\/png;base64,/);
+    expect(data.truckNoshowStationShareInr).toBe(250);
+    await expect(page.locator('.hsr-booking-confirmation')).toContainText('station split: ₹250');
 
     const cancelRes = await page.request.delete(`${BASE_URL}/api/booking/reserve-slot/`, {
       headers: { Origin: BASE_URL, 'Content-Type': 'application/json' },
@@ -2435,7 +2450,7 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     expect(intersects).toBe(false);
   });
 
-  test('T4-04 [DEPENDS:M3] Partner Website Shadow-DOM Embed Widget Full Reservation Journey', async ({
+  test('T4-04 [DEPENDS:M3] Partner website booking link through confirmation', async ({
     page,
   }) => {
     const weekday = getNextWeekdayIst(1);
@@ -2448,27 +2463,23 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     </body></html>`
     );
 
-    const host = page.locator('#partner-slot');
-    await expect(host.locator('#hsr-meta')).toContainText('A/G/NC/HN/E2E/01', { timeout: 10_000 });
-    await host.locator('#hsr-date').fill(weekday);
-    await host.locator('#hsr-class').selectOption('TRUCK_BUS');
-    await expect(host.locator('#hsr-cyls')).toHaveValue('4');
-    await host.locator('#hsr-slot option[value="AM_1100_TRUCK"]').waitFor({ state: 'attached', timeout: 10_000 });
-    await host.locator('#hsr-slot').selectOption('AM_1100_TRUCK');
-    await host.locator('#hsr-reg').fill('HR99EM4004');
-    await host.locator('#hsr-name').fill('T4 Embed Transporter');
-    await host.locator('#hsr-mobile').fill('9811404404');
-    await host.locator('#hsr-terms').check();
-
+    const popup = await openEmbedded(page, E2E_STATIONS.ACTIVE);
+    await assertFourSteps(popup);
+    await checkout(popup).seller.locator('summary').click();
+    await expect(checkout(popup).seller).toContainText('A/G/NC/HN/E2E/01');
+    await selectTruck(popup);
+    await chooseTime(popup, weekday, true);
+    await fillOwner(popup, 'HR99EM4004', 'T4 Embed Transporter', '9811404404');
     const [res] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.request().method() === 'POST'),
-      host.locator('button[type="submit"]').click(),
+      popup.waitForResponse(r => r.url().includes('/api/booking/reserve-slot/') && r.request().method() === 'POST'),
+      checkout(popup).submit.click(),
     ]);
+    expect(res.request().postDataJSON().bookingSource).toBe('DIRECT_WEB');
     expect(res.status()).toBe(201);
     const json = ((await res.json()) as any).data;
     expect(json.stationPayableInr).toBe(6000);
     expect(json.platformFeeInr).toBe(499);
-    await expect(host.locator('#hsr-msg')).toContainText(json.bookingId);
+    await expect(popup.locator('.hsr-booking-confirmation')).toContainText(json.bookingId);
   });
 
   test('T4-05 [DEPENDS:M1+M5] Fleet Concierge Phone-First Booking + Driver & Station Owner wa.me Dispatch (6-cyl Truck)', async ({
@@ -2525,8 +2536,11 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
 
     // Public checkout sees closed Wednesday
     await page.goto(`/book/${E2E_STATIONS.ACTIVE}/`);
-    await page.locator('#ms-date').fill(wednesday);
-    await expect(page.locator('#ms-slot')).toContainText(/Closed|No open slots/i, { timeout: 10_000 });
+    await assertFourSteps(page);
+    await checkout(page).date.fill(wednesday);
+    await checkout(page).time.selectOption('09:00 AM');
+    await expect(checkout(page).form.getByRole('status')).toContainText('No slot available');
+    await expect(checkout(page).submit).toBeDisabled();
 
     // FLEET_DESK also blocked on Wednesday (409 DATE_CLOSED)
     const wedBook = await page.request.post(`${BASE_URL}/api/booking/reserve-slot/`, {
@@ -2538,6 +2552,7 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
         vehicleClass: 'CAR',
         bookedCylinderCount: 1,
         vehicleRegistration: 'HR99WD4006',
+        customerName: 'E2E Vehicle Owner',
         customerMobile: '9811223344',
         bookingSource: 'FLEET_DESK',
         acceptedDisclosures: true,
@@ -2556,6 +2571,7 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
         vehicleClass: 'CAR',
         bookedCylinderCount: 1,
         vehicleRegistration: 'HR99TH4006',
+        customerName: 'E2E Vehicle Owner',
         customerMobile: '9811223344',
         bookingSource: 'FLEET_DESK',
         acceptedDisclosures: true,

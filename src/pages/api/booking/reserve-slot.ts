@@ -1,3 +1,4 @@
+import { checkoutPrice, formatDeduplicatedAddress } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import QRCode from 'qrcode';
 import { z } from 'zod';
@@ -47,8 +48,8 @@ const postSchema = z.object({
     }),
   fleetPartyId: z.string().trim().max(80).optional().nullable(),
   ownerLegalName: z.string().trim().max(120).optional().nullable(),
-  driverName: z.string().trim().max(120).optional().nullable(),
-  driverMobile: z.string().trim().max(20).optional().nullable(),
+  driverName: z.string().trim().min(2).max(120).optional().nullable(),
+  driverMobile: z.string().trim().max(20).refine(isValidIndianMobile).optional().nullable(),
   companyName: z.string().trim().max(160).optional().nullable(),
   gstin: z.string().trim().max(20).optional().nullable(),
   emptyTankConfirmed: z.boolean().optional().default(true),
@@ -272,7 +273,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       gstin: station.gstin,
       msmeUdyamNo: station.msme_udyam_no,
       district: station.district,
-      addressLine: station.address_line,
+      addressLine: formatDeduplicatedAddress(station.display_address || station.address_line, station.district, station.state, station.pincode),
       supportsCars: Boolean(station.supports_cars),
       supportsHeavyTrucksBuses: Boolean(station.supports_heavy_trucks_buses),
       maxCylinderLengthMm: station.max_cylinder_length_mm,
@@ -345,6 +346,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
         : 'CAR');
   const dbVehicleClass: 'CAR' | 'TRUCK_BUS' = effectivePricingClass === 'CAR' ? 'CAR' : 'TRUCK_BUS';
 
+  if (input.vehicleClass !== 'TRUCK_BUS' && input.vehicleClass !== effectivePricingClass ||
+      input.vehicleClass === 'TRUCK_BUS' && effectivePricingClass === 'CAR') {
+    return errorResponse('Vehicle and pricing class must match.', 400, 'INVALID_VEHICLE_CLASS');
+  }
   if (input.bookingSource !== 'FLEET_DESK' && input.bookedCylinderCount > 6) {
     return errorResponse(
       'Public online booking is limited to 1–6 cylinders. For fleets or >6 cylinders, contact our concierge desk.',
@@ -528,7 +533,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     ? normalizeReportingSlotTime(input.reportingSlotTime)
     : deriveDefaultReportingSlotTime(input.slotCode, quota.slot_start_time);
 
-  if (!resolvedReportingSlotTime) {
+  if (!resolvedReportingSlotTime || (input.reportingSlotTime &&
+      !getAllowedReportingHoursForQuota(quota.slot_start_time, quota.slot_end_time, input.slotCode).includes(resolvedReportingSlotTime))) {
     return errWithCors(
       'Please select a valid 1-hour reporting slot between 09:00 AM and 03:00 PM.',
       400,
@@ -543,23 +549,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const projectedPricing = projectPublicStationPricing(station);
   const stationPricingSummary = projectedPricing.pricingSummary;
 
-  const confirmedClassUnitRate =
-    projectedPricing.priceVisibility === 'CONFIRMED'
-      ? effectivePricingClass === 'BUS'
-        ? (projectedPricing.busTariffPerCylInr ?? projectedPricing.truckTariffPerCylInr ?? projectedPricing.carTariffInr)
-        : effectivePricingClass === 'TRUCK'
-          ? (projectedPricing.truckTariffPerCylInr ?? projectedPricing.carTariffInr)
-          : projectedPricing.carTariffInr
-      : null;
-
-  const stationPayableInr =
-    confirmedClassUnitRate != null
-      ? effectivePricingClass === 'CAR'
-        ? confirmedClassUnitRate
-        : confirmedClassUnitRate * input.bookedCylinderCount
-      : 0;
-  const publicStationPayableInr =
-    confirmedClassUnitRate != null ? stationPayableInr : null;
+  const quote = checkoutPrice(projectedPricing.priceVisibility === 'CONFIRMED'
+    ? stationPricingSummary.classes[effectivePricingClass] : null, input.bookedCylinderCount);
+  const stationPayableInr = quote.total ?? 0;
+  const publicStationPayableInr = quote.total;
   const stationPayableDisplay =
     publicStationPayableInr != null
       ? `₹${publicStationPayableInr.toLocaleString('en-IN')}`
@@ -589,7 +582,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return errWithCors('Please enter a valid 10-digit Indian mobile number.', 400, 'INVALID_PHONE');
     }
   }
-  const cleanCustomerName = input.customerName?.trim() || null;
+  const cleanCustomerName = input.ownerLegalName?.trim() || input.customerName?.trim() || null;
+  if (!cleanCustomerName || cleanCustomerName.length < 2) {
+    return errWithCors('Enter the vehicle owner name as on RC.', 400, 'OWNER_REQUIRED');
+  }
+  const driverMobile = input.driverMobile ? normalizePhoneIndian(input.driverMobile) : null;
   const emptyTankConfirmedAt = input.emptyTankConfirmed !== false ? nowIso() : null;
   const capacityMode =
     station.booking_capacity_mode === 'LIVE_INVENTORY' || station.booking_capacity_mode === 'MANUAL_APPROVAL'
@@ -615,6 +612,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       pricingClass: effectivePricingClass,
       bookedCylinderCount: input.bookedCylinderCount,
       customerMobile: mobileNormalized,
+      owner: cleanCustomerName, driverName: input.driverName, driverMobile,
     })
   );
   const requestIdentity = JSON.stringify({
@@ -702,13 +700,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
       db
         .prepare(
           `INSERT INTO station_bookings (
-            id, station_id, slot_date, slot_code, reporting_slot_time, vehicle_registration, vehicle_class,
+            id, station_id, slot_date, slot_code, reporting_slot_time, vehicle_registration, vehicle_class, pricing_class, driver_name, driver_mobile,
             booked_cylinder_count, customer_name, customer_mobile,
             station_payable_inr, platform_fee_inr, booking_source, status, cancel_token_hash, status_token_hash,
             fleet_party_id, empty_tank_confirmed_at, platform_fee_label_snapshot, fee_refund_policy_snapshot,
             partner_status, capacity_mode_snapshot, partner_commitment_state, payment_state,
             hold_expires_at, uses_hsr_allocation, idempotency_key_hash, request_fingerprint
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           bookingId,
@@ -718,6 +716,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
           resolvedReportingSlotTime,
           regValidation.normalized,
           dbVehicleClass,
+          effectivePricingClass,
+          input.driverName ?? null,
+          driverMobile,
           input.bookedCylinderCount,
           cleanCustomerName,
           mobileNormalized,

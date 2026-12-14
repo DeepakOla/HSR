@@ -1,3 +1,4 @@
+import { assertFleet, assertFourSteps, checkout } from './helpers/checkout';
 import { expect, test } from '@playwright/test';
 import { attachStrictRuntimeGuard } from './helpers/runtime-guard';
 
@@ -75,7 +76,7 @@ test.describe('Customer Booking & Demo Preview Journeys (E2E)', () => {
     guard.assertClean();
   });
 
-  test('homepage renders Due-Date Checker and book page renders dedicated booking container with single and fleet tabs', async ({ page }) => {
+  test('homepage renders Due-Date Checker and book page renders four-step checkout with optional driver and fleet contact', async ({ page }) => {
     const guard = attachStrictRuntimeGuard(page);
     await page.goto('/');
     await page.waitForLoadState('networkidle');
@@ -90,24 +91,16 @@ test.describe('Customer Booking & Demo Preview Journeys (E2E)', () => {
 
     // Navigate to dedicated booking page
     await page.goto('/book/');
-    await page.waitForLoadState('networkidle');
-
-    const bookingBox = page.locator('.inline-booking-box');
-    await expect(bookingBox).toBeVisible();
-
-    // Check single and fleet tabs
-    const singleTab = page.locator('button[role="tab"]:has-text("One Vehicle")');
-    const fleetTab = page.locator('button[role="tab"]:has-text("Multiple Vehicles / Fleets")');
-    await expect(singleTab).toBeVisible();
-    await expect(fleetTab).toBeVisible();
-
-    // Switch to fleet tab
-    await fleetTab.click();
-    await expect(page.locator('.fleet-booking-pane')).toBeVisible();
-
-    // Switch back to single vehicle
-    await singleTab.click();
-    await expect(page.locator('.booking-pane')).toBeVisible();
+    await assertFourSteps(page);
+    const { form } = checkout(page);
+    const driver = form.getByRole('checkbox', { name: /Someone else bringing/ });
+    await expect(driver).not.toBeChecked();
+    await driver.check();
+    await expect(form.getByLabel('Driver Name')).toBeVisible();
+    await expect(form.getByLabel('Driver Mobile')).toBeVisible();
+    await driver.uncheck();
+    await expect(form.getByLabel('Driver Mobile')).toHaveCount(0);
+    await assertFleet(page);
     guard.assertClean();
   });
 });

@@ -1,3 +1,4 @@
+import { assertFourSteps, checkout, chooseTime } from './helpers/checkout';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import * as fs from 'node:fs/promises';
@@ -18,7 +19,7 @@ test.describe('Phase B1 Marketplace, Rural UX, 1-Hr Slots, CRM & Codex Fixes', (
     seedMarketplaceFixtures();
   });
 
-  test('desktop hero CTA, 3 rural controls, confidence badges, ref-tagged WA link, and drawer 3-row GST table', async ({
+  test('desktop hero CTA, 3 rural controls, confidence badges, ref-tagged WA link, and split panel vehicle prices', async ({
     page,
   }) => {
     const guard = attachStrictRuntimeGuard(page);
@@ -62,13 +63,15 @@ test.describe('Phase B1 Marketplace, Rural UX, 1-Hr Slots, CRM & Codex Fixes', (
       expect(decodedWa.toLowerCase()).not.toContain('confirm my booking');
     }
 
-    // Open desktop slide-over drawer -> verify 3-row Car/Truck/Bus table + updated driver report label
-    await firstCard.locator('.hsr-station-trigger').click();
-    const drawer = page.locator('#hsr-station-detail-drawer');
+    const trigger = firstCard.locator('.hsr-station-trigger');
+    await trigger.click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    const drawer = page.locator('.station-split.has-pane .station-pane');
     await expect(drawer).toBeVisible();
-    await expect(drawer.locator('.hsr-drawer-price-table')).toContainText('Car / Auto');
-    await expect(drawer.locator('.hsr-drawer-price-table')).toContainText('Truck');
-    await expect(drawer.locator('.hsr-drawer-price-table')).toContainText('Bus');
+    await expect(drawer.locator('.station-facts dt')).toHaveText([
+      'Area', 'PESO Licence', 'Car', 'Truck', 'Bus', 'Hours',
+    ]);
+    await expect(drawer.locator('.station-facts dd')).toHaveText(Array(6).fill(/\S/));
 
     await drawer.locator('button', { hasText: 'Report / Update Price' }).click();
     await expect(drawer.locator('.hsr-price-report-label')).toContainText('Final amount paid per cylinder (with GST) in ₹');
@@ -104,7 +107,7 @@ test.describe('Phase B1 Marketplace, Rural UX, 1-Hr Slots, CRM & Codex Fixes', (
     guard.assertClean();
   });
 
-  test('/book/ removes redundant Step 2 prompt and station checkout requires 1-hr reporting slot with arrival note', async ({
+  test('/book/ removes redundant Step 2 prompt and station checkout requires a single hourly start time', async ({
     page,
   }) => {
     const guard = attachStrictRuntimeGuard(page);
@@ -116,11 +119,14 @@ test.describe('Phase B1 Marketplace, Rural UX, 1-Hr Slots, CRM & Codex Fixes', (
 
     await page.goto(`/book/${E2E_STATIONS.ZERO_FEE}/`, { waitUntil: 'networkidle' });
     const weekday = getNextWeekdayIst(2);
-    await page.locator('#ms-date').fill(weekday);
-    await page.locator('#ms-date').dispatchEvent('change');
-    const reportingSel = page.locator('#ms-reporting-hour');
-    await expect(reportingSel).toBeVisible();
-    await expect(page.locator('#ms-arrival-note')).toContainText('45-min grace; late arrivals join the daylight queue before 3:30 PM');
+    await assertFourSteps(page);
+    const { time } = checkout(page);
+    await expect(time).toHaveAttribute('required', '');
+    await expect(time.locator('option')).toHaveText([
+      'Select', '9:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '1:00 PM', '2:00 PM', '3:00 PM',
+    ]);
+    await chooseTime(page, weekday);
+    await expect(time).toHaveValue('09:00 AM');
     guard.assertClean();
   });
 

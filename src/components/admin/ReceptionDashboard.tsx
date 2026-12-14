@@ -54,7 +54,8 @@ const vehicleTypes = [
   'Passenger Car / Taxi / Van',
   'Auto / 3-Wheeler',
   'Mini-Truck / Tempo / LCV',
-  'Heavy Truck / Bus',
+  'Heavy Truck',
+  'Bus',
   'Other',
 ];
 
@@ -291,7 +292,7 @@ export default function ReceptionDashboard() {
 
   useEffect(() => {
     if (isMultiStationMode) {
-      const cls: 'CAR' | 'TRUCK_BUS' = (isHeavyVehicleType(vehicleType) || cylinderCount >= 4) ? 'TRUCK_BUS' : 'CAR';
+      const cls: 'CAR' | 'TRUCK_BUS' = isHeavyVehicleType(vehicleType) ? 'TRUCK_BUS' : 'CAR';
       void loadStationQuotas(selectedStationId, date, cls, cylinderCount);
     }
   }, [isMultiStationMode, selectedStationId, date, vehicleType, cylinderCount, loadStationQuotas]);
@@ -376,7 +377,7 @@ export default function ReceptionDashboard() {
     setRegistration(item.registration);
     setName(item.ownerName || '');
     setMobile((item.mobile || '').replace(/\D/g, '').slice(-10));
-    setVehicleType(item.vehicleClass === 'TRUCK_BUS' ? 'Heavy Truck / Bus' : 'Passenger Car / Taxi / Van');
+    setVehicleType(item.vehicleClass === 'TRUCK_BUS' ? 'Heavy Truck' : 'Passenger Car / Taxi / Van');
     setCylinderCount(item.cylinderCount || 1);
     setSource('FLEET_DESK');
   };
@@ -408,7 +409,7 @@ export default function ReceptionDashboard() {
             stationId: selectedStationId,
             slotDate: date,
             slotCode: selectedStationSlotCode,
-            vehicleClass: isHeavyVehicleType(vehicleType) || cylinderCount >= 4 ? 'TRUCK_BUS' : 'CAR',
+            vehicleClass: vehicleType === 'Bus' ? 'BUS' : isHeavyVehicleType(vehicleType) ? 'TRUCK' : 'CAR',
             bookedCylinderCount: cylinderCount,
             cylinderLengthMm: cylinderLengthMm.trim() ? Number(cylinderLengthMm.trim()) : null,
             vehicleRegistration: regCheck.normalized,
@@ -523,9 +524,9 @@ export default function ReceptionDashboard() {
     <div className="admin-app" lang={locale}>
       <div className="admin-heading">
         <div><p className="admin-eyebrow">{t.eyebrow}</p><h1>{t.title}</h1><p className="admin-subtitle">{t.sub}</p></div>
-        <div className="admin-actions">
+        <div className="admin-actions reception-toolbar">
           {stations.length > 0 && (
-            <label className="admin-inline">
+            <label className="admin-inline reception-station">
               <span className="admin-note">Station</span>
               <select
                 id="concierge-station-select"

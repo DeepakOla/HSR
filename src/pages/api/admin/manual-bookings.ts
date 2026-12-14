@@ -1,3 +1,5 @@
+import { checkoutPrice } from '../../../lib/stations-shared';
+import { projectPublicStationPricing } from '../../../lib/station-pricing';
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { requireRole } from '../../../lib/auth';
@@ -35,7 +37,7 @@ const stationIntakeSchema = z.object({
   slotDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   slotCode: z.string().trim().min(2).max(64),
   vehicleRegistration: z.string().trim().min(4).max(20),
-  vehicleClass: z.enum(['CAR', 'TRUCK_BUS']),
+  vehicleClass: z.enum(['CAR', 'TRUCK', 'BUS', 'TRUCK_BUS']),
   bookedCylinderCount: z.coerce.number().int().min(1).max(12),
   cylinderLengthMm: z.coerce.number().int().positive().max(10000).optional().nullable(),
   customerName: z.string().trim().min(2).max(120),
@@ -107,10 +109,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
         'PESO_LICENSE_EXPIRED'
       );
     }
+    const pricingClass = input.vehicleClass === 'TRUCK_BUS' ? 'TRUCK' : input.vehicleClass;
+    const capacityClass = pricingClass === 'CAR' ? 'CAR' : 'TRUCK_BUS';
     if (input.vehicleClass === 'CAR' && !station.supports_cars) {
       return errorResponse('This station does not accept passenger cars.', 400, 'VEHICLE_CLASS_UNSUPPORTED');
     }
-    if (input.vehicleClass === 'TRUCK_BUS' && !station.supports_heavy_trucks_buses) {
+    if (capacityClass === 'TRUCK_BUS' && !station.supports_heavy_trucks_buses) {
       return errorResponse('This station does not support heavy commercial trucks/buses.', 400, 'VEHICLE_CLASS_UNSUPPORTED');
     }
     if (
@@ -139,7 +143,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       if (!quota) {
         return errorResponse('No testing slot quota is open for this day or slot.', 409, 'SLOT_UNAVAILABLE');
       }
-      if (quota.vehicle_class !== 'ANY' && quota.vehicle_class !== input.vehicleClass) {
+      if (quota.vehicle_class !== 'ANY' && quota.vehicle_class !== capacityClass) {
         return errorResponse(`Slot ${input.slotCode} is reserved for ${quota.vehicle_class} vehicles only.`, 409, 'SLOT_CLASS_MISMATCH');
       }
 
@@ -184,11 +188,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    const stationPayableInr =
-      input.vehicleClass === 'CAR'
-        ? Number(station.car_station_tariff_inr)
-        : Number(station.truck_station_tariff_per_cyl_inr ?? station.car_station_tariff_inr) *
-          input.bookedCylinderCount;
+    const pricing = projectPublicStationPricing(station);
+    const stationPayableInr = checkoutPrice(pricing.priceVisibility === 'CONFIRMED'
+      ? pricing.pricingSummary.classes[pricingClass] : null, input.bookedCylinderCount).total ?? 0;
 
     const platformFeeInr =
       hsrAllocation && station.fee_model === 'CUSTOMER_PLATFORM_FEE'
@@ -265,7 +267,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
     const platformFeeLabelSnapshot =
-      input.vehicleClass === 'TRUCK_BUS'
+      capacityClass === 'TRUCK_BUS'
         ? (platform?.truck_fee_label_en || 'Same-Day Truck Bay Reservation & VAHAN Coordination Fee')
         : (platform?.car_fee_label_en || 'Express Slot Pass');
 
@@ -274,13 +276,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
         db
           .prepare(
             `INSERT INTO station_bookings (
-              id, station_id, slot_date, slot_code, vehicle_registration, vehicle_class,
+              id, station_id, slot_date, slot_code, vehicle_registration, vehicle_class, pricing_class,
               booked_cylinder_count, customer_name, customer_mobile,
               station_payable_inr, platform_fee_inr, booking_source, intake_channel,
               partner_status, status, cancel_token_hash, status_token_hash, empty_tank_confirmed_at, platform_fee_label_snapshot,
               capacity_mode_snapshot, partner_commitment_state, payment_state, hold_expires_at, uses_hsr_allocation,
               idempotency_key_hash, request_fingerprint
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FLEET_DESK', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FLEET_DESK', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .bind(
             bookingId,
@@ -288,7 +290,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
             input.slotDate,
             input.slotCode,
             regResult.normalized,
-            input.vehicleClass,
+            capacityClass,
+            pricingClass,
             input.bookedCylinderCount,
             input.customerName.trim(),
             mobileNormalized,
@@ -320,7 +323,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           .bind(
             bookingId,
             input.stationId,
-            input.vehicleClass === 'TRUCK_BUS' ? 'FLEET_COORDINATION_FEE' : 'PLATFORM_CONVENIENCE_FEE',
+            capacityClass === 'TRUCK_BUS' ? 'FLEET_COORDINATION_FEE' : 'PLATFORM_CONVENIENCE_FEE',
             platformFeeInr,
             taxableValuePaise,
             cgstPaise,

@@ -159,7 +159,7 @@
 /* Single Integrated Inline KPI Ribbon / Metrics */
 .admin-metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   gap: 1rem;
   align-items: start;
   margin-bottom: 0.5rem;
@@ -292,7 +292,7 @@
 
 .admin-form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 1rem;
   align-items: start;
 }
@@ -583,7 +583,7 @@ html.dark .owner-anchor-link:hover {
 
 .owner-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 1.15rem;
   align-items: end;
 }
@@ -1046,5 +1046,51 @@ html.dark .owner-preview-body { color: #cbd5e1; }
     transition-property: border-color, box-shadow, background-color;
     max-width: 100%;
     min-width: 0 !important;
+  }
+}
+
+@media (max-width: 640px) {
+  :is(.admin-main-grid,.admin-card,.hsr-intake-grid) > * { min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere; }
+  .admin-card :is(input,select,textarea,button) { box-sizing:border-box; max-inline-size:100%; min-inline-size:0; }
+  .admin-card button { white-space:normal; }
+  .admin-main-grid {grid-template-columns:minmax(0,1fr); align-items:start}
+}
+
+@media (max-width: 640px) {
+  .admin-heading:has(.reception-toolbar) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .admin-actions.reception-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    width: 100%;
+    align-items: stretch;
+  }
+
+  .reception-toolbar .reception-station { grid-column: 1 / -1; }
+
+  .reception-toolbar .admin-inline {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .reception-toolbar > *,
+  .reception-toolbar .admin-inline .admin-control {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 400px) {
+  .reception-toolbar .admin-inline,
+  .reception-toolbar > :last-child {
+    grid-column: 1 / -1;
   }
 }

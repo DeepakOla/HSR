@@ -401,28 +401,22 @@ describe('Prompt 2B-1: Workspaces, Stacked CRM, Pricing Privacy & Booking Flow',
   });
 
   describe('Step 5 — Marketplace Booking Step Order, Car/Truck/Bus Separation & sb_... Isolation', () => {
-    it('enforces sb_...-only path in InlineBooking, station before personal details, 1-hr reporting slot, and Truck=4 default', async () => {
+    it('enforces sb_...-only path in InlineBooking, contact before date and station, 1-hr reporting slot, and Truck=4 default', async () => {
       const inlineSrc = await fs.readFile(path.resolve(process.cwd(), 'src/components/booking/InlineBooking.tsx'), 'utf8');
 
       // Never fall back to legacy create-hold / 20-minute bookings on /book/
       expect(inlineSrc).not.toContain('/api/booking/create-hold/');
       expect(inlineSrc).not.toContain('/api/public/availability/');
 
-      // Distinct Car, Truck, Bus categories + Truck default 4 cylinders + >6 fleet escalation
-      expect(inlineSrc).toContain("id: 'HEAVY_TRUCK'");
-      expect(inlineSrc).toContain("id: 'CNG_BUS'");
-      expect(inlineSrc).toContain('defaultCylinders: 4');
+      expect(inlineSrc).toContain("kind === 'TRUCK' ? 4 : 1");
       expect(inlineSrc).toContain('reportingSlotTime');
-      expect(inlineSrc).toContain('Find Testing Centre');
-      expect(inlineSrc).toContain('Ask HSR Desk');
-      expect(inlineSrc).toContain('Confirm directly with station');
-
-      // Step ordering in rendered JSX flow: Station Selection BEFORE Vehicle Registration & Contact
-      const formStartIdx = inlineSrc.indexOf('className="booking-form-flow"');
-      const step1Idx = inlineSrc.indexOf('Vehicle Category & Cylinder Count', formStartIdx);
-      const step2Idx = inlineSrc.indexOf('Choose Verified Testing Station', formStartIdx);
-      const step3Idx = inlineSrc.indexOf('Select Date & 1-Hour Reporting Window', formStartIdx);
-      const step4Idx = inlineSrc.indexOf('Vehicle Registration, Contact & Review', formStartIdx);
+      expect(inlineSrc).toContain('cylinders > 6');
+      expect(inlineSrc).not.toContain('type="email"');
+      const formStartIdx = inlineSrc.indexOf('className="hsr-checkout"');
+      const step1Idx = inlineSrc.indexOf('Vehicle & Cylinders', formStartIdx);
+      const step2Idx = inlineSrc.indexOf('Contact Details', formStartIdx);
+      const step3Idx = inlineSrc.indexOf('Date & Time', formStartIdx);
+      const step4Idx = inlineSrc.indexOf('Choose Testing Station & Confirm', formStartIdx);
       expect(formStartIdx).toBeGreaterThan(-1);
       expect(step1Idx).toBeGreaterThan(formStartIdx);
       expect(step2Idx).toBeGreaterThan(step1Idx);

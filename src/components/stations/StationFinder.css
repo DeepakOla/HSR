@@ -1173,3 +1173,19 @@ html.dark .hsr-drawer-sub {
     animation: none;
   }
 }
+
+.hsr-finder-wrap .hsr-station-card { height:auto; border:0; background:var(--hsr-surface-card); }
+.hsr-finder-wrap .hsr-stations-grid { align-items:start; }
+.hsr-finder-wrap .hsr-empty-box { padding-block:1rem; margin-block:.5rem; }
+.station-facts {display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:.45rem 1rem; margin:0; font-size:.88rem;}
+.station-facts dt {font-weight:700;}
+.station-facts dd {margin:0; overflow-wrap:anywhere;}
+.station-map {width:100%;height:clamp(150px,22vh,240px);border:0;border-radius:.75rem;}
+@media(min-width:1024px) {
+  .station-split.has-pane {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.12fr); align-items:start; gap:1.25rem;}
+  .station-split.has-pane .hsr-stations-grid {grid-template-columns:minmax(0,1fr);}
+  .station-pane {position:sticky; top:5rem; background:var(--hsr-surface-card); border-radius:1rem; min-width:0; overflow-wrap:anywhere;}
+  .station-pane .hsr-detail-drawer-body {overflow:visible; padding:1rem; gap:.65rem;}
+  .station-pane .hsr-detail-drawer-head {border:0; padding:1rem 1rem 0;}
+  .station-pane .hsr-drawer-primary-ctas {flex-wrap:wrap;}
+}

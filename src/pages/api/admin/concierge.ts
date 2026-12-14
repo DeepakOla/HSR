@@ -1,3 +1,4 @@
+import { formatDeduplicatedAddress } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { assertStationAccess, getStaffContext } from '../../../lib/auth';
@@ -249,7 +250,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     const ph = accessibleIds.map(() => '?').join(', ');
     recentStationBookings = await queryAll<any>(
       db,
-      `SELECT sb.*, s.name AS station_name, s.address_line AS station_address,
+      `SELECT sb.*, s.name AS station_name, COALESCE(s.display_address, s.address_line) AS station_address,
               s.latitude AS station_latitude, s.longitude AS station_longitude,
               s.contact_phone_e164 AS station_phone,
               s.whatsapp_phone_e164 AS station_whatsapp, s.peso_license_no AS station_peso
@@ -284,7 +285,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     const wa = buildConciergeWhatsappPack({
       bookingId: sb.id,
       stationName: sb.station_name || sb.station_id,
-      stationAddress: sb.station_address || '',
+      stationAddress: formatDeduplicatedAddress(sb.station_address),
       stationMapsUrl: buildMapsUrl(sb.station_latitude, sb.station_longitude),
       stationPhone: sb.station_phone,
       stationWhatsapp: sb.station_whatsapp,
@@ -292,7 +293,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       vehicleRegistration: sb.vehicle_registration,
       bookedCylinderCount: Number(sb.booked_cylinder_count || 1),
       slotDate: sb.slot_date,
-      slotTimeWindow: sb.slot_code,
+      slotTimeWindow: sb.reporting_slot_time?.replace(/^0/, '') || sb.slot_code,
       customerName: sb.customer_name,
       customerMobile: sb.customer_mobile,
       stationPayableInr: Number(sb.station_payable_inr || 0),
@@ -366,7 +367,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const pack = buildConciergeWhatsappPack({
       bookingId: d.bookingId,
       stationName: station.name,
-      stationAddress: station.address_line || '',
+      stationAddress: formatDeduplicatedAddress(station.display_address || station.address_line),
       stationMapsUrl: buildMapsUrl(station.latitude, station.longitude),
       stationPhone: station.contact_phone_e164,
       stationWhatsapp: station.whatsapp_phone_e164,

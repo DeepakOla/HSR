@@ -126,7 +126,7 @@ describe('StationFinder & fetchPublicStations', () => {
 
     // DRAFT ('hsr-primary') and PAUSED ('st-paused-hidden') are excluded
     const ids = list.map((s) => s.id);
-    expect(ids).toEqual(['st-active-bookable', 'st-listed-only', 'st-expired-peso']);
+    expect(ids).toEqual(['st-active-bookable', 'st-expired-peso', 'st-listed-only']);
 
     const active = list[0];
     expect(active.canBookOnline).toBe(true);
@@ -137,7 +137,7 @@ describe('StationFinder & fetchPublicStations', () => {
     expect(active.reviewCount).toBe(12);
     expect(active.nextSlotLabel).toBeTruthy();
 
-    const listedOnly = list[1];
+    const listedOnly = list.find(s => s.id === 'st-listed-only')!;
     expect(listedOnly.canBookOnline).toBe(false);
     expect(listedOnly.carTariffInr).toBeNull();
     expect(listedOnly.pricingDisplayMode).toBe('CALL_FOR_PRICE');
@@ -147,7 +147,7 @@ describe('StationFinder & fetchPublicStations', () => {
     expect(listedOnly.contactPhone).toBeNull();
     expect(listedOnly.whatsappPhone).toBeNull();
 
-    const expired = list[2];
+    const expired = list.find(s => s.id === 'st-expired-peso')!;
     expect(expired.pesoValid).toBe(false);
     expect(expired.canBookOnline).toBe(false);
   }, 15000);

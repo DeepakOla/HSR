@@ -7,12 +7,12 @@ describe('Website Redesign & Inline Booking Verification', () => {
   it('verifies InlineBooking component file exists and implements 3 tiers and calendar', async () => {
     const inlineContent = await fs.readFile('src/components/booking/InlineBooking.tsx', 'utf-8');
     expect(inlineContent).toContain('export default function InlineBooking');
-    expect(inlineContent).toContain('One Vehicle');
-    expect(inlineContent).toContain('Multiple Vehicles / Fleets');
-    expect(inlineContent).toContain('VEHICLE_TIERS');
-    expect(inlineContent).toContain('Passenger Cars & Taxis');
-    expect(inlineContent).toContain('Commercial Vans, Tempos & LCVs');
-    expect(inlineContent).toContain('Heavy Commercial Trucks & Buses');
+    expect(inlineContent).toContain("'CAR', 'TRUCK', 'BUS'");
+    expect(inlineContent).toContain('type="date"');
+    expect(inlineContent).toContain('Vehicle Owner Name (as on RC)');
+    expect(inlineContent).toContain('Driver Mobile');
+    expect(inlineContent).toContain('No slot available.');
+    expect(inlineContent).not.toContain('/stations/');
     expect(inlineContent).toContain('Book Testing Slot');
     expect(inlineContent).not.toContain('Reserve Testing Bay');
   });

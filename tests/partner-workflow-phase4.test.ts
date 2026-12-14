@@ -104,7 +104,7 @@ function postPublicReservation(env: Env, body: Record<string, unknown>, ip: stri
         'content-type': 'application/json',
         'cf-connecting-ip': ip,
       },
-      body: JSON.stringify({ customerMobile: '9811223344', ...body }),
+      body: JSON.stringify({ customerName: 'Test Owner', customerMobile: '9811223344', ...body }),
     }),
     locals: { runtime: { env } },
   } as any);
@@ -985,6 +985,47 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
     expect(allocAfter).toEqual({ booked_vehicles: 1, booked_cylinders: 2 });
   });
 
+  it.each(['CAR', 'TRUCK', 'BUS'])('snapshots %s exact rates per cylinder and optional driver details', async vehicleClass => {
+    const slotDate = futureWeekdayIso(2);
+    await db.exec(`UPDATE stations SET supports_heavy_trucks_buses=1, price_visibility='CONFIRMED',
+      car_base_inr=2500, car_gst_mode='EXCL_GST', car_exact_total_inr=2950,
+      truck_base_inr=2200, truck_gst_mode='INCL_GST', truck_exact_total_inr=2200,
+      bus_base_inr=3000, bus_gst_mode='INCL_GST', bus_exact_total_inr=3000 WHERE id='stn-alpha';
+      UPDATE station_weekday_quotas SET vehicle_class='ANY' WHERE station_id='stn-alpha';`);
+    const body = { stationId:'stn-alpha', slotDate, slotCode:'AM_1100_CAR', vehicleRegistration:'HR26PA1001',
+      bookedCylinderCount:2, vehicleClass, driverName:'Test Driver', driverMobile:'9876500111', acceptedDisclosures:true };
+    const invalid = await postPublicReservation(env, {...body,driverMobile:'bad'}, '10.91.0.3');
+    expect(invalid.status).toBe(400);
+    const absent = await postPublicReservation(env, {...body,customerName:''}, '10.91.0.4');
+    expect(absent.status).toBe(400);
+    const response = await postPublicReservation(env,body,'10.91.0.5');
+    const data = (await response.json() as any).data;
+    expect(response.status).toBe(201);
+    const total = vehicleClass === 'CAR' ? 5900 : vehicleClass === 'TRUCK' ? 4400 : 6000;
+    expect(data.stationPayableInr).toBe(total);
+    const row = await db.prepare('SELECT pricing_class, station_payable_inr, driver_name, driver_mobile FROM station_bookings WHERE id=?').bind(data.bookingId).first();
+    expect(row).toMatchObject({pricing_class:vehicleClass, station_payable_inr:total, driver_name:'Test Driver', driver_mobile:'+919876500111'});
+  });
+
+  it('archives without losing station bookings and refuses to delete a booked draft', async () => {
+    const res = await postPublicReservation(env, {
+      stationId: 'stn-alpha', slotDate: futureWeekdayIso(2), slotCode: 'AM_1100_CAR',
+      vehicleRegistration:'HR26PA1001', bookedCylinderCount:1, vehicleClass:'CAR', acceptedDisclosures:true,
+    },'10.91.0.6');
+    expect(res.status).toBe(201);
+    const token = await createStaffSessionToken('owner@hsr.test','OWNER',env);
+    const patch = (body: Record<string, string>) => adminStationsPatch({
+      request: new Request('https://hsr.example/api/admin/stations/', {
+        method:'PATCH', headers:{ cookie: SESSION_COOKIE_NAME + '=' + token, origin:'https://hsr.example', 'content-type':'application/json' },
+        body: JSON.stringify({stationId:'stn-alpha', ...body}),
+      }), locals:{runtime:{env}},
+    } as any);
+    expect((await patch({action:'UPDATE_STATUS', onboardingStatus:'DRAFT',bookingConsent:'LISTED_ONLY'})).status).toBe(200);
+    expect((await patch({action:'DELETE_STATION'})).status).toBe(409);
+    expect(await db.prepare("SELECT id FROM station_bookings WHERE station_id='stn-alpha'").first()).toBeTruthy();
+    expect((await patch({action:'UPDATE_STATUS', stationId:'hsr-primary', onboardingStatus:'PARTNER_ACTIVE'})).status).toBe(409);
+  });
+
   it('confirms a free preallocated booking without per-booking partner acceptance', async () => {
     await db
       .prepare("UPDATE stations SET default_car_platform_fee_inr = 0 WHERE id = 'stn-alpha'")
@@ -1366,7 +1407,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
           vehicleRegistration: 'HR26LS0001',
           vehicleClass: 'CAR',
           bookedCylinderCount: 1,
-          customerMobile: '9811223344',
+          customerName: 'Test Owner', customerMobile: '9811223344',
           acceptedDisclosures: true,
         }),
       }),
@@ -2092,8 +2133,8 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
   });
 
   it('unwraps { success, data } envelope and keeps BookingBottomSheet aligned with 1-6 public + fleet handoff policy', async () => {
-    const sheetSource = await fs.readFile('src/components/stations/BookingBottomSheet.tsx', 'utf8');
-    expect(sheetSource).toContain('max={6}');
+    const sheetSource = await fs.readFile('src/components/booking/InlineBooking.tsx', 'utf8');
+    expect(sheetSource).toContain('cylinders > 6');
     expect(sheetSource).not.toContain("vehicleClass === 'TRUCK_BUS' ? 12 : 6");
     expect(sheetSource).toContain('payload?.data');
     expect(sheetSource).not.toContain('if (!payload?.station)');
@@ -2208,7 +2249,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
           vehicleRegistration: 'HR26HV0012',
           vehicleClass: 'TRUCK_BUS',
           bookedCylinderCount: 12,
-          customerMobile: '9811223344',
+          customerName: 'Test Owner', customerMobile: '9811223344',
           bookingSource: 'FLEET_DESK',
           acceptedDisclosures: true,
         }),
@@ -2275,7 +2316,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
           vehicleRegistration: 'HR26HV1002',
           vehicleClass: 'TRUCK_BUS',
           bookedCylinderCount: 7,
-          customerMobile: '9811223344',
+          customerName: 'Test Owner', customerMobile: '9811223344',
           bookingSource: 'FLEET_DESK',
           acceptedDisclosures: true,
         }),
@@ -2763,10 +2804,11 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
       fs.readFile('public/embed.js', 'utf8'),
       fs.readFile('src/pages/admin/stations.astro', 'utf8'),
     ]);
-    expect(inlineSrc).toContain('[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]');
+    expect(inlineSrc).toContain('Array.from({ length: 12 }');
     expect(inlineSrc).not.toContain('?? 499');
-    expect(inlineSrc).toContain('acceptedDisclosures: termsAccepted');
-    expect(embedSrc).not.toContain(': 1800;');
+    expect(inlineSrc).toContain('acceptedDisclosures,');
+    expect(embedSrc).toContain("buildSafeUrl('/book/'");
+    expect(embedSrc).not.toContain('reserve-slot');
     expect(embedSrc).not.toContain('Math.min(6,');
     expect(stationsUiSrc).toContain('setAsDefault:');
     expect(stationsUiSrc).not.toContain('setAsDefaultStation:');
@@ -3002,7 +3044,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
 
   it('enforces G.S.R. 789(E) disclosures, dynamic fee/refund copy (no false ₹250 when fee is 0), QR/UTR flow, and /booking-status/[token] station tracking', async () => {
     const [sheetSrc, bookStationSrc, trackerSrc, trackerLibSrc, finderSrc] = await Promise.all([
-      fs.readFile('src/components/stations/BookingBottomSheet.tsx', 'utf8'),
+      fs.readFile('src/components/booking/InlineBooking.tsx', 'utf8'),
       fs.readFile('src/pages/book/[station].astro', 'utf8'),
       fs.readFile('src/pages/booking-status/[token].astro', 'utf8'),
       fs.readFile('src/lib/booking-status.ts', 'utf8'),
@@ -3010,10 +3052,12 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
     ]);
 
     // BookingBottomSheet G.S.R. 789(E) disclosures, unchecked consent, QR/UTR & tracker link
-    expect(sheetSrc).toContain('legalEntityName');
-    expect(sheetSrc).toContain('pesoLicense');
-    expect(sheetSrc).toContain('pesoValidUntil');
-    expect(sheetSrc).toContain('msmeUdyamNo');
+    const seller = await fs.readFile('src/components/booking/SellerDetails.tsx', 'utf8');
+    expect(sheetSrc).toContain('<SellerDetails');
+    expect(seller).toContain('legalEntityName');
+    expect(seller).toContain('pesoLicense');
+    expect(seller).toContain('pesoValidUntil');
+    expect(seller).toContain('gstin');
     expect(sheetSrc).toContain('/legal/grievance/');
     expect(sheetSrc).toContain('useState(false)');
     expect(sheetSrc).toContain('acceptedDisclosures,');
@@ -3024,7 +3068,8 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
     expect(sheetSrc).toContain('/booking-status/');
 
     // book/[station].astro gates no-show penalty copy behind paid fee check
-    expect(bookStationSrc).toContain('hasPaidTruckFee');
+    expect(bookStationSrc).toContain('<InlineBooking');
+    expect(sheetSrc).toContain('confirmation.platformFeeInr === 0');
     expect(bookStationSrc).not.toContain('data-noshow={platform?.truck_noshow_station_share_inr ?? 250}');
 
     // booking-status/[token].astro supports station_bookings securely by status_token_hash via booking-status.ts

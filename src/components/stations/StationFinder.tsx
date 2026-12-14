@@ -1,8 +1,8 @@
+import { checkoutPrice, stationRank } from '../../lib/stations-shared';
+import SellerDetails from '../booking/SellerDetails';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   ChevronDown,
-  Clock,
   ExternalLink,
   Filter,
   MapPin,
@@ -11,7 +11,6 @@ import {
   Phone,
   RotateCcw,
   Search,
-  ShieldCheck,
   SlidersHorizontal,
   Truck,
   X,
@@ -58,8 +57,11 @@ interface Props {
 const SERVER_PAGE_SIZE = 30;
 const SSR_WA_REF_FALLBACK = 'HSR-01Jan-234';
 const NCR_FILTER_TOWNS = [
-  'Manesar',
+  'Rewari',
   'Dharuhera',
+  'Gurugram',
+  'Delhi',
+  'Manesar',
   'Bawal',
   'Bahadurgarh',
   'Sohna',
@@ -75,7 +77,7 @@ const HIGHWAY_CORRIDORS = [
     id: 'nh48-delhi-jaipur',
     labelEn: 'NH-48 Delhi – Jaipur',
     labelHi: 'NH-48 दिल्ली – जयपुर',
-    stops: ['Delhi', 'Gurugram', 'Manesar', 'Dharuhera', 'Bawal', 'Neemrana', 'Behror'],
+    stops: ['Rewari', 'Dharuhera', 'Gurugram', 'Delhi', 'Manesar', 'Bawal', 'Neemrana', 'Behror'],
   },
   {
     id: 'delhi-sohna-palwal',
@@ -380,7 +382,7 @@ export default function StationFinder({
         if (haystack.includes(town.toLowerCase())) set.add(town);
       });
     });
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
+    return Array.from(set).sort((a, b) => stationRank(a) - stationRank(b) || a.localeCompare(b));
   }, [stations, selectedState]);
 
   const [hasServerSync, setHasServerSync] = useState<boolean>(false);
@@ -472,7 +474,7 @@ export default function StationFinder({
           params.set('hub', selectedArea);
         }
         if (selectedVehicle === 'CAR') params.set('vehicle', 'CAR');
-        else if (selectedVehicle === 'TRUCK' || selectedVehicle === 'BUS') params.set('vehicle', 'TRUCK_BUS');
+        else if (selectedVehicle === 'TRUCK' || selectedVehicle === 'BUS') params.set('vehicle', selectedVehicle);
         else if (bookableOnly || selectedVehicle === 'BOOKABLE') params.set('bookableOnly', '1');
         else params.set('vehicle', 'ALL');
 
@@ -592,11 +594,11 @@ export default function StationFinder({
 
   const usingServerResults = Boolean(enableServerPagination && hasServerSync && serverRows !== null && !selectedCorridor);
   const allRows = usingServerResults && serverRows ? serverRows : localFilteredWithDistance;
-  const activeDetailRow = isDesktopViewport && openId ? allRows.find((r) => r.station.id === openId) ?? null : null;
+  const activeDetailRow = isDesktopViewport && openId !== '' ? allRows.find(r => r.station.id === openId) ?? allRows.find(r => r.station.id === 'axn-motors-garhi-alawalpur-dharuhera') ?? allRows[0] : null;
 
   const closeDetailDrawer = (opts?: { restoreFocus?: boolean }) => {
     const shouldRestore = opts?.restoreFocus !== false;
-    setOpenId(null);
+    setOpenId('');
     if (shouldRestore && typeof window !== 'undefined') {
       const trigger = lastDetailTriggerRef.current;
       window.setTimeout(() => {
@@ -611,45 +613,14 @@ export default function StationFinder({
   }, [openId, bookingStation]);
 
   useEffect(() => {
-    if (!activeDetailRow || typeof document === 'undefined' || typeof window === 'undefined') return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const focusTimer = window.setTimeout(() => {
-      drawerCloseBtnRef.current?.focus();
-    }, 0);
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeDetailDrawer({ restoreFocus: true });
-        return;
-      }
-      if (e.key === 'Tab' && drawerRef.current) {
-        const focusable = Array.from(
-          drawerRef.current.querySelectorAll<HTMLElement>(
-            'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-          )
-        ).filter((el) => el.getClientRects().length > 0);
-        if (focusable.length === 0) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
+    if (!openId || !isDesktopViewport || bookingStation) return;
+    drawerCloseBtnRef.current?.focus();
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeDetailDrawer();
     };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.clearTimeout(focusTimer);
-      window.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [activeDetailRow?.station.id]);
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [openId, isDesktopViewport, bookingStation]);
   const totalCount = allRows.length;
   const initialLimit = isMobileViewport ? 4 : 6;
   const visibleRows = showAllCards ? allRows : allRows.slice(0, initialLimit);
@@ -971,7 +942,9 @@ export default function StationFinder({
     const showPrimaryPriceChip = hasVerifiedReport || summary.priceVisibility !== 'ON_REQUEST';
     const priceDisplay = hasVerifiedReport
       ? `₹${st.approvedPriceReport!.reportedPriceInr}/cyl`
-      : activeClassPrice.primaryLabel;
+      : summary.priceVisibility === 'CONFIRMED' && activeClassPrice.exactTotalInr != null
+        ? '₹' + activeClassPrice.exactTotalInr.toLocaleString('en-IN') + '/cyl'
+        : activeClassPrice.primaryLabel;
     const badgeLabel = hasVerifiedReport
       ? hi
         ? 'सत्यापित रिपोर्ट'
@@ -990,7 +963,7 @@ export default function StationFinder({
         : null);
 
     const prefilledWaText = st.canBookOnline
-      ? `Hi, I would like to book CNG hydrotesting at ${st.name} (${areaDistrictLabel}${st.pesoLicense ? `, Form GCT ${st.pesoLicense}` : ''}) for my ${selectedCylinders >= 4 || selectedVehicle === 'TRUCK' || selectedVehicle === 'BUS' ? 'Truck/Bus' : 'Car/Auto'}.\n— Ref: ${waRefCode}\nHSR CNG Testing Network`
+      ? `Hi, I would like to book CNG hydrotesting at ${st.name} (${areaDistrictLabel}${st.pesoLicense ? `, Form GCT ${st.pesoLicense}` : ''}) for my ${selectedVehicle === 'BUS' ? 'Bus' : selectedVehicle === 'TRUCK' ? 'Truck' : 'Car/Auto'}.\n— Ref: ${waRefCode}\nHSR CNG Testing Network`
       : buildStationWhatsAppEnquiryMessage({
           stationName: st.name,
           townOrArea: areaDistrictLabel,
@@ -1034,101 +1007,28 @@ export default function StationFinder({
   ) => {
     const isAssistOpen = assistOpenId === st.id;
     const feedback = assistFeedback[st.id];
+    const seller = stations.find(item => item.id === st.id) || st;
 
     return (
       <>
-        <p className="hsr-address-line">
-          <strong>{st.legalEntityName || st.name}</strong> &bull; {meta.cleanAddress}
-          {st.gstin || st.msmeUdyamNo ? (
-            <> &bull; <span className="hsr-mono">{st.gstin || st.msmeUdyamNo}</span></>
-          ) : null}
-        </p>
-
-        {st.highwayLandmark && (
-          <p className="hsr-detail-line">
-            <strong>{hi ? 'हाईवे लैंडमार्क:' : 'Highway Access:'}</strong> {st.highwayLandmark}
-          </p>
+        <dl className="station-facts">
+          <dt>{hi ? 'क्षेत्र' : 'Area'}</dt><dd>{meta.cleanAddress}</dd>
+          <dt>PESO Licence</dt><dd>{st.pesoLicense || 'Pending'}</dd>
+          {(['CAR','TRUCK','BUS'] as const).map(kind => {
+            const rate = meta.summary.classes[kind];
+            return <React.Fragment key={kind}>
+              <dt>{kind[0]+kind.slice(1).toLowerCase()}</dt>
+              <dd>{st.priceVisibility === 'CONFIRMED' && rate.exactTotalInr != null
+                ? checkoutPrice(rate,1).label + ' / cyl' : rate.primaryLabel}</dd>
+            </React.Fragment>;
+          })}
+          <dt>{hi ? 'समय' : 'Hours'}</dt><dd>{st.operatingHoursNotes || 'Confirm with station'}</dd>
+        </dl>
+        <SellerDetails station={seller} hi={hi}/>
+        {inDrawer && seller.mapsEmbedUrl && (
+          <iframe title={st.name + ' map'} className="station-map" loading="lazy"
+            src={seller.mapsEmbedUrl}/>
         )}
-
-        {st.officePlantSeparated && (
-          <p className="hsr-office-warning">
-            <AlertTriangle size={14} aria-hidden="true" />
-            <span>
-              {hi
-                ? `कार्यालय और प्लांट अलग हो सकते हैं${st.registeredOrBookingOffice ? ` (${st.registeredOrBookingOffice})` : ''} — जाने से पहले पुष्टि करें।`
-                : `Booking office and physical testing plant may be separated${st.registeredOrBookingOffice ? ` (${st.registeredOrBookingOffice})` : ''}. Verify address before travel.`}
-            </span>
-          </p>
-        )}
-
-        {st.operationalAlert && (
-          <p className="hsr-operational-alert">{st.operationalAlert}</p>
-        )}
-
-        <div className="hsr-drawer-price-card">
-          <div className="hsr-drawer-price-head">
-            <strong>{hi ? 'गाड़ी के अनुसार हाइड्रोटेस्टिंग रेट (GST विवरण)' : 'Class Pricing & GST Breakdown'}</strong>
-            <span
-              className="hsr-confidence-badge"
-              style={{
-                backgroundColor: meta.summary.badge.bgColor,
-                color: meta.summary.badge.textColor,
-                borderColor: meta.summary.badge.borderColor,
-              }}
-            >
-              {hi ? meta.summary.badge.labelHi : meta.summary.badge.label}
-            </span>
-          </div>
-          <table className="hsr-drawer-price-table">
-            <thead>
-              <tr>
-                <th>{hi ? 'गाड़ी' : 'Class'}</th>
-                <th>{hi ? 'GST सहित दर' : 'Per Cylinder'}</th>
-                <th>{hi ? 'विवरण' : 'GST Info'}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Car / Auto</strong></td>
-                <td><strong>{meta.summary.classes.CAR.primaryLabel}</strong></td>
-                <td>{meta.summary.classes.CAR.noteLabel}</td>
-              </tr>
-              <tr>
-                <td><strong>Truck</strong></td>
-                <td><strong>{meta.summary.classes.TRUCK.primaryLabel}</strong></td>
-                <td>{meta.summary.classes.TRUCK.noteLabel}</td>
-              </tr>
-              <tr>
-                <td><strong>Bus</strong></td>
-                <td><strong>{meta.summary.classes.BUS.primaryLabel}</strong></td>
-                <td>{meta.summary.classes.BUS.noteLabel}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div className="hsr-decision-grid">
-          <div className="hsr-meta-box">
-            <span className="hsr-meta-label">PESO Form GCT</span>
-            <span className={`hsr-meta-val hsr-mono ${st.pesoValid ? 'hsr-verified' : 'hsr-pending'}`}>
-              <ShieldCheck size={14} aria-hidden="true" />
-              {st.pesoLicense || (hi ? 'सत्यापन लंबित' : 'Verification Pending')}
-            </span>
-            <span className="hsr-meta-sub">
-              {st.pesoValidUntil ? `${hi ? 'वैध:' : 'Valid until'} ${st.pesoValidUntil}` : hi ? 'वैधता लंबित' : 'Validity pending'}
-            </span>
-          </div>
-
-          <div className="hsr-meta-box">
-            <span className="hsr-meta-label">{hi ? 'समय व कार्य दिवस' : 'Turnaround & Hours'}</span>
-            <span className="hsr-meta-val">
-              <Clock size={14} aria-hidden="true" />
-              {st.turnaroundTimeNote || (hi ? 'स्टेशन पुष्टि करेगा' : 'Confirmed by station')}
-            </span>
-            {st.operatingHoursNotes && <span className="hsr-meta-sub">{st.operatingHoursNotes}</span>}
-          </div>
-        </div>
-
         {inDrawer && (
           <div className="hsr-drawer-primary-ctas">
             {st.canBookOnline && (
@@ -1331,65 +1231,16 @@ export default function StationFinder({
     <div className="hsr-finder-wrap" data-hydrated={hydrated ? 'true' : 'false'}>
       {bookingStation && (
         <BookingBottomSheet
-          station={bookingStation}
+          stations={stations}
+          initialStationId={bookingStation.id}
           locale={locale}
-          initialVehicleClass={selectedVehicle === 'TRUCK' || selectedVehicle === 'BUS' || selectedCylinders >= 4 ? 'TRUCK_BUS' : 'CAR'}
+          initialVehicleClass={selectedVehicle === 'BUS' ? 'BUS' : selectedVehicle === 'TRUCK' ? 'TRUCK' : 'CAR'}
           initialCylinders={selectedCylinders}
           onClose={() => setBookingStation(null)}
         />
       )}
 
-      {activeDetailRow && activeDetailMeta && (
-        <div className="hsr-detail-backdrop" onClick={() => closeDetailDrawer({ restoreFocus: true })}>
-          <div
-            ref={drawerRef}
-            id="hsr-station-detail-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="hsr-drawer-title"
-            className="hsr-detail-drawer"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <header className="hsr-detail-drawer-head">
-              <div className="hsr-detail-drawer-head-main">
-                <div className="hsr-card-row1">
-                  <span className={`hsr-trust-badge is-${activeDetailMeta.trustState}`}>{activeDetailMeta.trustLabel}</span>
-                  {activeDetailRow.station.canBookOnline && (
-                    <span className="hsr-partner-pill">Partner · Online Booking</span>
-                  )}
-                  {activeDetailRow.station.isSponsored && <span className="sp-badge">Sponsored</span>}
-                </div>
-                <h2 id="hsr-drawer-title" className="hsr-drawer-title">
-                  {activeDetailRow.station.name}
-                </h2>
-                <p className="hsr-drawer-sub">
-                  {activeDetailRow.station.cityOrHub || activeDetailRow.station.district}
-                  {activeDetailMeta.hasVerifiedGps ? ` · ${activeDetailRow.approxKm} km` : ''}
-                  {' · '}
-                  <strong className="hsr-mono">
-                    {activeDetailMeta.showPrimaryPriceChip ? activeDetailMeta.priceDisplay : activeDetailMeta.badgeLabel}
-                  </strong>
-                  {' · '}
-                  {activeDetailMeta.vehicleTag}
-                </p>
-              </div>
-              <button
-                ref={drawerCloseBtnRef}
-                type="button"
-                className="hsr-drawer-close"
-                aria-label={hi ? 'स्टेशन विवरण बंद करें' : 'Close station details'}
-                onClick={() => closeDetailDrawer({ restoreFocus: true })}
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            </header>
 
-            <div className="hsr-detail-drawer-body">
-              {renderStationDetailsContent(activeDetailRow.station, activeDetailMeta, true)}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* TOP ACTION BAR: GPS + SEARCH (OPTIONAL) + MORE FILTERS TOGGLE */}
       <div className="hsr-top-action-bar">
@@ -1491,7 +1342,7 @@ export default function StationFinder({
               type="button"
               className={`hsr-veh-pill ${selectedVehicle === 'CAR' ? 'is-active' : ''}`}
               aria-pressed={selectedVehicle === 'CAR'}
-              onClick={() => applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, 'CAR', selectedCorridor)}
+              onClick={() => { setSelectedCylinders(1); applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, 'CAR', selectedCorridor); }}
             >
               {hi ? 'कार / ऑटो' : 'Car'}
             </button>
@@ -1499,7 +1350,7 @@ export default function StationFinder({
               type="button"
               className={`hsr-veh-pill ${selectedVehicle === 'TRUCK' ? 'is-active' : ''}`}
               aria-pressed={selectedVehicle === 'TRUCK'}
-              onClick={() => applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, 'TRUCK', selectedCorridor)}
+              onClick={() => { setSelectedCylinders(4); applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, 'TRUCK', selectedCorridor); }}
             >
               {hi ? 'ट्रक' : 'Truck'}
             </button>
@@ -1507,7 +1358,7 @@ export default function StationFinder({
               type="button"
               className={`hsr-veh-pill ${selectedVehicle === 'BUS' ? 'is-active' : ''}`}
               aria-pressed={selectedVehicle === 'BUS'}
-              onClick={() => applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, 'BUS', selectedCorridor)}
+              onClick={() => { setSelectedCylinders(1); applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, 'BUS', selectedCorridor); }}
             >
               {hi ? 'बस' : 'Bus'}
             </button>
@@ -1575,8 +1426,7 @@ export default function StationFinder({
                   className={`hsr-cyl-btn ${selectedCylinders === cnt ? 'is-active' : ''}`}
                   onClick={() => {
                     setSelectedCylinders(cnt);
-                    const nextV: StationVehicleFilter = cnt >= 4 ? 'TRUCK' : 'ALL';
-                    applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, nextV);
+
                   }}
                 >
                   {cnt}
@@ -1704,6 +1554,7 @@ export default function StationFinder({
         </div>
       ) : (
         <>
+          <div className={activeDetailRow ? "station-split has-pane" : "station-split"}>
           <div className="hsr-station-list hsr-stations-grid" role="region" aria-live="polite">
             {visibleRows.map(({ station: st, approxKm }) => {
               const isOpen = openId === st.id;
@@ -1834,10 +1685,10 @@ export default function StationFinder({
                         className="hsr-station-trigger hsr-btn-details"
                         onClick={(e) => {
                           lastDetailTriggerRef.current = e.currentTarget;
-                          setOpenId((prev) => (prev === st.id ? null : st.id));
+                          setOpenId(current => current === st.id ? '' : st.id);
                         }}
                         aria-expanded={isOpen}
-                        aria-haspopup={isDesktopViewport ? 'dialog' : undefined}
+
                         aria-controls={isDesktopViewport ? 'hsr-station-detail-drawer' : `panel-${st.id}`}
                       >
                         <span>{hi ? 'विवरण' : 'Details'}</span>
@@ -1853,6 +1704,48 @@ export default function StationFinder({
                 </article>
               );
             })}
+          </div>
+          {activeDetailRow && activeDetailMeta && (
+
+          <div
+            ref={drawerRef}
+            id="hsr-station-detail-drawer"
+            role="region"
+
+            aria-labelledby="hsr-drawer-title"
+            className="station-pane"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <header className="hsr-detail-drawer-head">
+              <div className="hsr-detail-drawer-head-main">
+                <div className="hsr-card-row1">
+                  <span className={`hsr-trust-badge is-${activeDetailMeta.trustState}`}>{activeDetailMeta.trustLabel}</span>
+                  {activeDetailRow.station.canBookOnline && (
+                    <span className="hsr-partner-pill">Partner · Online Booking</span>
+                  )}
+                  {activeDetailRow.station.isSponsored && <span className="sp-badge">Sponsored</span>}
+                </div>
+                <h2 id="hsr-drawer-title" className="hsr-drawer-title">
+                  {activeDetailRow.station.name}
+                </h2>
+
+              </div>
+              <button
+                ref={drawerCloseBtnRef}
+                type="button"
+                className="hsr-drawer-close"
+                aria-label={hi ? 'स्टेशन विवरण बंद करें' : 'Close station details'}
+                onClick={() => closeDetailDrawer({ restoreFocus: true })}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </header>
+
+            <div className="hsr-detail-drawer-body">
+              {renderStationDetailsContent(activeDetailRow.station, activeDetailMeta, true)}
+            </div>
+          </div>
+      )}
           </div>
 
           <div className="hsr-show-all-wrap">
