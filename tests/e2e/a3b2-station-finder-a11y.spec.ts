@@ -37,7 +37,7 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
     expect(grievanceHtml).not.toContain('contact@hsrgreenenergy.com');
   });
 
-  test('desktop 1440x900 opens slide-over drawer, preserves card heights within 10px, and returns focus cleanly', async ({
+  test('desktop 1440x900 opens split panel, preserves card heights within 10px, and returns focus cleanly', async ({
     page,
   }) => {
     const guard = attachStrictRuntimeGuard(page);
@@ -55,11 +55,16 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
     expect(card2Before).not.toBeNull();
 
     const firstTrigger = cards.nth(0).locator('.hsr-station-trigger');
+    await expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
     await firstTrigger.click();
     await expect(firstTrigger).toHaveAttribute('aria-expanded', 'true');
 
-    const drawer = page.locator('#hsr-station-detail-drawer');
+    const drawer = page.locator('.station-split.has-pane .station-pane');
     await expect(drawer).toBeVisible();
+    await expect(drawer).toHaveAttribute('role', 'region');
+    await expect(drawer.locator('#hsr-drawer-title')).toHaveText(
+      await cards.first().locator('.hsr-station-name a').innerText()
+    );
     await expect(cards.nth(0).locator('.hsr-station-panel')).toBeHidden();
 
     const card1After = await cards.nth(0).boundingBox();
@@ -69,7 +74,7 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
     expect(Math.abs((card1After?.height ?? 0) - (card1Before?.height ?? 0))).toBeLessThanOrEqual(10);
     expect(Math.abs((card2After?.height ?? 0) - (card2Before?.height ?? 0))).toBeLessThanOrEqual(10);
 
-    const drawerText = (await drawer.textContent()) || '';
+    const drawerText = (await drawer.innerText()) || '';
     expect(drawerText).not.toMatch(/Haryana,\s*Haryana/i);
     expect(drawerText).not.toMatch(/(\b\d{6}\b).*\1/);
 
@@ -80,6 +85,7 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
 
     await firstTrigger.click();
     await expect(drawer).toBeVisible();
+    await expect(firstTrigger).toHaveAttribute('aria-expanded', 'true');
     await page.keyboard.press('Escape');
     await expect(drawer).toBeHidden();
     await expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
@@ -114,7 +120,7 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
     await deskTrigger.click();
     await expect(deskTrigger).toHaveAttribute('aria-expanded', 'true');
     await expect(deskCard.locator('.hsr-station-panel')).toBeVisible();
-    await expect(page.locator('#hsr-station-detail-drawer')).toHaveCount(0);
+    await expect(page.locator('.station-split.has-pane .station-pane')).toHaveCount(0);
 
     // Ask HSR Desk callback form enforces unchecked DPDP consent checkbox before submission
     const askBtn = deskCard.locator('.hsr-station-panel button', { hasText: 'Ask HSR Desk' });
@@ -216,7 +222,7 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
     await page.goto('/stations/', { waitUntil: 'networkidle' });
     await expect(page.locator('.hsr-finder-wrap[data-hydrated="true"]')).toBeVisible({ timeout: 15_000 });
     await page.locator('.hsr-station-trigger').first().click();
-    await expect(page.locator('#hsr-station-detail-drawer')).toBeVisible();
+    await expect(page.locator('.station-split.has-pane .station-pane')).toBeVisible();
     const drawerAxe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     const drawerSevere = drawerAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
     expect(drawerSevere, `Severe a11y violations with open drawer: ${JSON.stringify(drawerSevere, null, 2)}`).toEqual([]);
@@ -245,7 +251,7 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
       timeout: 15_000,
     });
     await page.locator('#station-finder .hsr-station-trigger').first().click();
-    await expect(page.locator('#hsr-station-detail-drawer')).toBeVisible();
+    await expect(page.locator('.station-split.has-pane .station-pane')).toBeVisible();
     await page.screenshot({
       path: path.join(FINAL_VERIFY_DIR, 'home-1440x900-drawer-open.png'),
       fullPage: false,

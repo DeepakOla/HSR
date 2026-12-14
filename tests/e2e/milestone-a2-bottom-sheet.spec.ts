@@ -1,3 +1,4 @@
+import { assertFourSteps, checkout, chooseTime, fillOwner, selectTruck } from './helpers/checkout';
 import { expect, test } from '@playwright/test';
 import {
   BASE_URL,
@@ -5,7 +6,6 @@ import {
   cleanupMarketplaceFixtures,
   getNextWeekdayIst,
   seedMarketplaceFixtures,
-  waitForIslandHydration,
 } from './helpers/marketplace-e2e';
 import { attachStrictRuntimeGuard } from './helpers/runtime-guard';
 
@@ -25,7 +25,7 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     const weekday = getNextWeekdayIst(1);
 
     await page.goto('/');
-    await waitForIslandHydration(page, '#station-finder');
+    await page.locator('#station-finder').scrollIntoViewIfNeeded();
     const finder = page.locator('#station-finder');
 
     await expect(finder.locator('.hsr-finder-wrap[data-hydrated="true"]')).toBeVisible({ timeout: 15_000 });
@@ -37,15 +37,17 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     }
     await expect(activeTrigger).toHaveAttribute('aria-expanded', 'true');
     if ((page.viewportSize()?.width ?? 1280) >= 1024) {
-      const detailDrawer = page.locator('#hsr-station-detail-drawer');
+      const detailDrawer = page.locator('.station-split.has-pane .station-pane');
       await expect(detailDrawer).toBeVisible();
       await detailDrawer.getByRole('button', { name: /Book Slot/i }).click();
     } else {
       await activeCard.getByRole('button', { name: /Book Slot/i }).click();
     }
 
-    const sheet = page.locator('.hsr-booking-sheet');
+    const sheet = page.locator('dialog.checkout-dialog');
     await expect(sheet).toBeVisible();
+    await assertFourSteps(page);
+    await checkout(page).seller.locator('summary').click();
     await expect(sheet).toContainText('E2E Energy Testing Pvt Ltd');
     await expect(sheet).toContainText('A/G/NC/HN/E2E/01');
     await expect(sheet).toContainText('2028-12-31');
@@ -54,23 +56,15 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     await expect(sheet.locator('a[href="/refund/"]')).toBeVisible();
     await expect(sheet.locator('a[href="/legal/grievance/"]')).toBeVisible();
 
-    const consentCheckbox = sheet.locator('.hsr-sheet-consent input[type="checkbox"]');
+    const consentCheckbox = sheet.locator('#booking-terms-checkbox');
     await expect(consentCheckbox).not.toBeChecked();
 
-    await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
-      sheet.locator('#bs-date').fill(weekday),
-    ]);
-    await sheet.locator('#bs-slot option[value="AM_0900_CAR"]').waitFor({ state: 'attached', timeout: 10_000 });
-    await sheet.locator('#bs-slot').selectOption('AM_0900_CAR');
-    await sheet.locator('#bs-reg').fill('HR99AT0010');
-    await sheet.locator('#bs-name').fill('A2 E2E Customer');
-    await sheet.locator('#bs-mobile').fill('9811223344');
-    await consentCheckbox.check();
+    await chooseTime(page, weekday);
+    await fillOwner(page, 'HR99AT0010', 'A2 E2E Customer', '9811223344');
 
     const [reserveRes] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.request().method() === 'POST'),
-      sheet.getByRole('button', { name: /Book Gate Pass/i }).click(),
+      sheet.getByRole('button', { name: /Book Testing Slot/i }).click(),
     ]);
     expect(reserveRes.status()).toBe(201);
     const reserveJson = (await reserveRes.json()) as any;
@@ -121,10 +115,10 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     const weekday = getNextWeekdayIst(1);
 
     await page.goto(`/book/${E2E_STATIONS.ZERO_FEE}/`);
-    await expect(page.locator('#ms-book-form')).not.toContainText('₹250');
+    await expect(page.locator('.hsr-checkout')).not.toContainText('₹250');
 
     await page.goto('/');
-    await waitForIslandHydration(page, '#station-finder');
+    await page.locator('#station-finder').scrollIntoViewIfNeeded();
     const finder = page.locator('#station-finder');
 
     await expect(finder.locator('.hsr-finder-wrap[data-hydrated="true"]')).toBeVisible({ timeout: 15_000 });
@@ -132,26 +126,19 @@ test.describe('Milestone A2: StationFinder BottomSheet Disclosures, UPI QR/UTR &
     await expect(zeroCard).toBeVisible({ timeout: 15_000 });
     await zeroCard.getByRole('button', { name: /Book Slot/i }).click();
 
-    const sheet = page.locator('.hsr-booking-sheet');
+    const sheet = page.locator('dialog.checkout-dialog');
     await expect(sheet).toBeVisible();
-    await sheet.locator('#bs-class').selectOption('TRUCK_BUS');
+    await assertFourSteps(page);
+    await selectTruck(page);
     await expect(sheet).toContainText('₹0');
     expect(await sheet.innerText()).not.toContain('₹250');
 
-    await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
-      sheet.locator('#bs-date').fill(weekday),
-    ]);
-    await sheet.locator('#bs-slot option[value="AM_1100_TRUCK"]').waitFor({ state: 'attached', timeout: 10_000 });
-    await sheet.locator('#bs-slot').selectOption('AM_1100_TRUCK');
-    await sheet.locator('#bs-reg').fill('HR99AT0011');
-    await sheet.locator('#bs-name').fill('Zero Fee Fleet');
-    await sheet.locator('#bs-mobile').fill('9811223345');
-    await sheet.locator('.hsr-sheet-consent input[type="checkbox"]').check();
+    await chooseTime(page, weekday, true);
+    await fillOwner(page, 'HR99AT0011', 'Zero Fee Fleet', '9811223345');
 
     const [reserveRes] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.request().method() === 'POST'),
-      sheet.getByRole('button', { name: /Book Gate Pass/i }).click(),
+      sheet.getByRole('button', { name: /Book Testing Slot/i }).click(),
     ]);
     expect(reserveRes.status()).toBe(201);
     const bookingData = ((await reserveRes.json()) as any).data;

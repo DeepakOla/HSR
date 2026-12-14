@@ -524,9 +524,9 @@ export default function ReceptionDashboard() {
     <div className="admin-app" lang={locale}>
       <div className="admin-heading">
         <div><p className="admin-eyebrow">{t.eyebrow}</p><h1>{t.title}</h1><p className="admin-subtitle">{t.sub}</p></div>
-        <div className="admin-actions">
+        <div className="admin-actions reception-toolbar">
           {stations.length > 0 && (
-            <label className="admin-inline">
+            <label className="admin-inline reception-station">
               <span className="admin-note">Station</span>
               <select
                 id="concierge-station-select"

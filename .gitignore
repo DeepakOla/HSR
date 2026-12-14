@@ -21,3 +21,4 @@ scratch/
 *.sql
 !migrations/
 !migrations/*.sql
+.tmp/

@@ -1557,7 +1557,7 @@ export default function StationFinder({
           <div className={activeDetailRow ? "station-split has-pane" : "station-split"}>
           <div className="hsr-station-list hsr-stations-grid" role="region" aria-live="polite">
             {visibleRows.map(({ station: st, approxKm }) => {
-              const isOpen = isDesktopViewport ? activeDetailRow?.station.id === st.id : openId === st.id;
+              const isOpen = openId === st.id;
               const isInlineOpen = isOpen && !isDesktopViewport;
               const meta = buildStationDisplayMeta(st, approxKm);
 
@@ -1685,7 +1685,7 @@ export default function StationFinder({
                         className="hsr-station-trigger hsr-btn-details"
                         onClick={(e) => {
                           lastDetailTriggerRef.current = e.currentTarget;
-                          setOpenId(isOpen ? '' : st.id);
+                          setOpenId(current => current === st.id ? '' : st.id);
                         }}
                         aria-expanded={isOpen}
 
