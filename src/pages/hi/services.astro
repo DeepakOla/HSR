@@ -2,16 +2,16 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ContentPage from '../../components/ContentPage.astro';
 import { getDb, getBusinessSettings } from '../../lib/db';
-import { getPageContent, getSeoMeta } from '../../lib/content';
+import { getPageContent } from '../../lib/content';
 
 const db = getDb(Astro);
-const [settings, seo, page] = await Promise.all([
+const [settings, page] = await Promise.all([
   getBusinessSettings(db),
-  getSeoMeta(db, 'hi'),
   getPageContent(db, 'hi', 'services'),
 ]);
+const description = 'दिल्ली-NCR और हरियाणा में कार, टैक्सी, वैन, बस और ट्रक के लिए Rule 35 300-बार CNG सिलेंडर हाइड्रोटेस्टिंग सेवाओं की जानकारी।';
 ---
 
-<BaseLayout locale="hi" title={page.title} description={seo.description} canonicalPath="/hi/services/" businessName={settings.business_name_hi} settings={settings}>
+<BaseLayout locale="hi" title={page.title} description={description} canonicalPath="/hi/services/" businessName={settings.business_name_hi} settings={settings}>
   <ContentPage title={page.title} body={page.body} locale="hi" />
 </BaseLayout>

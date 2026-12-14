@@ -5,6 +5,7 @@ pubDate: 2026-11-22
 author: "HSR Technical Team"
 tags: ["Fake Plate", "ANPR", "IGL", "PESO", "Rule 35"]
 locale: "en"
+translationSlug: "nakli-cng-plate-digital-anpr-jaanch"
 draft: false
 ---
 

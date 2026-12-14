@@ -850,12 +850,15 @@ const derivedBreadcrumb = breadcrumb || (
   .command-bar-left {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: 0.75rem;
+    min-width: 0;
+    flex: 1 1 auto;
   }
 
   .btn-hamburger {
     width: 36px;
     height: 36px;
+    flex-shrink: 0;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -1081,8 +1084,55 @@ const derivedBreadcrumb = breadcrumb || (
   }
 
   @media (max-width: 768px) {
+    :global(input:not([type='checkbox']):not([type='radio']):not([type='hidden']):not([type='file'])),
+    :global(select),
+    :global(textarea) {
+      font-size: max(16px, 1em) !important;
+    }
+    .top-command-bar {
+      gap: 0.35rem;
+      padding: 0 0.65rem;
+      max-width: 100vw;
+    }
+    .command-bar-left {
+      gap: 0.45rem;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .breadcrumbs {
+      min-width: 0;
+      overflow: hidden;
+    }
     .portal-root, .crumb-separator, .workspace-context-badge {
       display: none;
+    }
+    .crumb-current {
+      font-size: 0.84rem;
+      max-width: 140px;
+    }
+    .command-bar-right {
+      gap: 0.3rem;
+      flex-shrink: 0;
+    }
+    .topbar-ws-select {
+      max-width: 104px;
+      height: 32px;
+      padding: 0 0.25rem;
+      font-size: 0.72rem;
+    }
+    .quick-nav-icon-btn {
+      width: 32px;
+      height: 32px;
+      font-size: 0.85rem;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .command-bar-right a.quick-nav-icon-btn {
+      display: none;
+    }
+    .crumb-current {
+      max-width: 96px;
     }
   }
 

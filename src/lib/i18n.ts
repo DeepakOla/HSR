@@ -8,6 +8,7 @@ const copy = {
       how: 'How it works',
       expiry: 'Check expiry',
       book: 'Book',
+      pricing: 'Price Chart',
       contact: 'Contact',
       about: 'About',
       blog: 'Blog',
@@ -16,7 +17,7 @@ const copy = {
       customerPortal: 'Sign In',
     },
     actions: {
-      book: 'Book Appointment',
+      book: 'Book Now',
       call: 'Call',
       directions: 'Directions',
     },
@@ -31,6 +32,7 @@ const copy = {
       how: 'कैसे होता है',
       expiry: 'Due Date चेक',
       book: 'Slot बुक करें',
+      pricing: 'रेट चार्ट',
       contact: 'संपर्क',
       about: 'हमारे बारे में',
       blog: 'ब्लॉग',
@@ -57,6 +59,19 @@ export function otherLocale(locale: Locale): Locale {
   return locale === 'en' ? 'hi' : 'en';
 }
 
+export const BLOG_EN_TO_HI: Readonly<Record<string, string>> = {
+  'cng-cylinder-moisture-rust-danger': 'cng-cylinder-pani-jung-suraksha',
+  'cng-cylinder-testing-rules-frequency-peso': 'cng-cylinder-hydro-testing-niyam-samay-seemaye',
+  'cng-expired-plate-fines-insurance-risk': 'cng-expired-plate-jurmana-insurance-risk',
+  'fake-cng-plates-digital-anpr-checks': 'nakli-cng-plate-digital-anpr-jaanch',
+  'what-happens-during-cng-hydro-testing': 'cng-hydro-testing-prakriya-jankari',
+  'why-was-my-cng-vehicle-refused-at-the-pump': 'cng-pump-par-gas-bharne-se-mana-kyon-karte-hain',
+};
+
+export const BLOG_HI_TO_EN: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(BLOG_EN_TO_HI).map(([enSlug, hiSlug]) => [hiSlug, enSlug])
+);
+
 export const STATIC_PAIRED_PATHS = new Set<string>([
   '/',
   '/how-it-works/',
@@ -82,6 +97,28 @@ export function isStaticPairedPath(pathname: string): boolean {
   return false;
 }
 
+const INTERACTIVE_COOKIE_LOCALE_PREFIXES = [
+  '/book',
+  '/status',
+  '/hsr-plant',
+  '/user',
+  '/login',
+  '/partner',
+  '/admin',
+  '/staff',
+  '/booking-status',
+] as const;
+
+export function isInteractiveCookieLocalePath(pathname: string): boolean {
+  const normalized = pathname.endsWith('/') ? pathname : `${pathname}/`;
+  return INTERACTIVE_COOKIE_LOCALE_PREFIXES.some(
+    (prefix) => normalized === `${prefix}/` || normalized.startsWith(`${prefix}/`)
+  );
+}
+
+/**
+ * Resolves request locale without flipping indexable English-only canonical pages via hsr_lang cookie.
+ */
 export function resolveRequestLocale(
   url: URL,
   cookies: { get(name: string): { value: string } | undefined }
@@ -89,7 +126,10 @@ export function resolveRequestLocale(
   const param = url.searchParams.get('lang');
   if (param === 'hi' || param === 'en') return param;
   if (url.pathname === '/hi' || url.pathname.startsWith('/hi/')) return 'hi';
-  return cookies.get('hsr_lang')?.value === 'hi' ? 'hi' : 'en';
+  if (isInteractiveCookieLocalePath(url.pathname)) {
+    return cookies.get('hsr_lang')?.value === 'hi' ? 'hi' : 'en';
+  }
+  return 'en';
 }
 
 export function localizePath(pathname: string, to: Locale): string {
@@ -116,8 +156,15 @@ export function localizePath(pathname: string, to: Locale): string {
     return `${targetPath}${qs ? `?${qs}` : ''}${hashSuffix}`;
   }
 
-  if (cleanRoot.startsWith('/blog/')) {
-    return `${to === 'hi' ? '/hi/blog/' : '/blog/'}${hashSuffix}`;
+  if (cleanRoot.startsWith('/blog/') && cleanRoot.length > '/blog/'.length) {
+    const slugPart = cleanRoot.slice('/blog/'.length, -1);
+    const isHiSource = normalized.startsWith('/hi/blog/');
+    if (to === 'hi') {
+      const targetSlug = isHiSource ? slugPart : BLOG_EN_TO_HI[slugPart];
+      return `${targetSlug ? `/hi/blog/${targetSlug}/` : '/hi/blog/'}${hashSuffix}`;
+    }
+    const targetSlug = isHiSource ? BLOG_HI_TO_EN[slugPart] : slugPart;
+    return `${targetSlug ? `/blog/${targetSlug}/` : '/blog/'}${hashSuffix}`;
   }
 
   const params = new URLSearchParams(rawQuery || '');

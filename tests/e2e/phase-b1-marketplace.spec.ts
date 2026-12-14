@@ -25,9 +25,12 @@ test.describe('Phase B1 Marketplace, Rural UX, 1-Hr Slots, CRM & Codex Fixes', (
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/', { waitUntil: 'networkidle' });
 
-    const heroCta = page.locator('#hero a.btn-primary');
-    await expect(heroCta).toHaveText('Find Hydrotesting Centre');
-    await expect(heroCta).toHaveAttribute('href', '#station-finder');
+    const heroPrimary = page.locator('#hero a.hero-btn-main');
+    await expect(heroPrimary).toHaveText('Book Now');
+    await expect(heroPrimary).toHaveAttribute('href', '/book/');
+    const heroFinder = page.locator('#hero a.hero-btn-secondary');
+    await expect(heroFinder).toHaveText('Find Testing Centre');
+    await expect(heroFinder).toHaveAttribute('href', '#station-finder');
 
     const finder = page.locator('#station-finder .hsr-finder-wrap[data-hydrated="true"]');
     await expect(finder).toBeVisible({ timeout: 15_000 });
@@ -37,8 +40,10 @@ test.describe('Phase B1 Marketplace, Rural UX, 1-Hr Slots, CRM & Codex Fixes', (
     const distSel = page.locator('#hsr-district-select');
     await expect(stateSel).toBeVisible();
     await expect(distSel).toBeVisible();
-    await expect(page.locator('.hsr-vehicle-toggle .hsr-veh-pill', { hasText: 'All / Car' })).toBeVisible();
-    await expect(page.locator('.hsr-vehicle-toggle .hsr-veh-pill', { hasText: 'Truck / Bus' })).toBeVisible();
+    await expect(page.locator('.hsr-vehicle-toggle .hsr-veh-pill', { hasText: 'All' })).toBeVisible();
+    await expect(page.locator('.hsr-vehicle-toggle .hsr-veh-pill', { hasText: 'Car' })).toBeVisible();
+    await expect(page.locator('.hsr-vehicle-toggle .hsr-veh-pill', { hasText: 'Truck' })).toBeVisible();
+    await expect(page.locator('.hsr-vehicle-toggle .hsr-veh-pill', { hasText: 'Bus' })).toBeVisible();
 
     // Cascading State -> District filter + Vehicle price switch
     await stateSel.selectOption('Haryana');
@@ -73,23 +78,29 @@ test.describe('Phase B1 Marketplace, Rural UX, 1-Hr Slots, CRM & Codex Fixes', (
     guard.assertClean();
   });
 
-  test('mobile 390x844 displays visible top-bar search outside drawer, >=16px inputs, and zero horizontal overflow', async ({
+  test('mobile 390x844 displays single search experience, >=16px inputs, and zero horizontal overflow', async ({
     page,
   }) => {
     const guard = attachStrictRuntimeGuard(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/', { waitUntil: 'networkidle' });
 
-    const mobileSearch = page.locator('#topbar-mobile-search-input');
-    await expect(mobileSearch).toBeVisible();
-    const fontSize = await mobileSearch.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    await expect(page.locator('#topbar-mobile-search-input')).toHaveCount(0);
+    const stationSearch = page.locator('#hsr-search-input');
+    await expect(stationSearch).toBeVisible();
+    const fontSize = await stationSearch.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     expect(fontSize).toBeGreaterThanOrEqual(16);
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(overflow).toBe(false);
 
-    await mobileSearch.fill('Dharuhera');
-    await expect(page.locator('#topbar-mobile-search-results')).toBeVisible();
+    await page.locator('#mobile-nav-toggle').click();
+    await expect(page.locator('#mobile-nav-drawer')).toBeVisible();
+    await expect(page.locator('#mobile-nav-drawer input[type="search"]')).toHaveCount(0);
+    await page.locator('#mobile-nav-close').click();
+
+    await stationSearch.fill('Dharuhera');
+    await expect(page.locator('.hsr-station-card').first()).toBeVisible();
     guard.assertClean();
   });
 

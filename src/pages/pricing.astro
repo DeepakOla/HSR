@@ -1,0 +1,1112 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { CITY_CATALOG, isE2eFixtureStation } from '../lib/city-catalog';
+import { buildStationWhatsAppEnquiryMessage, generateEnquiryRefCode } from '../lib/crm-refs';
+import { getBusinessSettings, getDb, queryAll } from '../lib/db';
+import { todayInIndia } from '../lib/expiry';
+import { localeHref, resolveRequestLocale } from '../lib/i18n';
+import { getRuntimeEnv, isIsolatedTestMode } from '../lib/runtime-env';
+import { buildBreadcrumbSchema, buildItemListSchema } from '../lib/seo';
+import { projectPublicStationPricing, SAFE_PUBLIC_STATION_COLUMNS } from '../lib/station-pricing';
+import { formatAreaDistrictLabel } from '../lib/stations-shared';
+
+const locale = resolveRequestLocale(Astro.url, Astro.cookies);
+const hi = locale === 'hi';
+const db = getDb(Astro);
+const settings = await getBusinessSettings(db);
+const includeTest = isIsolatedTestMode(getRuntimeEnv(Astro.locals));
+const todayIst = todayInIndia();
+
+const rawStations = await queryAll<any>(
+  db,
+  `SELECT ${SAFE_PUBLIC_STATION_COLUMNS}
+   FROM stations
+   WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+     AND id != 'hsr-primary'
+   ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END ASC,
+            is_sponsored DESC,
+            name ASC`
+).catch(() => []);
+
+const visibleStations = rawStations.filter(
+  (row) => row.id !== 'hsr-primary' && row.onboarding_status !== 'DRAFT' && (includeTest || !isE2eFixtureStation(row))
+);
+
+const deskWa =
+  settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED'
+    ? String(settings.whatsapp_number).replace(/\D/g, '')
+    : '919910055355';
+const deskPhone =
+  settings.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED'
+    ? String(settings.contact_phone)
+    : '';
+const waRefCode = generateEnquiryRefCode();
+
+const cityEntries = Object.entries(CITY_CATALOG);
+
+function resolveCityGroup(row: any): { slug: string; name: string } {
+  const haystack = [row.city_or_hub, row.district, row.corridor_zone, row.address_line]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  for (const [slug, hub] of cityEntries) {
+    if (hub.filterTerms.some((alias) => haystack.includes(alias))) {
+      return { slug, name: hub.name };
+    }
+  }
+  const fallbackName = String(row.district || row.city_or_hub || 'Delhi NCR').trim();
+  const fallbackSlug = fallbackName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'delhi-ncr';
+  return { slug: fallbackSlug, name: fallbackName };
+}
+
+function resolveNumericSortRate(
+  cls: { shownInr: number | null; exactTotalInr: number | null; baseInr: number | null },
+  isPrivate: boolean
+): string {
+  if (isPrivate) return '';
+  const n = cls.shownInr ?? cls.exactTotalInr ?? cls.baseInr;
+  return n != null && n > 0 ? String(n) : '';
+}
+
+function formatCompactPrice(
+  cls: { shownInr: number | null; exactTotalInr: number | null; baseInr: number | null; gstMode: string },
+  visibility: string
+): { main: string; sub: string } {
+  if (visibility === 'ON_REQUEST') {
+    return { main: hi ? 'कॉल पर दर' : 'On Call', sub: '' };
+  }
+  const total = cls.shownInr ?? cls.exactTotalInr ?? cls.baseInr;
+  if (!total || total <= 0) {
+    return { main: hi ? 'कॉल पर दर' : 'On Call', sub: '' };
+  }
+  const prefix = visibility === 'INDICATIVE' ? '~₹' : '₹';
+  const main = `${prefix}${total.toLocaleString('en-IN')}`;
+  const sub =
+    visibility === 'INDICATIVE'
+      ? hi
+        ? 'अनुमान'
+        : 'Est.'
+      : cls.gstMode === 'INCL_GST'
+        ? 'incl. GST'
+        : cls.gstMode === 'EXCL_GST'
+          ? 'w/ GST'
+          : '';
+  return { main, sub };
+}
+
+const projectedRows = visibleStations.map((row) => {
+  const p = projectPublicStationPricing(row, hi);
+  const s = p.pricingSummary;
+  const isPrivate = p.priceVisibility === 'ON_REQUEST';
+  const pesoValid = Boolean(row.peso_license_no && row.peso_valid_until && String(row.peso_valid_until) >= todayIst);
+  const canBook =
+    row.onboarding_status === 'PARTNER_ACTIVE' &&
+    pesoValid &&
+    (row.booking_consent || 'LISTED_ONLY') === 'BOOKING_ENABLED';
+  const cityGroup = resolveCityGroup(row);
+  const areaDistrict = formatAreaDistrictLabel(row.city_or_hub, row.district, row.state);
+
+  const stationPhone = row.contact_phone_e164 ? String(row.contact_phone_e164).trim() : '';
+  const rawWa = row.whatsapp_phone_e164 ? String(row.whatsapp_phone_e164).replace(/\D/g, '') : '';
+  const waDigits = rawWa || deskWa;
+  const waText = buildStationWhatsAppEnquiryMessage({
+    stationName: row.name,
+    townOrArea: areaDistrict,
+    pesoLicenseNo: row.peso_license_no,
+    refCode: waRefCode,
+    hindi: hi,
+  });
+  const waHref = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(waText)}` : '';
+  const lat = row.latitude != null && !Number.isNaN(Number(row.latitude)) ? Number(row.latitude) : null;
+  const lng = row.longitude != null && !Number.isNaN(Number(row.longitude)) ? Number(row.longitude) : null;
+  const mapsHref =
+    row.google_maps_url || (lat != null && lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}` : '');
+
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    cityGroup,
+    areaDistrict,
+    pesoLicense: row.peso_license_no ? String(row.peso_license_no) : null,
+    canBook,
+    isSponsored: Number(row.is_sponsored ?? 0) === 1,
+    visibility: p.priceVisibility,
+    badgeLabel: hi ? s.badge.labelHi : s.badge.label,
+    badgeColors: {
+      bg: s.badge.bgColor,
+      fg: s.badge.textColor,
+      border: s.badge.borderColor,
+    },
+    carCell: formatCompactPrice(s.classes.CAR, p.priceVisibility),
+    truckCell: formatCompactPrice(s.classes.TRUCK, p.priceVisibility),
+    busCell: formatCompactPrice(s.classes.BUS, p.priceVisibility),
+    carSort: resolveNumericSortRate(s.classes.CAR, isPrivate),
+    truckSort: resolveNumericSortRate(s.classes.TRUCK, isPrivate),
+    busSort: resolveNumericSortRate(s.classes.BUS, isPrivate),
+    stationPhone,
+    callHref: stationPhone ? `tel:${stationPhone}` : deskPhone ? `tel:${deskPhone}` : '',
+    hasOwnPhone: Boolean(stationPhone),
+    hasOwnWa: Boolean(rawWa && rawWa !== deskWa && rawWa !== '919910055355'),
+    waHref,
+    mapsHref,
+    searchBlob: `${row.name} ${cityGroup.name} ${areaDistrict} ${row.peso_license_no || ''}`.toLowerCase(),
+  };
+});
+
+const totalCount = projectedRows.length;
+const pricedCount = projectedRows.filter((r) => r.visibility !== 'ON_REQUEST').length;
+
+const cityGroupsMap = new Map<string, { slug: string; name: string; items: typeof projectedRows }>();
+for (const row of projectedRows) {
+  const existing = cityGroupsMap.get(row.cityGroup.slug);
+  if (existing) existing.items.push(row);
+  else cityGroupsMap.set(row.cityGroup.slug, { slug: row.cityGroup.slug, name: row.cityGroup.name, items: [row] });
+}
+const cityGroups = Array.from(cityGroupsMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+
+const siteOrigin = Astro.site ?? new URL('https://hsrcng.app');
+const pageUrl = new URL('/pricing/', siteOrigin).toString();
+const extraSchemas = [
+  buildItemListSchema({
+    name: 'Delhi NCR CNG Cylinder Hydrotesting Price Chart (Per Cylinder)',
+    url: pageUrl,
+    items: projectedRows.map((st) => ({
+      name: st.name,
+      url: new URL(`/stations/${st.id}/`, siteOrigin).toString(),
+    })),
+  }),
+  buildBreadcrumbSchema([
+    { name: 'Home', url: new URL('/', siteOrigin).toString() },
+    { name: 'Price Chart', url: pageUrl },
+  ]),
+];
+---
+
+<BaseLayout
+  locale={locale}
+  title={hi ? 'CNG Cylinder Hydrotesting रेट चार्ट — दिल्ली NCR | HSR' : 'CNG Hydrotesting Price Chart (Delhi NCR) | HSR Network'}
+  description="Compare transparent per-cylinder CNG hydrostatic testing charges for Car, Auto, Truck, and Bus across Delhi NCR PESO Form GCT stations."
+  canonicalPath="/pricing/"
+  businessName={hi ? settings.business_name_hi : settings.business_name_en}
+  settings={settings}
+  isMarketplace={true}
+  extraSchemas={extraSchemas}
+>
+  <section class="pricing-hero-band">
+    <div class="container pricing-container">
+      <div class="pricing-header-top">
+        <div>
+          <span class="pricing-kicker">
+            {hi ? 'दिल्ली NCR व NH-48 रेट तुलना' : 'Delhi NCR & NH-48 Tariff Directory'}
+          </span>
+          <h1 class="pricing-title">
+            {hi ? 'CNG सिलेंडर हाइड्रोटेस्टिंग रेट चार्ट' : 'CNG Cylinder Hydrotesting Price Chart'}
+          </h1>
+          <p class="pricing-lead">
+            Compare testing charges per cylinder. GST-inclusive totals are shown where confirmed.
+          </p>
+        </div>
+        <div class="pricing-coverage-pill">
+          <strong>Prices available for {pricedCount} of {totalCount} centres</strong>
+          <span>Separate station gate tariff · Platform fee ₹0 where free</span>
+        </div>
+      </div>
+
+      {cityGroups.length > 0 && (
+        <nav class="pricing-city-jumps" aria-label={hi ? 'शहर चुनें' : 'Jump to city'}>
+          <span class="jump-label">{hi ? 'शहर:' : 'Cities:'}</span>
+          {cityGroups.map((g) => (
+            <a href={`#city-${g.slug}`} class="city-jump-chip">
+              {g.name} ({g.items.length})
+            </a>
+          ))}
+        </nav>
+      )}
+    </div>
+  </section>
+
+  <section class="pricing-main-band">
+    <div class="container pricing-container">
+      <div class="pricing-controls" role="region" aria-label={hi ? 'रेट फ़िल्टर' : 'Filter pricing table'}>
+        <div class="pricing-search-wrap">
+          <label for="pricing-search" class="sr-only">Search station or city</label>
+          <input
+            id="pricing-search"
+            type="search"
+            class="pricing-search-input"
+            placeholder={hi ? 'स्टेशन नाम, शहर या Form GCT खोजें...' : 'Filter by station, town, or Form GCT...'}
+          />
+        </div>
+
+        <label class="pricing-control-col">
+          <span class="control-label">{hi ? 'वाहन श्रेणी' : 'Vehicle'}</span>
+          <select id="pricing-vehicle-filter" class="pricing-select">
+            <option value="ALL">All Classes</option>
+            <option value="CAR">Car / Auto</option>
+            <option value="TRUCK">Truck</option>
+            <option value="BUS">Bus</option>
+          </select>
+        </label>
+
+        <label class="pricing-control-col">
+          <span class="control-label">{hi ? 'क्रम' : 'Sort By'}</span>
+          <select id="pricing-sort-select" class="pricing-select">
+            <option value="city">City &amp; Recommended</option>
+            <option value="low">Lowest Price First</option>
+            <option value="high">Highest Price First</option>
+            <option value="bookable">Online Bookable First</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="pricing-legend">
+        <span class="leg-item"><span class="leg-dot is-confirmed"></span> Verified Station Price</span>
+        <span class="leg-item"><span class="leg-dot is-indicative"></span> ~ Indicative Estimate (Verify at Station)</span>
+        <span class="leg-item"><span class="leg-dot is-onrequest"></span> Confirm Directly on Call</span>
+        <a href={localeHref('/stations/#station-finder', locale)} class="leg-report-link">
+          Report updated price at a centre →
+        </a>
+      </div>
+
+      {totalCount === 0 ? (
+        <div class="pricing-empty">
+          <h2>{hi ? 'अभी कोई केंद्र सूचीबद्ध नहीं है' : 'No verified centres published yet'}</h2>
+          <p>Browse our directory to check upcoming PESO-licensed hydrotesting centres near you.</p>
+          <a href={localeHref('/stations/', locale)} class="pricing-book-btn">Open Stations Directory</a>
+        </div>
+      ) : (
+        <div class="pricing-table-wrap">
+          <table class="pricing-table" id="pricing-comparison-table">
+            <thead>
+              <tr>
+                <th scope="col" class="col-station">Station</th>
+                <th scope="col" class="col-rate" data-col-veh="CAR">Car</th>
+                <th scope="col" class="col-rate" data-col-veh="TRUCK">Truck</th>
+                <th scope="col" class="col-rate" data-col-veh="BUS">Bus</th>
+                <th scope="col" class="col-contact desktop-only">Contact</th>
+                <th scope="col" class="col-action">Book</th>
+              </tr>
+            </thead>
+            {cityGroups.map((group) => (
+              <tbody class="pricing-city-tbody" id={`city-${group.slug}`} data-city-slug={group.slug}>
+                <tr class="city-banner-row">
+                  <th colspan="6" scope="rowgroup">
+                    <div class="city-banner-inner">
+                      <span>{group.name}</span>
+                      <span class="city-banner-count">{group.items.length} {group.items.length === 1 ? 'centre' : 'centres'}</span>
+                    </div>
+                  </th>
+                </tr>
+                {group.items.map((st) => (
+                  <tr
+                    class="pricing-station-row"
+                    data-station-id={st.id}
+                    data-search={st.searchBlob}
+                    data-bookable={st.canBook ? '1' : '0'}
+                    data-car={st.carSort}
+                    data-truck={st.truckSort}
+                    data-bus={st.busSort}
+                    data-city={group.slug}
+                  >
+                    <td class="col-station">
+                      <a href={`/stations/${st.id}/`} class="st-name-link">{st.name}</a>
+                      <div class="st-sub-meta">
+                        <span>{st.areaDistrict}</span>
+                        {st.isSponsored && <span class="st-tag is-sponsored">Sponsored</span>}
+                        {st.canBook && <span class="st-tag is-partner">Online Slot</span>}
+                      </div>
+                    </td>
+                    <td class="col-rate num-cell" data-col-veh="CAR">
+                      <strong class="rate-val">{st.carCell.main}</strong>
+                      {st.carCell.sub && <span class="rate-sub">{st.carCell.sub}</span>}
+                    </td>
+                    <td class="col-rate num-cell" data-col-veh="TRUCK">
+                      <strong class="rate-val">{st.truckCell.main}</strong>
+                      {st.truckCell.sub && <span class="rate-sub">{st.truckCell.sub}</span>}
+                    </td>
+                    <td class="col-rate num-cell" data-col-veh="BUS">
+                      <strong class="rate-val">{st.busCell.main}</strong>
+                      {st.busCell.sub && <span class="rate-sub">{st.busCell.sub}</span>}
+                    </td>
+                    <td class="col-contact desktop-only">
+                      <button
+                        type="button"
+                        class="pricing-contact-btn"
+                        data-st-id={st.id}
+                        data-st-name={st.name}
+                        data-st-area={st.areaDistrict}
+                        data-call-href={st.callHref}
+                        data-call-label={st.hasOwnPhone ? `Call ${st.stationPhone}` : 'Call HSR Desk'}
+                        data-wa-href={st.waHref}
+                        data-wa-label={st.hasOwnWa ? 'WhatsApp Station' : 'WhatsApp HSR Desk'}
+                        data-maps-href={st.mapsHref}
+                        data-ref-code={waRefCode}
+                      >
+                        Contact
+                      </button>
+                    </td>
+                    <td class="col-action">
+                      {st.canBook ? (
+                        <a href={`/book/${st.id}/`} class="pricing-book-btn">
+                          <span class="desktop-label">Book Slot</span>
+                          <span class="mobile-label">Book</span>
+                        </a>
+                      ) : (
+                        <>
+                          <span class="desktop-only call-only-muted">Call Direct</span>
+                          <button
+                            type="button"
+                            class="mobile-only pricing-contact-btn is-compact"
+                            data-st-id={st.id}
+                            data-st-name={st.name}
+                            data-st-area={st.areaDistrict}
+                            data-call-href={st.callHref}
+                            data-call-label={st.hasOwnPhone ? `Call ${st.stationPhone}` : 'Call HSR Desk'}
+                            data-wa-href={st.waHref}
+                            data-wa-label={st.hasOwnWa ? 'WhatsApp Station' : 'WhatsApp HSR Desk'}
+                            data-maps-href={st.mapsHref}
+                            data-ref-code={waRefCode}
+                          >
+                            Contact
+                          </button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+            <tbody id="pricing-flat-tbody" hidden></tbody>
+          </table>
+          <p id="pricing-no-match" class="pricing-no-match" hidden>
+            No stations match that filter. Clear the search or choose All Classes.
+          </p>
+        </div>
+      )}
+    </div>
+  </section>
+
+  <!-- Accessible Contact Station Sheet -->
+  <div id="pricing-contact-backdrop" class="pricing-modal-backdrop" hidden>
+    <div
+      id="pricing-contact-dialog"
+      class="pricing-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pc-title"
+    >
+      <div class="pc-head">
+        <div>
+          <h2 id="pc-title" class="pc-title">Station Contact</h2>
+          <p id="pc-area" class="pc-sub"></p>
+        </div>
+        <button type="button" id="pc-close" class="pc-close" aria-label="Close contact dialog">✕</button>
+      </div>
+      <div class="pc-actions">
+        <a id="pc-call-link" href="#" class="pc-btn is-primary" hidden>Call Station</a>
+        <a id="pc-wa-link" href="#" target="_blank" rel="noreferrer" class="pc-btn is-wa" hidden>WhatsApp Enquiry</a>
+        <a id="pc-maps-link" href="#" target="_blank" rel="noreferrer" class="pc-btn is-outline" hidden>Google Maps Directions</a>
+        <a id="pc-profile-link" href="#" class="pc-btn is-outline">View Full Station Details</a>
+      </div>
+    </div>
+  </div>
+
+  <script is:inline>
+    (function () {
+      var table = document.getElementById('pricing-comparison-table');
+      var searchInput = document.getElementById('pricing-search');
+      var vehSelect = document.getElementById('pricing-vehicle-filter');
+      var sortSelect = document.getElementById('pricing-sort-select');
+      var noMatchEl = document.getElementById('pricing-no-match');
+
+      var params = new URLSearchParams(window.location.search);
+      var initVeh = (params.get('vehicle') || '').toUpperCase();
+      var initTown = params.get('town') || params.get('q') || '';
+      if (vehSelect && (initVeh === 'CAR' || initVeh === 'TRUCK' || initVeh === 'BUS')) {
+        vehSelect.value = initVeh;
+      }
+      if (searchInput && initTown) {
+        searchInput.value = initTown;
+      }
+
+      function getNumericSortValue(row, veh) {
+        var key = veh === 'TRUCK' ? 'data-truck' : veh === 'BUS' ? 'data-bus' : 'data-car';
+        var raw = row.getAttribute(key);
+        if (!raw) return null;
+        var num = Number(raw);
+        return Number.isFinite(num) && num > 0 ? num : null;
+      }
+
+      var flatTbody = document.getElementById('pricing-flat-tbody');
+      var cityTbodies = table ? Array.prototype.slice.call(table.querySelectorAll('tbody.pricing-city-tbody')) : [];
+      var cityTbodyBySlug = {};
+      cityTbodies.forEach(function (tb) {
+        var slug = tb.getAttribute('data-city-slug');
+        if (slug) cityTbodyBySlug[slug] = tb;
+      });
+      var allStationRows = table ? Array.prototype.slice.call(table.querySelectorAll('tr.pricing-station-row')) : [];
+      allStationRows.forEach(function (row, idx) {
+        row.setAttribute('data-orig-idx', String(idx));
+      });
+
+      function applyPricingControls() {
+        if (!table) return;
+        var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
+        var tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+        var veh = vehSelect ? vehSelect.value : 'ALL';
+        var sortMode = sortSelect ? sortSelect.value : 'city';
+
+        var totalVisible = 0;
+
+        if (sortMode === 'city' || !flatTbody) {
+          if (flatTbody) flatTbody.hidden = true;
+          cityTbodies.forEach(function (tb) {
+            tb.hidden = false;
+          });
+
+          // Restore each row to its city tbody in original order
+          allStationRows
+            .slice()
+            .sort(function (a, b) {
+              return Number(a.getAttribute('data-orig-idx') || 0) - Number(b.getAttribute('data-orig-idx') || 0);
+            })
+            .forEach(function (row) {
+              var citySlug = row.getAttribute('data-city') || '';
+              var targetTb = cityTbodyBySlug[citySlug];
+              if (targetTb) targetTb.appendChild(row);
+              var blob = row.getAttribute('data-search') || '';
+              var matchesQ = tokens.every(function (t) { return blob.indexOf(t) !== -1; });
+              row.hidden = !matchesQ;
+              if (matchesQ) totalVisible++;
+            });
+
+          cityTbodies.forEach(function (tbody) {
+            var banner = tbody.querySelector('tr.city-banner-row');
+            var hasVisible = Array.prototype.slice
+              .call(tbody.querySelectorAll('tr.pricing-station-row'))
+              .some(function (r) { return !r.hidden; });
+            if (banner) banner.hidden = !hasVisible;
+            tbody.hidden = !hasVisible;
+          });
+        } else {
+          // Global cross-city sort ('low' / 'high' / 'bookable') — ON_REQUEST always sorts strictly LAST
+          cityTbodies.forEach(function (tb) {
+            tb.hidden = true;
+          });
+          flatTbody.hidden = false;
+
+          var sortedGlobal = allStationRows.slice().sort(function (a, b) {
+            if (sortMode === 'low' || sortMode === 'high') {
+              var pa = getNumericSortValue(a, veh);
+              var pb = getNumericSortValue(b, veh);
+              if (pa == null && pb == null) {
+                return Number(a.getAttribute('data-orig-idx') || 0) - Number(b.getAttribute('data-orig-idx') || 0);
+              }
+              if (pa == null) return 1;
+              if (pb == null) return -1;
+              if (pa !== pb) return sortMode === 'low' ? pa - pb : pb - pa;
+            }
+            if (sortMode === 'bookable') {
+              var ba = Number(a.getAttribute('data-bookable') || '0');
+              var bb = Number(b.getAttribute('data-bookable') || '0');
+              if (ba !== bb) return bb - ba;
+            }
+            return Number(a.getAttribute('data-orig-idx') || 0) - Number(b.getAttribute('data-orig-idx') || 0);
+          });
+
+          sortedGlobal.forEach(function (row) {
+            flatTbody.appendChild(row);
+            var blob = row.getAttribute('data-search') || '';
+            var matchesQ = tokens.every(function (t) { return blob.indexOf(t) !== -1; });
+            row.hidden = !matchesQ;
+            if (matchesQ) totalVisible++;
+          });
+        }
+
+        table.querySelectorAll('[data-col-veh]').forEach(function (cell) {
+          var colVeh = cell.getAttribute('data-col-veh');
+          if (veh === 'ALL' || colVeh === veh) {
+            cell.classList.remove('is-dimmed');
+            cell.classList.toggle('is-highlighted', veh !== 'ALL' && colVeh === veh);
+          } else {
+            cell.classList.add('is-dimmed');
+            cell.classList.remove('is-highlighted');
+          }
+        });
+
+        if (noMatchEl) noMatchEl.hidden = totalVisible > 0;
+      }
+
+      var mqMobile = window.matchMedia ? window.matchMedia('(max-width: 479px)') : null;
+      function syncBannerColspan() {
+        if (!table) return;
+        var span = mqMobile && mqMobile.matches ? 5 : 6;
+        table.querySelectorAll('tr.city-banner-row th').forEach(function (cell) {
+          cell.colSpan = span;
+        });
+      }
+      syncBannerColspan();
+      if (mqMobile && mqMobile.addEventListener) {
+        mqMobile.addEventListener('change', syncBannerColspan);
+      }
+
+      if (searchInput) searchInput.addEventListener('input', applyPricingControls);
+      if (vehSelect) vehSelect.addEventListener('change', applyPricingControls);
+      if (sortSelect) sortSelect.addEventListener('change', applyPricingControls);
+      applyPricingControls();
+
+      // Contact dialog + sendBeacon outbound click tracking
+      var backdrop = document.getElementById('pricing-contact-backdrop');
+      var closeBtn = document.getElementById('pc-close');
+      var titleEl = document.getElementById('pc-title');
+      var areaEl = document.getElementById('pc-area');
+      var callLink = document.getElementById('pc-call-link');
+      var waLink = document.getElementById('pc-wa-link');
+      var mapsLink = document.getElementById('pc-maps-link');
+      var profileLink = document.getElementById('pc-profile-link');
+      var activeStationId = '';
+      var activeRefCode = '';
+      var lastTrigger = null;
+
+      function trackBeacon(stationId, channel, refCode) {
+        if (!stationId) return;
+        try {
+          var payload = JSON.stringify({
+            refCode: refCode || 'HSR-PRC-001',
+            stationId: stationId,
+            channel: channel,
+            vehicleFilter: vehSelect ? vehSelect.value : 'ALL',
+            pagePath: window.location.pathname,
+          });
+          if (navigator.sendBeacon) {
+            navigator.sendBeacon('/api/public/track-outbound/', new Blob([payload], { type: 'application/json' }));
+          } else {
+            fetch('/api/public/track-outbound/', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: payload,
+              keepalive: true,
+            }).catch(function () {});
+          }
+        } catch (e) {}
+      }
+
+      function closeModal() {
+        if (!backdrop) return;
+        backdrop.hidden = true;
+        window.dispatchEvent(new CustomEvent('hsr:overlay-change', { detail: { open: false } }));
+        if (lastTrigger && typeof lastTrigger.focus === 'function') lastTrigger.focus();
+      }
+
+      document.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('.pricing-contact-btn') : null;
+        if (!btn || !backdrop) return;
+        lastTrigger = btn;
+        activeStationId = btn.getAttribute('data-st-id') || '';
+        activeRefCode = btn.getAttribute('data-ref-code') || 'HSR-PRC-001';
+        if (titleEl) titleEl.textContent = btn.getAttribute('data-st-name') || 'Station Contact';
+        if (areaEl) areaEl.textContent = btn.getAttribute('data-st-area') || '';
+
+        var callHref = btn.getAttribute('data-call-href') || '';
+        var waHref = btn.getAttribute('data-wa-href') || '';
+        var mapsHref = btn.getAttribute('data-maps-href') || '';
+
+        if (callLink) {
+          if (callHref) {
+            callLink.href = callHref;
+            callLink.textContent = btn.getAttribute('data-call-label') || 'Call Station';
+            callLink.hidden = false;
+          } else {
+            callLink.hidden = true;
+          }
+        }
+        if (waLink) {
+          if (waHref) {
+            waLink.href = waHref;
+            waLink.textContent = btn.getAttribute('data-wa-label') || 'WhatsApp Enquiry';
+            waLink.hidden = false;
+          } else {
+            waLink.hidden = true;
+          }
+        }
+        if (mapsLink) {
+          if (mapsHref) {
+            mapsLink.href = mapsHref;
+            mapsLink.hidden = false;
+          } else {
+            mapsLink.hidden = true;
+          }
+        }
+        if (profileLink) {
+          profileLink.href = '/stations/' + encodeURIComponent(activeStationId) + '/';
+        }
+
+        backdrop.hidden = false;
+        window.dispatchEvent(new CustomEvent('hsr:overlay-change', { detail: { open: true } }));
+        if (closeBtn) closeBtn.focus();
+      });
+
+      if (callLink) callLink.addEventListener('click', function () { trackBeacon(activeStationId, 'CALL', activeRefCode); });
+      if (waLink) waLink.addEventListener('click', function () { trackBeacon(activeStationId, 'WHATSAPP', activeRefCode); });
+      if (mapsLink) mapsLink.addEventListener('click', function () { trackBeacon(activeStationId, 'DIRECTIONS', activeRefCode); });
+
+      if (closeBtn) closeBtn.addEventListener('click', closeModal);
+      if (backdrop) {
+        backdrop.addEventListener('click', function (ev) {
+          if (ev.target === backdrop) closeModal();
+        });
+      }
+      window.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && backdrop && !backdrop.hidden) closeModal();
+      });
+    })();
+  </script>
+
+  <style>
+    .pricing-hero-band {
+      background: #ffffff;
+      border-bottom: 1px solid var(--border-subtle, #e2e8f0);
+      padding: 2rem 0 1.35rem;
+    }
+    .pricing-container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 1rem;
+    }
+    .pricing-header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1.25rem;
+      flex-wrap: wrap;
+    }
+    .pricing-kicker {
+      display: inline-block;
+      font-size: 0.74rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--hsr-brand-green, #047857);
+      margin-bottom: 0.35rem;
+    }
+    .pricing-title {
+      margin: 0 0 0.35rem;
+      font-size: clamp(1.5rem, 3vw, 2.15rem);
+      color: var(--text-main, #0f172a);
+    }
+    .pricing-lead {
+      margin: 0;
+      font-size: 0.96rem;
+      color: var(--text-muted, #475569);
+    }
+    .pricing-coverage-pill {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+      padding: 0.65rem 0.95rem;
+      border-radius: 10px;
+      background: #f4f6f8;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      font-size: 0.84rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .pricing-coverage-pill strong {
+      color: #0f172a;
+    }
+    .pricing-coverage-pill span {
+      font-size: 0.76rem;
+      color: #475569;
+    }
+    .pricing-city-jumps {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem;
+      margin-top: 1.1rem;
+    }
+    .jump-label {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: #475569;
+      text-transform: uppercase;
+    }
+    .city-jump-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.32rem 0.68rem;
+      border-radius: 999px;
+      background: #eef2f6;
+      color: #0f172a;
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .city-jump-chip:hover {
+      background: #e2e8f0;
+    }
+    .pricing-main-band {
+      background: #f4f6f8;
+      padding: 1.5rem 0 4rem;
+    }
+    .pricing-controls {
+      display: grid;
+      grid-template-columns: minmax(220px, 1.8fr) repeat(2, minmax(150px, 1fr));
+      gap: 0.75rem;
+      align-items: end;
+      margin-bottom: 0.85rem;
+    }
+    .pricing-control-col {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .control-label {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: #475569;
+    }
+    .pricing-search-input,
+    .pricing-select {
+      width: 100%;
+      min-height: 44px;
+      padding: 0.45rem 0.75rem;
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      border-radius: 8px;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: max(16px, 0.92rem);
+    }
+    .pricing-legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem 1.1rem;
+      margin-bottom: 1rem;
+      font-size: 0.8rem;
+      color: #475569;
+    }
+    .leg-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .leg-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+    .leg-dot.is-confirmed { background: #047857; }
+    .leg-dot.is-indicative { background: #d97706; }
+    .leg-dot.is-onrequest { background: #64748b; }
+    .leg-report-link {
+      margin-left: auto;
+      font-weight: 700;
+      color: #047857;
+      text-decoration: none;
+    }
+    .pricing-table-wrap {
+      background: #ffffff;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      border-radius: 12px;
+      overflow-x: auto;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+    .pricing-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+      text-align: left;
+    }
+    .pricing-table thead th {
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 0.75rem 0.8rem;
+      font-size: 0.75rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: #475569;
+      white-space: nowrap;
+    }
+    .city-banner-row th {
+      background: #eef2f6;
+      padding: 0.55rem 0.8rem;
+      border-top: 1px solid #e2e8f0;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 0.88rem;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .city-banner-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .city-banner-count {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: #475569;
+    }
+    .pricing-station-row td {
+      padding: 0.75rem 0.8rem;
+      border-bottom: 1px solid #f1f5f9;
+      vertical-align: middle;
+    }
+    .st-name-link {
+      color: #0f172a;
+      font-weight: 800;
+      font-size: 0.92rem;
+      text-decoration: none;
+      display: inline-block;
+      margin-bottom: 0.18rem;
+    }
+    .st-name-link:hover {
+      color: #047857;
+      text-decoration: underline;
+    }
+    .st-sub-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.75rem;
+      color: #64748b;
+    }
+    .st-tag {
+      padding: 0.08rem 0.4rem;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 800;
+    }
+    .st-tag.is-partner { background: #ecfdf5; color: #065f46; }
+    .st-tag.is-sponsored { background: #fffbeb; color: #92400e; }
+    .num-cell {
+      white-space: nowrap;
+    }
+    .rate-val {
+      display: block;
+      font-size: 0.9rem;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .rate-sub {
+      display: block;
+      font-size: 0.68rem;
+      color: #64748b;
+    }
+    .is-dimmed {
+      opacity: 0.38;
+    }
+    .is-highlighted {
+      background: rgba(4, 120, 87, 0.05);
+    }
+    .pricing-contact-btn {
+      min-height: 36px;
+      padding: 0.35rem 0.7rem;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .pricing-book-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 36px;
+      padding: 0.38rem 0.78rem;
+      border-radius: 8px;
+      background: #c2410c;
+      color: #ffffff;
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .call-only-muted {
+      font-size: 0.76rem;
+      color: #64748b;
+      font-weight: 600;
+    }
+    .mobile-label { display: none; }
+    .mobile-only { display: none; }
+    .pricing-no-match {
+      padding: 1.25rem;
+      text-align: center;
+      font-weight: 600;
+      color: #475569;
+    }
+    .pricing-empty {
+      background: #ffffff;
+      padding: 2rem;
+      border-radius: 12px;
+      text-align: center;
+    }
+    .pricing-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1200;
+      background: rgba(15, 23, 42, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .pricing-modal-backdrop[hidden] {
+      display: none;
+    }
+    .pricing-modal {
+      width: min(420px, 100%);
+      background: #ffffff;
+      border-radius: 14px;
+      padding: 1.25rem;
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.25);
+    }
+    .pc-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .pc-title { margin: 0 0 0.2rem; font-size: 1.1rem; color: #0f172a; }
+    .pc-sub { margin: 0; font-size: 0.84rem; color: #64748b; }
+    .pc-close {
+      min-width: 38px;
+      min-height: 38px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #f8fafc;
+      color: #0f172a;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .pc-actions {
+      display: grid;
+      gap: 0.55rem;
+    }
+    .pc-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0.55rem 0.9rem;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .pc-btn[hidden] { display: none; }
+    .pc-btn.is-primary { background: #c2410c; color: #ffffff; }
+    .pc-btn.is-wa { background: #047857; color: #ffffff; }
+    .pc-btn.is-outline { background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; }
+
+    @media (max-width: 767px) {
+      .pricing-controls {
+        grid-template-columns: 1fr 1fr;
+      }
+      .pricing-search-wrap {
+        grid-column: 1 / -1;
+      }
+    }
+
+    /* < 480px: Strict 5-column layout fitting 360px cleanly without horizontal overflow */
+    @media (max-width: 479px) {
+      .pricing-container {
+        padding: 0 0.5rem;
+      }
+      .desktop-only,
+      .desktop-label {
+        display: none !important;
+      }
+      .mobile-label,
+      .mobile-only {
+        display: inline-flex !important;
+      }
+      .pricing-table thead th,
+      .pricing-station-row td {
+        padding: 0.5rem 0.3rem;
+        font-size: 0.72rem;
+      }
+      .col-station {
+        max-width: 112px;
+        white-space: normal;
+      }
+      .st-name-link {
+        font-size: 0.76rem;
+        line-height: 1.25;
+      }
+      .st-sub-meta {
+        font-size: 0.66rem;
+      }
+      .rate-val {
+        font-size: 0.74rem;
+      }
+      .rate-sub {
+        font-size: 0.6rem;
+      }
+      .pricing-book-btn,
+      .pricing-contact-btn.is-compact {
+        min-height: 34px;
+        padding: 0.25rem 0.45rem;
+        font-size: 0.7rem;
+      }
+      .leg-report-link {
+        margin-left: 0;
+      }
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    :global(html.dark) .pricing-hero-band,
+    :global(html.dark) .pricing-table-wrap,
+    :global(html.dark) .pricing-modal,
+    :global(html.dark) .pricing-search-input,
+    :global(html.dark) .pricing-select {
+      background: #1e293b;
+      color: #f8fafc;
+      border-color: rgba(148, 163, 184, 0.2);
+    }
+    :global(html.dark) .pricing-main-band {
+      background: #0f172a;
+    }
+    :global(html.dark) .pricing-table thead th,
+    :global(html.dark) .city-banner-row th,
+    :global(html.dark) .pricing-coverage-pill,
+    :global(html.dark) .city-jump-chip,
+    :global(html.dark) .pricing-contact-btn,
+    :global(html.dark) .pc-btn.is-outline {
+      background: #334155;
+      color: #f8fafc;
+      border-color: rgba(148, 163, 184, 0.2);
+    }
+    :global(html.dark) .pricing-title,
+    :global(html.dark) .st-name-link,
+    :global(html.dark) .rate-val,
+    :global(html.dark) .pricing-coverage-pill strong,
+    :global(html.dark) .pc-title {
+      color: #f8fafc;
+    }
+    :global(html.dark) .pricing-lead,
+    :global(html.dark) .rate-sub,
+    :global(html.dark) .st-sub-meta,
+    :global(html.dark) .pricing-coverage-pill span,
+    :global(html.dark) .pricing-legend,
+    :global(html.dark) .pc-sub {
+      color: #cbd5e1;
+    }
+  </style>
+</BaseLayout>

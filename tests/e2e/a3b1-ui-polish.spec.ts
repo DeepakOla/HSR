@@ -21,15 +21,16 @@ test.describe('Milestone A3-B1: Brand SVG Logo, Fuse Search, Quick Strip, Visibl
   }) => {
     const guard = attachStrictRuntimeGuard(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    await page.goto('/about/');
     await page.waitForLoadState('networkidle');
 
-    // Track any network request triggered during typing
+    // Track any network request triggered during search interaction
     const searchApiCalls: string[] = [];
     page.on('request', (req) => {
       if (req.url().includes('/api/')) searchApiCalls.push(req.url());
     });
 
+    await page.locator('#header-search-trigger').click();
     const input = page.locator('#header-search-input');
     await expect(input).toBeVisible();
     await input.fill('Rule 35');
@@ -38,22 +39,22 @@ test.describe('Milestone A3-B1: Brand SVG Logo, Fuse Search, Quick Strip, Visibl
     await expect(results).toBeVisible();
     await expect(results.locator('.header-search-item').first()).toContainText('Rule 35');
 
-    // Test NCR Hinglish alias matching (gurgaon -> Gurugram, chalan -> Challan)
-    await input.fill('gurgaon');
+    // Test NCR Hinglish alias & typo normalization matching (gurgoan -> Gurugram, chalan -> Challan)
+    await input.fill('gurgoan');
     await expect(results).toBeVisible();
-    await expect(results.locator('.header-search-item').first()).toBeVisible();
+    await expect(results.locator('.header-search-item').first()).toContainText(/Gurugram/i);
 
     await input.fill('chalan');
     await expect(results).toBeVisible();
     await expect(results.locator('.header-search-item').first()).toContainText(/Challan/i);
 
-    // Test actionable 0-match empty state with Ask HSR Desk on WhatsApp CTA
+    // Test actionable 0-match empty state with Browse All Centres + Ask HSR Desk on WhatsApp CTA
     await input.fill('zzzznonexistent99');
     await expect(results).toBeVisible();
     const emptyState = results.locator('.header-search-empty');
-    await expect(emptyState).toContainText('No centre listed for "zzzznonexistent99" yet');
-    const waCta = emptyState.locator('a.header-search-empty-cta');
-    await expect(waCta).toContainText('Ask HSR Desk on WhatsApp');
+    await expect(emptyState).toContainText('No direct match for "zzzznonexistent99" yet');
+    const waCta = emptyState.locator('a.header-search-empty-cta', { hasText: 'Ask HSR Desk on WhatsApp' });
+    await expect(waCta).toBeVisible();
     await expect(waCta).toHaveAttribute('href', /https:\/\/wa\.me\/\d+\?text=/);
 
     expect(searchApiCalls).toEqual([]);

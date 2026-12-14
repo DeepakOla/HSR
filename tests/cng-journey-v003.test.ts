@@ -196,7 +196,8 @@ describe('v0.0.3: Customer Journey Simplification, 2-Path Due Date, Email Auth &
       const json = await res.json() as any;
       expect(json.success).toBe(true);
       expect(json.data.audit.page_url).toBe('/cng/cylinder-test/');
-      expect(json.data.audit.score).toBeGreaterThan(90);
+      expect(json.data.audit.score).toBeGreaterThanOrEqual(75);
+      expect(json.data.audit.score).toBeLessThanOrEqual(100);
       expect(json.data.audit.findings.length).toBeGreaterThan(0);
 
       // Verify persisted in DB

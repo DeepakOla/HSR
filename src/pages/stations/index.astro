@@ -3,29 +3,37 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import StationFinder from '../../components/stations/StationFinder';
 import { getBusinessSettings, getDb } from '../../lib/db';
 import { fetchPublicStations, fetchStationTileConfig } from '../../lib/stations-public';
-import { getRuntimeEnv } from '../../lib/runtime-env';
+import { resolveRequestLocale } from '../../lib/i18n';
+import { buildBreadcrumbSchema, buildItemListSchema } from '../../lib/seo';
+import { getRuntimeEnv, isIsolatedTestMode } from '../../lib/runtime-env';
 
 const turnstileSiteKey = getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY?.trim() || '';
+const includeTest = isIsolatedTestMode(getRuntimeEnv(Astro.locals));
 
 const db = getDb(Astro);
 const settings = await getBusinessSettings(db);
 const [stations, tileConfig] = await Promise.all([
-  fetchPublicStations(db, settings),
+  fetchPublicStations(db, settings, { includeTest }),
   fetchStationTileConfig(db),
 ]);
 
-const langParam = Astro.url.searchParams.get('lang');
-const cookieLang = Astro.cookies.get('hsr_lang')?.value;
-const locale: 'en' | 'hi' =
-  langParam === 'hi' || (langParam !== 'en' && cookieLang === 'hi') ? 'hi' : 'en';
-
-if (langParam === 'en' || langParam === 'hi') {
-  Astro.cookies.set('hsr_lang', langParam, {
-    path: '/',
-    maxAge: 31536000,
-    sameSite: 'lax',
-  });
-}
+const locale = resolveRequestLocale(Astro.url, Astro.cookies);
+const siteOrigin = Astro.site ?? new URL('https://hsrcng.app');
+const dirUrl = new URL('/stations/', siteOrigin).toString();
+const extraSchemas = [
+  buildItemListSchema({
+    name: 'Verified PESO Form GCT CNG Hydrotesting Centres (Delhi NCR & Haryana)',
+    url: dirUrl,
+    items: stations.map((s) => ({
+      name: s.name,
+      url: new URL(`/stations/${s.id}/`, siteOrigin).toString(),
+    })),
+  }),
+  buildBreadcrumbSchema([
+    { name: 'Home', url: new URL('/', siteOrigin).toString() },
+    { name: 'Hydrotesting Centres', url: dirUrl },
+  ]),
+];
 
 const hi = locale === 'hi';
 const deskPhone = settings.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED' ? settings.contact_phone : '';
@@ -44,6 +52,7 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
   settings={settings}
   isMarketplace={true}
   stations={stations}
+  extraSchemas={extraSchemas}
 >
   <section class="section" style="padding: 2.5rem 0 4rem;">
     <div class="container">

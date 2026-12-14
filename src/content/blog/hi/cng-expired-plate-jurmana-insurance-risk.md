@@ -5,6 +5,7 @@ pubDate: 2026-11-26
 author: "HSR Technical Team"
 tags: ["Fines", "Challan", "Insurance", "MV Act 190(2)", "Compliance"]
 locale: "hi"
+translationSlug: "cng-expired-plate-fines-insurance-risk"
 draft: false
 ---
 
@@ -13,7 +14,7 @@ draft: false
 ## ट्रैफिक चालान और कानूनी नियम
 
 **Motor Vehicles Act Section 190(2)** और Gas Cylinders Rules 2016 के तहत:
-- राज्य नियमों और पहले या दोहराए गए अपराध के अनुसार **₹2,000 से ₹10,000 तक का चालान/जुर्माना** हो सकता है।
+- अपराध और राज्य प्रवर्तन नियमों के अनुसार **₹10,000 तक का चालान/जुर्माना** हो सकता है।
 - कमर्शियल टैक्सी, ऑटो, वैन और बस/ट्रक के Fitness Renewal में वैध CNG Plate और Form C Certificate अनिवार्य होता है।
 
 ## Insurance Claim रिजेक्ट होने का जोखिम

@@ -325,7 +325,8 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
     expect(bookRes?.status()).toBe(200);
     await expect(page.locator('.inline-booking-box')).toBeVisible();
     const text = await page.locator('main').innerText();
-    expect(text).toContain('Choose Testing Station & Slot');
+    expect(text).toContain('Choose Verified Testing Station');
+    expect(text).toContain('Select Date & 1-Hour Reporting Window');
     expect(text).not.toContain('Advance Booking Fee');
     expect(text).not.toContain('Twin / iCNG');
   });
@@ -359,11 +360,10 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
 
     await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
-      page.locator('.modal-date-pills input[type="date"]').fill(weekday),
+      page.locator('#booking-date-picker').fill(weekday, { force: true }),
     ]);
-    await page.locator('.station-modal-sheet .slot-cards-grid .slot-card').first().waitFor({ state: 'visible', timeout: 10_000 });
-    await page.locator('.station-modal-sheet .slot-cards-grid .slot-card').first().click();
-    await page.locator('.station-modal-footer button.btn-primary').click();
+    await page.locator('.slot-cards-grid .slot-card').first().waitFor({ state: 'visible', timeout: 10_000 });
+    await page.locator('.slot-cards-grid .slot-card').first().click();
 
     await expect(page.locator('.advance-highlight-banner')).toBeVisible();
     await page.locator('#reg-input').fill('HR99HL1001');
@@ -389,7 +389,7 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
       page.locator('.utr-submission-pane button[type="submit"]').click(),
     ]);
     expect(utrRes.status()).toBe(200);
-    await expect(page.locator('.evidence-submitted-banner')).toBeVisible();
+    await expect(page.locator('.verified-confirmation-pane')).toContainText('PENDING VERIFICATION');
     await expect(page.locator('.status-tracker-link')).toHaveAttribute(
       'href',
       new RegExp(`/booking-status/${reserveJson.data.statusToken}/`)
@@ -490,17 +490,17 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
     await expect(page.locator('#ms-status img[src^="data:image/"]')).toBeVisible();
   });
 
-  test('F3-T1-06 [DEPENDS:M3] Multi-station zero-fee station (e2e-partner-zero-fee) preserves ₹0 tariff & ₹0 fee without || coercion', async ({
+  test('F3-T1-06 [DEPENDS:M3] Multi-station zero-fee station (e2e-partner-zero-fee) preserves ON_REQUEST privacy & ₹0 fee without || coercion', async ({
     page,
   }) => {
     const weekday = getNextWeekdayIst(1);
     await page.goto(`/book/${E2E_STATIONS.ZERO_FEE}/`);
 
-    await expect(page.locator('#fee-station')).toHaveText('₹0');
+    await expect(page.locator('#fee-station')).toHaveText('Confirm directly with station');
     await expect(page.locator('#fee-hsr')).toHaveText('₹0');
 
-    await page.locator('#ms-class').selectOption('TRUCK_BUS');
-    await expect(page.locator('#fee-station')).toHaveText('₹0');
+    await page.locator('#ms-class').selectOption('TRUCK');
+    await expect(page.locator('#fee-station')).toHaveText('Confirm directly with station');
     await expect(page.locator('#fee-hsr')).toHaveText('₹0');
 
     await Promise.all([
@@ -520,7 +520,8 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
     expect(res.status()).toBe(201);
     const json = (await res.json()) as any;
     expect(json.data.status).toBe('CONFIRMED');
-    expect(json.data.stationPayableInr).toBe(0);
+    expect(json.data.stationPayableInr).toBeNull();
+    expect(json.data.stationPayableDisplay).toBe('Confirm directly with station');
     expect(json.data.platformFeeInr).toBe(0);
   });
 });
@@ -1279,13 +1280,13 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
     expect(((await rHold.json()) as any).error?.code).toBe('PUBLIC_CYLINDER_LIMIT_EXCEEDED');
   });
 
-  test('F3-T2-02 [DEPENDS:M3] Selecting TRUCK_BUS on /book/[station]/ auto-preselects 4 cylinders & updates fee label', async ({
+  test('F3-T2-02 [DEPENDS:M3] Selecting TRUCK on /book/[station]/ auto-preselects 4 cylinders & updates fee label', async ({
     page,
   }) => {
     await page.goto(`/book/${E2E_STATIONS.ACTIVE}/`);
-    await page.locator('#ms-class').selectOption('TRUCK_BUS');
+    await page.locator('#ms-class').selectOption('TRUCK');
     await expect(page.locator('#ms-cyls')).toHaveValue('4');
-    await expect(page.locator('#fee-station')).toHaveText('₹6000');
+    await expect(page.locator('#fee-station')).toHaveText('₹6,000');
     await expect(page.locator('#fee-hsr')).toHaveText('₹499');
     await expect(page.locator('#ms-book-form')).toContainText('Same-Day Truck Bay Reservation');
   });
@@ -1395,12 +1396,11 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
       await zeroFeeCard.click();
       await Promise.all([
         page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
-        page.locator('.modal-date-pills input[type="date"]').fill(weekday),
+        page.locator('#booking-date-picker').fill(weekday, { force: true }),
       ]);
-      await page.locator('.station-modal-sheet .slot-cards-grid .slot-card').first().waitFor({ state: 'visible', timeout: 10_000 });
-      await page.locator('.station-modal-sheet .slot-cards-grid .slot-card').first().click();
-      await page.locator('.station-modal-footer button.btn-primary').click();
-      await expect(page.locator('.advance-highlight-banner')).toContainText('Free Online Reservation');
+      await page.locator('.slot-cards-grid .slot-card').first().waitFor({ state: 'visible', timeout: 10_000 });
+      await page.locator('.slot-cards-grid .slot-card').first().click();
+      await expect(page.locator('.advance-highlight-banner')).toContainText('Free Online Slot Reservation');
 
       const res = await page.request.post(`${BASE_URL}/api/booking/create-hold/`, {
         headers: { Origin: BASE_URL, 'Content-Type': 'application/json', 'cf-connecting-ip': '10.10.3.5' },
@@ -2082,7 +2082,11 @@ test.describe('Tier 3 — Pairwise Combinations', () => {
     await expect(page.locator('main')).toContainText('CNG Cylinder Hydro Test Slot Book Karein');
 
     await page.goto(`/book/${E2E_STATIONS.ZERO_FEE}/`);
-    await expect(page.locator('#fee-station')).toHaveText('₹0');
+    await expect(page.locator('#fee-station')).toHaveText('स्टेशन पर सीधे कन्फर्म करें');
+    await expect(page.locator('#fee-hsr')).toHaveText('₹0');
+
+    await page.goto(`/book/${E2E_STATIONS.ZERO_FEE}/?lang=en`);
+    await expect(page.locator('#fee-station')).toHaveText('Confirm directly with station');
     await expect(page.locator('#fee-hsr')).toHaveText('₹0');
   });
 
@@ -2111,9 +2115,9 @@ test.describe('Tier 3 — Pairwise Combinations', () => {
     await page.goto(`/book/${E2E_STATIONS.ACTIVE}/`);
     await page.locator('#ms-class').selectOption('CAR');
     await expect(page.locator('#ms-cyls')).toHaveValue('1');
-    await page.locator('#ms-class').selectOption('TRUCK_BUS');
+    await page.locator('#ms-class').selectOption('TRUCK');
     await expect(page.locator('#ms-cyls')).toHaveValue('4');
-    await expect(page.locator('#fee-station')).toHaveText('₹6000');
+    await expect(page.locator('#fee-station')).toHaveText('₹6,000');
 
     await mountEmbedHostPage(
       page,
@@ -2300,11 +2304,10 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
 
     await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/booking/reserve-slot/') && r.url().includes(weekday) && r.status() === 200),
-      page.locator('.modal-date-pills input[type="date"]').fill(weekday),
+      page.locator('#booking-date-picker').fill(weekday, { force: true }),
     ]);
-    await page.locator('.station-modal-sheet .slot-cards-grid .slot-card').first().waitFor({ state: 'visible', timeout: 10_000 });
-    await page.locator('.station-modal-sheet .slot-cards-grid .slot-card').first().click();
-    await page.locator('.station-modal-footer button.btn-primary').click();
+    await page.locator('.slot-cards-grid .slot-card').first().waitFor({ state: 'visible', timeout: 10_000 });
+    await page.locator('.slot-cards-grid .slot-card').first().click();
 
     await page.locator('#reg-input').fill('HR99TF4001');
     await page.locator('#name-input').fill('T4 Express Motorist');
@@ -2325,7 +2328,7 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
       page.locator('.utr-submission-pane button[type="submit"]').click(),
     ]);
     expect(utrRes.status()).toBe(200);
-    await expect(page.locator('.evidence-submitted-banner')).toBeVisible();
+    await expect(page.locator('.verified-confirmation-pane')).toContainText('PENDING VERIFICATION');
 
     await page.goto(`/booking-status/${reserveJson.statusToken}/`);
     await expect(page.locator('main')).toContainText('HR99TF4001');
@@ -2359,10 +2362,10 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     await page.locator(`a[href="/book/${E2E_STATIONS.ACTIVE}/"]`).click();
     await page.waitForURL(new RegExp(`/book/${E2E_STATIONS.ACTIVE}/`));
 
-    await page.locator('#ms-class').selectOption('TRUCK_BUS');
+    await page.locator('#ms-class').selectOption('TRUCK');
     await expect(page.locator('#ms-cyls')).toHaveValue('4');
     await page.locator('#ms-cyls').fill('6');
-    await expect(page.locator('#fee-station')).toHaveText('₹9000');
+    await expect(page.locator('#fee-station')).toHaveText('₹9,000');
     await expect(page.locator('#fee-hsr')).toHaveText('₹499');
 
     await Promise.all([
@@ -2409,8 +2412,9 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
 
     await page.locator('#mobile-nav-toggle').click();
     await expect(page.locator('#mobile-nav-drawer')).toBeVisible();
-    await page.locator('#mobile-nav-drawer a[href="/cng/?lang=hi"]').click();
-    await page.waitForURL(/\/cng\/\?lang=hi/);
+    await expect(page.locator('#mobile-nav-drawer input[type="search"]')).toHaveCount(0);
+    await page.locator('#mobile-nav-drawer a[href="/stations/?lang=hi"]').click();
+    await page.waitForURL(/\/stations\/\?lang=hi/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
 
     const overflow = await page.evaluate(
@@ -2668,21 +2672,23 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
       expect(guideText).not.toContain(bad);
     }
 
-    // 2. /stations/?lang=hi renders Hinglish without conflicting hreflang
+    // 2. /stations/?lang=hi renders Hinglish without conflicting hreflang and marks noindex
     const stationsRes = await page.goto('/stations/?lang=hi');
     expect(stationsRes?.status()).toBe(200);
     await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/stations\/$/);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
     await expect(page.locator('link[hreflang]')).toHaveCount(0);
 
-    // 3. Reloading /cng/cylinder-test/ WITHOUT ?lang=hi persists Hinglish via hsr_lang cookie
+    // 3. Reloading EN-only canonical URL WITHOUT ?lang=hi keeps SEO language stable at 'en'
     await page.goto('/cng/cylinder-test/');
-    await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
-
-    // 4. Reverting via ?lang=en switches cookie back to en and persists on reload
-    await page.goto('/cng/cylinder-test/?lang=en');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await page.goto('/cng/cylinder-test/');
+
+    // 4. ?lang=hi keeps canonical at EN URL while serving Hinglish noindex view
+    await page.goto('/cng/cylinder-test/?lang=hi');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+    await page.goto('/cng/cylinder-test/?lang=en');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   });
 });

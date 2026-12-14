@@ -1,6 +1,8 @@
 import { addDays } from './booking-wizard-helpers';
+import { isE2eFixtureStation } from './city-catalog';
 import { todayInIndia } from './expiry';
 import { queryAll } from './db';
+import { isIsolatedTestMode } from './runtime-env';
 import {
   projectPublicStationPricing,
   SAFE_PUBLIC_STATION_COLUMNS,
@@ -83,7 +85,6 @@ export interface PublicStationItem {
   commercialPriceNote: string | null;
   turnaroundTimeNote: string | null;
   bookingWorkflowNote: string | null;
-  publicRatingSummary: string | null;
   lastVerifiedDate: string | null;
   partnerBookingMode: 'NONE' | 'QUOTA_SLOTS' | 'FULL_CRM';
   approvedPriceReport: {
@@ -148,7 +149,6 @@ interface StationRow {
   vehicle_scope_json?: string | null;
   turnaround_time_note?: string | null;
   booking_workflow_note?: string | null;
-  public_rating_summary?: string | null;
   last_verified_date?: string | null;
   partner_booking_mode?: 'NONE' | 'QUOTA_SLOTS' | 'FULL_CRM' | null;
   price_visibility?: string | null;
@@ -330,11 +330,16 @@ export async function fetchStationTileConfig(db: D1Database): Promise<StationTil
 
 export async function fetchPublicStations(
   db: D1Database,
-  _settings?: Partial<BusinessSettings> | null
+  _settings?: Partial<BusinessSettings> | null,
+  options?: { includeTest?: boolean }
 ): Promise<PublicStationItem[]> {
   const todayIst = todayInIndia();
   const endDate14 = addDays(todayIst, 13);
   const nowTime = currentTimeInIndiaHHMM();
+  const includeTest = options?.includeTest ?? isIsolatedTestMode();
+  const e2eExclusionSql = includeTest
+    ? ''
+    : `AND LOWER(id) NOT LIKE 'e2e-%' AND LOWER(name) NOT LIKE 'e2e %'`;
 
   let stationRows: StationRow[];
   try {
@@ -343,6 +348,7 @@ export async function fetchPublicStations(
       `SELECT ${SAFE_PUBLIC_STATION_COLUMNS}
        FROM stations
        WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+         ${e2eExclusionSql}
        ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END ASC,
                 is_sponsored DESC,
                 avg_rating DESC,
@@ -362,6 +368,7 @@ export async function fetchPublicStations(
               google_maps_url, operating_hours_notes, avg_rating, review_count
        FROM stations
        WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+         ${e2eExclusionSql}
        ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END ASC,
                 is_sponsored DESC,
                 avg_rating DESC,
@@ -369,7 +376,9 @@ export async function fetchPublicStations(
     );
   }
 
-  const [quotaRows, overrideRows, allocRows, approvedPriceRows] = await Promise.all([
+  stationRows = stationRows.filter((row) => includeTest || !isE2eFixtureStation(row));
+
+  const [quotaRows, overrideRows, allocRows, approvedPriceRows, reviewAggRows] = await Promise.all([
     safeQueryAll<QuotaRow>(
       db,
       `SELECT station_id, day_of_week, slot_code, slot_start_time, slot_end_time,
@@ -400,6 +409,13 @@ export async function fetchPublicStations(
        WHERE status = 'APPROVED'
        ORDER BY created_at DESC`
     ),
+    safeQueryAll<{ station_id: string; review_count: number; avg_rating: number | null }>(
+      db,
+      `SELECT station_id, COUNT(*) AS review_count, ROUND(AVG(rating), 2) AS avg_rating
+       FROM station_reviews
+       WHERE is_published = 1
+       GROUP BY station_id`
+    ),
   ]);
 
   const quotasByStation = new Map<string, QuotaRow[]>();
@@ -421,6 +437,14 @@ export async function fetchPublicStations(
     if (!approvedPriceMap.has(report.station_id)) {
       approvedPriceMap.set(report.station_id, report);
     }
+  }
+  const reviewAggMap = new Map<string, { reviewCount: number; avgRating: number | null }>();
+  for (const rev of reviewAggRows) {
+    const cnt = Number(rev.review_count ?? 0);
+    reviewAggMap.set(rev.station_id, {
+      reviewCount: cnt,
+      avgRating: cnt > 0 && rev.avg_rating != null ? Number(rev.avg_rating) : null,
+    });
   }
 
   const items: PublicStationItem[] = stationRows.map((row) => {
@@ -451,8 +475,10 @@ export async function fetchPublicStations(
         ? row.fee_refund_policy
         : null;
 
-    const reviewCount = Number(row.review_count ?? 0);
-    const avgRating = reviewCount > 0 && row.avg_rating != null ? Number(row.avg_rating) : null;
+    const revAgg = reviewAggMap.get(row.id);
+    const reviewCount = revAgg ? revAgg.reviewCount : Number(row.review_count ?? 0);
+    const avgRating =
+      reviewCount > 0 ? (revAgg ? revAgg.avgRating : row.avg_rating != null ? Number(row.avg_rating) : null) : null;
     const approvedPriceReport = approvedPriceMap.get(row.id);
 
     const nextSlotLabel = canBookOnline
@@ -537,7 +563,6 @@ export async function fetchPublicStations(
       commercialPriceNote: projectedPricing.commercialPriceNote,
       turnaroundTimeNote: row.turnaround_time_note || null,
       bookingWorkflowNote: row.booking_workflow_note || null,
-      publicRatingSummary: row.public_rating_summary || null,
       lastVerifiedDate: row.last_verified_date || null,
       partnerBookingMode: row.partner_booking_mode || 'NONE',
       approvedPriceReport: approvedPriceReport

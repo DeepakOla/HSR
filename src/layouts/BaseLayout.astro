@@ -3,7 +3,7 @@ import type { Locale } from '../lib/constants';
 import type { BusinessSettings } from '../lib/types';
 import type { PublicStationItem } from '../lib/stations-public';
 import { isStaticPairedPath, localeHref, localizePath } from '../lib/i18n';
-import { buildLocalBusinessSchema } from '../lib/seo';
+import { buildOrganizationSchema, buildWebsiteSchema } from '../lib/seo';
 import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import ComplianceModal from '../components/ComplianceModal.astro';
@@ -20,6 +20,9 @@ interface Props {
   settings?: BusinessSettings;
   isMarketplace?: boolean;
   stations?: PublicStationItem[];
+  noindex?: boolean;
+  extraSchemas?: Array<Record<string, unknown>>;
+  alternatePaths?: { en: string; hi: string } | null;
 }
 
 const {
@@ -31,34 +34,62 @@ const {
   settings,
   isMarketplace = false,
   stations = [],
+  noindex = false,
+  extraSchemas = [],
+  alternatePaths = null,
 } = Astro.props;
 
-const path = canonicalPath.endsWith('/') ? canonicalPath : `${canonicalPath}/`;
-const canonical = new URL(path, Astro.url.origin);
-const isPaired = isStaticPairedPath(path);
-const enAlternateHref = isPaired ? new URL(localizePath(path, 'en'), Astro.url.origin) : null;
-const hiAlternateHref = isPaired ? new URL(localizePath(path, 'hi'), Astro.url.origin) : null;
+const siteOrigin = Astro.site ?? new URL('https://hsrcng.app');
+const path = canonicalPath === '/' ? '/' : canonicalPath.endsWith('/') ? canonicalPath : `${canonicalPath}/`;
+const canonical = new URL(path, siteOrigin);
+const isPaired = Boolean(alternatePaths) || isStaticPairedPath(path);
+const enAltPath = alternatePaths ? alternatePaths.en : localizePath(path, 'en');
+const hiAltPath = alternatePaths ? alternatePaths.hi : localizePath(path, 'hi');
+const enAlternateHref = isPaired ? new URL(enAltPath, siteOrigin) : null;
+const hiAlternateHref = isPaired ? new URL(hiAltPath, siteOrigin) : null;
+
+const isEnOnlyLangVariant = !isPaired && Astro.url.searchParams.get('lang') === 'hi';
+const shouldNoindex = Boolean(noindex || isEnOnlyLangVariant);
+const robotsContent = noindex ? 'noindex,nofollow' : 'noindex,follow';
 
 const effectiveSettings = settings ?? ({
-  business_name_en: businessName || 'HSR Green Energy',
-  business_name_hi: businessName || 'एचएसआर ग्रीन एनर्जी',
-  city: 'Rewari',
-  address_line: 'Rewari Industrial Corridor (NH-48), Rewari, Haryana 123401',
+  business_name_en: businessName || 'HSR — CNG Testing Network',
+  business_name_hi: businessName || 'HSR — CNG Testing Network',
+  city: 'Delhi NCR',
+  address_line: 'Delhi NCR & NH-48 Highway Corridor',
   contact_phone: '+919910055355',
   whatsapp_number: '+919910055355',
   contact_email: 'contact@hsrcng.app',
-  map_url: 'https://maps.google.com/?q=Rewari+Haryana+CNG+Hydro+Testing',
   seo_title_en: title,
   seo_title_hi: title,
   seo_desc_en: description,
   seo_desc_hi: description,
 } as any);
 
-const schema = buildLocalBusinessSchema({
-  settings: effectiveSettings,
+const rawSocialImg = String(effectiveSettings.brand_logo_url || '').trim();
+const isValidRasterImg =
+  Boolean(rawSocialImg) &&
+  rawSocialImg !== 'SETUP_REQUIRED' &&
+  /\.(webp|png|jpe?g)(\?.*)?$/i.test(rawSocialImg) &&
+  !/\.svg(\?.*)?$/i.test(rawSocialImg);
+const socialImgUrl = new URL(isValidRasterImg ? rawSocialImg : '/images/hydro-test-rig.webp', siteOrigin).toString();
+
+const orgSchema = buildOrganizationSchema({
+  siteOrigin: siteOrigin.toString(),
   locale,
-  currentUrl: canonical.toString(),
+  contactPhone: effectiveSettings.contact_phone,
+  contactEmail: effectiveSettings.contact_email,
 });
+const websiteSchema = buildWebsiteSchema({
+  siteOrigin: siteOrigin.toString(),
+  locale,
+});
+const schemas = [orgSchema, websiteSchema, ...(Array.isArray(extraSchemas) ? extraSchemas : [])];
+
+const fontsHref =
+  locale === 'hi'
+    ? 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap'
+    : 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap';
 ---
 
 <!doctype html>
@@ -68,6 +99,7 @@ const schema = buildLocalBusinessSchema({
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    {shouldNoindex && <meta name="robots" content={robotsContent} />}
     <link rel="icon" type="image/svg+xml" href="/images/hsr-avatar.svg" />
     <link rel="canonical" href={canonical.toString()} />
     {isPaired && enAlternateHref && hiAlternateHref && (
@@ -80,26 +112,25 @@ const schema = buildLocalBusinessSchema({
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    {locale === 'hi' ? (
-      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-    ) : (
-      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-    )}
+    <link rel="stylesheet" href={fontsHref} media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href={fontsHref} /></noscript>
 
     <meta property="og:type" content="website" />
     <meta property="og:url" content={canonical.toString()} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:image" content={new URL(effectiveSettings.brand_logo_url || '/images/hydro-test-rig.webp', Astro.url.origin).toString()} />
+    <meta property="og:image" content={socialImgUrl} />
     <meta property="og:locale" content={locale === 'hi' ? 'hi_IN' : 'en_IN'} />
 
-    <meta property="twitter:card" content="summary_large_image" />
-    <meta property="twitter:url" content={canonical.toString()} />
-    <meta property="twitter:title" content={title} />
-    <meta property="twitter:description" content={description} />
-    <meta property="twitter:image" content={new URL(effectiveSettings.brand_logo_url || '/images/hydro-test-rig.webp', Astro.url.origin).toString()} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content={canonical.toString()} />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={socialImgUrl} />
 
-    <script type="application/ld+json" set:html={JSON.stringify(schema)} />
+    {schemas.map((schemaObj) => (
+      <script type="application/ld+json" set:html={JSON.stringify(schemaObj)} />
+    ))}
     <script is:inline>
       (function () {
         try {

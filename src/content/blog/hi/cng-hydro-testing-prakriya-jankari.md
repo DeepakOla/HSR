@@ -5,6 +5,7 @@ pubDate: 2026-11-06
 author: "एचएसआर तकनीकी टीम"
 tags: ["तकनीकी", "हाइड्रो परीक्षण", "वर्कशॉप", "रखरखाव"]
 locale: "hi"
+translationSlug: "what-happens-during-cng-hydro-testing"
 draft: false
 ---
 

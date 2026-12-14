@@ -2,16 +2,16 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ContentPage from '../components/ContentPage.astro';
 import { getDb, getBusinessSettings } from '../lib/db';
-import { getPageContent, getSeoMeta } from '../lib/content';
+import { getPageContent } from '../lib/content';
 
 const db = getDb(Astro);
-const [settings, seo, page] = await Promise.all([
+const [settings, page] = await Promise.all([
   getBusinessSettings(db),
-  getSeoMeta(db, 'en'),
   getPageContent(db, 'en', 'services'),
 ]);
+const description = 'Explore Rule 35 300-bar CNG cylinder hydrostatic testing services for cars, taxis, vans, trucks, and buses across verified NCR PESO Form GCT stations.';
 ---
 
-<BaseLayout locale="en" title={page.title} description={seo.description} canonicalPath="/services/" businessName={settings.business_name_en} settings={settings}>
+<BaseLayout locale="en" title={page.title} description={description} canonicalPath="/services/" businessName={settings.business_name_en} settings={settings}>
   <ContentPage title={page.title} body={page.body} locale="en" />
 </BaseLayout>
