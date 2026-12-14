@@ -258,6 +258,42 @@ describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', 
         .all();
       expect(afterReset.results.length).toBe(0);
     });
+
+    it('returns safe generic 500 error JSON without stack traces or internal details on DB failure', async () => {
+      const failingDb = {
+        prepare: () => ({
+          run: async () => {
+            const err = new Error('SQLITE_INTERNAL_SENSITIVE_DETAIL: D1 failure');
+            err.stack = 'Error: SQLITE_INTERNAL_SENSITIVE_DETAIL\n    at internalReset (/src/pages/api/admin/reset-test-data.ts:48:11)';
+            throw err;
+          },
+        }),
+      };
+
+      const resetReq = new Request('https://preview.hsr.example/api/admin/reset-test-data/', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://preview.hsr.example',
+        },
+      });
+
+      const res = await resetTestDataPost({
+        request: resetReq,
+        locals: { runtime: { env: { DB: failingDb, APP_BASE_URL: 'https://preview.hsr.example' } } },
+      } as any);
+
+      expect(res.status).toBe(500);
+      const raw = await res.text();
+      expect(raw).not.toContain('SQLITE_INTERNAL_SENSITIVE_DETAIL');
+      expect(raw).not.toContain('at ');
+      expect(JSON.parse(raw)).toEqual({
+        ok: false,
+        error: {
+          code: 'RESET_FAILED',
+          message: 'Failed to reset test data.',
+        },
+      });
+    });
   });
 
   describe('Pillar 4: Cloudflare Preview Isolation Configuration', () => {
