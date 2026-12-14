@@ -38,6 +38,7 @@ const dateOverrideSchema = z.object({
 const stationUpsertSchema = z
   .object({
     id: z.string().trim().min(2).max(64).regex(/^[a-z0-9-]+$/),
+    createOnly: z.boolean().optional(),
     name: z.string().trim().min(2).max(160),
     legalEntityName: z.string().trim().max(160).nullable().optional(),
     pesoLicenseNo: z.string().trim().max(80).nullable().optional(),
@@ -115,6 +116,7 @@ const stationUpsertSchema = z
 const patchSchema = z
   .object({
     action: z.enum([
+      'DELETE_STATION',
       'UPDATE_STATUS',
       'UPDATE_TARIFF',
       'UPDATE_CAPACITY_MODE',
@@ -318,7 +320,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
   );
   const resolvedPriceDisplayMode = normalizePriceDisplayMode(s.priceDisplayMode);
   const resolvedPricingMode =
-    s.pricingDisplayMode ??
     (resolvedPriceVisibility === 'CONFIRMED' && (carCheck.value.exactTotalInr != null || (s.carStationTariffInr ?? 0) > 0)
       ? 'FIXED'
       : 'CALL_FOR_PRICE');
@@ -336,14 +337,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const dailyPesoCapConfirmed = s.dailyPesoCapCylinders != null ? 1 : 0;
   // Satisfy legacy NOT NULL CHECK (> 0) constraint without silently assuming 25; daily_peso_cap_confirmed tracks confirmation.
   const persistedDailyPesoCap = s.dailyPesoCapCylinders ?? 1;
-  const persistedCarTariff = s.carStationTariffInr ?? carCheck.value.exactTotalInr ?? 0;
-  const persistedTruckTariff = s.truckStationTariffPerCylInr !== undefined ? s.truckStationTariffPerCylInr : truckCheck.value.exactTotalInr;
+  const persistedCarTariff = carCheck.value.exactTotalInr ?? s.carStationTariffInr ?? 0;
+  const persistedTruckTariff = truckCheck.value.exactTotalInr ?? s.truckStationTariffPerCylInr;
   const persistedCarFee = s.defaultCarPlatformFeeInr ?? 0;
   const persistedTruckPerCylFee = s.defaultTruckPlatformFeePerCylInr ?? 0;
   const persistedTruckFlatFee = s.defaultTruckFlatPlatformFeeInr ?? 0;
 
   const db = getDb({ locals } as any);
   const ipAddress = extractAuditIp(request);
+  if (s.createOnly && await db.prepare('SELECT id FROM stations WHERE id = ?').bind(s.id).first()) {
+    return errorResponse('Choose a new station ID or use Edit.', 409, 'STATION_EXISTS');
+  }
   const stationUpsertStmt = db
     .prepare(
       `INSERT INTO stations (
@@ -367,10 +371,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
         updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
       ON CONFLICT(id) DO UPDATE SET
+        peso_station_code = CASE WHEN ? THEN excluded.peso_station_code ELSE peso_station_code END,
+        is_owned_by_hsr = CASE WHEN ? THEN excluded.is_owned_by_hsr ELSE is_owned_by_hsr END,
+        fee_model = CASE WHEN ? THEN excluded.fee_model ELSE fee_model END,
+        default_truck_platform_fee_per_cyl_inr = CASE WHEN ? THEN excluded.default_truck_platform_fee_per_cyl_inr ELSE default_truck_platform_fee_per_cyl_inr END,
         name = excluded.name,
         legal_entity_name = excluded.legal_entity_name,
         peso_license_no = excluded.peso_license_no,
-        peso_station_code = excluded.peso_station_code,
         peso_valid_until = excluded.peso_valid_until,
         gstin = excluded.gstin,
         msme_udyam_no = excluded.msme_udyam_no,
@@ -397,19 +404,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
         operating_hours_notes = excluded.operating_hours_notes,
         verification_notes = excluded.verification_notes,
         peso_verified = excluded.peso_verified,
-        fee_model = excluded.fee_model,
         default_car_platform_fee_inr = excluded.default_car_platform_fee_inr,
-        default_truck_platform_fee_per_cyl_inr = excluded.default_truck_platform_fee_per_cyl_inr,
         default_truck_flat_platform_fee_inr = excluded.default_truck_flat_platform_fee_inr,
         is_sponsored = excluded.is_sponsored,
         embed_allowed_origins = excluded.embed_allowed_origins,
         onboarding_status = excluded.onboarding_status,
-        is_owned_by_hsr = excluded.is_owned_by_hsr,
         booking_capacity_mode = COALESCE(?, booking_capacity_mode),
-        peso_doc_no = COALESCE(excluded.peso_doc_no, peso_doc_no),
-        corridor_zone = COALESCE(excluded.corridor_zone, corridor_zone),
-        highway_landmark = COALESCE(excluded.highway_landmark, highway_landmark),
-        trade_aliases = COALESCE(excluded.trade_aliases, trade_aliases),
+        peso_doc_no = excluded.peso_doc_no,
+        corridor_zone = excluded.corridor_zone,
+        highway_landmark = excluded.highway_landmark,
+        trade_aliases = excluded.trade_aliases,
         verification_badge = excluded.verification_badge,
         partner_booking_mode = COALESCE(excluded.partner_booking_mode, partner_booking_mode),
         office_plant_separated = excluded.office_plant_separated,
@@ -417,7 +421,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         operational_alert = excluded.operational_alert,
         car_price_inr_min = excluded.car_price_inr_min,
         car_price_inr_max = excluded.car_price_inr_max,
-        last_verified_date = COALESCE(excluded.last_verified_date, last_verified_date),
+        last_verified_date = excluded.last_verified_date,
         price_visibility = excluded.price_visibility,
         price_display_mode = excluded.price_display_mode,
         car_base_inr = excluded.car_base_inr,
@@ -429,8 +433,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
         bus_base_inr = excluded.bus_base_inr,
         bus_gst_mode = excluded.bus_gst_mode,
         bus_exact_total_inr = excluded.bus_exact_total_inr,
-        fee_refund_policy = COALESCE(excluded.fee_refund_policy, fee_refund_policy),
-        updated_at = datetime('now')`
+        fee_refund_policy = excluded.fee_refund_policy,
+        updated_at = datetime('now')
+      WHERE ? = 0`
     )
     .bind(
       s.id,
@@ -497,7 +502,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
       busCheck.value.gstMode,
       busCheck.value.exactTotalInr,
       s.feeRefundPolicy ?? null,
-      s.bookingCapacityMode ?? null
+      Number(s.pesoStationCode !== undefined),
+      Number(Object.hasOwn(rawBody as object, 'isOwnedByHsr')),
+      Number(Object.hasOwn(rawBody as object, 'feeModel')),
+      Number(s.defaultTruckPlatformFeePerCylInr !== undefined),
+      s.bookingCapacityMode ?? null,
+      s.createOnly ? 1 : 0
     );
 
   const quotasToInsert: z.infer<typeof quotaItemSchema>[] = s.quotas
@@ -928,6 +938,15 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
 
   const current = await db.prepare('SELECT * FROM stations WHERE id = ?').bind(p.stationId).first<any>();
   if (!current) return errorResponse('Station not found', 404, 'STATION_NOT_FOUND');
+
+  if (p.action === 'DELETE_STATION') {
+    const result = await db.prepare(
+      `DELETE FROM stations WHERE id = ? AND id <> 'hsr-primary' AND onboarding_status = 'DRAFT'
+       AND NOT EXISTS (SELECT 1 FROM bookings WHERE station_id = stations.id)`
+    ).bind(p.stationId).run();
+    if (!result.meta.changes) return errorResponse('Only non-primary drafts without bookings can be deleted.', 409, 'STATION_PROTECTED');
+    return jsonResponse({ deleted: true, stationId: p.stationId });
+  }
 
   if (p.action === 'UPDATE_CAPACITY_MODE' && p.bookingCapacityMode) {
     if (p.bookingCapacityMode === 'MANUAL_APPROVAL') {

@@ -18,7 +18,7 @@ const helplinePhone =
     ? settings.contact_phone
     : '+919910055355';
 
-const roleParam = Astro.url.searchParams.get('role') || 'customer';
+const roleParam = Astro.url.searchParams.get('role') || Astro.url.searchParams.get('tab') || 'customer';
 const initialRole = ['customer', 'partner', 'staff', 'admin'].includes(roleParam) ? roleParam : 'customer';
 const isPartnerOrStaffInitial = initialRole !== 'customer';
 const initialTab = isPartnerOrStaffInitial ? 'staff' : 'customer';

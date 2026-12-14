@@ -45,7 +45,9 @@ test.describe('Customer Booking & Demo Preview Journeys (E2E)', () => {
     // Check staff login link in footer
     const staffLink = page.locator('.app-footer .staff-login-link');
     await expect(staffLink).toBeVisible();
-    await expect(staffLink).toHaveAttribute('href', '/login/?role=staff');
+    await expect(staffLink).toHaveAttribute('href', '/login/?tab=staff');
+    await staffLink.click();
+    await expect(page.locator('#tab-staff')).toHaveAttribute('aria-selected', 'true');
     guard.assertClean();
   });
 
