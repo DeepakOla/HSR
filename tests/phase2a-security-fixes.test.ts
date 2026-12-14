@@ -589,6 +589,294 @@ describe('Phase 2A Security, Auth, Accounting & Data-Safety Fixes (C-01 to C-07)
       expect(cronOkBk.payment_state).toBe('ADVANCE_VERIFIED');
       expect(cronOkBk.amount_paid_paise).toBe(50000);
     });
+
+    it('reconciles partial advance snapshots even when booking_groups.total_payable_paise holds full testing total', async () => {
+      const db = createMockD1();
+      const slot = (await db.prepare('SELECT * FROM daily_slot_snapshots WHERE is_closed = 0 LIMIT 1').first()) as any;
+
+      await db.exec(`
+        INSERT INTO parties (id, full_name) VALUES ('pty_adv', 'Adv User');
+        INSERT INTO contact_phones (id, phone_e164, display_phone) VALUES ('ph_adv', '+919844455566', '9844455566');
+        INSERT INTO booking_groups (id, group_reference, booker_party_id, booker_phone_id, source_channel, payment_status, total_payable_paise, total_cylinders)
+        VALUES ('bg_adv_direct', 'HSR-ADV-1', 'pty_adv', 'ph_adv', 'WEB_PUBLIC', 'VERIFICATION_PENDING', 212400, 1),
+               ('bg_adv_cron', 'HSR-ADV-2', 'pty_adv', 'ph_adv', 'WEB_PUBLIC', 'VERIFICATION_PENDING', 212400, 1);
+        INSERT INTO customers (id, name, mobile_e164) VALUES (911, 'Adv User', '+919844455566');
+        INSERT INTO vehicles (id, registration_normalized, registration_display) VALUES (911, 'HR26AD0001', 'HR-26-AD-0001');
+        INSERT INTO bookings (
+          id, booking_code, status_token_hash, source, reservation_state, payment_state,
+          service_date, slot_snapshot_id, customer_id, vehicle_id, category_id,
+          category_name_en_snapshot, category_name_hi_snapshot, cylinder_count_snapshot,
+          base_price_paise_snapshot, gst_rate_bps_snapshot, gst_amount_paise_snapshot,
+          total_price_paise_snapshot, advance_paise_snapshot, slot_label_en_snapshot, slot_label_hi_snapshot,
+          slot_start_snapshot, slot_end_snapshot, slot_capacity_snapshot, daily_capacity_snapshot,
+          config_version_snapshot, booking_group_id, amount_paid_paise
+        ) VALUES
+        (911, 'BK-ADV-1', 'ha1', 'WEB', 'PENDING_VERIFICATION', 'EVIDENCE_SUBMITTED', '${slot.service_date}', ${slot.id}, 911, 911, 1, 'Car', 'Car', 1, 180000, 1800, 32400, 212400, 50000, '${slot.slot_label_en}', '${slot.slot_label_hi}', '${slot.start_time}', '${slot.end_time}', 2, 10, ${slot.config_version}, 'bg_adv_direct', 0),
+        (912, 'BK-ADV-2', 'ha2', 'WEB', 'PENDING_VERIFICATION', 'EVIDENCE_SUBMITTED', '${slot.service_date}', ${slot.id}, 911, 911, 1, 'Car', 'Car', 1, 180000, 1800, 32400, 212400, 50000, '${slot.slot_label_en}', '${slot.slot_label_hi}', '${slot.start_time}', '${slot.end_time}', 2, 10, ${slot.config_version}, 'bg_adv_cron', 0);
+
+        INSERT INTO bank_upi_credits_inbox (id, utr_number, amount_paise, reference_id, raw_snippet, status, received_at)
+        VALUES ('cr_adv_cron', '777766665555', 50000, 'HSR-ADV-2', 'INR 500 credited HSR-ADV-2', 'UNMATCHED', '2026-12-01T10:00:00Z');
+      `);
+
+      // Underpaying or overpaying the ₹500 advance must go to MANUAL_REVIEW rather than auto-reconciling
+      const shortAdv = await recordAndAutoReconcileUpiCredit(db, {
+        utrNumber: '777766665551',
+        amountPaise: 49900,
+        referenceId: 'HSR-ADV-1',
+        rawSnippet: 'INR 499 credited HSR-ADV-1',
+      });
+      expect(shortAdv.reconciled).toBe(false);
+
+      const overAdv = await recordAndAutoReconcileUpiCredit(db, {
+        utrNumber: '777766665553',
+        amountPaise: 60000,
+        referenceId: 'HSR-ADV-1',
+        rawSnippet: 'INR 600 credited HSR-ADV-1',
+      });
+      expect(overAdv.reconciled).toBe(false);
+
+      // Ambiguous amount-only alert without ref/UTR link across two ₹500 pending groups goes to MANUAL_REVIEW
+      const ambigAdv = await recordAndAutoReconcileUpiCredit(db, {
+        utrNumber: '777766665554',
+        amountPaise: 50000,
+        rawSnippet: 'INR 500 credited without reference',
+      });
+      expect(ambigAdv.reconciled).toBe(false);
+      const inboxAmbig = await db
+        .prepare("SELECT status FROM bank_upi_credits_inbox WHERE utr_number = '777766665554'")
+        .first<any>();
+      expect(inboxAmbig.status).toBe('MANUAL_REVIEW');
+
+      // Exact ₹500 advance with ref must reconcile cleanly even though total_payable_paise is ₹2,124
+      const exactAdv = await recordAndAutoReconcileUpiCredit(db, {
+        utrNumber: '777766665552',
+        amountPaise: 50000,
+        referenceId: 'HSR-ADV-1',
+        rawSnippet: 'INR 500 credited HSR-ADV-1',
+      });
+      expect(exactAdv.reconciled).toBe(true);
+
+      // Cron pass also reconciles exact ₹500 advance -> now zero ₹500 groups remain EXCEPT wait: before cron runs,
+      // an alert with an UNKNOWN explicit reference must NOT fall back to amount-only matching against HSR-ADV-2!
+      const badRef = await recordAndAutoReconcileUpiCredit(db, {
+        utrNumber: '777766665559',
+        amountPaise: 50000,
+        referenceId: 'HSR-UNKNOWN-999',
+        rawSnippet: 'INR 500 credited HSR-UNKNOWN-999',
+      });
+      expect(badRef.reconciled).toBe(false);
+      const inboxBadRef = await db
+        .prepare("SELECT status FROM bank_upi_credits_inbox WHERE utr_number = '777766665559'")
+        .first<any>();
+      expect(inboxBadRef.status).toBe('MANUAL_REVIEW');
+
+      const bkAdv1 = await db.prepare('SELECT amount_paid_paise, booking_status FROM bookings WHERE id = 911').first<any>();
+      expect(bkAdv1.amount_paid_paise).toBe(50000);
+      expect(bkAdv1.booking_status).toBe('CONFIRMED');
+
+      // Cron pass also reconciles exact ₹500 advance
+      await handleMultiplexedCron(db);
+      const bkAdv2 = await db.prepare('SELECT reservation_state, payment_state, amount_paid_paise FROM bookings WHERE id = 912').first<any>();
+      expect(bkAdv2.reservation_state).toBe('CONFIRMED');
+      expect(bkAdv2.payment_state).toBe('ADVANCE_VERIFIED');
+      expect(bkAdv2.amount_paid_paise).toBe(50000);
+
+      // Known UTR already belonging to PAID group bg_adv_direct must NOT fall through to amount-only match on another pending group
+      await db.exec(`
+        INSERT INTO payments (id, booking_group_id, booking_id, amount_paise, payment_mode, utr_or_reference, payment_state)
+        VALUES ('pay_settled_1', 'bg_adv_direct', 911, 50000, 'UPI_QR', '888877776666', 'VERIFIED');
+        INSERT INTO booking_groups (id, group_reference, booker_party_id, booker_phone_id, source_channel, payment_status, total_payable_paise, total_cylinders)
+        VALUES ('bg_adv_other', 'HSR-ADV-3', 'pty_adv', 'ph_adv', 'WEB_PUBLIC', 'VERIFICATION_PENDING', 212400, 1);
+        INSERT INTO bookings (
+          id, booking_code, status_token_hash, source, reservation_state, payment_state,
+          service_date, slot_snapshot_id, customer_id, vehicle_id, category_id,
+          category_name_en_snapshot, category_name_hi_snapshot, cylinder_count_snapshot,
+          base_price_paise_snapshot, gst_rate_bps_snapshot, gst_amount_paise_snapshot,
+          total_price_paise_snapshot, advance_paise_snapshot, slot_label_en_snapshot, slot_label_hi_snapshot,
+          slot_start_snapshot, slot_end_snapshot, slot_capacity_snapshot, daily_capacity_snapshot,
+          config_version_snapshot, booking_group_id, amount_paid_paise
+        ) VALUES
+        (913, 'BK-ADV-3', 'ha3', 'WEB', 'PENDING_VERIFICATION', 'EVIDENCE_SUBMITTED', '${slot.service_date}', ${slot.id}, 911, 911, 1, 'Car', 'Car', 1, 180000, 1800, 32400, 212400, 50000, '${slot.slot_label_en}', '${slot.slot_label_hi}', '${slot.start_time}', '${slot.end_time}', 2, 10, ${slot.config_version}, 'bg_adv_other', 0);
+      `);
+      const knownUtrLateAlert = await recordAndAutoReconcileUpiCredit(db, {
+        utrNumber: '888877776666',
+        amountPaise: 50000,
+        rawSnippet: 'INR 500 credited late alert without ref',
+      });
+      expect(knownUtrLateAlert.reconciled).toBe(false);
+
+      // Use a fresh UTR owned by bg_adv_direct with conflicting explicit reference to HSR-ADV-3 -> MANUAL_REVIEW (no auto-reconcile!)
+      await db.exec(`
+        INSERT INTO payments (id, booking_group_id, booking_id, amount_paise, payment_mode, utr_or_reference, payment_state)
+        VALUES ('pay_settled_2', 'bg_adv_direct', 911, 50000, 'UPI_QR', '888877776667', 'VERIFIED');
+      `);
+      const conflictUtrRef = await recordAndAutoReconcileUpiCredit(db, {
+        utrNumber: '888877776667',
+        amountPaise: 50000,
+        referenceId: 'HSR-ADV-3',
+        rawSnippet: 'INR 500 credited HSR-ADV-3 with stale UTR',
+      });
+      expect(conflictUtrRef.reconciled).toBe(false);
+      const conflictInbox = await db
+        .prepare("SELECT status FROM bank_upi_credits_inbox WHERE utr_number = '888877776667'")
+        .first<any>();
+      expect(conflictInbox.status).toBe('MANUAL_REVIEW');
+
+      // Explicit zero-advance booking group must NOT substitute full tariff even with reference
+      await db.exec(`
+        INSERT INTO booking_groups (id, group_reference, booker_party_id, booker_phone_id, source_channel, payment_status, total_payable_paise, total_cylinders)
+        VALUES ('bg_zero_adv', 'HSR-ZERO-ADV', 'pty_adv', 'ph_adv', 'WEB_PUBLIC', 'VERIFICATION_PENDING', 212400, 1);
+        INSERT INTO bookings (
+          id, booking_code, status_token_hash, source, reservation_state, payment_state,
+          service_date, slot_snapshot_id, customer_id, vehicle_id, category_id,
+          category_name_en_snapshot, category_name_hi_snapshot, cylinder_count_snapshot,
+          base_price_paise_snapshot, gst_rate_bps_snapshot, gst_amount_paise_snapshot,
+          total_price_paise_snapshot, advance_paise_snapshot, slot_label_en_snapshot, slot_label_hi_snapshot,
+          slot_start_snapshot, slot_end_snapshot, slot_capacity_snapshot, daily_capacity_snapshot,
+          config_version_snapshot, booking_group_id, amount_paid_paise
+        ) VALUES
+        (914, 'BK-ZERO-ADV', 'ha4', 'WEB', 'CONFIRMED', 'PAID_AT_COUNTER', '${slot.service_date}', ${slot.id}, 911, 911, 1, 'Car', 'Car', 1, 180000, 1800, 32400, 212400, 0, '${slot.slot_label_en}', '${slot.slot_label_hi}', '${slot.start_time}', '${slot.end_time}', 2, 10, ${slot.config_version}, 'bg_zero_adv', 0);
+      `);
+      const zeroAdvCredit = await recordAndAutoReconcileUpiCredit(db, {
+        utrNumber: '333322221111',
+        amountPaise: 212400,
+        referenceId: 'HSR-ZERO-ADV',
+        rawSnippet: 'INR 2124 credited HSR-ZERO-ADV',
+      });
+      expect(zeroAdvCredit.reconciled).toBe(false);
+
+      // Mixed group: 50000 advance + 0 counter-payable (already collected at counter = 212400) settles cleanly & preserves counter collection
+      await db.exec(`
+        INSERT INTO booking_groups (id, group_reference, booker_party_id, booker_phone_id, source_channel, payment_status, total_payable_paise, total_cylinders)
+        VALUES ('bg_mixed_clean', 'HSR-MIX-OK', 'pty_adv', 'ph_adv', 'WEB_PUBLIC', 'VERIFICATION_PENDING', 424800, 2);
+        INSERT INTO bookings (
+          id, booking_code, status_token_hash, source, reservation_state, payment_state,
+          service_date, slot_snapshot_id, customer_id, vehicle_id, category_id,
+          category_name_en_snapshot, category_name_hi_snapshot, cylinder_count_snapshot,
+          base_price_paise_snapshot, gst_rate_bps_snapshot, gst_amount_paise_snapshot,
+          total_price_paise_snapshot, advance_paise_snapshot, slot_label_en_snapshot, slot_label_hi_snapshot,
+          slot_start_snapshot, slot_end_snapshot, slot_capacity_snapshot, daily_capacity_snapshot,
+          config_version_snapshot, booking_group_id, amount_paid_paise
+        ) VALUES
+        (915, 'BK-MIX-1', 'ha5', 'WEB', 'PENDING_VERIFICATION', 'EVIDENCE_SUBMITTED', '${slot.service_date}', ${slot.id}, 911, 911, 1, 'Car', 'Car', 1, 180000, 1800, 32400, 212400, 50000, '${slot.slot_label_en}', '${slot.slot_label_hi}', '${slot.start_time}', '${slot.end_time}', 2, 10, ${slot.config_version}, 'bg_mixed_clean', 0),
+        (916, 'BK-MIX-2', 'ha6', 'WEB', 'CONFIRMED', 'PAID_AT_COUNTER', '${slot.service_date}', ${slot.id}, 911, 911, 1, 'Car', 'Car', 1, 180000, 1800, 32400, 212400, 0, '${slot.slot_label_en}', '${slot.slot_label_hi}', '${slot.start_time}', '${slot.end_time}', 2, 10, ${slot.config_version}, 'bg_mixed_clean', 212400);
+
+        -- Mixed NULL + non-NULL snapshot group must route to MANUAL_REVIEW instead of crediting unreceived tariff
+        INSERT INTO booking_groups (id, group_reference, booker_party_id, booker_phone_id, source_channel, payment_status, total_payable_paise, total_cylinders)
+        VALUES ('bg_mixed_null', 'HSR-MIX-NULL', 'pty_adv', 'ph_adv', 'WEB_PUBLIC', 'VERIFICATION_PENDING', 424800, 2);
+        INSERT INTO bookings (
+          id, booking_code, status_token_hash, source, reservation_state, payment_state,
+          service_date, slot_snapshot_id, customer_id, vehicle_id, category_id,
+          category_name_en_snapshot, category_name_hi_snapshot, cylinder_count_snapshot,
+          base_price_paise_snapshot, gst_rate_bps_snapshot, gst_amount_paise_snapshot,
+          total_price_paise_snapshot, advance_paise_snapshot, slot_label_en_snapshot, slot_label_hi_snapshot,
+          slot_start_snapshot, slot_end_snapshot, slot_capacity_snapshot, daily_capacity_snapshot,
+          config_version_snapshot, booking_group_id, amount_paid_paise
+        ) VALUES
+        (917, 'BK-MN-1', 'ha7', 'WEB', 'PENDING_VERIFICATION', 'EVIDENCE_SUBMITTED', '${slot.service_date}', ${slot.id}, 911, 911, 1, 'Car', 'Car', 1, 180000, 1800, 32400, 212400, 50000, '${slot.slot_label_en}', '${slot.slot_label_hi}', '${slot.start_time}', '${slot.end_time}', 2, 10, ${slot.config_version}, 'bg_mixed_null', 0),
+        (918, 'BK-MN-2', 'ha8', 'WEB', 'PENDING_VERIFICATION', 'EVIDENCE_SUBMITTED', '${slot.service_date}', ${slot.id}, 911, 911, 1, 'Car', 'Car', 1, 180000, 1800, 32400, 212400, NULL, '${slot.slot_label_en}', '${slot.slot_label_hi}', '${slot.start_time}', '${slot.end_time}', 2, 10, ${slot.config_version}, 'bg_mixed_null', 0);
+      `);
+
+      const mixCleanRes = await recordAndAutoReconcileUpiCredit(db, {
+        utrNumber: '666655554444',
+        amountPaise: 50000,
+        referenceId: 'HSR-MIX-OK',
+        rawSnippet: 'INR 500 credited HSR-MIX-OK',
+      });
+      expect(mixCleanRes.reconciled).toBe(true);
+      const bkMix1 = await db.prepare('SELECT payment_state, amount_paid_paise FROM bookings WHERE id = 915').first<any>();
+      const bkMix2 = await db.prepare('SELECT payment_state, amount_paid_paise FROM bookings WHERE id = 916').first<any>();
+      expect(bkMix1).toEqual({ payment_state: 'ADVANCE_VERIFIED', amount_paid_paise: 50000 });
+      expect(bkMix2).toEqual({ payment_state: 'PAID_AT_COUNTER', amount_paid_paise: 212400 });
+
+      const mixNullRes = await recordAndAutoReconcileUpiCredit(db, {
+        utrNumber: '666655554445',
+        amountPaise: 50000,
+        referenceId: 'HSR-MIX-NULL',
+        rawSnippet: 'INR 500 credited HSR-MIX-NULL',
+      });
+      expect(mixNullRes.reconciled).toBe(false);
+
+      // Expired booking group must NEVER be reactivated back to CONFIRMED by late bank credit
+      await db.exec(`
+        INSERT INTO booking_groups (id, group_reference, booker_party_id, booker_phone_id, source_channel, payment_status, total_payable_paise, total_cylinders)
+        VALUES ('bg_expired_grp', 'HSR-EXP-1', 'pty_adv', 'ph_adv', 'WEB_PUBLIC', 'VERIFICATION_PENDING', 212400, 1);
+        INSERT INTO bookings (
+          id, booking_code, status_token_hash, source, reservation_state, payment_state,
+          service_date, slot_snapshot_id, customer_id, vehicle_id, category_id,
+          category_name_en_snapshot, category_name_hi_snapshot, cylinder_count_snapshot,
+          base_price_paise_snapshot, gst_rate_bps_snapshot, gst_amount_paise_snapshot,
+          total_price_paise_snapshot, advance_paise_snapshot, slot_label_en_snapshot, slot_label_hi_snapshot,
+          slot_start_snapshot, slot_end_snapshot, slot_capacity_snapshot, daily_capacity_snapshot,
+          config_version_snapshot, booking_group_id, amount_paid_paise
+        ) VALUES
+        (919, 'BK-EXP-1', 'ha9', 'WEB', 'EXPIRED', 'ADVANCE_PENDING', '${slot.service_date}', ${slot.id}, 911, 911, 1, 'Car', 'Car', 1, 180000, 1800, 32400, 212400, 50000, '${slot.slot_label_en}', '${slot.slot_label_hi}', '${slot.start_time}', '${slot.end_time}', 2, 10, ${slot.config_version}, 'bg_expired_grp', 0);
+      `);
+      const expRes = await recordAndAutoReconcileUpiCredit(db, {
+        utrNumber: '555544443333',
+        amountPaise: 50000,
+        referenceId: 'HSR-EXP-1',
+        rawSnippet: 'INR 500 credited HSR-EXP-1',
+      });
+      expect(expRes.reconciled).toBe(false);
+      const bkExp = await db.prepare('SELECT reservation_state FROM bookings WHERE id = 919').first<any>();
+      expect(bkExp.reservation_state).toBe('EXPIRED');
+
+      // Concurrent settlement on the same pending group -> at most ONE winner RECONCILED, second downgraded to MANUAL_REVIEW
+      const [conc1, conc2] = await Promise.all([
+        recordAndAutoReconcileUpiCredit(db, {
+          utrNumber: '121212121201',
+          amountPaise: 50000,
+          referenceId: 'HSR-ADV-3',
+          rawSnippet: 'INR 500 credited HSR-ADV-3 concurrent 1',
+        }),
+        recordAndAutoReconcileUpiCredit(db, {
+          utrNumber: '121212121202',
+          amountPaise: 50000,
+          referenceId: 'HSR-ADV-3',
+          rawSnippet: 'INR 500 credited HSR-ADV-3 concurrent 2',
+        }),
+      ]);
+      expect([conc1.reconciled, conc2.reconciled].filter(Boolean)).toHaveLength(1);
+      const inboxStatuses = await db
+        .prepare("SELECT status FROM bank_upi_credits_inbox WHERE utr_number IN ('121212121201', '121212121202') ORDER BY utr_number")
+        .all<any>();
+      expect((inboxStatuses.results || []).map((r: any) => r.status).sort()).toEqual(['MANUAL_REVIEW', 'RECONCILED']);
+
+      // Isolated sole-pending-group fixture: unrelated ₹500 transfer with no ref & no UTR match -> MANUAL_REVIEW (never settles sole group)
+      const soloDb = createMockD1();
+      const soloSlot = (await soloDb.prepare('SELECT * FROM daily_slot_snapshots WHERE is_closed = 0 LIMIT 1').first()) as any;
+      await soloDb.exec(`
+        INSERT INTO parties (id, full_name) VALUES ('pty_solo', 'Solo User');
+        INSERT INTO contact_phones (id, phone_e164, display_phone) VALUES ('ph_solo', '+919855566677', '9855566677');
+        INSERT INTO booking_groups (id, group_reference, booker_party_id, booker_phone_id, source_channel, payment_status, total_payable_paise, total_cylinders)
+        VALUES ('bg_solo', 'HSR-SOLO-1', 'pty_solo', 'ph_solo', 'WEB_PUBLIC', 'VERIFICATION_PENDING', 212400, 1);
+        INSERT INTO customers (id, name, mobile_e164) VALUES (951, 'Solo User', '+919855566677');
+        INSERT INTO vehicles (id, registration_normalized, registration_display) VALUES (951, 'HR26SL0001', 'HR-26-SL-0001');
+        INSERT INTO bookings (
+          id, booking_code, status_token_hash, source, reservation_state, payment_state,
+          service_date, slot_snapshot_id, customer_id, vehicle_id, category_id,
+          category_name_en_snapshot, category_name_hi_snapshot, cylinder_count_snapshot,
+          base_price_paise_snapshot, gst_rate_bps_snapshot, gst_amount_paise_snapshot,
+          total_price_paise_snapshot, advance_paise_snapshot, slot_label_en_snapshot, slot_label_hi_snapshot,
+          slot_start_snapshot, slot_end_snapshot, slot_capacity_snapshot, daily_capacity_snapshot,
+          config_version_snapshot, booking_group_id, amount_paid_paise
+        ) VALUES
+        (951, 'BK-SOLO-1', 'hs1', 'WEB', 'PENDING_VERIFICATION', 'EVIDENCE_SUBMITTED', '${soloSlot.service_date}', ${soloSlot.id}, 951, 951, 1, 'Car', 'Car', 1, 180000, 1800, 32400, 212400, 50000, '${soloSlot.slot_label_en}', '${soloSlot.slot_label_hi}', '${soloSlot.start_time}', '${soloSlot.end_time}', 2, 10, ${soloSlot.config_version}, 'bg_solo', 0);
+      `);
+      const unrelatedCredit = await recordAndAutoReconcileUpiCredit(soloDb, {
+        utrNumber: '000011112222',
+        amountPaise: 50000,
+        rawSnippet: 'INR 500 unrelated credit',
+      });
+      expect(unrelatedCredit.reconciled).toBe(false);
+      const soloInbox = await soloDb
+        .prepare("SELECT status FROM bank_upi_credits_inbox WHERE utr_number = '000011112222'")
+        .first<any>();
+      expect(soloInbox.status).toBe('MANUAL_REVIEW');
+      const soloGrpAfter = await soloDb.prepare("SELECT payment_status FROM booking_groups WHERE id = 'bg_solo'").first<any>();
+      expect(soloGrpAfter.payment_status).toBe('VERIFICATION_PENDING');
+    });
   });
 
   // =========================================================================
