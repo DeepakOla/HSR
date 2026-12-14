@@ -16,24 +16,48 @@ const isOwner = auth.staff.role === 'OWNER';
   <div class="crm-wrap">
     <header class="crm-head">
       <div>
-        <p class="eyebrow">PHASE B1 / D1 CORE CRM &amp; OUTBOUND ANALYTICS</p>
+        <p class="eyebrow">HSR NETWORK • CORE CRM &amp; OUTBOUND DEMAND ANALYTICS</p>
         <h1>Customer Enquiries, Call / WhatsApp Log &amp; Station Demand</h1>
         <p class="sub">
-          Track website callbacks (Ref <code>HSR-DDMon-XXX</code>), log telephone / WhatsApp enquiries in 10 seconds, monitor station click demand, and process DPDP erasure requests.
+          Track website callbacks (Ref <code>HSR-DDMon-XXX</code>), log telephone / WhatsApp enquiries in 10 seconds, monitor real station demand, and process DPDP erasure requests.
         </p>
-      </div>
-      <div class="crm-kpis" id="crm-kpis">
-        <span class="kpi-pill">Loading metrics…</span>
       </div>
     </header>
 
+    <!-- 1. Top 4 Compact KPI Stat Cards -->
+    <div class="enquiries-kpi-grid" id="crm-kpis" aria-label="Enquiry Metrics">
+      <div class="kpi-card">
+        <span class="kpi-label">Enquiries</span>
+        <strong class="kpi-val tabular">—</strong>
+      </div>
+      <div class="kpi-card kpi-card-new">
+        <span class="kpi-label">New</span>
+        <strong class="kpi-val tabular">—</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Contacted</span>
+        <strong class="kpi-val tabular">—</strong>
+      </div>
+      <div class="kpi-card kpi-card-booked">
+        <span class="kpi-label">Booked / Arrived</span>
+        <strong class="kpi-val tabular">—</strong>
+      </div>
+    </div>
+
     <div id="crm-alert" class="msg" hidden></div>
 
-    <div class="crm-grid">
+    <!-- Full-width Vertical Stack (No Side-by-Side Split) -->
+    <div class="crm-stacked">
+      <!-- 2. Full-Width Quick Intake Form -->
       <section class="card">
-        <h2>+ Log Call / WhatsApp Enquiry (10s Manual Intake)</h2>
-        <form id="manual-enq-form" class="stack">
-          <div class="grid-2">
+        <div class="section-head-row">
+          <div>
+            <h2>+ Log Call / WhatsApp Enquiry (10s Manual Intake)</h2>
+            <p class="sub">All customer fields validate D1 CRM constraints and DPDP mobile suppression rules.</p>
+          </div>
+        </div>
+        <form id="manual-enq-form" class="intake-stack">
+          <div class="intake-grid">
             <label class="field">
               <span>Source *</span>
               <select id="enq-source" class="input" required>
@@ -49,18 +73,14 @@ const isOwner = auth.staff.role === 'OWNER';
                 <option value="">Not Station-Specific / General NCR</option>
               </select>
             </label>
-          </div>
-          <div class="grid-2">
             <label class="field">
-              <span>Customer / Driver Mobile (10 digits) *</span>
+              <span>Customer / Driver Mobile *</span>
               <input id="enq-mobile" type="tel" inputmode="numeric" maxlength="13" required placeholder="9876543210" class="input" />
             </label>
             <label class="field">
               <span>Customer Name</span>
               <input id="enq-name" type="text" placeholder="Optional driver/fleet name" class="input" />
             </label>
-          </div>
-          <div class="grid-3">
             <label class="field">
               <span>Vehicle Class *</span>
               <select id="enq-vehicle" class="input" required>
@@ -80,104 +100,144 @@ const isOwner = auth.staff.role === 'OWNER';
               <span>Area / Town</span>
               <input id="enq-area" type="text" placeholder="e.g. Manesar, Rewari" class="input" />
             </label>
-          </div>
-          <div class="grid-2">
             <label class="field">
               <span>Follow-Up Date/Time (Optional)</span>
               <input id="enq-followup" type="datetime-local" class="input" />
             </label>
-            <label class="field">
+          </div>
+          <div class="intake-notes-row">
+            <label class="field" style="flex: 1; min-width: 120px;">
               <span>Desk Notes</span>
               <input id="enq-notes" type="text" placeholder="Called about weekend slot / quote..." class="input" />
             </label>
+            <button type="submit" class="btn-primary intake-submit-btn">Log Enquiry &amp; Generate Ref Code</button>
           </div>
-          <button type="submit" class="btn-primary">Log Enquiry &amp; Generate Ref Code</button>
         </form>
       </section>
 
+      <!-- 3. Full-Width Searchable Station Demand Leaderboard -->
       <section class="card">
-        <h2>Station Demand Leaderboard</h2>
-        <p class="sub" style="margin-bottom: 0.65rem;">Aggregates WhatsApp clicks, Call taps, Directions, Enquiries &amp; Arrived Check-Ins (proof for pilot partner onboarding).</p>
+        <div class="pipeline-head">
+          <div>
+            <h2>Station Demand Leaderboard</h2>
+            <p class="sub">Tracks outbound clicks (WA / Call / Maps) separately from CRM Enquiries &amp; verified Arrived Check-Ins (E2E fixtures excluded).</p>
+          </div>
+          <div class="pipeline-filters">
+            <input id="leaderboard-search" type="search" aria-label="Search station demand leaderboard" placeholder="Filter station, city, district…" class="input" style="min-width: 220px;" />
+          </div>
+        </div>
         <div class="table-wrap">
-          <table class="crm-table">
+          <table class="crm-table leaderboard-table">
             <thead>
               <tr>
                 <th>Station</th>
-                <th>WA</th>
-                <th>Call</th>
-                <th>Maps</th>
-                <th>Enquiries</th>
-                <th>Arrived</th>
+                <th>Location</th>
+                <th class="num-th">WA Clicks</th>
+                <th class="num-th">Call Taps</th>
+                <th class="num-th">Maps Clicks</th>
+                <th class="num-th">Enquiries</th>
+                <th class="num-th">Arrived</th>
               </tr>
             </thead>
             <tbody id="leaderboard-body">
-              <tr><td colspan="6" class="sub">Loading station demand…</td></tr>
+              <tr><td colspan="7" class="sub">Loading station demand…</td></tr>
             </tbody>
           </table>
         </div>
       </section>
-    </div>
 
-    <section class="card" style="margin-top: 1.25rem;">
-      <div class="pipeline-head">
-        <h2>Enquiries Pipeline</h2>
-        <div class="pipeline-filters">
-          <input id="filter-q" type="search" aria-label="Search enquiries" placeholder="Search Ref, mobile, area…" class="input" style="max-width: 240px;" />
-          <select id="filter-status" aria-label="Filter enquiries by status" class="input" style="max-width: 170px;">
-            <option value="">All Statuses</option>
-            <option value="NEW">NEW</option>
-            <option value="CONTACTED">CONTACTED</option>
-            <option value="BOOKED">BOOKED</option>
-            <option value="LOST">LOST</option>
-          </select>
-          <button type="button" id="refresh-crm-btn" class="btn-outline">Refresh</button>
+      <!-- 4. Full-Width Enquiries Pipeline -->
+      <section class="card">
+        <div class="pipeline-head">
+          <h2>Enquiries Pipeline</h2>
+          <div class="pipeline-filters">
+            <input id="filter-q" type="search" aria-label="Search enquiries" placeholder="Search Ref, mobile, area…" class="input" style="max-width: 240px;" />
+            <select id="filter-status" aria-label="Filter enquiries by status" class="input" style="max-width: 170px;">
+              <option value="">All Statuses</option>
+              <option value="NEW">NEW</option>
+              <option value="CONTACTED">CONTACTED</option>
+              <option value="BOOKED">BOOKED</option>
+              <option value="LOST">LOST</option>
+            </select>
+            <button type="button" id="refresh-crm-btn" class="btn-outline">Refresh</button>
+          </div>
         </div>
-      </div>
 
-      <div class="table-wrap">
-        <table class="crm-table">
-          <thead>
-            <tr>
-              <th>Ref &amp; Source</th>
-              <th>Customer &amp; Mobile</th>
-              <th>Vehicle / Area</th>
-              <th>Station</th>
-              <th>Status &amp; Notes</th>
-              <th>Update</th>
-            </tr>
-          </thead>
-          <tbody id="enquiries-body">
-            <tr><td colspan="6" class="sub">Loading enquiries…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    {isOwner && (
-      <section class="card" style="margin-top: 1.25rem; border-color: #fca5a5;">
-        <h2>DPDP Act 2023 — Mobile Erasure &amp; Suppression</h2>
-        <p class="sub">
-          Permanently redacts mobile numbers &amp; customer names from matching CRM enquiries while adding a SHA-256 suppression hash so staff cannot re-log opted-out numbers. Consent logs remain append-only proof.
-        </p>
-        <form id="erasure-form" class="erasure-row" style="margin-top: 0.75rem;">
-          <input id="erase-mobile" type="tel" aria-label="10-digit mobile to erase" required placeholder="10-digit mobile to erase" class="input" style="max-width: 220px;" />
-          <input id="erase-reason" type="text" aria-label="DPDP erasure reason" value="Customer DPDP erasure request via contact@hsrcng.app" class="input" />
-          <button type="submit" class="btn-danger">Erase PII &amp; Suppress</button>
-        </form>
+        <div class="table-wrap">
+          <table class="crm-table">
+            <thead>
+              <tr>
+                <th>Ref &amp; Source</th>
+                <th>Customer &amp; Mobile</th>
+                <th>Vehicle / Area</th>
+                <th>Station</th>
+                <th>Status &amp; Notes</th>
+                <th>Update</th>
+              </tr>
+            </thead>
+            <tbody id="enquiries-body">
+              <tr><td colspan="6" class="sub">Loading enquiries…</td></tr>
+            </tbody>
+          </table>
+        </div>
       </section>
-    )}
+
+      {isOwner && (
+        <section class="card" style="border-color: #fca5a5;">
+          <h2>DPDP Act 2023 — Mobile Erasure &amp; Suppression</h2>
+          <p class="sub">
+            Permanently redacts mobile numbers &amp; customer names from matching CRM enquiries while adding a SHA-256 suppression hash so staff cannot re-log opted-out numbers. Consent logs remain append-only proof.
+          </p>
+          <form id="erasure-form" class="erasure-row" style="margin-top: 0.75rem;">
+            <input id="erase-mobile" type="tel" aria-label="10-digit mobile to erase" required placeholder="10-digit mobile to erase" class="input" style="max-width: 220px;" />
+            <input id="erase-reason" type="text" aria-label="DPDP erasure reason" value="Customer DPDP erasure request via contact@hsrcng.app" class="input" style="flex: 1; min-width: 200px;" />
+            <button type="submit" class="btn-danger">Erase PII &amp; Suppress</button>
+          </form>
+        </section>
+      )}
+    </div>
   </div>
 
   <script is:inline>
     (function () {
       const alertEl = document.getElementById('crm-alert');
-      const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      let cachedLeaderboard = [];
 
       function showAlert(msg, isErr) {
         if (!alertEl) return;
         alertEl.hidden = false;
         alertEl.className = isErr ? 'msg err' : 'msg ok';
         alertEl.textContent = msg;
+      }
+
+      function renderLeaderboard() {
+        const lbBody = document.getElementById('leaderboard-body');
+        if (!lbBody) return;
+        const term = (document.getElementById('leaderboard-search')?.value || '').trim().toLowerCase();
+        const seenNames = new Set();
+        const filtered = cachedLeaderboard.filter(function (row) {
+          const dedupeKey = String(row.station_id || row.station_name || '').trim().toLowerCase();
+          if (seenNames.has(dedupeKey)) return false;
+          seenNames.add(dedupeKey);
+          if (!term) return true;
+          const hay = (String(row.station_name || '') + ' ' + String(row.city_or_hub || '') + ' ' + String(row.district || '')).toLowerCase();
+          return hay.includes(term);
+        });
+
+        lbBody.innerHTML = filtered.length
+          ? filtered.map(function (row) {
+              return '<tr>' +
+                '<td class="station-name-cell"><strong class="station-single-line" title="' + esc(row.station_name) + '">' + esc(row.station_name) + '</strong></td>' +
+                '<td class="station-loc-cell">' + esc(row.city_or_hub || '') + (row.district ? ', ' + esc(row.district) : '') + '</td>' +
+                '<td class="num-td tabular">' + Number(row.whatsapp_clicks || 0) + '</td>' +
+                '<td class="num-td tabular">' + Number(row.call_clicks || 0) + '</td>' +
+                '<td class="num-td tabular">' + Number(row.directions_clicks || 0) + '</td>' +
+                '<td class="num-td tabular"><strong>' + Number(row.enquiries_count || 0) + '</strong></td>' +
+                '<td class="num-td tabular"><strong>' + Number(row.arrived_checkins || 0) + '</strong></td>' +
+              '</tr>';
+            }).join('')
+          : '<tr><td colspan="7" class="sub">No matching stations found.</td></tr>';
       }
 
       async function loadCrm() {
@@ -198,10 +258,10 @@ const isOwner = auth.staff.role === 'OWNER';
         const kpiEl = document.getElementById('crm-kpis');
         if (kpiEl) {
           kpiEl.innerHTML =
-            '<span class="kpi-pill">Total: <strong>' + Number(counts.total || 0) + '</strong></span>' +
-            '<span class="kpi-pill kpi-new">NEW: <strong>' + Number(counts.newCount || 0) + '</strong></span>' +
-            '<span class="kpi-pill">CONTACTED: <strong>' + Number(counts.contactedCount || 0) + '</strong></span>' +
-            '<span class="kpi-pill kpi-booked">BOOKED: <strong>' + Number(counts.bookedCount || 0) + '</strong></span>';
+            '<div class="kpi-card"><span class="kpi-label">Enquiries</span><strong class="kpi-val tabular">' + Number(counts.total || 0) + '</strong></div>' +
+            '<div class="kpi-card kpi-card-new"><span class="kpi-label">New</span><strong class="kpi-val tabular">' + Number(counts.newCount || 0) + '</strong></div>' +
+            '<div class="kpi-card"><span class="kpi-label">Contacted</span><strong class="kpi-val tabular">' + Number(counts.contactedCount || 0) + '</strong></div>' +
+            '<div class="kpi-card kpi-card-booked"><span class="kpi-label">Booked / Arrived</span><strong class="kpi-val tabular">' + Number(counts.bookedCount || 0) + ' / ' + Number(counts.arrivedCheckinsTotal || 0) + '</strong></div>';
         }
 
         const stSelect = document.getElementById('enq-station');
@@ -214,22 +274,8 @@ const isOwner = auth.staff.role === 'OWNER';
           });
         }
 
-        const lbBody = document.getElementById('leaderboard-body');
-        if (lbBody) {
-          const lb = d.leaderboard || [];
-          lbBody.innerHTML = lb.length
-            ? lb.slice(0, 12).map(function (row) {
-                return '<tr>' +
-                  '<td><strong>' + esc(row.station_name) + '</strong><div class="sub">' + esc(row.city_or_hub) + ', ' + esc(row.district) + '</div></td>' +
-                  '<td>' + Number(row.whatsapp_clicks || 0) + '</td>' +
-                  '<td>' + Number(row.call_clicks || 0) + '</td>' +
-                  '<td>' + Number(row.directions_clicks || 0) + '</td>' +
-                  '<td>' + Number(row.enquiries_count || 0) + '</td>' +
-                  '<td><strong>' + Number(row.arrived_checkins || 0) + '</strong></td>' +
-                '</tr>';
-              }).join('')
-            : '<tr><td colspan="6" class="sub">No station outbound activity recorded yet.</td></tr>';
-        }
+        cachedLeaderboard = Array.isArray(d.leaderboard) ? d.leaderboard : [];
+        renderLeaderboard();
 
         const enqBody = document.getElementById('enquiries-body');
         if (enqBody) {
@@ -326,6 +372,7 @@ const isOwner = auth.staff.role === 'OWNER';
         await loadCrm();
       });
 
+      document.getElementById('leaderboard-search')?.addEventListener('input', renderLeaderboard);
       document.getElementById('refresh-crm-btn')?.addEventListener('click', loadCrm);
       document.getElementById('filter-status')?.addEventListener('change', loadCrm);
       document.getElementById('filter-q')?.addEventListener('keydown', function (ev) {
@@ -337,33 +384,73 @@ const isOwner = auth.staff.role === 'OWNER';
   </script>
 
   <style>
-    .crm-wrap { max-width: 1280px; margin: 0 auto; }
-    .crm-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
-    .eyebrow { font-size: 0.72rem; font-weight: 800; color: #0369a1; margin: 0 0 0.25rem; }
+    .crm-wrap { max-width: 1280px; margin: 0 auto; width: 100%; }
+    .crm-head { margin-bottom: 0.9rem; }
+    .eyebrow { font-size: 0.72rem; font-weight: 800; color: #0369a1; margin: 0 0 0.25rem; letter-spacing: 0.04em; }
     .crm-head h1 { margin: 0; font-size: 1.55rem; color: var(--hsr-brand-navy, #0f172a); }
     .sub { color: #475569; font-size: 0.84rem; margin: 0.2rem 0 0; }
-    .crm-kpis { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-    .kpi-pill { background: var(--hsr-surface-card, #fff); border: 1px solid var(--hsr-border-card, #cbd5e1); border-radius: 999px; padding: 0.35rem 0.75rem; font-size: 0.82rem; }
-    .kpi-new { background: #fff7ed; border-color: #fdba74; color: #c2410c; }
-    .kpi-booked { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
-    .crm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1rem; align-items: start; }
-    .card { background: var(--hsr-surface-card, #fff); border: 1px solid var(--hsr-border-card, #cbd5e1); border-radius: 12px; padding: 1.15rem; }
-    .card h2 { margin: 0 0 0.7rem; font-size: 1.08rem; }
-    .stack { display: flex; flex-direction: column; gap: 0.65rem; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.65rem; }
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.65rem; }
-    .field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.78rem; font-weight: 600; }
-    .input { width: 100%; box-sizing: border-box; padding: 0.5rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; background: #fff; color: #0f172a; }
-    .btn-primary { background: #c2410c; color: #fff; border: none; border-radius: 8px; padding: 0.65rem 1rem; font-weight: 700; cursor: pointer; min-height: 44px; }
-    .btn-outline { border: 1px solid #0f172a; background: transparent; color: #0f172a; padding: 0.45rem 0.8rem; border-radius: 8px; font-weight: 700; cursor: pointer; min-height: 40px; }
+
+    .enquiries-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .kpi-card {
+      background: var(--hsr-surface-card, #fff);
+      border: 1px solid var(--hsr-border-card, #cbd5e1);
+      border-radius: 12px;
+      padding: 0.75rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+    .kpi-card-new { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
+    .kpi-card-booked { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+    .kpi-label { font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.85; }
+    .kpi-val { font-size: 1.35rem; font-weight: 800; line-height: 1.15; }
+
+    .crm-stacked { display: flex; flex-direction: column; gap: 1.15rem; width: 100%; }
+    .card { width: 100%; background: var(--hsr-surface-card, #fff); border: 1px solid var(--hsr-border-card, #cbd5e1); border-radius: 12px; padding: 1.2rem; box-sizing: border-box; }
+    .card h2 { margin: 0 0 0.35rem; font-size: 1.08rem; }
+    .section-head-row { margin-bottom: 0.85rem; }
+
+    .intake-stack { display: flex; flex-direction: column; gap: 0.8rem; }
+    .intake-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(120px, 1fr));
+      gap: 0.75rem;
+    }
+    .intake-notes-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
+    .intake-submit-btn { white-space: nowrap; flex-shrink: 0; }
+
+    @media (max-width: 1023px) {
+      .enquiries-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .intake-grid { grid-template-columns: repeat(2, minmax(120px, 1fr)); }
+    }
+    @media (max-width: 639px) {
+      .intake-grid { grid-template-columns: 1fr; }
+      .intake-submit-btn { width: 100%; }
+    }
+
+    .field { display: flex; flex-direction: column; gap: 0.28rem; font-size: 0.78rem; font-weight: 600; min-width: 120px; }
+    .input { width: 100%; min-width: 120px; box-sizing: border-box; padding: 0.52rem 0.68rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; background: #fff; color: #0f172a; }
+    .btn-primary { background: #c2410c; color: #fff; border: none; border-radius: 8px; padding: 0.65rem 1.1rem; font-weight: 700; cursor: pointer; min-height: 44px; }
+    .btn-outline { border: 1px solid #0f172a; background: transparent; color: #0f172a; padding: 0.45rem 0.85rem; border-radius: 8px; font-weight: 700; cursor: pointer; min-height: 40px; }
     .btn-danger { background: #dc2626; color: #fff; border: none; border-radius: 8px; padding: 0.55rem 0.9rem; font-weight: 700; cursor: pointer; min-height: 44px; }
-    .pipeline-head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+
+    .pipeline-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem; }
     .pipeline-filters { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
     .erasure-row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
-    .table-wrap { overflow-x: auto; }
-    .crm-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
-    .crm-table th, .crm-table td { text-align: left; padding: 0.55rem; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
-    .crm-table th { background: #f8fafc; font-weight: 700; }
+
+    .table-wrap { overflow-x: auto; width: 100%; }
+    .crm-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    .crm-table th, .crm-table td { text-align: left; padding: 0.6rem 0.65rem; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
+    .crm-table th { background: #f8fafc; font-weight: 700; white-space: nowrap; }
+    .num-th, .num-td { text-align: right !important; }
+    .tabular { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+    .station-single-line { display: block; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+    .station-loc-cell { white-space: nowrap; color: #475569; }
     .msg { padding: 0.6rem 0.85rem; border-radius: 8px; margin-bottom: 0.85rem; font-weight: 600; font-size: 0.86rem; }
     .msg.ok { background: #dcfce7; color: #166534; }
     .msg.err { background: #fee2e2; color: #991b1b; }

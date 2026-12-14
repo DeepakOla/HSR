@@ -194,9 +194,9 @@ function mapApiStationToPublicItem(
   const reviewCount = Number(raw.review_count ?? 0);
   const avgRating = reviewCount > 0 && raw.avg_rating != null ? Number(raw.avg_rating) : null;
   const pricingDisplayMode = raw.pricing_display_mode === 'CALL_FOR_PRICE' ? 'CALL_FOR_PRICE' : 'FIXED';
-  const carTariffInr =
+  const rawCarTariff =
     pricingDisplayMode === 'FIXED' && raw.car_price_inr != null ? Number(raw.car_price_inr) : null;
-  const truckTariffPerCylInr =
+  const rawTruckTariff =
     pricingDisplayMode === 'FIXED' && raw.truck_price_inr != null ? Number(raw.truck_price_inr) : null;
   const pricingSummary =
     raw.pricing_summary ||
@@ -212,10 +212,13 @@ function mapApiStationToPublicItem(
       busBaseInr: raw.bus_base_inr != null ? Number(raw.bus_base_inr) : null,
       busGstMode: raw.bus_gst_mode,
       busExactTotalInr: raw.bus_exact_total_inr != null ? Number(raw.bus_exact_total_inr) : null,
-      legacyCarTariffInr: carTariffInr,
-      legacyTruckTariffInr: truckTariffPerCylInr,
+      legacyCarTariffInr: rawCarTariff,
+      legacyTruckTariffInr: rawTruckTariff,
       legacyPricingDisplayMode: pricingDisplayMode,
     });
+  const isPrivateRate = pricingSummary.priceVisibility === 'ON_REQUEST';
+  const carTariffInr = isPrivateRate ? null : pricingSummary.classes.CAR.exactTotalInr ?? rawCarTariff;
+  const truckTariffPerCylInr = isPrivateRate ? null : pricingSummary.classes.TRUCK.exactTotalInr ?? rawTruckTariff;
 
   return {
     id: String(raw.id),
@@ -242,7 +245,7 @@ function mapApiStationToPublicItem(
     maxCylinderLengthMm: raw.max_cylinder_length_mm != null ? Number(raw.max_cylinder_length_mm) : null,
     carTariffInr,
     truckTariffPerCylInr,
-    pricingDisplayMode,
+    pricingDisplayMode: isPrivateRate ? 'CALL_FOR_PRICE' : pricingDisplayMode,
     priceVisibility: pricingSummary.priceVisibility,
     priceDisplayMode: pricingSummary.priceDisplayMode,
     carBaseInr: pricingSummary.classes.CAR.baseInr,
@@ -281,11 +284,10 @@ function mapApiStationToPublicItem(
     geocodeStatus: raw.geocode_status || 'PENDING_VERIFICATION',
     phoneSecondary: raw.phone_secondary || null,
     websiteUrl: raw.website_url || null,
-    carPriceInrMin: raw.car_price_inr_min != null ? Number(raw.car_price_inr_min) : null,
-    carPriceInrMax: raw.car_price_inr_max != null ? Number(raw.car_price_inr_max) : null,
-    carPriceBasis: raw.car_price_basis || null,
+    carPriceInrMin: !isPrivateRate && raw.car_price_inr_min != null ? Number(raw.car_price_inr_min) : null,
+    carPriceInrMax: !isPrivateRate && raw.car_price_inr_max != null ? Number(raw.car_price_inr_max) : null,
+    carPriceBasis: isPrivateRate ? null : raw.car_price_basis || null,
     commercialPriceNote: raw.commercial_price_note || null,
-    vehicleScopeJson: raw.vehicle_scope_json || null,
     turnaroundTimeNote: raw.turnaround_time_note || null,
     bookingWorkflowNote: raw.booking_workflow_note || null,
     publicRatingSummary: raw.public_rating_summary || null,

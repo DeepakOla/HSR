@@ -4,6 +4,8 @@ import * as fs from 'node:fs/promises';
 describe('⚡ HSR Management Portal Unified Theme & Responsive Navigation', () => {
   it('verifies AdminLayout implements Zen Dock sidebar with collapsible controls', async () => {
     const layout = await fs.readFile('src/layouts/AdminLayout.astro', 'utf-8');
+    const workspaces = await fs.readFile('src/lib/admin-workspaces.ts', 'utf-8');
+    const combined = `${layout}\n${workspaces}`;
 
     // Structural elements
     expect(layout).toContain('id="mgmt-sidebar"');
@@ -11,22 +13,24 @@ describe('⚡ HSR Management Portal Unified Theme & Responsive Navigation', () =
     expect(layout).toContain('id="sidebar-toggle-btn"');
     expect(layout).toContain('id="sidebar-backdrop"');
 
-    // Navigation links
-    expect(layout).toContain('/admin/');
-    expect(layout).toContain('/admin/reception/');
-    expect(layout).toContain('/staff/testing/');
-    expect(layout).toContain('/admin/cylinder-register/');
-    expect(layout).toContain('/admin/records/');
-    expect(layout).toContain('/admin/finance/');
-    expect(layout).toContain('/admin/owner/');
-    expect(layout).toContain('/admin/reminders/');
-    expect(layout).toContain('/admin/bays-equipment/');
+    // Navigation links via workspace config
+    expect(combined).toContain('/admin/');
+    expect(combined).toContain('/admin/reception/');
+    expect(combined).toContain('/staff/testing/');
+    expect(combined).toContain('/admin/cylinder-register/');
+    expect(combined).toContain('/admin/records/');
+    expect(combined).toContain('/admin/finance/');
+    expect(combined).toContain('/admin/owner/');
+    expect(combined).toContain('/admin/reminders/');
+    expect(combined).toContain('/admin/bays-equipment/');
     expect(layout).toContain('/api/auth/logout/');
 
-    // Dark mode and telemetry
+    // Dark mode and separated workspaces (no fake 300 BAR READY telemetry)
     expect(layout).toContain('toggleTheme');
-    expect(layout).toContain('300 BAR READY');
-    expect(layout).toContain('Testing Station Lab');
+    expect(layout).toContain('HSR Network');
+    expect(layout).toContain('HSR Plant');
+    expect(layout).not.toContain('300 BAR READY');
+    expect(layout).not.toContain('Testing Station Lab');
 
     // Bundled CSS frontmatter imports
     expect(layout).toContain("import '../styles/design-tokens.css';");

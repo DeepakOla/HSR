@@ -2,7 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getBusinessSettings, getDb } from '../../lib/db';
 import { todayInIndia } from '../../lib/expiry';
-import { resolveEffectiveFeeRefundPolicy, resolveStationPricingSummary } from '../../lib/station-pricing';
+import { projectPublicStationPricing, resolveEffectiveFeeRefundPolicy, SAFE_PUBLIC_STATION_COLUMNS } from '../../lib/station-pricing';
 
 const stationSlug = Astro.params.station || '';
 const db = getDb(Astro);
@@ -10,7 +10,7 @@ const settings = await getBusinessSettings(db);
 const todayIst = todayInIndia();
 
 const station = await db
-  .prepare('SELECT * FROM stations WHERE id = ?')
+  .prepare(`SELECT ${SAFE_PUBLIC_STATION_COLUMNS} FROM stations WHERE id = ?`)
   .bind(stationSlug)
   .first<any>()
   .catch(() => null);
@@ -64,29 +64,11 @@ const effectiveRefundPolicy = resolveEffectiveFeeRefundPolicy(
   station.fee_refund_policy,
   platform?.fee_refund_policy
 );
-const pricingSummary = resolveStationPricingSummary(
-  {
-    priceVisibility: station.price_visibility,
-    priceDisplayMode: station.price_display_mode,
-    carBaseInr: station.car_base_inr != null ? Number(station.car_base_inr) : null,
-    carGstMode: station.car_gst_mode,
-    carExactTotalInr: station.car_exact_total_inr != null ? Number(station.car_exact_total_inr) : null,
-    truckBaseInr: station.truck_base_inr != null ? Number(station.truck_base_inr) : null,
-    truckGstMode: station.truck_gst_mode,
-    truckExactTotalInr: station.truck_exact_total_inr != null ? Number(station.truck_exact_total_inr) : null,
-    busBaseInr: station.bus_base_inr != null ? Number(station.bus_base_inr) : null,
-    busGstMode: station.bus_gst_mode,
-    busExactTotalInr: station.bus_exact_total_inr != null ? Number(station.bus_exact_total_inr) : null,
-    legacyCarTariffInr: station.car_station_tariff_inr != null ? Number(station.car_station_tariff_inr) : null,
-    legacyTruckTariffInr:
-      station.truck_station_tariff_per_cyl_inr != null ? Number(station.truck_station_tariff_per_cyl_inr) : null,
-    legacyPricingDisplayMode: station.pricing_display_mode,
-  },
-  hi
-);
-const resolvedCarTariff = pricingSummary.classes.CAR.exactTotalInr ?? station.car_station_tariff_inr ?? 0;
-const resolvedTruckTariff =
-  pricingSummary.classes.TRUCK.exactTotalInr ?? station.truck_station_tariff_per_cyl_inr ?? resolvedCarTariff;
+const publicPricing = projectPublicStationPricing(station, hi);
+const pricingSummary = publicPricing.pricingSummary;
+const resolvedCarTariff = publicPricing.carTariffInr;
+const resolvedTruckTariff = publicPricing.truckTariffPerCylInr ?? resolvedCarTariff;
+const resolvedBusTariff = publicPricing.busTariffPerCylInr ?? resolvedTruckTariff;
 ---
 
 <BaseLayout
@@ -111,7 +93,7 @@ const resolvedTruckTariff =
           <div><span>{hi ? 'PESO लाइसेंस संख्या' : 'PESO License No.'}</span><strong class="mono">{station.peso_license_no || (hi ? 'असत्यापित' : 'UNVERIFIED')}</strong></div>
           <div><span>{hi ? 'PESO वैधता तिथि' : 'PESO Valid Until'}</span><strong>{station.peso_valid_until || (hi ? 'लंबित' : 'PENDING')}</strong></div>
           <div><span>{hi ? 'GSTIN / उद्यम' : 'GSTIN / Udyam'}</span><strong class="mono">{station.gstin || station.msme_udyam_no || (hi ? 'इनवॉइस के अनुसार' : 'As per invoice')}</strong></div>
-          <div><span>{hi ? 'स्टेशन गेट शुल्क' : 'Station Gate Tariff'}</span><strong>&#8377;{station.car_station_tariff_inr} ({hi ? 'कार' : 'Car'})</strong></div>
+          <div><span>{hi ? 'स्टेशन गेट शुल्क' : 'Station Gate Tariff'}</span><strong>{pricingSummary.classes.CAR.detailLabel}</strong></div>
           <div><span>{carFeeLabel} / {hi ? 'ट्रक आरक्षण' : 'Truck Reservation'}</span><strong>&#8377;{effectiveCarFee} ({hi ? 'कार' : 'Car'}) / &#8377;{effectiveTruckFee} ({hi ? 'ट्रक' : 'Truck'})</strong></div>
           <div><span>{hi ? 'GST स्थिति' : 'GST Status'}</span><strong>{platform?.gst_enabled ? (hi ? 'शुल्क पर 18% GST शामिल' : '18% GST Included on Fee') : (hi ? '0% (GST नहीं)' : '0% (No GST)')}</strong></div>
         </div>
@@ -140,8 +122,11 @@ const resolvedTruckTariff =
           class="checkout-card"
           data-locale={locale}
           data-station={station.id}
-          data-car-tariff={resolvedCarTariff}
-          data-truck-tariff={resolvedTruckTariff}
+          data-price-visibility={publicPricing.priceVisibility}
+          data-charge-label={publicPricing.bookingChargeLabel}
+          data-car-tariff={resolvedCarTariff ?? ''}
+          data-truck-tariff={resolvedTruckTariff ?? ''}
+          data-bus-tariff={resolvedBusTariff ?? ''}
           data-car-fee={effectiveCarFee}
           data-truck-fee={effectiveTruckFee}
           data-car-fee-label={carFeeLabel}
@@ -168,7 +153,12 @@ const resolvedTruckTariff =
                 <span>{hi ? 'वाहन श्रेणी *' : 'Vehicle Class *'}</span>
                 <select id="ms-class" class="input">
                   {station.supports_cars === 1 && <option value="CAR">{hi ? 'यात्री कार / टैक्सी' : 'Passenger Car / Taxi'}</option>}
-                  {station.supports_heavy_trucks_buses === 1 && <option value="TRUCK_BUS">{hi ? 'भारी ट्रक / बस' : 'Heavy Truck / Bus'}</option>}
+                  {station.supports_heavy_trucks_buses === 1 && (
+                    <>
+                      <option value="TRUCK">{hi ? 'भारी सीएनजी ट्रक (4 सिलेंडर डिफ़ॉल्ट)' : 'CNG Truck (4 Cyl Default)'}</option>
+                      <option value="BUS">{hi ? 'सीएनजी बस / कोच' : 'CNG Bus / Coach'}</option>
+                    </>
+                  )}
                 </select>
               </label>
               <label class="field">
@@ -251,8 +241,8 @@ const resolvedTruckTariff =
             </div>
 
             <div class="fare-split" style="margin-top: 0.75rem;">
-              <div><span>{hi ? 'स्टेशन गेट पर देय:' : 'Paid at Station Gate:'}</span> <strong id="fee-station">&#8377;{resolvedCarTariff}</strong></div>
-              <div><span id="fee-hsr-label">{hi ? `अलग ${carFeeLabel}:` : `Separate ${carFeeLabel}:`}</span> <strong id="fee-hsr">&#8377;{effectiveCarFee}</strong></div>
+              <div><span>{hi ? 'स्टेशन गेट पर देय:' : 'Station testing charges:'}</span> <strong id="fee-station">{resolvedCarTariff != null ? `₹${resolvedCarTariff}` : publicPricing.bookingChargeLabel}</strong></div>
+              <div><span id="fee-hsr-label">{hi ? `अलग ${carFeeLabel}:` : `Online booking fee (${carFeeLabel}):`}</span> <strong id="fee-hsr">&#8377;{effectiveCarFee}</strong></div>
             </div>
 
             <label class="consent-box" style="margin-top: 0.75rem;">
@@ -365,8 +355,11 @@ const resolvedTruckTariff =
       const cylNote = document.getElementById('ms-cyl-concierge-note');
       if (cylNote) cylNote.hidden = !(Number.isFinite(rawCyls) && rawCyls > 6);
       const cyls = Number.isFinite(rawCyls) && rawCyls >= 1 ? Math.round(rawCyls) : 1;
-      const carTariff = parseNumAttr(form.dataset.carTariff, 0);
-      const truckTariff = parseNumAttr(form.dataset.truckTariff, carTariff);
+      const priceVisibility = form.dataset.priceVisibility || 'ON_REQUEST';
+      const chargeFallback = form.dataset.chargeLabel || (isHi ? 'स्टेशन पर सीधे कन्फर्म करें' : 'Confirm directly with station');
+      const rawCarTariff = parseNumAttr(form.dataset.carTariff, -1);
+      const rawTruckTariff = parseNumAttr(form.dataset.truckTariff, rawCarTariff);
+      const rawBusTariff = parseNumAttr(form.dataset.busTariff, rawTruckTariff);
       const carFee = parseNumAttr(form.dataset.carFee, 0);
       const truckFee = parseNumAttr(form.dataset.truckFee, 0);
       const carLabel = form.dataset.carFeeLabel || (isHi ? 'एक्सप्रेस स्लॉट पास' : 'Express Slot Pass');
@@ -374,16 +367,23 @@ const resolvedTruckTariff =
         form.dataset.truckFeeLabel ||
         (isHi ? 'ट्रक स्लॉट आरक्षण शुल्क' : 'Truck Slot Reservation Fee');
 
-      const stPayable = cls === 'CAR' ? carTariff : truckTariff * cyls;
+      const stPayable =
+        priceVisibility !== 'CONFIRMED'
+          ? null
+          : cls === 'CAR'
+            ? (rawCarTariff >= 0 ? rawCarTariff : null)
+            : cls === 'BUS'
+              ? (rawBusTariff >= 0 ? rawBusTariff * cyls : null)
+              : (rawTruckTariff >= 0 ? rawTruckTariff * cyls : null);
       const hsrPayable = cls === 'CAR' ? carFee : truckFee;
-      const activeFeeLabel = cls === 'TRUCK_BUS' ? truckLabel : carLabel;
+      const activeFeeLabel = cls === 'CAR' ? carLabel : truckLabel;
 
       const elSt = document.getElementById('fee-station');
       const elHsr = document.getElementById('fee-hsr');
       const elHsrLabel = document.getElementById('fee-hsr-label');
-      if (elSt) elSt.textContent = `₹${stPayable}`;
+      if (elSt) elSt.textContent = stPayable != null ? `₹${stPayable.toLocaleString('en-IN')}` : chargeFallback;
       if (elHsr) elHsr.textContent = `₹${hsrPayable}`;
-      if (elHsrLabel) elHsrLabel.textContent = isHi ? `अलग ${activeFeeLabel}:` : `Separate ${activeFeeLabel}:`;
+      if (elHsrLabel) elHsrLabel.textContent = isHi ? `अलग ${activeFeeLabel}:` : `Online booking fee (${activeFeeLabel}):`;
     };
 
     let slotFetchSeq = 0;
@@ -417,7 +417,8 @@ const resolvedTruckTariff =
       }
       if (mySeq !== slotFetchSeq) return;
       const slots: any[] = json?.data?.slots || [];
-      const cls = classSel?.value || 'CAR';
+      const rawCls = classSel?.value || 'CAR';
+      const cls = rawCls === 'CAR' ? 'CAR' : 'TRUCK_BUS';
       const matching = slots.filter(
         (s) =>
           s.isAvailable &&
@@ -452,7 +453,7 @@ const resolvedTruckTariff =
       const lenWrap = document.getElementById('ms-len-wrap') as HTMLElement | null;
       const syncLenVisibility = () => {
         if (!lenWrap || !classSel) return;
-        lenWrap.style.display = classSel.value === 'TRUCK_BUS' ? 'flex' : 'none';
+        lenWrap.style.display = classSel.value !== 'CAR' ? 'flex' : 'none';
       };
 
       const activateStep = (stepNum: number) => {
@@ -470,13 +471,11 @@ const resolvedTruckTariff =
         const s1Sum = document.getElementById('step-1-summary');
         if (s1Sum && classSel && cylInput) {
           const clsLabel =
-            classSel.value === 'TRUCK_BUS'
-              ? isHi
-                ? 'ट्रक/बस'
-                : 'Truck/Bus'
-              : isHi
-                ? 'कार/टैक्सी'
-                : 'Car/Taxi';
+            classSel.value === 'BUS'
+              ? (isHi ? 'सीएनजी बस' : 'Bus / Coach')
+              : classSel.value !== 'CAR'
+                ? (isHi ? 'सीएनजी ट्रक' : 'CNG Truck')
+                : (isHi ? 'कार/टैक्सी' : 'Car/Taxi');
           s1Sum.textContent = `${clsLabel} · ${cylInput.value || 1} ${isHi ? 'सिलेंडर' : 'cyl'}`;
         }
         const s2Sum = document.getElementById('step-2-summary');
@@ -502,8 +501,10 @@ const resolvedTruckTariff =
         });
       });
 
-      if (classSel?.value === 'TRUCK_BUS' && cylInput) {
+      if (classSel?.value === 'TRUCK' && cylInput) {
         cylInput.value = '4';
+      } else if (classSel?.value === 'BUS' && cylInput) {
+        cylInput.value = '6';
       }
       syncLenVisibility();
       updateSplitPreview();
@@ -519,7 +520,7 @@ const resolvedTruckTariff =
       reportSel?.addEventListener('change', syncArrivalNote);
       classSel?.addEventListener('change', () => {
         if (cylInput) {
-          cylInput.value = classSel.value === 'TRUCK_BUS' ? '4' : '1';
+          cylInput.value = classSel.value === 'TRUCK' ? '4' : classSel.value === 'BUS' ? '6' : '1';
         }
         syncLenVisibility();
         updateSplitPreview();
@@ -560,6 +561,7 @@ const resolvedTruckTariff =
           slotCode: slotSel?.value,
           reportingSlotTime: reportSel?.value || null,
           vehicleClass: classSel?.value,
+          pricingClass: classSel?.value === 'BUS' ? 'BUS' : classSel?.value === 'CAR' ? 'CAR' : 'TRUCK',
           bookedCylinderCount: Number(cylInput?.value || 1),
           cylinderLengthMm: lenVal ? Number(lenVal) : null,
           vehicleRegistration: (document.getElementById('ms-reg') as HTMLInputElement).value.trim().toUpperCase(),
@@ -609,7 +611,10 @@ const resolvedTruckTariff =
         const trackerLink = safeTrackerHref
           ? `<br/><a href="${safeTrackerHref}" style="display:inline-block;margin-top:0.45rem;color:#0284c7;font-weight:700;text-decoration:underline;">${isHi ? 'लाइव स्टेटस ट्रैक करें →' : 'Track Live Booking Status →'}</a>`
           : '';
-        statusBox.innerHTML = `<strong>${statusHeading}</strong><br/>${isHi ? 'बुकिंग आईडी' : 'Booking ID'}: <code>${escHtml(d.bookingId)}</code><br/>${isHi ? 'गेट पर देय' : 'Gate Payable'}: ₹${escHtml(d.stationPayableInr)} | ${escHtml(d.platformFeeLabelSnapshot || (isHi ? 'HSR शुल्क' : 'HSR Fee'))}: ₹${escHtml(d.platformFeeInr)}<br/>${isHi ? 'स्लॉट समय' : 'Window'}: ${escHtml(d.slotDate)} (${escHtml(d.slotTimeWindow)})<br/><span style="display:inline-block;margin-top:0.35rem;">${arrivalTip}</span>${trackerLink}${qrBlock}`;
+        const stationChargeText = d.stationPayableInr != null
+          ? `₹${escHtml(d.stationPayableInr)}`
+          : escHtml(d.stationPayableDisplay || (isHi ? 'स्टेशन पर सीधे कन्फर्म करें' : 'Confirm directly with station'));
+        statusBox.innerHTML = `<strong>${statusHeading}</strong><br/>${isHi ? 'बुकिंग आईडी' : 'Booking ID'}: <code>${escHtml(d.bookingId)}</code><br/>${isHi ? 'स्टेशन शुल्क' : 'Station testing charges'}: ${stationChargeText} | ${escHtml(d.platformFeeLabelSnapshot || (isHi ? 'HSR शुल्क' : 'Online booking fee'))}: ₹${escHtml(d.platformFeeInr)}<br/>${isHi ? 'स्लॉट समय' : 'Window'}: ${escHtml(d.slotDate)} (${escHtml(d.slotTimeWindow)})<br/><span style="display:inline-block;margin-top:0.35rem;">${arrivalTip}</span>${trackerLink}${qrBlock}`;
       });
     }
   </script>

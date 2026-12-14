@@ -2,7 +2,6 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import InlineBooking from '../components/booking/InlineBooking';
 import { getDb, getBusinessSettings } from '../lib/db';
-import { fetchVehicleCategories } from '../lib/booking-engine';
 import { getSeoMeta } from '../lib/content';
 import { resolveRequestLocale } from '../lib/i18n';
 import { getRuntimeEnv } from '../lib/runtime-env';
@@ -10,15 +9,10 @@ import { getRuntimeEnv } from '../lib/runtime-env';
 const locale = resolveRequestLocale(Astro.url, Astro.cookies);
 const turnstileSiteKey = getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY?.trim() || '';
 const db = getDb(Astro);
-const [settings, seo, categories] = await Promise.all([
+const [settings, seo] = await Promise.all([
   getBusinessSettings(db),
   getSeoMeta(db, locale),
-  fetchVehicleCategories(db, locale).catch(() => []),
 ]);
-const publicAdvances = categories
-  .filter((c) => c.cylinderCount <= 6 && c.advancePaise !== null && c.advancePaise !== undefined)
-  .map((c) => c.advancePaise as number);
-const minAdvancePaise = publicAdvances.length > 0 ? Math.min(...publicAdvances) : null;
 const cityName = settings.city !== 'SETUP_REQUIRED' ? settings.city : 'Rewari';
 const businessName = locale === 'hi' ? settings.business_name_hi : settings.business_name_en;
 ---
@@ -46,7 +40,7 @@ const businessName = locale === 'hi' ? settings.business_name_hi : settings.busi
             : 'Reserve your dedicated appointment slot at a verified PESO testing centre with 2 to 3 hours express turnaround.'}
         </p>
       </div>
-      <InlineBooking client:load locale={locale} stationPhone={settings.contact_phone} stationCity={cityName} initialFlatAdvancePaise={minAdvancePaise} turnstileSiteKey={turnstileSiteKey} />
+      <InlineBooking client:load locale={locale} stationPhone={settings.contact_phone} stationCity={cityName} turnstileSiteKey={turnstileSiteKey} />
     </div>
   </section>
 </BaseLayout>
