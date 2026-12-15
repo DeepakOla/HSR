@@ -951,6 +951,7 @@ describe('Milestone A4: Pre-Launch Security, Integrity, Governance & WhatsApp Ha
             body: JSON.stringify({
               id: `gov-${badStatus.toLowerCase().replace(/_/g, '-')}`,
               name: 'Gov Test Station',
+              state: 'Haryana',
               district: 'Rewari',
               cityOrHub: 'Rewari',
               addressLine: 'NH-48 Rewari Sector 1',

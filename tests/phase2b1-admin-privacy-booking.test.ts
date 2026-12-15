@@ -284,7 +284,7 @@ describe('Prompt 2B-1: Workspaces, Stacked CRM, Pricing Privacy & Booking Flow',
         truck_gst_mode: 'INCL_GST',
       });
       expect(exclProj.carExactTotalInr).toBe(1888);
-      expect(exclProj.pricingSummary.classes.CAR.detailLabel).toBe('~₹1,900/cyl (₹1,600 + 18% GST)');
+      expect(exclProj.pricingSummary.classes.CAR.detailLabel).toBe('₹1,888/cyl (₹1,600 + 18% GST)');
       expect(exclProj.truckExactTotalInr).toBe(2200);
 
       // 3. End-to-end API zero-leak verification against D1 fixture with secret internal tariff = 1675

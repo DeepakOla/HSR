@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { todayInIndia } from '../../lib/expiry';
-import { VALID_REPORTING_TIMES } from '../../lib/reporting-slots';
 import { checkoutPrice } from '../../lib/stations-shared';
 import type { PublicStationItem } from '../../lib/stations-public';
 import SellerDetails from './SellerDetails';
@@ -42,6 +41,7 @@ export default function InlineBooking({
   const [vehicleClass, setVehicleClass] = useState<Vehicle>(initialVehicleClass);
   const [cylinders, setCylinders] = useState(initialCylinders || (vehicleClass === 'TRUCK' ? 4 : 1));
   const [date, setDate] = useState(() => todayInIndia());
+  const [revision, setRevision] = useState(0);
   const [time, setTime] = useState('');
   const [driver, setDriver] = useState(false);
   const [driverName, setDriverName] = useState('');
@@ -51,9 +51,7 @@ export default function InlineBooking({
     (s) => s.canBookOnline && (vehicleClass === 'CAR' ? s.supportsCars : s.supportsHeavyTrucks),
   );
   const station =
-    eligible.find((s) => s.id === stationId) ??
-    eligible.find((s) => s.id === 'axn-motors-garhi-alawalpur-dharuhera') ??
-    eligible[0];
+    eligible.find((s) => s.id === stationId);
   const [availability, setAvailability] = useState<
     { key: string; data: AvailabilityData<Slot> | null } | null
   >(null);
@@ -81,6 +79,7 @@ export default function InlineBooking({
     station && date && cylinders <= 6
       ? new URLSearchParams({
           stationId: station.id,
+          vehicleClass,
           date,
           cylinderCount: String(cylinders),
         }).toString()
@@ -88,6 +87,8 @@ export default function InlineBooking({
   useEffect(() => {
     setAcceptedDisclosures(false);
     setError('');
+    setAvailability(null);
+    setTime('');
     if (!key) return;
     const controller = new AbortController();
     fetch('/api/booking/reserve-slot/?' + key, { signal: controller.signal, cache: 'no-store' })
@@ -100,27 +101,29 @@ export default function InlineBooking({
         if (!controller.signal.aborted) setAvailability({ key, data: null });
       });
     return () => controller.abort();
-  }, [key, vehicleClass]);
+  }, [key, vehicleClass, revision]);
 
   const current = availability?.key === key ? availability : null;
-  const slot = current?.data?.slots.find(
-    (s) =>
-      s.isAvailable &&
-      s.remainingCylinders >= cylinders &&
-      (s.vehicleClass === 'ANY' || s.vehicleClass === (vehicleClass === 'CAR' ? 'CAR' : 'TRUCK_BUS')) &&
-      s.reportingHours?.includes(time),
-  );
-  const quote = checkoutPrice(
-    station?.priceVisibility === 'CONFIRMED' ? station.pricingSummary.classes[vehicleClass] : null,
-    cylinders,
-  );
-  const fee = vehicleClass === 'CAR' ? station?.carPlatformFeeInr : station?.truckPlatformFeeInr;
-  const terms = checkoutTerms(fee ?? 0, station?.feeRefundPolicy ?? null, current?.data ?? null, hi);
+  const availableSlots = (current?.data?.slots ?? []).filter(s =>
+    s.isAvailable && s.remainingCylinders >= cylinders &&
+    (s.vehicleClass === 'ANY' || s.vehicleClass === (vehicleClass === 'CAR' ? 'CAR' : 'TRUCK_BUS')));
+  const times = Array.from(new Set(availableSlots.flatMap(s => s.reportingHours ?? [])));
+  const slot = availableSlots.find(s => s.reportingHours?.includes(time));
+  const live = current?.data?.station;
+  const summary = live?.pricingSummary ?? station?.pricingSummary;
+  const quote = checkoutPrice(summary?.priceVisibility === 'CONFIRMED' ? summary.classes[vehicleClass] : null, cylinders);
+  const fee = live
+    ? live.feeModel === 'CUSTOMER_PLATFORM_FEE'
+      ? Number((vehicleClass === 'CAR' ? live.defaultCarPlatformFeeInr : live.defaultTruckFlatPlatformFeeInr) ?? 0)
+      : 0
+    : vehicleClass === 'CAR' ? station?.carPlatformFeeInr : station?.truckPlatformFeeInr;
+  // Availability returns the effective policy, including any station override.
+  const terms = checkoutTerms(fee ?? 0, null, current?.data ?? null, hi);
   const money = (amount: number) => '₹' + amount.toLocaleString('en-IN');
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!station || !slot || !acceptedDisclosures || submitting || cylinders > 6) return;
+    if (terms === null || !station || !slot || !acceptedDisclosures || submitting || cylinders > 6) return;
     const slotCode = slot.slotCode;
     setError('');
     const cleanMobile = mobile.replace(/\D/g, '');
@@ -151,6 +154,11 @@ export default function InlineBooking({
           customerMobile: cleanMobile,
           bookingSource: 'DIRECT_WEB',
           acceptedDisclosures,
+          reviewedTerms: {
+            stationTotal: quote.total,
+            platformFee: fee,
+            policy: current?.data?.platform.feeRefundPolicy ?? null,
+          },
           emptyTankConfirmed: true,
           idempotencyKey,
         }),
@@ -158,6 +166,10 @@ export default function InlineBooking({
       const payload: any = await response.json();
       const bookingData = payload?.data;
       if (!response.ok || payload?.success === false || !bookingData?.bookingId) {
+        if (payload?.error?.code === 'TERMS_CHANGED') {
+          setAcceptedDisclosures(false);
+          setRevision(value => value + 1);
+        }
         throw new Error(payload?.error?.message || 'Booking could not be created');
       }
       setConfirmation(bookingData);
@@ -568,14 +580,14 @@ export default function InlineBooking({
                 {hi ? 'समय' : 'Time'}
                 <select
                   required
-                  value={time}
+                  disabled={!times.length} value={time}
                   onChange={(e) => {
                     setTime(e.target.value);
                     setAcceptedDisclosures(false);
                   }}
                 >
                   <option value="">{hi ? 'चुनें' : 'Select'}</option>
-                  {VALID_REPORTING_TIMES.map((t) => (
+                  {times.map((t) => (
                     <option key={t} value={t}>
                       {t.replace(/^0/, '')}
                     </option>
@@ -589,6 +601,7 @@ export default function InlineBooking({
             <label>
               {hi ? 'टेस्टिंग स्टेशन' : 'Testing Station'}
               <select required value={station?.id || ''} onChange={(e) => setStationId(e.target.value)}>
+                <option value="">{hi ? 'स्टेशन चुनें' : 'Select an eligible station'}</option>
                 {eligible.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -596,6 +609,7 @@ export default function InlineBooking({
                 ))}
               </select>
             </label>
+            {stationId && !station && <p role="status">{hi ? 'यह स्टेशन उपलब्ध नहीं है।' : 'Selected station unavailable for this vehicle.'}</p>}
             {station ? (
               <>
                 <div>{station.addressLine}</div>
@@ -605,13 +619,14 @@ export default function InlineBooking({
                 </a>
                 <div className="totals">
                   <div>
-                    {hi ? 'स्लॉट पास' : 'Slot Pass'}: <strong>{money(fee ?? 0)}</strong>
+                    {hi ? 'स्लॉट पास' : 'HSR Slot Pass'}: <strong>{money(fee ?? 0)}</strong>
                   </div>
                   <div>
                     {hi ? 'स्टेशन पर दें' : 'Pay at Station'}: <strong>{quote.label}</strong>
                   </div>
                 </div>
-                {time && !slot && (
+                {revision > 0 && !time && <p role="status">Rates or terms changed. Please review and select a time again.</p>}
+                {!times.length && (
                   <p role="status">
                     {!current
                       ? 'Checking availability…'
@@ -622,11 +637,12 @@ export default function InlineBooking({
                           : 'No slot available. Choose another date, time or station.'}
                   </p>
                 )}
+                {current?.data && terms === null && <p role="status">Refund terms unavailable. Paid booking paused.</p>}
                 {terms && <p id="booking-cancellation-terms">{terms}</p>}
                 <label className="check">
                   <input
                     id="booking-terms-checkbox"
-                    disabled={terms === null}
+                    disabled={!slot || terms === null}
                     aria-describedby={terms ? 'booking-cancellation-terms' : undefined}
                     type="checkbox"
                     required
@@ -655,7 +671,7 @@ export default function InlineBooking({
                   </span>
                 </label>
                 {error && <p role="alert">{error}</p>}
-                <button className="confirm" type="submit" disabled={!slot || submitting}>
+                <button className="confirm" type="submit" disabled={!slot || terms === null || submitting}>
                   {submitting ? '…' : hi ? 'स्लॉट बुक करें' : 'Book Testing Slot'}
                 </button>
               </>

@@ -1,3 +1,4 @@
+import { knownRefundPolicy } from '../../../lib/station-pricing';
 import { checkoutPrice, formatDeduplicatedAddress } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import QRCode from 'qrcode';
@@ -55,6 +56,11 @@ const postSchema = z.object({
   emptyTankConfirmed: z.boolean().optional().default(true),
   bookingSource: z.enum(['DIRECT_WEB', 'EMBED_WIDGET', 'FLEET_DESK']).default('DIRECT_WEB'),
   acceptedDisclosures: z.boolean().optional(),
+  reviewedTerms: z.object({
+    stationTotal: z.number().nullable(),
+    platformFee: z.number(),
+    policy: z.enum(['NON_REFUNDABLE_NO_SHOW','FREE_12H_CANCEL']).nullable(),
+  }).optional(),
   idempotencyKey: z.string().trim().min(8).max(120).optional(),
 });
 
@@ -216,6 +222,10 @@ export const GET: APIRoute = async ({ url, locals }) => {
     .first<{ booked_cylinders: number }>();
 
   const bookingConsent = station.booking_consent || 'LISTED_ONLY';
+  const requestedClass = url.searchParams.get('vehicleClass')?.toUpperCase();
+  const capacityClass = requestedClass === 'CAR' ? 'CAR' : requestedClass ? 'TRUCK_BUS' : null;
+  const unsupported = capacityClass === 'CAR' ? !station.supports_cars :
+    capacityClass === 'TRUCK_BUS' && !station.supports_heavy_trucks_buses;
   const dayClosedOverride = overrides.find((o) => o.slot_code === '__ALL__' && o.is_closed === 1);
   const allDayOverride = overrides.find((o) => o.slot_code === '__ALL__');
   const remainingDailyCylinders = station.daily_peso_cap_confirmed
@@ -225,9 +235,12 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const overrideByCode = new Map(overrides.map((o) => [o.slot_code, o]));
 
   const slots =
-    dayClosedOverride || bookingConsent === 'LISTED_ONLY'
+    unsupported || platform?.booking_enabled === 0 || dayClosedOverride || bookingConsent !== 'BOOKING_ENABLED' || station.id === 'hsr-primary' ||
+    station.onboarding_status !== 'PARTNER_ACTIVE' || !station.peso_license_no ||
+    !station.peso_valid_until || station.peso_valid_until < todayInIndia()
       ? []
       : quotas
+        .filter(q => !capacityClass || q.vehicle_class === 'ANY' || q.vehicle_class === capacityClass)
         .map((q) => {
           const ov = overrideByCode.get(q.slot_code);
           if (ov?.is_closed === 1) return null;
@@ -256,7 +269,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
         })
         .filter(Boolean);
 
-  const effectiveRefundPolicy = resolveEffectiveFeeRefundPolicy(
+  const effectiveRefundPolicy = knownRefundPolicy(
     station.fee_refund_policy,
     platform?.fee_refund_policy
   );
@@ -444,7 +457,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
-  if ((station.booking_consent || 'LISTED_ONLY') === 'LISTED_ONLY') {
+  if (station.id === 'hsr-primary' || station.booking_consent !== 'BOOKING_ENABLED') {
     return errWithCors(
       'Station is listed only and has not enabled online bookings.',
       403,
@@ -567,6 +580,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const gstActive = Boolean(platform?.gst_enabled);
   const gstRateBps = gstActive ? Number(platform?.gst_rate_bps ?? 1800) : 0;
+  if (platformFeeInr > 0 && !knownRefundPolicy(station.fee_refund_policy, platform?.fee_refund_policy)) {
+    return errWithCors('Refund terms unavailable. Please retry.', 503, 'POLICY_UNAVAILABLE');
+  }
+  const reviewed = input.reviewedTerms;
+  if (reviewed && (reviewed.platformFee !== platformFeeInr || reviewed.stationTotal !== publicStationPayableInr ||
+      (platformFeeInr > 0 && reviewed.policy !== effectiveRefundPolicy))) {
+    return errWithCors('Rates or terms changed. Review the updated details and select your time again.', 409, 'TERMS_CHANGED');
+  }
   const grossFeePaise = platformFeeInr * 100;
   const taxableValuePaise =
     gstRateBps > 0 ? Math.round((grossFeePaise * 10_000) / (10_000 + gstRateBps)) : grossFeePaise;

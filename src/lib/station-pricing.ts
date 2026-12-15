@@ -105,6 +105,13 @@ export function normalizeGstMode(raw?: string | null): GstMode {
   return 'UNCONFIRMED';
 }
 
+export function knownRefundPolicy(station?: string | null, platform?: string | null): FeeRefundPolicy | null {
+  for (const value of [station, platform]) {
+    if (value === 'FREE_12H_CANCEL' || value === 'NON_REFUNDABLE_NO_SHOW') return value;
+  }
+  return null;
+}
+
 export function resolveEffectiveFeeRefundPolicy(
   stationPolicy?: string | null,
   platformPolicy?: string | null
@@ -221,7 +228,7 @@ export function formatClassPrice(params: {
   }
 
   if (exactTotalInr != null && priceVisibility !== 'ON_REQUEST') {
-    const useRounded = priceDisplayMode === 'ROUNDED_100';
+    const useRounded = priceVisibility === 'INDICATIVE' && priceDisplayMode === 'ROUNDED_100';
     const shownInr = useRounded ? roundUpTo100(exactTotalInr) : exactTotalInr;
     const prefix = useRounded ? '~' : '';
     const primaryLabel = `${prefix}₹${formatInr(shownInr)}/cyl`;

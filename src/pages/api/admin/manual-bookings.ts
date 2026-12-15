@@ -99,7 +99,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (!station) {
       return errorResponse('Selected testing station not found.', 404, 'STATION_NOT_FOUND');
     }
-    if (station.onboarding_status !== 'PARTNER_ACTIVE') {
+    if (station.id === 'hsr-primary' || station.booking_consent !== 'BOOKING_ENABLED' || station.onboarding_status !== 'PARTNER_ACTIVE') {
       return errorResponse('This station is not currently active for bookings.', 403, 'STATION_NOT_ACTIVE');
     }
     if (!station.peso_license_no || !station.peso_valid_until || String(station.peso_valid_until) < todayIst) {

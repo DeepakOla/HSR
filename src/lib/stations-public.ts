@@ -461,7 +461,7 @@ export async function fetchPublicStations(
     const canBookOnline =
       row.onboarding_status === 'PARTNER_ACTIVE' &&
       pesoValid &&
-      bookingConsent === 'BOOKING_ENABLED';
+      row.id !== 'hsr-primary' && bookingConsent === 'BOOKING_ENABLED';
 
     const projectedPricing = projectPublicStationPricing(row);
     const pricingSummary = projectedPricing.pricingSummary;
@@ -507,7 +507,7 @@ export async function fetchPublicStations(
       pesoValid,
       gstin: row.gstin || null,
       msmeUdyamNo: row.msme_udyam_no || null,
-      state: row.state || 'Haryana',
+      state: row.state || '',
       district: row.district,
       cityOrHub: row.city_or_hub,
       addressLine: formatDeduplicatedAddress(row.display_address || row.address_line, row.district, row.state, row.pincode),
@@ -585,7 +585,7 @@ export async function fetchPublicStations(
         row.name,
         row.trade_aliases || '',
         row.corridor_zone || '',
-        row.state || 'Haryana',
+        row.state || '',
         row.district,
         row.city_or_hub,
         row.address_line,

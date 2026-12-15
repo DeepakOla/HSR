@@ -1,3 +1,4 @@
+import { locationKey, matchesLocation } from '../../lib/station-location';
 import { checkoutPrice, stationRank } from '../../lib/stations-shared';
 import SellerDetails from '../booking/SellerDetails';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -145,41 +146,26 @@ export function filterStationList(
   vehicle: StationVehicleFilter,
   corridorId: string = ''
 ): PublicStationItem[] {
-  const tokens = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const s = stateVal.trim().toLowerCase();
-  const d = districtVal.trim().toLowerCase();
-  const a = area.trim().toLowerCase();
   const corridor = HIGHWAY_CORRIDORS.find((c) => c.id === corridorId);
 
   return stations.filter((st) => {
-    const stState = (st.state || 'Haryana').trim().toLowerCase();
-    const stDistrict = (st.district || '').trim().toLowerCase();
-    const stCity = (st.cityOrHub || '').trim().toLowerCase();
-    const matchSearch = tokens.length === 0 || tokens.every((tok) => st.searchText.includes(tok));
-    const matchState = !s || stState === s;
-    const matchDistrict =
-      !d ||
-      stDistrict === d ||
-      stCity === d ||
-      stCity.includes(d) ||
-      (st.addressLine || '').toLowerCase().includes(d);
-    const matchArea = !a || st.searchText.includes(a);
+    if (!matchesLocation(st, {state: stateVal, district: districtVal, area, query: search})) return false;
     const matchCorridor =
       !corridor ||
-      corridor.stops.some((stop) => st.searchText.includes(stop.toLowerCase()));
+      corridor.stops.some((stop) => locationKey(st.searchText).includes(stop.toLowerCase()));
     const matchVehicle =
       vehicle === 'ALL' ||
       (vehicle === 'CAR' && st.supportsCars) ||
       ((vehicle === 'TRUCK' || vehicle === 'BUS') && st.supportsHeavyTrucks) ||
       (vehicle === 'BOOKABLE' && st.canBookOnline);
-    return matchSearch && matchState && matchDistrict && matchArea && matchCorridor && matchVehicle;
+    return matchCorridor && matchVehicle;
   });
 }
 
 function mapApiStationToPublicItem(
   raw: any
 ): PublicStationItem & { approxDistanceKm?: number | null } {
-  const state = String(raw.state || 'Haryana');
+  const state = String(raw.state || '');
   const district = String(raw.district || '');
   const cityOrHub = String(raw.city_or_hub || raw.landmark || '');
   const addressLine = String(raw.address_line || '');
@@ -366,7 +352,7 @@ export default function StationFinder({
 
   const availableStates = useMemo(() => {
     const preferred = ['Haryana', 'Delhi', 'Rajasthan'];
-    const found = new Set(stations.map((s) => (s.state || 'Haryana').trim()).filter(Boolean));
+    const found = new Set(stations.map((s) => (s.state || '').trim()).filter(Boolean));
     const extras = Array.from(found).filter((st) => !preferred.includes(st)).sort((a, b) => a.localeCompare(b));
     return [...preferred.filter((st) => found.has(st) || st === 'Haryana' || st === 'Delhi' || st === 'Rajasthan'), ...extras];
   }, [stations]);
@@ -374,7 +360,7 @@ export default function StationFinder({
   const availableDistrictOptions = useMemo(() => {
     const set = new Set<string>();
     stations.forEach((st) => {
-      const stState = (st.state || 'Haryana').trim().toLowerCase();
+      const stState = (st.state || '').trim().toLowerCase();
       if (selectedState && stState !== selectedState.trim().toLowerCase()) return;
       if (st.district) set.add(st.district.trim());
       const haystack = `${st.cityOrHub || ''} ${st.addressLine || ''}`.toLowerCase();
@@ -426,11 +412,16 @@ export default function StationFinder({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
+    const corridor = params.get('corridor');
+    if (corridor && HIGHWAY_CORRIDORS.some(item => item.id === corridor)) setSelectedCorridor(corridor);
     const qUrl = params.get('q') || '';
-    const areaUrl = params.get('area') || '';
+    const areaUrl = params.get('area') || params.get('town') || '';
     const stateUrl = params.get('state') || '';
     const distUrl = params.get('district') || '';
     const vUrl = (params.get('vehicle') || '').toUpperCase();
+    setBookableOnly(['1','true'].includes(params.get('bookableOnly') || '') || vUrl === 'BOOKABLE');
+    const count = Number(params.get('cylinders'));
+    if (Number.isInteger(count) && count >= 1 && count <= 12) setSelectedCylinders(count);
     const mappedV: StationVehicleFilter =
       vUrl === 'CAR' || vUrl === 'TRUCK' || vUrl === 'BUS' || vUrl === 'BOOKABLE'
         ? (vUrl as StationVehicleFilter)
@@ -442,8 +433,8 @@ export default function StationFinder({
       setSearchQuery(qUrl);
       if (areaUrl) setSelectedArea(areaUrl);
       if (stateUrl) setSelectedState(stateUrl);
-      if (distUrl) setSelectedDistrict(distUrl);
-      setSelectedVehicle(mappedV);
+      if (distUrl) setSelectedDistrict(stations.find(st => locationKey(st.district) === locationKey(distUrl))?.district || distUrl);
+      setSelectedVehicle(mappedV === 'BOOKABLE' ? 'ALL' : mappedV);
     }
 
     fetch('/api/public/config/')
@@ -461,6 +452,7 @@ export default function StationFinder({
     if (typeof window === 'undefined' || typeof fetch !== 'function') return;
 
     const seq = ++fetchSeqRef.current;
+    setServerRows(null);
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setServerLoading(true);
@@ -475,8 +467,8 @@ export default function StationFinder({
         }
         if (selectedVehicle === 'CAR') params.set('vehicle', 'CAR');
         else if (selectedVehicle === 'TRUCK' || selectedVehicle === 'BUS') params.set('vehicle', selectedVehicle);
-        else if (bookableOnly || selectedVehicle === 'BOOKABLE') params.set('bookableOnly', '1');
-        else params.set('vehicle', 'ALL');
+        if (bookableOnly || selectedVehicle === 'BOOKABLE') params.set('bookableOnly', '1');
+
 
         if (gpsCoords) {
           params.set('lat', String(gpsCoords.lat));
@@ -493,7 +485,7 @@ export default function StationFinder({
         });
         if (!res.ok) throw new Error('Search API error');
         const json = (await res.json()) as any;
-        if (seq !== fetchSeqRef.current) return;
+        if (controller.signal.aborted || seq !== fetchSeqRef.current) return;
         const payload = json?.data ?? json;
         if (!payload || !Array.isArray(payload.stations)) {
           throw new Error('Malformed search response');
@@ -594,7 +586,7 @@ export default function StationFinder({
 
   const usingServerResults = Boolean(enableServerPagination && hasServerSync && serverRows !== null && !selectedCorridor);
   const allRows = usingServerResults && serverRows ? serverRows : localFilteredWithDistance;
-  const activeDetailRow = isDesktopViewport && openId !== '' ? allRows.find(r => r.station.id === openId) ?? allRows.find(r => r.station.id === 'axn-motors-garhi-alawalpur-dharuhera') ?? allRows[0] : null;
+  const activeDetailRow = isDesktopViewport && openId !== '' ? allRows.find(r => r.station.id === openId) ?? null : null;
 
   const closeDetailDrawer = (opts?: { restoreFocus?: boolean }) => {
     const shouldRestore = opts?.restoreFocus !== false;
@@ -938,12 +930,14 @@ export default function StationFinder({
           ? summary.classes.TRUCK
           : summary.classes.CAR;
 
-    const hasVerifiedReport = Boolean(st.approvedPriceReport && summary.priceVisibility !== 'CONFIRMED');
+    const hasVerifiedReport = Boolean(st.approvedPriceReport && summary.priceVisibility === 'INDICATIVE');
     const showPrimaryPriceChip = hasVerifiedReport || summary.priceVisibility !== 'ON_REQUEST';
     const priceDisplay = hasVerifiedReport
       ? `₹${st.approvedPriceReport!.reportedPriceInr}/cyl`
       : summary.priceVisibility === 'CONFIRMED' && activeClassPrice.exactTotalInr != null
-        ? '₹' + activeClassPrice.exactTotalInr.toLocaleString('en-IN') + '/cyl'
+        ? selectedCylinders > 6 ? (hi ? 'फ्लीट डेस्क' : 'Fleet desk') :
+          checkoutPrice(activeClassPrice, selectedCylinders).label +
+          (selectedCylinders === 1 ? ' / cylinder' : ' · ' + selectedCylinders + ' cylinders')
         : activeClassPrice.primaryLabel;
     const badgeLabel = hasVerifiedReport
       ? hi
@@ -1303,7 +1297,7 @@ export default function StationFinder({
             id={enableFilterIds ? 'hsr-state-select' : undefined}
             className="hsr-select"
             value={selectedState}
-            onChange={(e) => applyFilters(searchQuery, e.target.value, '', '', selectedVehicle, '')}
+            onChange={(e) => applyFilters(searchQuery, e.target.value, '', '', selectedVehicle, selectedCorridor)}
           >
             <option value="">{hi ? 'सभी NCR' : 'All NCR'}</option>
             {availableStates.map((stName) => (
@@ -1318,7 +1312,7 @@ export default function StationFinder({
             id={enableFilterIds ? 'hsr-district-select' : undefined}
             className="hsr-select"
             value={selectedDistrict}
-            onChange={(e) => applyFilters(searchQuery, selectedState, e.target.value, '', selectedVehicle, '')}
+            onChange={(e) => applyFilters(searchQuery, selectedState, e.target.value, '', selectedVehicle, selectedCorridor)}
           >
             <option value="">{hi ? 'सभी शहर / ज़िले' : 'All Districts / Towns'}</option>
             {availableDistrictOptions.map((dist) => (
@@ -1386,7 +1380,7 @@ export default function StationFinder({
                 key={c.id}
                 type="button"
                 className={`hsr-corridor-chip ${selectedCorridor === c.id ? 'is-active' : ''}`}
-                onClick={() => applyFilters(searchQuery, '', '', '', selectedVehicle, c.id)}
+                onClick={() => applyFilters(searchQuery, selectedState, selectedDistrict, '', selectedVehicle, c.id)}
               >
                 {hi ? c.labelHi : c.labelEn}
               </button>
@@ -1402,7 +1396,7 @@ export default function StationFinder({
                     key={stop}
                     type="button"
                     className={`hsr-stop-btn ${stopActive ? 'is-active' : ''}`}
-                    onClick={() => applyFilters(searchQuery, '', '', stopActive ? '' : stopLower, selectedVehicle, selectedCorridor)}
+                    onClick={() => applyFilters(searchQuery, selectedState, selectedDistrict, stopActive ? '' : stopLower, selectedVehicle, selectedCorridor)}
                   >
                     {stop}
                   </button>

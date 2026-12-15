@@ -96,6 +96,7 @@ describe('Cloudflare D1 trigger-inflated meta.changes handling', () => {
           legalEntityName: 'Trigger Test Systems Pvt Ltd',
           pesoLicenseNo: 'A/G/NC/HN/GCT/199',
           pesoValidUntil: '2029-12-31',
+          state: 'Haryana',
           district: 'Gurugram',
           cityOrHub: 'Bilaspur',
           addressLine: 'NH-48 Rewari Road',
@@ -106,6 +107,7 @@ describe('Cloudflare D1 trigger-inflated meta.changes handling', () => {
           truckStationTariffPerCylInr: 1400,
           defaultCarPlatformFeeInr: 199,
           defaultTruckFlatPlatformFeeInr: 0,
+          bookingConsent: 'BOOKING_ENABLED',
           onboardingStatus: 'PARTNER_ACTIVE',
           quotas: [1, 2, 3, 4, 5].map((dow) => ({
             dayOfWeek: dow,

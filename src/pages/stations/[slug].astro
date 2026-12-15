@@ -64,7 +64,7 @@ const pesoValid = Boolean(station.peso_license_no && station.peso_valid_until &&
 const canBook =
   station.onboarding_status === 'PARTNER_ACTIVE' &&
   pesoValid &&
-  station.booking_consent !== 'LISTED_ONLY';
+  station.booking_consent === 'BOOKING_ENABLED';
 const publicPricing = projectPublicStationPricing(station, hi);
 const pricingSummary = publicPricing.pricingSummary;
 const whatsappDigits = station.whatsapp_phone_e164

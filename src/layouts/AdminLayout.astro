@@ -158,7 +158,7 @@ const derivedBreadcrumb = breadcrumb || (
               : 'HSR Network'}
         </div>
         {navItems.map((item) => {
-          const isActive = currentNav === item.key && !(item.href.includes('workspace=plant') && activeWorkspace !== 'plant');
+          const isActive = (activeWorkspace === 'partner' ? item.href.endsWith('#partner-summary-heading') : currentNav === item.key) && !(item.href.includes('workspace=plant') && activeWorkspace !== 'plant');
           return (
             <a
               href={item.href}
@@ -256,7 +256,7 @@ const derivedBreadcrumb = breadcrumb || (
           ) : (
             <a
               href={tab.href}
-              class={`mobile-tab ${currentNav === tab.key ? 'active' : ''}`}
+              class={`mobile-tab ${(activeWorkspace === 'partner' ? tab.key === 'partner-today' : currentNav === tab.key) ? 'active' : ''}`}
             >
               <span class="mobile-tab-icon" aria-hidden="true">{tab.icon}</span>
               <span class="mobile-tab-label">{tab.label}</span>
@@ -329,6 +329,19 @@ const derivedBreadcrumb = breadcrumb || (
           }
         }
       });
+    </script>
+    <script>
+      function updatePartnerSection() {
+        const links = document.querySelectorAll<HTMLAnchorElement>('a[href^="/partner/#"]');
+        const hash = Array.from(links).some(a => a.hash === location.hash) ? location.hash : '#partner-summary-heading';
+        links.forEach(a => {
+          a.classList.toggle('active', a.hash === hash);
+          if (a.hash === hash) a.setAttribute('aria-current','location');
+          else a.removeAttribute('aria-current');
+        });
+      }
+      updatePartnerSection();
+      window.addEventListener('hashchange', updatePartnerSection);
     </script>
   </body>
 </html>

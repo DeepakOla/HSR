@@ -122,9 +122,9 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
       truckExactTotalInr: 2200,
     });
     expect(summaryExcl.classes.CAR.exactTotalInr).toBe(1888);
-    expect(summaryExcl.classes.CAR.shownInr).toBe(1900);
-    expect(summaryExcl.classes.CAR.detailLabel).toBe('~₹1,900/cyl (₹1,600 + 18% GST)');
-    expect(summaryExcl.classes.TRUCK.detailLabel).toBe('~₹2,200/cyl (incl. GST)');
+    expect(summaryExcl.classes.CAR.shownInr).toBe(1888);
+    expect(summaryExcl.classes.CAR.detailLabel).toBe('₹1,888/cyl (₹1,600 + 18% GST)');
+    expect(summaryExcl.classes.TRUCK.detailLabel).toBe('₹2,200/cyl (incl. GST)');
 
     const summaryExact = resolveStationPricingSummary({
       priceVisibility: 'CONFIRMED',
@@ -271,7 +271,7 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
     } as any);
     expect(searchRes.status).toBe(200);
     const searchJson: any = await searchRes.json();
-    expect(searchJson.data.stations[0].pricing_summary.classes.CAR.detailLabel).toBe('~₹1,900/cyl (₹1,600 + 18% GST)');
+    expect(searchJson.data.stations[0].pricing_summary.classes.CAR.detailLabel).toBe('₹1,888/cyl (₹1,600 + 18% GST)');
 
     // Second moderation fails cleanly with 409
     const replayRes = await adminStationsPatch({
@@ -448,6 +448,21 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
       .prepare('UPDATE stations SET default_car_platform_fee_inr = 99 WHERE id = ?')
       .bind('stn-b1-slots')
       .run();
+
+    const staleTerms = await reservePost({
+      request: new Request('https://hsrcng.app/api/booking/reserve-slot/', {
+        method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://hsrcng.app' },
+        body: JSON.stringify({
+          stationId: 'stn-b1-slots', slotDate: weekday, slotCode: 'HR_1200',
+          vehicleRegistration: 'HR26EA0002', vehicleClass: 'CAR', bookedCylinderCount: 1,
+          customerName: 'Suresh', customerMobile: '9811223355', acceptedDisclosures: true,
+          reviewedTerms: { stationTotal: 1800, platformFee: 99, policy: 'FREE_12H_CANCEL' },
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(staleTerms.status).toBe(409);
+    expect((await staleTerms.json() as any).error.code).toBe('TERMS_CHANGED');
 
     // Booking 2 (non-refundable customer cancel keeps PAID)
     const paidRes = await reservePost({

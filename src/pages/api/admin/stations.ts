@@ -1,3 +1,4 @@
+import { districts } from '../../../lib/station-location';
 import { mapEmbed } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
@@ -47,7 +48,7 @@ const stationUpsertSchema = z
     pesoValidUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
     gstin: z.string().trim().max(24).nullable().optional(),
     msmeUdyamNo: z.string().trim().max(40).nullable().optional(),
-    state: z.string().trim().default('Haryana'),
+    state: z.string().trim().min(2),
     district: z.string().trim().min(2).max(80),
     cityOrHub: z.string().trim().min(2).max(80),
     addressLine: z.string().trim().min(4).max(240),
@@ -251,6 +252,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   const s = parsed.data;
+  if (!Object.hasOwn(districts, s.state) || !districts[s.state].includes(s.district)) {
+    return errorResponse('Choose a district in the selected state or UT', 400, 'INVALID_DISTRICT');
+  }
   if (s.id === 'hsr-primary' && (s.onboardingStatus !== 'DRAFT' || s.bookingConsent === 'BOOKING_ENABLED')) {
     return errorResponse('The primary station is still in pre-launch.', 409, 'PRIMARY_DRAFT');
   }
@@ -329,7 +333,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     (resolvedPriceVisibility === 'CONFIRMED' && (carCheck.value.exactTotalInr != null || (s.carStationTariffInr ?? 0) > 0)
       ? 'FIXED'
       : 'CALL_FOR_PRICE');
-  const resolvedBookingConsent = s.bookingConsent ?? (s.onboardingStatus === 'PARTNER_ACTIVE' ? 'BOOKING_ENABLED' : 'LISTED_ONLY');
+  const resolvedBookingConsent = s.bookingConsent ?? 'LISTED_ONLY';
   if (
     resolvedBookingConsent === 'BOOKING_ENABLED' &&
     (s.onboardingStatus === 'DRAFT' || s.onboardingStatus === 'LISTED_UNCLAIMED')

@@ -62,7 +62,7 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
           <div class="grid-2">
             <label class="field">
               <span>Station Slug ID *</span>
-              <input type="hidden" id="st-state" value="Haryana" />
+
               <input id="st-id" required placeholder="e.g. vsm-bilaspur" pattern="[a-z0-9-]+" class="input mono" />
             </label>
             <label class="field">
@@ -106,8 +106,12 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
           </div>
           <div class="grid-3">
             <label class="field">
+              <span>State / UT *</span>
+              <select id="st-state" required class="input"></select>
+            </label>
+            <label class="field">
               <span>District *</span>
-              <input id="st-district" required placeholder="e.g. Rewari" class="input" />
+              <select id="st-district" required class="input"></select>
             </label>
             <label class="field">
               <span>City / Hub *</span>
@@ -695,6 +699,20 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
   </div>
 
   <script>
+    import { districts } from '../../lib/station-location';
+    function requiredSelect(id: string) {
+      const element = document.getElementById(id);
+      if (!(element instanceof HTMLSelectElement)) throw new Error('Missing select ' + id);
+      return element;
+    }
+    const stateSelect = requiredSelect('st-state');
+    const districtSelect = requiredSelect('st-district');
+    stateSelect.replaceChildren(new Option('Select state / UT',''), ...Object.keys(districts).map(v => new Option(v,v)));
+    function refreshDistricts() {
+      districtSelect.replaceChildren(new Option('Select district',''), ...(districts[stateSelect.value] || []).map(v => new Option(v,v)));
+    }
+    stateSelect.addEventListener('change', refreshDistricts);
+    refreshDistricts();
     const stationForm = document.getElementById('station-form') as HTMLFormElement | null;
     const stMsg = document.getElementById('st-msg') as HTMLElement | null;
 
@@ -743,6 +761,7 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
         idInput.readOnly = !clone;
         stationForm.dataset.create = String(clone);
         setVal('st-state', s.state);
+        refreshDistricts();
         if (clone) {
           setVal('st-district', s.district);
           setVal('st-hub', s.city_or_hub);

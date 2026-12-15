@@ -28,13 +28,15 @@ const today = new Intl.DateTimeFormat('en-CA', {
 }).format(new Date());
 
 // Strictly isolated HSR Network (marketplace) metrics
-let networkMetrics = {
-  activePartners: 0,
-  listedStations: 0,
-  todaySlotBookings: 0,
-  newEnquiries: 0,
-  pendingPriceRequests: 0,
-  platformFeesPaidInr: 0,
+let plantAvailable = false;
+let recentAvailable = false;
+let networkMetrics: Record<string, number | string> = {
+  activePartners: 'Unavailable',
+  listedStations: 'Unavailable',
+  todaySlotBookings: 'Unavailable',
+  newEnquiries: 'Unavailable',
+  pendingPriceRequests: 'Unavailable',
+  platformFeesPaidInr: 'Unavailable',
 };
 let recentMarketplaceBookings: any[] = [];
 
@@ -88,19 +90,20 @@ if (env?.DB) {
           LEFT JOIN stations s ON s.id = sb.station_id
           ORDER BY sb.created_at DESC
           LIMIT 8
-        `).all<any>().catch(() => ({ results: [] })),
+        `).all<any>().catch(() => null),
       ]);
 
-      networkMetrics.activePartners = Number(stnStats?.activePartners ?? 0);
-      networkMetrics.listedStations = Number(stnStats?.listedStations ?? 0);
-      networkMetrics.todaySlotBookings = Number(sbStats?.todayCount ?? 0);
-      networkMetrics.newEnquiries = Number(enqStats?.newEnq ?? 0);
-      networkMetrics.platformFeesPaidInr = Number(feeStats?.paidInr ?? 0);
+      networkMetrics.activePartners = stnStats ? Number(stnStats.activePartners ?? 0) : 'Unavailable';
+      networkMetrics.listedStations = stnStats ? Number(stnStats.listedStations ?? 0) : 'Unavailable';
+      networkMetrics.todaySlotBookings = sbStats ? Number(sbStats.todayCount ?? 0) : 'Unavailable';
+      networkMetrics.newEnquiries = enqStats ? Number(enqStats.newEnq ?? 0) : 'Unavailable';
+      networkMetrics.platformFeesPaidInr = feeStats ? Number(feeStats.paidInr ?? 0) : 'Unavailable';
 
       const priceReq = await env.DB.prepare(
         `SELECT COUNT(*) AS cnt FROM station_price_change_requests WHERE status = 'PENDING'`
       ).first<any>().catch(() => null);
-      networkMetrics.pendingPriceRequests = Number(priceReq?.cnt ?? 0);
+      networkMetrics.pendingPriceRequests = priceReq ? Number(priceReq.cnt ?? 0) : 'Unavailable';
+      recentAvailable = !!recentSbRows;
       recentMarketplaceBookings = recentSbRows?.results || [];
     } catch (err) {
       console.error('Failed to query network overview:', err);
@@ -171,6 +174,7 @@ if (env?.DB) {
         ORDER BY b.created_at DESC LIMIT 6
       `).all<any>();
       recentBookings = recentRows.results || [];
+      plantAvailable = !!bookingStats && !!cylStats && !!hsrPrimary;
     } catch (err) {
       console.error('Failed to query plant dashboard:', err);
     }
@@ -185,7 +189,9 @@ if (env?.DB) {
   activeNav="overview"
 >
   <div class="admin-app">
-    {workspace === 'network' ? (
+    {workspace === 'network' && (!recentAvailable || Object.values(networkMetrics).includes('Unavailable')) &&
+      <p role="status">Some metrics are unavailable. <a href={Astro.url.href}>Retry</a></p>}
+    {workspace === 'plant' && !plantAvailable ? <p role="status">Plant metrics unavailable. <a href={Astro.url.href}>Retry</a></p> : workspace === 'network' ? (
       <>
         <div class="admin-heading">
           <div>
@@ -222,7 +228,7 @@ if (env?.DB) {
 
           <div class="admin-card">
             <div class="admin-metric-label">Platform Fees Collected</div>
-            <div class="admin-metric-value">₹{networkMetrics.platformFeesPaidInr.toLocaleString('en-IN')}</div>
+            <div class="admin-metric-value">{typeof networkMetrics.platformFeesPaidInr === 'number' ? '₹' + networkMetrics.platformFeesPaidInr.toLocaleString('en-IN') : 'Unavailable'}</div>
             <div class="admin-metric-note">Verified marketplace fees</div>
           </div>
         </div>
@@ -248,7 +254,7 @@ if (env?.DB) {
                 <tbody>
                   {recentMarketplaceBookings.length === 0 ? (
                     <tr>
-                      <td colspan="6" class="table-empty-cell">No multi-station slot bookings recorded yet.</td>
+                      <td colspan="6" class="table-empty-cell">{recentAvailable ? 'No multi-station slot bookings recorded yet.' : 'Bookings unavailable'}</td>
                     </tr>
                   ) : (
                     recentMarketplaceBookings.map((b) => (

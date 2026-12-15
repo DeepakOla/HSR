@@ -1,3 +1,5 @@
+import { matchesLocation } from '../../../lib/station-location';
+import { knownRefundPolicy } from '../../../lib/station-pricing';
 import { formatDeduplicatedAddress, stationRank } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import { addDays } from '../../../lib/booking-wizard-helpers';
@@ -256,51 +258,13 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     if (!includeTest) {
       whereClauses.push(`LOWER(id) NOT LIKE 'e2e-%' AND LOWER(name) NOT LIKE 'e2e %'`);
     }
-    const bindParams: unknown[] = [];
-
-    if (stateParam) {
-      whereClauses.push(`LOWER(state) = LOWER(?)`);
-      bindParams.push(stateParam);
-    }
-    if (districtParam) {
-      whereClauses.push(
-        `(LOWER(district) = LOWER(?) OR LOWER(city_or_hub) LIKE LOWER(?) OR LOWER(address_line) LIKE LOWER(?))`
-      );
-      bindParams.push(districtParam, `%${districtParam}%`, `%${districtParam}%`);
-    }
+    const settings = await db.prepare('SELECT fee_refund_policy FROM platform_settings WHERE id = 1')
+      .first<{ fee_refund_policy: string }>().catch(() => null);
     if (vehicleFilter === 'EECO' || vehicleFilter === 'CAR') {
       whereClauses.push(`supports_cars = 1`);
     } else if (vehicleFilter === 'TRUCK_BUS') {
       whereClauses.push(`supports_heavy_trucks_buses = 1`);
     }
-    if (areaParam && areaParam !== 'all' && areaParam !== 'ncr') {
-      const areaLike = `%${areaParam}%`;
-      whereClauses.push(
-        `(LOWER(city_or_hub) LIKE ? OR LOWER(district) LIKE ? OR LOWER(state) LIKE ? OR LOWER(address_line) LIKE ? OR LOWER(COALESCE(corridor_zone, '')) LIKE ? OR LOWER(COALESCE(trade_aliases, '')) LIKE ?)`
-      );
-      bindParams.push(areaLike, areaLike, areaLike, areaLike, areaLike, areaLike);
-    }
-    if (qParam) {
-      const tokens = qParam.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
-      for (const token of tokens) {
-        const likeTerm = `%${token}%`;
-        whereClauses.push(
-          `(LOWER(name) LIKE ? OR LOWER(city_or_hub) LIKE ? OR LOWER(district) LIKE ? OR LOWER(state) LIKE ? OR LOWER(address_line) LIKE ? OR LOWER(COALESCE(trade_aliases, '')) LIKE ? OR LOWER(COALESCE(corridor_zone, '')) LIKE ? OR LOWER(COALESCE(peso_license_no, '')) LIKE ? OR LOWER(COALESCE(peso_doc_no, '')) LIKE ?)`
-        );
-        bindParams.push(
-          likeTerm,
-          likeTerm,
-          likeTerm,
-          likeTerm,
-          likeTerm,
-          likeTerm,
-          likeTerm,
-          likeTerm,
-          likeTerm
-        );
-      }
-    }
-
     const [facetRows, dbRows, quotaRows, overrideRows, allocRows, approvedReportRows, reviewAggRows] = await Promise.all([
       queryAll<{ state: string | null; district: string | null }>(
         db,
@@ -318,8 +282,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
          ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END ASC,
                   is_sponsored DESC,
                   avg_rating DESC,
-                  name ASC`,
-        bindParams
+                  name ASC`
       ),
       safeQueryAll<QuotaItem>(
         db,
@@ -417,6 +380,12 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     }
 
     liveStations = dbRows
+      .filter(row => matchesLocation({
+        state: row.state, district: row.district, cityOrHub: row.city_or_hub,
+        addressLine: row.display_address || row.address_line,
+        searchText: [row.name, row.city_or_hub, row.district, row.state, row.address_line, row.display_address,
+          row.trade_aliases, row.corridor_zone, row.peso_license_no, row.peso_doc_no].join(' '),
+      }, { state: stateParam, district: districtParam, area: areaParam, query: qParam }))
       .filter((row) => includeTest || !isE2eFixtureStation(row))
       .map((row) => {
       const pesoValid = Boolean(row.peso_license_no && row.peso_valid_until && String(row.peso_valid_until) >= todayIst);
@@ -424,8 +393,9 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       const canBookOnline =
         row.onboarding_status === 'PARTNER_ACTIVE' &&
         pesoValid &&
-        bookingConsent !== 'LISTED_ONLY';
+        row.id !== 'hsr-primary' && bookingConsent === 'BOOKING_ENABLED';
 
+      const policy = knownRefundPolicy(row.fee_refund_policy, settings?.fee_refund_policy);
       const projectedPricing = projectPublicStationPricing(row);
       const pricingSummary = projectedPricing.pricingSummary;
       const pricingMode = projectedPricing.legacyPricingDisplayMode;
@@ -510,10 +480,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         bus_gst_mode: projectedPricing.busGstMode,
         bus_exact_total_inr: projectedPricing.busExactTotalInr,
         pricing_summary: pricingSummary,
-        fee_refund_policy:
-          row.fee_refund_policy === 'NON_REFUNDABLE_NO_SHOW' || row.fee_refund_policy === 'FREE_12H_CANCEL'
-            ? row.fee_refund_policy
-            : null,
+        fee_refund_policy: policy,
         directions_url: directionsUrl,
         area_district_label: formatAreaDistrictLabel(row.city_or_hub, row.district, row.state),
         pricing_label: pricingSummary.classes.CAR.primaryLabel,
@@ -536,7 +503,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         avg_rating: avgRating,
         review_count: reviewCount,
         booking_mode_summary: canBookOnline ? 'Online slot booking enabled' : 'Verified station · Call or WhatsApp',
-        refund_policy_summary: '12-hour free cancellation; full refund if station cancels',
+        refund_policy_summary: policy === 'FREE_12H_CANCEL' ? 'Cancel at least 12 hours before arrival for a full refund' : policy === 'NON_REFUNDABLE_NO_SHOW' ? 'Late cancellations and no-shows are non-refundable' : 'Policy unavailable',
         deduplication_and_audit_note: row.peso_valid_until ? `PESO License Valid Until ${row.peso_valid_until}` : 'PESO verification in progress',
         license_verification_badge: row.onboarding_status,
       };

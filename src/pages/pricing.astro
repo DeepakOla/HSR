@@ -1,4 +1,5 @@
 ---
+import { checkoutPrice } from '../lib/stations-shared';
 import { stationRank } from '../lib/stations-shared';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { CITY_CATALOG, isE2eFixtureStation } from '../lib/city-catalog';
@@ -78,6 +79,7 @@ function formatCompactPrice(
   if (visibility === 'ON_REQUEST') {
     return { main: hi ? 'कॉल पर दर' : 'On Call', sub: '' };
   }
+  if (visibility === 'CONFIRMED') return { main: checkoutPrice(cls, 1).label, sub: cls.exactTotalInr != null ? 'incl. GST' : '' };
   const total = cls.exactTotalInr ?? cls.shownInr ?? cls.baseInr;
   if (!total || total <= 0) {
     return { main: hi ? 'कॉल पर दर' : 'On Call', sub: '' };
