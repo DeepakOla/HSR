@@ -16,11 +16,14 @@ const isOwner = auth.staff.role === 'OWNER';
   <div class="crm-wrap">
     <header class="crm-head">
       <div>
-        <p class="eyebrow">HSR NETWORK • CORE CRM &amp; OUTBOUND DEMAND ANALYTICS</p>
-        <h1>Customer Enquiries, Call / WhatsApp Log &amp; Station Demand</h1>
-        <p class="sub">
-          Track website callbacks (Ref <code>HSR-DDMon-XXX</code>), log telephone / WhatsApp enquiries in 10 seconds, monitor real station demand, and process DPDP erasure requests.
-        </p>
+        <p class="eyebrow">HSR NETWORK · RECEPTION</p>
+        <h1>Enquiries &amp; callbacks</h1>
+        <nav class="pipeline-filters" aria-label="Reception tasks">
+          <a class="admin-button" href="#quick-intake">Log an enquiry</a>
+          <a class="admin-button secondary" href="?status=NEW#follow-ups">New callbacks</a>
+          <a class="admin-button secondary" href="?status=CONTACTED#follow-ups">Follow up contacted leads</a>
+          <a href="#follow-ups">View queue</a>
+        </nav>
       </div>
     </header>
 
@@ -48,8 +51,43 @@ const isOwner = auth.staff.role === 'OWNER';
 
     <!-- Full-width Vertical Stack (No Side-by-Side Split) -->
     <div class="crm-stacked">
-      <!-- 2. Full-Width Quick Intake Form -->
-      <section class="card">
+
+      <section class="card" id="follow-ups">
+        <div class="pipeline-head">
+          <h2>Enquiries &amp; follow-ups</h2>
+          <div class="pipeline-filters">
+            <input id="filter-q" type="search" aria-label="Search enquiries" placeholder="Search Ref, mobile, area…" class="input" style="max-width: 240px;" />
+            <select id="filter-status" aria-label="Filter enquiries by status" class="input" style="max-width: 170px;">
+              <option value="">All Statuses</option>
+              <option value="NEW">NEW</option>
+              <option value="CONTACTED">CONTACTED</option>
+              <option value="BOOKED">BOOKED</option>
+              <option value="LOST">LOST</option>
+            </select>
+            <button type="button" id="refresh-crm-btn" class="btn-outline">Refresh</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="crm-table">
+            <thead>
+              <tr>
+                <th>Ref &amp; Source</th>
+                <th>Customer &amp; Mobile</th>
+                <th>Vehicle / Area</th>
+                <th>Station</th>
+                <th>Status &amp; Notes</th>
+                <th>Update</th>
+              </tr>
+            </thead>
+            <tbody id="enquiries-body">
+              <tr><td colspan="6" class="sub">Loading enquiries…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="quick-intake">
         <div class="section-head-row">
           <div>
             <h2>+ Log Call / WhatsApp Enquiry (10s Manual Intake)</h2>
@@ -141,42 +179,6 @@ const isOwner = auth.staff.role === 'OWNER';
             </thead>
             <tbody id="leaderboard-body">
               <tr><td colspan="7" class="sub">Loading station demand…</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- 4. Full-Width Enquiries Pipeline -->
-      <section class="card">
-        <div class="pipeline-head">
-          <h2>Enquiries Pipeline</h2>
-          <div class="pipeline-filters">
-            <input id="filter-q" type="search" aria-label="Search enquiries" placeholder="Search Ref, mobile, area…" class="input" style="max-width: 240px;" />
-            <select id="filter-status" aria-label="Filter enquiries by status" class="input" style="max-width: 170px;">
-              <option value="">All Statuses</option>
-              <option value="NEW">NEW</option>
-              <option value="CONTACTED">CONTACTED</option>
-              <option value="BOOKED">BOOKED</option>
-              <option value="LOST">LOST</option>
-            </select>
-            <button type="button" id="refresh-crm-btn" class="btn-outline">Refresh</button>
-          </div>
-        </div>
-
-        <div class="table-wrap">
-          <table class="crm-table">
-            <thead>
-              <tr>
-                <th>Ref &amp; Source</th>
-                <th>Customer &amp; Mobile</th>
-                <th>Vehicle / Area</th>
-                <th>Station</th>
-                <th>Status &amp; Notes</th>
-                <th>Update</th>
-              </tr>
-            </thead>
-            <tbody id="enquiries-body">
-              <tr><td colspan="6" class="sub">Loading enquiries…</td></tr>
             </tbody>
           </table>
         </div>
@@ -374,6 +376,8 @@ const isOwner = auth.staff.role === 'OWNER';
 
       document.getElementById('leaderboard-search')?.addEventListener('input', renderLeaderboard);
       document.getElementById('refresh-crm-btn')?.addEventListener('click', loadCrm);
+      const initialStatus = new URLSearchParams(location.search).get('status');
+      if (['NEW', 'CONTACTED'].includes(initialStatus)) document.getElementById('filter-status').value = initialStatus;
       document.getElementById('filter-status')?.addEventListener('change', loadCrm);
       document.getElementById('filter-q')?.addEventListener('keydown', function (ev) {
         if (ev.key === 'Enter') loadCrm();

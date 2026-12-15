@@ -12,6 +12,7 @@ if (auth.staff.accountScope === 'PARTNER') {
 }
 
 const isOwner = auth.staff.role === 'OWNER';
+if (!isOwner && !Astro.url.searchParams.has('workspace')) return Astro.redirect('/admin/enquiries/');
 const workspace = resolveAdminWorkspace(
   Astro.url.pathname,
   Astro.url.searchParams,
@@ -38,6 +39,8 @@ let networkMetrics: Record<string, number | string> = {
   pendingPriceRequests: 'Unavailable',
   platformFeesPaidInr: 'Unavailable',
 };
+type LoadRow = { stationId: string; name: string; vehicles: number; cylinders: number; pending: number };
+let stationLoad: LoadRow[] | null = null;
 let recentMarketplaceBookings: any[] = [];
 
 // Strictly isolated HSR Plant (own-plant Setup / Draft legacy) metrics
@@ -60,7 +63,7 @@ let recentBookings: any[] = [];
 if (env?.DB) {
   if (workspace === 'network') {
     try {
-      const [stnStats, sbStats, enqStats, feeStats, recentSbRows] = await Promise.all([
+      const [stnStats, sbStats, enqStats, feeStats, recentSbRows, loadRows] = await Promise.all([
         env.DB.prepare(`
           SELECT
             SUM(CASE WHEN onboarding_status = 'PARTNER_ACTIVE' AND LOWER(id) NOT LIKE 'e2e-%' THEN 1 ELSE 0 END) AS activePartners,
@@ -70,7 +73,7 @@ if (env?.DB) {
         env.DB.prepare(`
           SELECT COUNT(*) AS todayCount
           FROM station_bookings
-          WHERE slot_date = ? AND status NOT IN ('CANCELLED', 'EXPIRED')
+          WHERE slot_date = ? AND status NOT IN ('CANCELLED', 'EXPIRED', 'NO_SHOW') AND station_id != 'hsr-primary' AND LOWER(station_id) NOT LIKE 'e2e-%'
         `).bind(today).first<any>().catch(() => null),
         env.DB.prepare(`
           SELECT COUNT(*) AS newEnq
@@ -91,8 +94,18 @@ if (env?.DB) {
           ORDER BY sb.created_at DESC
           LIMIT 8
         `).all<any>().catch(() => null),
+        env.DB.prepare(`
+          SELECT b.station_id AS stationId, COALESCE(s.name, b.station_id) AS name, COUNT(*) AS vehicles,
+            SUM(b.booked_cylinder_count) AS cylinders,
+            SUM(CASE WHEN b.partner_status = 'PENDING_PARTNER' AND b.status NOT IN ('COMPLETED','CHECKED_IN') THEN 1 ELSE 0 END) AS pending
+          FROM station_bookings b LEFT JOIN stations s ON s.id = b.station_id
+          WHERE b.slot_date = ? AND b.status NOT IN ('CANCELLED','EXPIRED','NO_SHOW')
+            AND b.station_id != 'hsr-primary' AND LOWER(b.station_id) NOT LIKE 'e2e-%'
+          GROUP BY b.station_id ORDER BY pending DESC, cylinders DESC, name
+        `).bind(today).all<LoadRow>().catch(() => null),
       ]);
 
+      stationLoad = loadRows?.results ?? null;
       networkMetrics.activePartners = stnStats ? Number(stnStats.activePartners ?? 0) : 'Unavailable';
       networkMetrics.listedStations = stnStats ? Number(stnStats.listedStations ?? 0) : 'Unavailable';
       networkMetrics.todaySlotBookings = sbStats ? Number(sbStats.todayCount ?? 0) : 'Unavailable';
@@ -198,7 +211,7 @@ if (env?.DB) {
             <p class="admin-eyebrow">HSR NETWORK • LIVE MARKETPLACE &amp; PARTNER OPERATIONS</p>
             <h1>Network Executive Overview</h1>
             <p class="admin-subtitle">
-              Real-time verified station marketplace totals (kept strictly separate from HSR own-plant draft metrics) • Date: <strong>{today}</strong>
+              Partner network · Today in IST · <strong>{today}</strong>
             </p>
           </div>
           <div class="admin-actions">
@@ -207,23 +220,37 @@ if (env?.DB) {
           </div>
         </div>
 
+        <section aria-labelledby="priority-title">
+          <h2 id="priority-title" class="admin-section-title">Needs attention</h2>
+          <div class="work-queue">
+            <a href="/admin/stations/#partner-price-requests-section">Price approvals <strong>{networkMetrics.pendingPriceRequests}</strong></a>
+            <a href="/admin/enquiries/?status=NEW">New enquiries <strong>{networkMetrics.newEnquiries}</strong></a>
+            <a href="#station-load">Awaiting partner today <strong>{stationLoad?.reduce((sum, row) => sum + row.pending, 0) ?? 'Unavailable'}</strong></a>
+          </div>
+        </section>
+        <section id="station-load" class="admin-card">
+          <h2 class="admin-section-title">Today’s station load · IST</h2>
+          {!stationLoad ? <p role="status">Station load unavailable. <a href={Astro.url.href}>Retry</a></p>
+            : !stationLoad.length ? <p>No scheduled vehicles today.</p>
+            : <div class="admin-table-wrap load-table"><table class="admin-table">
+              <thead><tr><th>Station</th><th>Vehicles</th><th>Cylinders</th><th>Awaiting partner</th></tr></thead>
+              <tbody>{stationLoad.map(row => <tr><th scope="row">{row.name}</th><td>{row.vehicles}</td><td>{row.cylinders}</td>
+                <td>{row.pending ? <a href={`/partner/?stationId=${encodeURIComponent(row.stationId)}&queue=pending#partner-bookings-section`}>{row.pending} pending</a> : '0'}</td></tr>)}</tbody>
+            </table></div>}
+        </section>
+        <details class="network-secondary">
+          <summary>Network totals and platform fees</summary>
         <div class="admin-metrics">
           <div class="admin-card">
             <div class="admin-metric-label">Partner Stations</div>
             <div class="admin-metric-value">{networkMetrics.activePartners}</div>
-            <div class="admin-metric-note">Listed directory: {networkMetrics.listedStations} • Pending quotes: {networkMetrics.pendingPriceRequests}</div>
+            <div class="admin-metric-note">Listed directory: {networkMetrics.listedStations}</div>
           </div>
 
           <div class="admin-card">
             <div class="admin-metric-label">Today's Network Bookings</div>
             <div class="admin-metric-value text-steel">{networkMetrics.todaySlotBookings}</div>
-            <div class="admin-metric-note">Multi-station sb_ reservations</div>
-          </div>
-
-          <div class="admin-card">
-            <div class="admin-metric-label">Open Enquiries</div>
-            <div class="admin-metric-value text-pass">{networkMetrics.newEnquiries}</div>
-            <div class="admin-metric-note">NEW callbacks &amp; inbound leads</div>
+            <div class="admin-metric-note">Scheduled vehicles</div>
           </div>
 
           <div class="admin-card">
@@ -233,6 +260,7 @@ if (env?.DB) {
           </div>
         </div>
 
+        </details>
         <div class="overview-grid">
           <section class="admin-card">
             <div class="overview-card-head">
@@ -429,6 +457,13 @@ if (env?.DB) {
 </AdminLayout>
 
 <style>
+  .work-queue { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr)); gap:.75rem; }
+  .work-queue a { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:1rem; border:1px solid var(--border-default); border-radius:var(--radius-md); color:var(--text-main); background:var(--bg-surface); }
+  .work-queue strong { font-size:1.25rem; color:var(--focus-ring); }
+  .load-table { max-height:20rem; overflow:auto; }
+  .network-secondary summary { padding-block:.75rem; cursor:pointer; font-weight:700; }
+  .network-secondary .admin-metrics { grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr)); }
+
   .overview-grid {
     display: grid;
     grid-template-columns: 2fr 1fr;
