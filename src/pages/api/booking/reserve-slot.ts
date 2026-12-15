@@ -1,3 +1,4 @@
+import { effectiveLimits } from '../../../lib/station-quotas';
 import { knownRefundPolicy } from '../../../lib/station-pricing';
 import { checkoutPrice, formatDeduplicatedAddress } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
@@ -244,8 +245,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
         .map((q) => {
           const ov = overrideByCode.get(q.slot_code);
           if (ov?.is_closed === 1) return null;
-          const maxVehicles = ov?.override_max_vehicles ?? allDayOverride?.override_max_vehicles ?? q.max_vehicles;
-          const maxCylinders = ov?.override_max_cylinders ?? allDayOverride?.override_max_cylinders ?? q.max_cylinders;
+          const { maxVehicles, maxCylinders } = effectiveLimits(q, ov, allDayOverride);
           const alloc = allocByCode.get(q.slot_code);
           const bookedVehicles = Number(alloc?.booked_vehicles ?? 0);
           const bookedCylinders = Number(alloc?.booked_cylinders ?? 0);
@@ -529,9 +529,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const specificOverride = overrides.find((o) => o.slot_code === input.slotCode);
   const allDayOverride = overrides.find((o) => o.slot_code === '__ALL__');
-  const effectiveMaxCylinders = Number(
-    specificOverride?.override_max_cylinders ?? allDayOverride?.override_max_cylinders ?? quota.max_cylinders
-  );
+  const { maxCylinders: effectiveMaxCylinders } = effectiveLimits(quota, specificOverride, allDayOverride);
 
   if (input.bookedCylinderCount > effectiveMaxCylinders) {
     return errWithCors(
@@ -542,14 +540,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   // Compute server-authoritative tariffs & isolated HSR platform fee
+  const allowedHours = getAllowedReportingHoursForQuota(quota.slot_start_time, quota.slot_end_time, input.slotCode);
   const resolvedReportingSlotTime = input.reportingSlotTime
     ? normalizeReportingSlotTime(input.reportingSlotTime)
-    : deriveDefaultReportingSlotTime(input.slotCode, quota.slot_start_time);
+    : allowedHours[0];
 
-  if (!resolvedReportingSlotTime || (input.reportingSlotTime &&
-      !getAllowedReportingHoursForQuota(quota.slot_start_time, quota.slot_end_time, input.slotCode).includes(resolvedReportingSlotTime))) {
+  if (!resolvedReportingSlotTime || !allowedHours.includes(resolvedReportingSlotTime)) {
     return errWithCors(
-      'Please select a valid 1-hour reporting slot between 09:00 AM and 03:00 PM.',
+      'Please select a valid 1-hour reporting slot within the selected station schedule.',
       400,
       'INVALID_REPORTING_SLOT'
     );

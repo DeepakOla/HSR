@@ -20,7 +20,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
         <p class="admin-eyebrow">PARTNER STATION PORTAL • STATION-SCOPED WORKSPACE</p>
         <h1 id="partner-station-name">Station Operations &amp; Weekday Quota Calendar</h1>
         <p class="admin-subtitle" id="partner-station-meta">
-          Manage weekly testing quotas, maintenance blackout overrides, and live customer arrivals for your assigned station.
+          View weekly testing quotas, maintenance blackout overrides, and live customer arrivals for your assigned station.
         </p>
       </div>
       <div class="admin-actions">
@@ -42,23 +42,8 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
 
     <div id="partner-schedule-section" class="partner-grid">
       <section class="admin-card">
-        <h2 class="admin-section-title">Weekly Quotas (Mon–Fri Active)</h2>
-        <div class="admin-table-wrap">
-          <table class="admin-table">
-            <thead>
-              <tr>
-                <th>Day</th>
-                <th>Slot</th>
-                <th>Window</th>
-                <th>Class</th>
-                <th>Max Veh / Cyl</th>
-              </tr>
-            </thead>
-            <tbody id="partner-quotas-body">
-              <tr><td colspan="5" class="admin-empty">Loading schedule...</td></tr>
-            </tbody>
-          </table>
-        </div>
+        <h2 class="admin-section-title">Weekly quotas · IST</h2>
+        <div id="partner-quotas-body">Loading schedule…</div>
       </section>
 
       <section class="admin-card">
@@ -252,17 +237,12 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
 
         const quotasBody = document.getElementById('partner-quotas-body');
         const quotas = d.quotas || [];
-        quotasBody.innerHTML = quotas.length
-          ? quotas.map((q) => `
-              <tr>
-                <td>${dayNames[q.day_of_week] || q.day_of_week}</td>
-                <td><code>${esc(q.slot_code)}</code></td>
-                <td>${esc(q.slot_start_time)}–${esc(q.slot_end_time)}</td>
-                <td>${esc(q.vehicle_class)}</td>
-                <td>${q.max_vehicles} veh / ${q.max_cylinders} cyl</td>
-              </tr>
-            `).join('')
-          : '<tr><td colspan="5" class="admin-empty">No weekday quotas configured yet.</td></tr>';
+        quotasBody.innerHTML = [1,2,3,4,5,6,0].map(day => {
+          const active = quotas.filter(q => Number(q.day_of_week) === day && Number(q.is_enabled));
+          return `<details><summary>${dayNames[day]} · ${active.length || 'Closed'} ${active.length ? 'slots' : ''}</summary>
+            ${active.map(q => `<p>${esc(q.slot_start_time)}–${esc(q.slot_end_time)} · ${esc(q.vehicle_class)} · ${q.max_vehicles} vehicles / ${q.max_cylinders} cylinders · ${esc(q.slot_code)}</p>`).join('')}
+          </details>`;
+        }).join('');
 
         const slotSel = document.getElementById('po-slot');
         if (slotSel) {

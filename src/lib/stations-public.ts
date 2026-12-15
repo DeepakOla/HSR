@@ -1,3 +1,4 @@
+import { effectiveLimits } from './station-quotas';
 import { mapEmbed, stationRank } from './stations-shared';
 import { addDays } from './booking-wizard-helpers';
 import { isE2eFixtureStation } from './city-catalog';
@@ -274,12 +275,7 @@ function resolveNextSlotLabel(
       const slotOverride = overrideMap.get(`${stationId}|${slotDate}|${q.slot_code}`);
       if (slotOverride && Number(slotOverride.is_closed) === 1) continue;
 
-      const maxVehicles = Number(
-        slotOverride?.override_max_vehicles ?? allOverride?.override_max_vehicles ?? q.max_vehicles
-      );
-      const maxCylinders = Number(
-        slotOverride?.override_max_cylinders ?? allOverride?.override_max_cylinders ?? q.max_cylinders
-      );
+      const { maxVehicles, maxCylinders } = effectiveLimits(q, slotOverride, allOverride);
       const alloc = allocMap.get(`${stationId}|${slotDate}|${q.slot_code}`);
       const remVehicles = maxVehicles - Number(alloc?.booked_vehicles ?? 0);
       const remCylinders = maxCylinders - Number(alloc?.booked_cylinders ?? 0);

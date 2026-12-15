@@ -1,3 +1,4 @@
+import { effectiveLimits } from '../../../lib/station-quotas';
 import { checkoutPrice } from '../../../lib/stations-shared';
 import { projectPublicStationPricing } from '../../../lib/station-pricing';
 import type { APIRoute } from 'astro';
@@ -159,9 +160,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
       const specificOverride = overrides.find((o) => o.slot_code === input.slotCode);
       const allDayOverride = overrides.find((o) => o.slot_code === '__ALL__');
-      const effectiveMaxCylinders = Number(
-        specificOverride?.override_max_cylinders ?? allDayOverride?.override_max_cylinders ?? quota.max_cylinders
-      );
+      const { maxCylinders: effectiveMaxCylinders } = effectiveLimits(quota, specificOverride, allDayOverride);
 
       if (input.bookedCylinderCount > effectiveMaxCylinders) {
         return errorResponse(

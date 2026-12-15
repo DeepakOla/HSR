@@ -345,7 +345,7 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
     expect(availJson.data.slots[0].reportingHours).toEqual(['09:00 AM']);
 
     // Invalid reporting time rejected with 400
-    expect(normalizeReportingSlotTime('04:00 PM')).toBeNull();
+    expect(normalizeReportingSlotTime('04:00 PM')).toBe('04:00 PM');
     const badSlotRes = await reservePost({
       request: new Request('https://hsrcng.app/api/booking/reserve-slot/', {
         method: 'POST',

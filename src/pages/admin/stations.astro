@@ -16,6 +16,10 @@ const stations = await queryAll<any>(
   db,
   'SELECT * FROM stations ORDER BY is_owned_by_hsr DESC, created_at ASC'
 ).catch(() => []);
+const weekly = await queryAll<any>(db,
+  `SELECT station_id, day_of_week AS dayOfWeek, slot_code AS slotCode, slot_start_time AS slotStartTime,
+   slot_end_time AS slotEndTime, vehicle_class AS vehicleClass, max_vehicles AS maxVehicles,
+   max_cylinders AS maxCylinders, is_enabled AS isEnabled FROM station_weekday_quotas`);
 const priceReports = await queryAll<any>(
   db,
   `SELECT r.*, s.name AS station_name
@@ -293,41 +297,9 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
             <label class="check"><input type="checkbox" id="st-peso-verified" /> PESO Form GCT Proof Verified</label>
           </div>
           <div class="schedule-box">
-            <div class="schedule-head">
-              <strong>Custom Weekly Booking Schedule (Optional — only if station accepts online slots)</strong>
-              <label class="check"><input type="checkbox" id="st-seed-quotas" /> Use standard Mon–Fri template</label>
-              <label class="check"><input type="checkbox" id="st-seed-hourly" /> Seed mandatory 1-hr slots (9 AM–3 PM)</label>
-            </div>
-            <div class="day-grid">
-              {[
-                { dow: 1, label: 'Mon' },
-                { dow: 2, label: 'Tue' },
-                { dow: 3, label: 'Wed' },
-                { dow: 4, label: 'Thu' },
-                { dow: 5, label: 'Fri' },
-                { dow: 6, label: 'Sat' },
-                { dow: 0, label: 'Sun' },
-              ].map((d) => (
-                <label class="day-chip">
-                  <input type="checkbox" class="st-open-day" value={String(d.dow)} />
-                  <span>{d.label}</span>
-                </label>
-              ))}
-            </div>
-            <div class="grid-3" style="margin-top: 0.45rem;">
-              <label class="field">
-                <span>Slot Start (HH:MM)</span>
-                <input id="st-slot-start" type="time" value="09:00" class="input" />
-              </label>
-              <label class="field">
-                <span>Slot End (HH:MM)</span>
-                <input id="st-slot-end" type="time" value="17:00" class="input" />
-              </label>
-              <label class="field">
-                <span>Max HSR Vehicles / Slot</span>
-                <input id="st-slot-max-veh" type="number" min="1" placeholder="e.g. 5" class="input" />
-              </label>
-            </div>
+            <strong>Weekly station quotas · IST</strong>
+            <p>Expand a day to change its hours. Check a slot to open it, or uncheck it to close it. Save the station to apply.</p>
+            <div id="quota-editor"></div>
           </div>
           <div class="grid-2">
             <label class="field">
@@ -675,13 +647,13 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
                   </td>
                   <td>Car: &#8377;{s.default_car_platform_fee_inr} | Truck: &#8377;{s.default_truck_flat_platform_fee_inr}</td>
                   <td>
-                    <button type="button" class="link-btn load-station-btn" data-station={JSON.stringify(s)}>Edit</button>
+                    <button type="button" class="link-btn load-station-btn" data-station={JSON.stringify({...s, weekly: weekly.filter(q => q.station_id === s.id)})}>Edit</button>
                     <button type="button" class="link-btn clone-btn">Copy/Clone</button>
                     {s.onboarding_status !== 'DRAFT' && <button type="button" class="link-btn archive-btn" data-id={s.id}>Deactivate / Remove</button>}
                     {s.onboarding_status === 'DRAFT' && s.id !== 'hsr-primary' &&
                       <button type="button" class="link-btn delete-btn" data-id={s.id}>Delete permanently</button>}
                     {' · '}
-                    <button type="button" class="link-btn seed-hourly-btn" data-station-id={s.id}>Seed 1-Hr Slots</button>
+
                     {' · '}
                     <button type="button" class="link-btn gen-invite-btn" data-station-id={s.id} data-station-name={s.name}>
                       {invitePending ? 'Regenerate Invite' : 'Generate Invite'}
@@ -699,6 +671,9 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
   </div>
 
   <script>
+    import { mountQuotaEditor } from '../../components/booking/quota-editor';
+    const quotaEditor = document.getElementById('quota-editor')!;
+    let quotaChanges = mountQuotaEditor(quotaEditor, []);
     import { districts } from '../../lib/station-location';
     function requiredSelect(id: string) {
       const element = document.getElementById(id);
@@ -758,6 +733,7 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
         stationForm.reset();
         const clone = btn.classList.contains('clone-btn');
         const idInput = document.getElementById('st-id') as HTMLInputElement;
+        quotaChanges = mountQuotaEditor(quotaEditor, clone ? [] : s.weekly);
         idInput.readOnly = !clone;
         stationForm.dataset.create = String(clone);
         setVal('st-state', s.state);
@@ -856,31 +832,8 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
       e.preventDefault();
       if (!stMsg) return;
 
-      const selectedDays = Array.from(document.querySelectorAll('.st-open-day:checked')).map((el) =>
-        Number((el as HTMLInputElement).value)
-      );
       const supportsCars = (document.getElementById('st-cars') as HTMLInputElement).checked;
       const supportsTrucks = (document.getElementById('st-trucks') as HTMLInputElement).checked;
-      const seedDefault = (document.getElementById('st-seed-quotas') as HTMLInputElement).checked;
-      const seedHourly = (document.getElementById('st-seed-hourly') as HTMLInputElement).checked;
-      const maxVeh = numOrNull('st-slot-max-veh') ?? 2;
-      const startT = val('st-slot-start') || '09:00';
-      const endT = val('st-slot-end') || '17:00';
-
-      const customQuotas =
-        !seedDefault && !seedHourly && selectedDays.length > 0
-          ? selectedDays.map((dow) => ({
-              dayOfWeek: dow,
-              slotCode: 'DAY_WINDOW',
-              slotStartTime: startT,
-              slotEndTime: endT,
-              vehicleClass: supportsCars && supportsTrucks ? ('ANY' as const) : supportsTrucks ? ('TRUCK_BUS' as const) : ('CAR' as const),
-              maxVehicles: maxVeh,
-              maxCylinders: numOrNull('st-cap') ?? maxVeh * 4,
-              isEnabled: true,
-            }))
-          : undefined;
-
       stMsg.hidden = false;
       stMsg.className = 'msg';
       stMsg.textContent = 'Saving station...';
@@ -930,9 +883,7 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
         pesoVerified: (document.getElementById('st-peso-verified') as HTMLInputElement).checked,
         supportsCars,
         supportsHeavyTrucksBuses: supportsTrucks,
-        seedDefaultWeekdayQuotas: seedDefault,
-        seedHourlyQuotas: seedHourly,
-        quotas: customQuotas,
+        quotas: quotaChanges(),
         maxCylinderLengthMm: numOrNull('st-max-len'),
         embedAllowedOrigins: val('st-origins') || null,
         pesoDocNo: val('st-peso-doc-no') || null,
@@ -1115,30 +1066,6 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
       });
     });
 
-    document.querySelectorAll('.seed-hourly-btn').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const el = btn as HTMLButtonElement;
-        const stationId = el.dataset.stationId || '';
-        if (!stationId) return;
-        el.disabled = true;
-        try {
-          const res = await fetch('/api/admin/stations/', {
-            method: 'PATCH',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ action: 'SEED_HOURLY_QUOTAS', stationId }),
-          });
-          const json: any = await res.json().catch(() => ({}));
-          if (!res.ok) {
-            alert(json?.error?.message || 'Could not seed 1-hr slots');
-            return;
-          }
-          alert(`Seeded ${json?.data?.quotasSaved || 35} Mon-Fri 1-hr reporting slots (9 AM - 3 PM) for ${stationId}.`);
-        } finally {
-          el.disabled = false;
-        }
-      });
-    });
-
     document.querySelectorAll('.mod-report-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const el = btn as HTMLButtonElement;
@@ -1235,3 +1162,9 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
     }
   </style>
 </AdminLayout>
+
+<style>
+  #quota-editor :global(summary) { cursor: pointer; padding: .65rem 0; border-bottom: 1px solid currentColor; }
+  #quota-editor :global(.quota-line) { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding-block: .4rem; }
+  #quota-editor :global(input[type=number]) { width: 4.5rem; }
+</style>

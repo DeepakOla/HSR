@@ -1,7 +1,6 @@
 ---
 import SellerDetails from '../../components/booking/SellerDetails';
 import { checkoutPrice, mapEmbed } from '../../lib/stations-shared';
-import { deriveDefaultReportingSlotTime } from '../../lib/reporting-slots';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { isE2eFixtureStation } from '../../lib/city-catalog';
 import { buildStationWhatsAppEnquiryMessage, generateEnquiryRefCode } from '../../lib/crm-refs';
@@ -230,19 +229,13 @@ const extraSchemas = buildStationSchemas({
           {quotas.length === 0 ? (
             <p class="sub">No active weekly schedule published yet.</p>
           ) : (
-            <table class="q-table">
-              <thead><tr><th>Day</th><th>Time</th><th>Class</th><th>Cap (Veh / Cyl)</th></tr></thead>
-              <tbody>
-                {quotas.map((q) => (
-                  <tr>
-                    <td>{dayNames[q.day_of_week]}</td>
-                    <td class="mono">{deriveDefaultReportingSlotTime(q.slot_code,q.slot_start_time)?.replace(/^0/, '')}</td>
-                    <td>{q.vehicle_class === 'ANY' ? 'All' : q.vehicle_class === 'TRUCK_BUS' ? 'Truck / Bus' : 'Car'}</td>
-                    <td>{q.max_vehicles} veh / {q.max_cylinders} cyl</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            [1,2,3,4,5,6,0].map(day => {
+              const slots = quotas.filter(q => q.day_of_week === day);
+              return slots.length > 0 && <details>
+                <summary>{dayNames[day]} · {slots.length} slots (IST)</summary>
+                {slots.map(q => <p>{q.slot_start_time}–{q.slot_end_time} · {q.vehicle_class === 'ANY' ? 'All' : q.vehicle_class === 'TRUCK_BUS' ? 'Truck / Bus' : 'Car'} · {q.max_vehicles} vehicles / {q.max_cylinders} cylinders</p>)}
+              </details>;
+            })
           )}
         </section>
 

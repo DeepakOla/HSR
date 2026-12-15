@@ -1,3 +1,4 @@
+import { effectiveLimits } from '../../../lib/station-quotas';
 import { matchesLocation } from '../../../lib/station-location';
 import { knownRefundPolicy } from '../../../lib/station-pricing';
 import { formatDeduplicatedAddress, stationRank } from '../../../lib/stations-shared';
@@ -173,8 +174,7 @@ function resolveNextAvailability(
     for (const q of matchingQuotas) {
       const ov = overrideMap.get(`${stationId}|${dateStr}|${q.slot_code}`);
       if (ov && Number(ov.is_closed) === 1) continue;
-      const maxVehicles = Number(ov?.override_max_vehicles ?? q.max_vehicles);
-      const maxCylinders = Number(ov?.override_max_cylinders ?? q.max_cylinders);
+      const { maxVehicles, maxCylinders } = effectiveLimits(q, ov, dayClosed);
       const alloc = allocMap.get(`${stationId}|${dateStr}|${q.slot_code}`);
       const remVehicles = maxVehicles - Number(alloc?.booked_vehicles ?? 0);
       const remCylinders = maxCylinders - Number(alloc?.booked_cylinders ?? 0);

@@ -1,3 +1,4 @@
+import { quotaProblem, type WeeklyQuota } from '../../../lib/station-quotas';
 import { districts } from '../../../lib/station-location';
 import { mapEmbed } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
@@ -16,6 +17,16 @@ import {
   normalizePriceVisibility,
 } from '../../../lib/station-pricing';
 import { errorResponse, generateOpaqueToken, jsonResponse, sha256 } from '../../../lib/utils';
+
+async function validateSchedule(db: D1Database, id: string, changes: WeeklyQuota[]) {
+  if (!changes.length) return;
+  const existing = await queryAll<WeeklyQuota>(db,
+    `SELECT day_of_week AS dayOfWeek, slot_code AS slotCode, slot_start_time AS slotStartTime,
+      slot_end_time AS slotEndTime, vehicle_class AS vehicleClass, max_vehicles AS maxVehicles,
+      max_cylinders AS maxCylinders, is_enabled AS isEnabled FROM station_weekday_quotas WHERE station_id = ?`, [id]);
+  const problem = quotaProblem(existing, changes);
+  if (problem) return errorResponse(problem, 400, 'INVALID_SCHEDULE');
+}
 
 const quotaItemSchema = z.object({
   dayOfWeek: z.number().int().min(0).max(6),
@@ -578,6 +589,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         ])
       : [];
 
+  const invalid = await validateSchedule(db, s.id, quotasToInsert);
+  if (invalid) return invalid;
   const quotaStmts = quotasToInsert.map((q) =>
     db
       .prepare(
@@ -1206,6 +1219,10 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
 
   if (p.action === 'SEED_HOURLY_QUOTAS') {
     const hourlyRows = buildHourlyQuotaSeeds(Boolean(current.supports_heavy_trucks_buses));
+    const invalid = await validateSchedule(db, p.stationId, hourlyRows.map(hr => ({
+      ...hr, vehicleClass: hr.vehicleScope === 'ALL_VEHICLES' ? 'ANY' : 'CAR', isEnabled: true
+    })));
+    if (invalid) return invalid;
     await db.batch([
       ...hourlyRows.map((hr) =>
         db
@@ -1248,6 +1265,8 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
   }
 
   if (p.action === 'UPSERT_QUOTAS' && p.quotas?.length) {
+    const invalid = await validateSchedule(db, p.stationId, p.quotas);
+    if (invalid) return invalid;
     await db.batch([
       ...p.quotas.map((q) =>
         db
