@@ -116,6 +116,7 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
             <label class="field">
               <span>District *</span>
               <select id="st-district" required class="input"></select>
+              <small id="district-note" role="status"></small>
             </label>
             <label class="field">
               <span>City / Hub *</span>
@@ -653,8 +654,6 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
                     {s.onboarding_status === 'DRAFT' && s.id !== 'hsr-primary' &&
                       <button type="button" class="link-btn delete-btn" data-id={s.id}>Delete permanently</button>}
                     {' · '}
-
-                    {' · '}
                     <button type="button" class="link-btn gen-invite-btn" data-station-id={s.id} data-station-name={s.name}>
                       {invitePending ? 'Regenerate Invite' : 'Generate Invite'}
                     </button>
@@ -683,7 +682,9 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
     const stateSelect = requiredSelect('st-state');
     const districtSelect = requiredSelect('st-district');
     stateSelect.replaceChildren(new Option('Select state / UT',''), ...Object.keys(districts).map(v => new Option(v,v)));
+    const districtNote = document.getElementById('district-note')!;
     function refreshDistricts() {
+      districtNote.textContent = '';
       districtSelect.replaceChildren(new Option('Select district',''), ...(districts[stateSelect.value] || []).map(v => new Option(v,v)));
     }
     stateSelect.addEventListener('change', refreshDistricts);
@@ -738,6 +739,10 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
         stationForm.dataset.create = String(clone);
         setVal('st-state', s.state);
         refreshDistricts();
+        if (s.district && !districts[s.state]?.includes(s.district)) {
+          districtSelect.add(new Option(s.district, s.district));
+          districtNote.textContent = 'Existing district uses an alias or is outside the catalog. Verify before saving.';
+        }
         if (clone) {
           setVal('st-district', s.district);
           setVal('st-hub', s.city_or_hub);

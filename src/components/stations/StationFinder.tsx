@@ -1,4 +1,4 @@
-import { locationKey, matchesLocation } from '../../lib/station-location';
+import { locationKey, matchesLocation, ncrTowns, stationSearchText } from '../../lib/station-location';
 import { checkoutPrice, stationRank } from '../../lib/stations-shared';
 import SellerDetails from '../booking/SellerDetails';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -57,22 +57,6 @@ interface Props {
 
 const SERVER_PAGE_SIZE = 30;
 const SSR_WA_REF_FALLBACK = 'HSR-01Jan-234';
-const NCR_FILTER_TOWNS = [
-  'Rewari',
-  'Dharuhera',
-  'Gurugram',
-  'Delhi',
-  'Manesar',
-  'Bawal',
-  'Bahadurgarh',
-  'Sohna',
-  'Ballabhgarh',
-  'Dwarka',
-  'Samalka',
-  'Chhatarpur',
-  'Behror',
-  'Neemrana',
-] as const;
 const HIGHWAY_CORRIDORS = [
   {
     id: 'nh48-delhi-jaipur',
@@ -282,10 +266,7 @@ function mapApiStationToPublicItem(
     partnerBookingMode: raw.partner_booking_mode || 'NONE',
     approvedPriceReport: raw.approved_price_report || null,
     approxDistanceKm: raw.approxDistanceKm != null ? Number(raw.approxDistanceKm) : null,
-    searchText: [raw.station_name, raw.trade_aliases, raw.corridor_zone, state, district, cityOrHub, addressLine, pesoLicense]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase(),
+    searchText: stationSearchText({...raw, name: raw.station_name}),
   };
 }
 
@@ -364,7 +345,7 @@ export default function StationFinder({
       if (selectedState && stState !== selectedState.trim().toLowerCase()) return;
       if (st.district) set.add(st.district.trim());
       const haystack = `${st.cityOrHub || ''} ${st.addressLine || ''}`.toLowerCase();
-      NCR_FILTER_TOWNS.forEach((town) => {
+      ncrTowns.forEach((town) => {
         if (haystack.includes(town.toLowerCase())) set.add(town);
       });
     });
@@ -421,13 +402,16 @@ export default function StationFinder({
     const vUrl = (params.get('vehicle') || '').toUpperCase();
     setBookableOnly(['1','true'].includes(params.get('bookableOnly') || '') || vUrl === 'BOOKABLE');
     const count = Number(params.get('cylinders'));
-    if (Number.isInteger(count) && count >= 1 && count <= 12) setSelectedCylinders(count);
     const mappedV: StationVehicleFilter =
       vUrl === 'CAR' || vUrl === 'TRUCK' || vUrl === 'BUS' || vUrl === 'BOOKABLE'
         ? (vUrl as StationVehicleFilter)
         : vUrl === 'TRUCK_BUS'
           ? 'TRUCK'
           : initialVehicle;
+
+    setSelectedCylinders(Number.isInteger(count) && count >= 1 && count <= 12
+      ? count
+      : mappedV === 'TRUCK' || mappedV === 'BUS' ? 4 : 1);
 
     if (qUrl || areaUrl || stateUrl || distUrl || vUrl) {
       setSearchQuery(qUrl);
@@ -937,7 +921,7 @@ export default function StationFinder({
       : summary.priceVisibility === 'CONFIRMED' && activeClassPrice.exactTotalInr != null
         ? selectedCylinders > 6 ? (hi ? 'फ्लीट डेस्क' : 'Fleet desk') :
           checkoutPrice(activeClassPrice, selectedCylinders).label +
-          (selectedCylinders === 1 ? ' / cylinder' : ' · ' + selectedCylinders + ' cylinders')
+          (selectedCylinders === 1 ? (hi ? ' / सिलेंडर' : ' / cylinder') : ' · ' + selectedCylinders + (hi ? ' सिलेंडर' : ' cylinders'))
         : activeClassPrice.primaryLabel;
     const badgeLabel = hasVerifiedReport
       ? hi
@@ -1352,7 +1336,7 @@ export default function StationFinder({
               type="button"
               className={`hsr-veh-pill ${selectedVehicle === 'BUS' ? 'is-active' : ''}`}
               aria-pressed={selectedVehicle === 'BUS'}
-              onClick={() => { setSelectedCylinders(1); applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, 'BUS', selectedCorridor); }}
+              onClick={() => { setSelectedCylinders(4); applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, 'BUS', selectedCorridor); }}
             >
               {hi ? 'बस' : 'Bus'}
             </button>

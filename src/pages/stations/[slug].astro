@@ -225,7 +225,7 @@ const extraSchemas = buildStationSchemas({
 
       <div class="two-col">
         <section class="card">
-          <h2>Weekday Slot Quotas (Sat/Sun Closed by Default)</h2>
+          <h2>{hi ? 'साप्ताहिक स्लॉट और क्षमता' : 'Weekly slots and capacity'}</h2>
           {quotas.length === 0 ? (
             <p class="sub">No active weekly schedule published yet.</p>
           ) : (

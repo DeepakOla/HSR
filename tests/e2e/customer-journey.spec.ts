@@ -100,6 +100,8 @@ test.describe('Customer Booking & Demo Preview Journeys (E2E)', () => {
     await expect(form.getByLabel('Driver Mobile')).toBeVisible();
     await driver.uncheck();
     await expect(form.getByLabel('Driver Mobile')).toHaveCount(0);
+    await checkout(page).station.selectOption({ index: 1 });
+    await expect(checkout(page).consent).not.toBeChecked();
     await assertFleet(page);
     guard.assertClean();
   });

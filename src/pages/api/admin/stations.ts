@@ -1,5 +1,5 @@
 import { quotaProblem, type WeeklyQuota } from '../../../lib/station-quotas';
-import { districts } from '../../../lib/station-location';
+import { districts, locationKey } from '../../../lib/station-location';
 import { mapEmbed } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
@@ -257,13 +257,37 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
-  const parsed = stationUpsertSchema.safeParse(rawBody);
+  const db = getDb({ locals } as any);
+  if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+    return errorResponse('Invalid station payload.', 400, 'VALIDATION_ERROR');
+  }
+  const existing = 'id' in rawBody && typeof rawBody.id === 'string' && !('createOnly' in rawBody && rawBody.createOnly)
+    ? await db.prepare('SELECT * FROM stations WHERE id = ?').bind(rawBody.id.trim()).first<Record<string, unknown>>()
+    : null;
+  // Merge before Zod applies create defaults. Required identity and location fields must still be supplied.
+  const defaults: Record<string, unknown> = {};
+  if (existing) {
+    const flags = new Set(['supportsCars', 'supportsHeavyTrucksBuses', 'pesoVerified', 'isSponsored', 'isOwnedByHsr', 'officePlantSeparated']);
+    for (const key of Object.keys(stationUpsertSchema.shape)) {
+      if (['id','name','state','district','cityOrHub','addressLine','createOnly','quotas','seedHourlyQuotas','seedDefaultWeekdayQuotas'].includes(key)) continue;
+      if (key === 'dailyPesoCapCylinders' && !existing.daily_peso_cap_confirmed) continue;
+      if (key === 'carBaseInr' && Object.hasOwn(rawBody, 'carStationTariffInr')) continue;
+      if (key === 'truckBaseInr' && Object.hasOwn(rawBody, 'truckStationTariffPerCylInr')) continue;
+      const column = key.replace(/[A-Z]/g, letter => '_' + letter.toLowerCase());
+      const value = existing[column];
+      if (value != null) defaults[key] = flags.has(key) ? Boolean(value) : value;
+    }
+  }
+  const parsed = stationUpsertSchema.safeParse(existing ? { ...defaults, ...rawBody } : rawBody);
   if (!parsed.success) {
     return errorResponse('Invalid station payload or disallowed fields present.', 400, 'VALIDATION_ERROR');
   }
 
   const s = parsed.data;
-  if (!Object.hasOwn(districts, s.state) || !districts[s.state].includes(s.district)) {
+  const canonical = Object.hasOwn(districts, s.state)
+    ? districts[s.state].find(name => locationKey(name) === locationKey(s.district)) : undefined;
+  if (canonical) s.district = canonical;
+  else if (!existing || existing.state !== s.state || existing.district !== s.district) {
     return errorResponse('Choose a district in the selected state or UT', 400, 'INVALID_DISTRICT');
   }
   if (s.id === 'hsr-primary' && (s.onboardingStatus !== 'DRAFT' || s.bookingConsent === 'BOOKING_ENABLED')) {
@@ -364,7 +388,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const persistedTruckPerCylFee = s.defaultTruckPlatformFeePerCylInr ?? 0;
   const persistedTruckFlatFee = s.defaultTruckFlatPlatformFeeInr ?? 0;
 
-  const db = getDb({ locals } as any);
   const ipAddress = extractAuditIp(request);
   if (s.createOnly && await db.prepare('SELECT id FROM stations WHERE id = ?').bind(s.id).first()) {
     return errorResponse('Choose a new station ID or use Edit.', 409, 'STATION_EXISTS');

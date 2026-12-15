@@ -39,7 +39,7 @@ export default function InlineBooking({
   const hi = locale === 'hi';
   const desk = stationPhone && stationPhone !== 'SETUP_REQUIRED' ? stationPhone : '+919910055355';
   const [vehicleClass, setVehicleClass] = useState<Vehicle>(initialVehicleClass);
-  const [cylinders, setCylinders] = useState(initialCylinders || (vehicleClass === 'TRUCK' ? 4 : 1));
+  const [cylinders, setCylinders] = useState(initialCylinders || (vehicleClass === 'CAR' ? 1 : 4));
   const [date, setDate] = useState(() => todayInIndia());
   const [revision, setRevision] = useState(0);
   const [time, setTime] = useState('');
@@ -470,7 +470,7 @@ export default function InlineBooking({
               aria-pressed={vehicleClass === kind}
               onClick={() => {
                 setVehicleClass(kind);
-                setCylinders(kind === 'TRUCK' ? 4 : 1);
+                setCylinders(kind === 'CAR' ? 1 : 4);
               }}
             >
               {(hi ? ['कार', 'ट्रक', 'बस'] : ['Car', 'Truck', 'Bus'])[i]}
@@ -615,7 +615,7 @@ export default function InlineBooking({
                 <div>{station.addressLine}</div>
                 <SellerDetails station={station} hi={hi} />
                 <a href="/legal/grievance/" target="_blank" rel="noreferrer">
-                  Grievance support
+                  {hi ? 'शिकायत सहायता' : 'Grievance support'}
                 </a>
                 <div className="totals">
                   <div>
@@ -625,19 +625,19 @@ export default function InlineBooking({
                     {hi ? 'स्टेशन पर दें' : 'Pay at Station'}: <strong>{quote.label}</strong>
                   </div>
                 </div>
-                {revision > 0 && !time && <p role="status">Rates or terms changed. Please review and select a time again.</p>}
+                {revision > 0 && !time && <p role="status">{hi ? 'दरें या शर्तें बदल गई हैं। समीक्षा करके समय फिर चुनें।' : 'Rates or terms changed. Please review and select a time again.'}</p>}
                 {!times.length && (
                   <p role="status">
                     {!current
-                      ? 'Checking availability…'
+                      ? hi ? 'उपलब्धता जाँच रहे हैं…' : 'Checking availability…'
                     : !current.data
-                        ? 'Could not check availability. Try another date or station.'
+                        ? hi ? 'उपलब्धता जाँची नहीं जा सकी। दूसरी तारीख या स्टेशन चुनें।' : 'Could not check availability. Try another date or station.'
                         : hi
                           ? 'दूसरी तारीख, समय या स्टेशन चुनें।'
                           : 'No slot available. Choose another date, time or station.'}
                   </p>
                 )}
-                {current?.data && terms === null && <p role="status">Refund terms unavailable. Paid booking paused.</p>}
+                {current?.data && terms === null && <p role="status">{hi ? 'रिफंड की शर्तें उपलब्ध नहीं हैं। भुगतान वाली बुकिंग रुकी है।' : 'Refund terms unavailable. Paid booking paused.'}</p>}
                 {terms && <p id="booking-cancellation-terms">{terms}</p>}
                 <label className="check">
                   <input
@@ -677,7 +677,10 @@ export default function InlineBooking({
               </>
             ) : (
               <p role="status">
-                No online slots for this vehicle. <a href={'tel:' + desk}>Call HSR Desk</a>
+                {eligible.length ? (hi ? 'कृपया टेस्टिंग स्टेशन चुनें।' : 'Please choose a testing station.') : <>
+                  {hi ? 'इस वाहन के लिए ऑनलाइन स्लॉट नहीं हैं।' : 'No online slots for this vehicle.'}{' '}
+                  <a href={'tel:' + desk}>{hi ? 'HSR डेस्क को कॉल करें' : 'Call HSR Desk'}</a>
+                </>}
               </p>
             )}
           </fieldset>

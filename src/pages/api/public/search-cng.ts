@@ -1,12 +1,12 @@
-import { effectiveLimits } from '../../../lib/station-quotas';
-import { matchesLocation } from '../../../lib/station-location';
+import { effectiveLimits, supportsQuotaClass } from '../../../lib/station-quotas';
+import { matchesLocation, stationSearchText } from '../../../lib/station-location';
 import { knownRefundPolicy } from '../../../lib/station-pricing';
 import { formatDeduplicatedAddress, stationRank } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import { addDays } from '../../../lib/booking-wizard-helpers';
 import { isE2eFixtureStation } from '../../../lib/city-catalog';
 import { getDb, queryAll } from '../../../lib/db';
-import { todayInIndia } from '../../../lib/expiry';
+import { currentTimeInIndiaHHMM, todayInIndia } from '../../../lib/expiry';
 import { getRuntimeEnv, isIsolatedTestMode } from '../../../lib/runtime-env';
 import {
   projectPublicStationPricing,
@@ -127,17 +127,6 @@ interface AllocationItem {
   slot_code: string;
   booked_vehicles: number;
   booked_cylinders: number;
-}
-
-function currentTimeInIndiaHHMM(): string {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kolkata',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(new Date());
-  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
-  return `${map.hour}:${map.minute}`;
 }
 
 function resolveNextAvailability(
@@ -383,8 +372,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       .filter(row => matchesLocation({
         state: row.state, district: row.district, cityOrHub: row.city_or_hub,
         addressLine: row.display_address || row.address_line,
-        searchText: [row.name, row.city_or_hub, row.district, row.state, row.address_line, row.display_address,
-          row.trade_aliases, row.corridor_zone, row.peso_license_no, row.peso_doc_no].join(' '),
+        searchText: stationSearchText(row),
       }, { state: stateParam, district: districtParam, area: areaParam, query: qParam }))
       .filter((row) => includeTest || !isE2eFixtureStation(row))
       .map((row) => {
@@ -414,7 +402,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       const availability = canBookOnline
         ? resolveNextAvailability(
             row.id,
-            quotasByStation.get(row.id),
+            quotasByStation.get(row.id)?.filter(q => supportsQuotaClass(row, q.vehicle_class)),
             overrideMap,
             allocMap,
             todayIst,

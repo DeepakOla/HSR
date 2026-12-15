@@ -1175,7 +1175,10 @@ html.dark .hsr-drawer-sub {
 }
 
 .hsr-finder-wrap .hsr-station-card { height:auto; border:0; background:var(--hsr-surface-card); }
-.hsr-finder-wrap .hsr-stations-grid { align-items:start; }
+.hsr-finder-wrap .hsr-stations-grid { align-items:stretch; }
+@media (min-width: 1024px) {
+  .hsr-finder-wrap .hsr-station-card { min-height: 17.5rem; }
+}
 .hsr-finder-wrap .hsr-empty-box { padding-block:1rem; margin-block:.5rem; }
 .station-facts {display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:.45rem 1rem; margin:0; font-size:.88rem;}
 .station-facts dt {font-weight:700;}

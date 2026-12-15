@@ -76,6 +76,54 @@ export function locationKey(value: string) {
   return key;
 }
 
+export const ncrTowns = [
+  'Manesar',
+  'Dharuhera',
+  'Sohna',
+  'Behror',
+  'Neemrana',
+  'Dwarka',
+  'Samalka',
+  'Chhatarpur',
+  'Bahadurgarh',
+  'Ballabhgarh',
+  'Bawal',
+];
+
+export function stationSearchText(
+  row: Partial<
+    Record<
+      | 'name'
+      | 'trade_aliases'
+      | 'corridor_zone'
+      | 'state'
+      | 'district'
+      | 'city_or_hub'
+      | 'address_line'
+      | 'display_address'
+      | 'peso_license_no'
+      | 'peso_doc_no',
+      string | null
+    >
+  >,
+) {
+  return [
+    row.name,
+    row.trade_aliases,
+    row.corridor_zone,
+    row.state,
+    row.district,
+    row.city_or_hub,
+    row.address_line,
+    row.display_address,
+    row.peso_license_no,
+    row.peso_doc_no,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+}
+
 export function matchesLocation(
   station: {
     state?: string;
@@ -89,10 +137,11 @@ export function matchesLocation(
   const text = locationKey(station.searchText);
   const district = locationKey(filter.district);
   const area = locationKey(filter.area);
+  const town = ncrTowns.some((name) => name.toLowerCase() === district);
   return (
-    (!filter.state ||
-      locationKey(station.state || '') === locationKey(filter.state)) &&
-    (!district || district === locationKey(station.district || '')) &&
+    (!filter.state || locationKey(station.state || '') === locationKey(filter.state)) &&
+    (!district ||
+      (town ? text.includes(district) : district === locationKey(station.district || ''))) &&
     (!area || area === 'all' || area === 'ncr' || text.includes(area)) &&
     locationKey(filter.query)
       .split(/\s+/)

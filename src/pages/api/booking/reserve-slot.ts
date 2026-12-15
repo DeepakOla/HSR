@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { assertStationAccess, getStaffContext } from '../../../lib/auth';
 import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
 import { getBusinessSettings, getDb, queryAll, querySingle } from '../../../lib/db';
-import { isValidIsoDate, todayInIndia } from '../../../lib/expiry';
+import { currentTimeInIndiaHHMM, isValidIsoDate, todayInIndia } from '../../../lib/expiry';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
 import {
   deriveDefaultReportingSlotTime,
@@ -235,12 +235,15 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const allocByCode = new Map(allocs.map((a) => [a.slot_code, a]));
   const overrideByCode = new Map(overrides.map((o) => [o.slot_code, o]));
 
+  const nowIst = currentTimeInIndiaHHMM();
+  const today = todayInIndia();
   const slots =
     unsupported || platform?.booking_enabled === 0 || dayClosedOverride || bookingConsent !== 'BOOKING_ENABLED' || station.id === 'hsr-primary' ||
     station.onboarding_status !== 'PARTNER_ACTIVE' || !station.peso_license_no ||
     !station.peso_valid_until || station.peso_valid_until < todayInIndia()
       ? []
       : quotas
+        .filter(q => dateParam > today || (dateParam === today && q.slot_start_time > nowIst))
         .filter(q => !capacityClass || q.vehicle_class === 'ANY' || q.vehicle_class === capacityClass)
         .map((q) => {
           const ov = overrideByCode.get(q.slot_code);
@@ -506,6 +509,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       409,
       'SLOT_UNAVAILABLE'
     );
+  }
+
+  if (input.slotDate === todayInIndia() && quota.slot_start_time <= currentTimeInIndiaHHMM()) {
+    return errWithCors('This reporting window has already started.', 409, 'SLOT_ELAPSED');
   }
 
   if (quota.vehicle_class !== 'ANY' && quota.vehicle_class !== dbVehicleClass) {

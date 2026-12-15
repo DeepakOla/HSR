@@ -102,3 +102,13 @@ export function effectiveLimits(
     closed,
   };
 }
+
+export function supportsQuotaClass(
+  station: { supports_cars: number; supports_heavy_trucks_buses: number },
+  quotaClass: string,
+) {
+  return (
+    ((quotaClass === 'ANY' || quotaClass === 'CAR') && station.supports_cars === 1) ||
+    ((quotaClass === 'ANY' || quotaClass === 'TRUCK_BUS') && station.supports_heavy_trucks_buses === 1)
+  );
+}

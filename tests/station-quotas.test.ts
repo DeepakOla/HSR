@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { effectiveLimits, quotaProblem } from '../src/lib/station-quotas';
 import {
   getAllowedReportingHoursForQuota,
@@ -133,4 +133,64 @@ it('applies the day and slot overrides to live local availability and respects a
     )
     .run();
   expect(await read('CAR')).toEqual([]);
+});
+
+it('rejects elapsed IST starts and excludes unsupported heavy slots from the public next slot', async () => {
+  const { createMockD1 } = await import('./helpers/d1-mock');
+  const { GET, POST } = await import('../src/pages/api/booking/reserve-slot');
+  const { fetchPublicStations } = await import('../src/lib/stations-public');
+  const db = createMockD1();
+  const locals = { runtime: { env: { DB: db } } };
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date('2027-01-04T03:30:00Z'));
+    await db
+      .prepare(
+        `INSERT INTO stations (id,name,state,district,city_or_hub,address_line,onboarding_status,booking_consent,peso_license_no,peso_valid_until,supports_cars,supports_heavy_trucks_buses)
+      VALUES ('quota-test','Quota Test','Haryana','Rewari','Rewari','Test Road','PARTNER_ACTIVE','BOOKING_ENABLED','TEST/01','2099-12-31',1,0)`,
+      )
+      .run();
+    for (const hour of ['08', '09', '10', '11']) {
+      await db
+        .prepare(
+          `INSERT INTO station_weekday_quotas (station_id,day_of_week,slot_code,slot_start_time,slot_end_time,vehicle_class,max_vehicles,max_cylinders,is_enabled)
+        VALUES ('quota-test',1,?,?,?,?,2,6,1)`,
+        )
+        .bind(
+          'HR_' + hour + '00',
+          hour + ':00',
+          String(Number(hour) + 1).padStart(2, '0') + ':00',
+          hour === '10' ? 'TRUCK_BUS' : 'CAR',
+        )
+        .run();
+    }
+    const url = new URL(
+      'https://hsrcng.app/api/booking/reserve-slot/?stationId=quota-test&date=2027-01-04&vehicleClass=CAR',
+    );
+    const response = await GET({ url, locals } as any);
+    expect(((await response.json()) as any).data.slots).toMatchObject([{ slotCode: 'HR_1100' }]);
+    const request = new Request(url, {
+      method: 'POST',
+      headers: { origin: url.origin, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        stationId: 'quota-test',
+        slotDate: '2027-01-04',
+        slotCode: 'HR_0900',
+        reportingSlotTime: '09:00 AM',
+        vehicleClass: 'CAR',
+        bookedCylinderCount: 1,
+        vehicleRegistration: 'HR26EA0002',
+        customerMobile: '9811223355',
+        acceptedDisclosures: true,
+      }),
+    });
+    const reservation = await POST({ request, locals, url } as any);
+    expect(await reservation.text()).toContain('SLOT_ELAPSED');
+    expect(reservation.status).toBe(409);
+    expect((await fetchPublicStations(db)).find((s) => s.id === 'quota-test')?.nextSlotLabel).toContain(
+      '11:00',
+    );
+  } finally {
+    vi.useRealTimers();
+  }
 });

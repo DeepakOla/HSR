@@ -30,6 +30,13 @@ export async function assertFourSteps(page: Page) {
     '3 · Date & Time', '4 · Choose Testing Station & Confirm',
   ]);
   await expect(form.locator('input[type=email]')).toHaveCount(0);
+  const { station, time } = checkout(page);
+  if (await station.inputValue() === '') {
+    await expect(consent).toHaveCount(0);
+    await expect(time).toBeDisabled();
+    await expect(form.getByRole('status')).toContainText('Please choose a testing station');
+    return;
+  }
   await expect(consent).not.toBeChecked();
   await expect(consent).toHaveAttribute('required', '');
 }

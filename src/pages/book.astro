@@ -35,7 +35,7 @@ const stations = (await fetchPublicStations(db, settings, { includeTest: isIsola
         </h1>
 
       </div>
-      <InlineBooking client:load locale={locale} stations={stations} stationPhone={settings.contact_phone} />
+      <InlineBooking client:load initialStationId={Astro.url.searchParams.get('station') || undefined} locale={locale} stations={stations} stationPhone={settings.contact_phone} />
     </div>
   </section>
 </BaseLayout>

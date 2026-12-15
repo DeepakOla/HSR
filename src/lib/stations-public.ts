@@ -1,8 +1,9 @@
-import { effectiveLimits } from './station-quotas';
+import { stationSearchText } from './station-location';
+import { effectiveLimits, supportsQuotaClass } from './station-quotas';
 import { mapEmbed, stationRank } from './stations-shared';
 import { addDays } from './booking-wizard-helpers';
 import { isE2eFixtureStation } from './city-catalog';
-import { todayInIndia } from './expiry';
+import { currentTimeInIndiaHHMM, todayInIndia } from './expiry';
 import { queryAll } from './db';
 import { isIsolatedTestMode } from './runtime-env';
 import {
@@ -173,6 +174,7 @@ interface StationRow {
 }
 
 interface QuotaRow {
+  vehicle_class: string;
   station_id: string;
   day_of_week: number;
   slot_code: string;
@@ -236,17 +238,6 @@ export async function safeQueryAll<T>(
     }
     throw err;
   }
-}
-
-function currentTimeInIndiaHHMM(): string {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kolkata',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(new Date());
-  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
-  return `${map.hour}:${map.minute}`;
 }
 
 function resolveNextSlotLabel(
@@ -383,7 +374,7 @@ export async function fetchPublicStations(
   const [quotaRows, overrideRows, allocRows, approvedPriceRows, reviewAggRows] = await Promise.all([
     safeQueryAll<QuotaRow>(
       db,
-      `SELECT station_id, day_of_week, slot_code, slot_start_time, slot_end_time,
+      `SELECT station_id, day_of_week, slot_code, slot_start_time, slot_end_time, vehicle_class,
               max_vehicles, max_cylinders
        FROM station_weekday_quotas
        WHERE is_enabled = 1
@@ -486,7 +477,7 @@ export async function fetchPublicStations(
     const nextSlotLabel = canBookOnline
       ? resolveNextSlotLabel(
           row.id,
-          quotasByStation.get(row.id),
+          quotasByStation.get(row.id)?.filter(q => supportsQuotaClass(row, q.vehicle_class)),
           overrideMap,
           allocMap,
           todayIst,
@@ -577,20 +568,7 @@ export async function fetchPublicStations(
             createdAt: approvedPriceReport.created_at,
           }
         : null,
-      searchText: [
-        row.name,
-        row.trade_aliases || '',
-        row.corridor_zone || '',
-        row.state || '',
-        row.district,
-        row.city_or_hub,
-        row.address_line,
-        row.highway_landmark || '',
-        row.peso_license_no || '',
-        row.peso_doc_no || '',
-      ]
-        .join(' ')
-        .toLowerCase(),
+      searchText: stationSearchText(row),
     };
   });
 

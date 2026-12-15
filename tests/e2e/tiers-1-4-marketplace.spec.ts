@@ -1304,7 +1304,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
     await selectTruck(page);
     await expect(checkout(page).price).toHaveText('₹6,000');
     await expect(checkout(page).fee).toHaveText('₹499');
-    await expect(checkout(page).form.locator('.totals > div')).toHaveText(['Slot Pass: ₹499', 'Pay at Station: ₹6,000']);
+    await expect(checkout(page).form.locator('.totals > div')).toHaveText(['HSR Slot Pass: ₹499', 'Pay at Station: ₹6,000']);
   });
 
   test('F3-T2-03 [READY_NOW] Expired PESO & PAUSED stations block booking in UI & reserve-slot API (403)', async ({
@@ -1440,7 +1440,7 @@ test.describe('Tier 2 — F3: Marketplace & Hold Checkout Boundaries', () => {
       await page.goto('/book/');
       await assertFourSteps(page);
       await expect(checkout(page).time).toHaveValue('');
-      await expect(checkout(page).submit).toBeDisabled();
+      await expect(checkout(page).submit).toHaveCount(0);
 
       const res = await page.request.post(`${BASE_URL}/api/booking/create-hold/`, {
         headers: { Origin: BASE_URL, 'Content-Type': 'application/json', 'cf-connecting-ip': '10.10.3.5' },
@@ -1849,6 +1849,7 @@ test.describe('Tier 2 — F5: Staff, Partner & Admin Security/Scoping Boundaries
       data: {
         id: 'e2e-exp-activate',
         name: 'Expired Activate',
+        state: 'Haryana',
         district: 'Rewari',
         cityOrHub: 'Rewari',
         addressLine: 'NH-48 Rewari',
@@ -2078,6 +2079,8 @@ test.describe('Tier 2 — F6: Embed Widget & Legal Disclosure Boundaries', () =>
     expect(await page.locator('main').innerText()).not.toContain('Advance Booking Fee');
 
     await page.goto('/book/');
+    await assertFourSteps(page);
+    await checkout(page).station.selectOption(E2E_STATIONS.ACTIVE);
     await expect(page.locator('#booking-terms-checkbox')).not.toBeChecked();
     expect(await page.locator('main').innerText()).not.toContain('Advance Booking Fee');
   });
@@ -2538,7 +2541,7 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     await page.goto(`/book/${E2E_STATIONS.ACTIVE}/`);
     await assertFourSteps(page);
     await checkout(page).date.fill(wednesday);
-    await checkout(page).time.selectOption('09:00 AM');
+    await expect(checkout(page).time).toBeDisabled();
     await expect(checkout(page).form.getByRole('status')).toContainText('No slot available');
     await expect(checkout(page).submit).toBeDisabled();
 

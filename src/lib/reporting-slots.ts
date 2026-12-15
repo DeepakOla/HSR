@@ -117,7 +117,7 @@ export function getAllowedReportingHoursForQuota(
 export function formatArrivalNote(slotTime: string, hindi = false): string {
   const cleanSlot = normalizeReportingSlotTime(slotTime) || deriveDefaultReportingSlotTime(null, slotTime);
   if (hindi) {
-    return `${cleanSlot} par pahunchein (45-min grace; der hone par station ke samay ke anusaar).`;
+    return `${cleanSlot} पर पहुँचें। 45 मिनट की छूट है। इसके बाद सेवा स्टेशन के कार्य समय पर निर्भर करेगी।`;
   }
   return `Report at ${cleanSlot} (45-min grace; late arrivals depend on station hours).`;
 }
