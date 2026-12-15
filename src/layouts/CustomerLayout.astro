@@ -29,6 +29,11 @@ const userInitials = isOwnerPreview
 <!doctype html>
 <html lang="en">
   <head>
+    <script is:inline>
+      const savedTheme = localStorage.getItem('hsr_theme');
+      document.documentElement.classList.toggle('dark', savedTheme === 'dark' ||
+        (!savedTheme && matchMedia('(prefers-color-scheme: dark)').matches));
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex,nofollow" />
@@ -37,18 +42,6 @@ const userInitials = isOwnerPreview
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
     <style>
-      :root {
-        --color-primary: #0a1128;
-        --color-primary-dark: #050b18;
-        --color-primary-light: #f1f5f9;
-        --color-accent: #ea580c;
-        --color-steel: #0284c7;
-        --color-text-main: #0a1128;
-        --color-text-muted: #64748b;
-        --color-bg: #f8fafc;
-        --color-card: #ffffff;
-        --color-border: #e2e8f0;
-      }
       * {
         box-sizing: border-box;
       }
@@ -137,11 +130,11 @@ const userInitials = isOwnerPreview
         transition: all 0.12s ease;
       }
       .nav-link:hover {
-        background: #f1f5f9;
+        background: var(--bg-surface-subtle);
         color: var(--color-text-main);
       }
       .nav-link.active {
-        background: #f1f5f9;
+        background: var(--bg-surface-subtle);
         color: #0a1128;
         border-left: 3px solid #ea580c;
         font-weight: 700;
@@ -155,7 +148,7 @@ const userInitials = isOwnerPreview
         font-size: 1rem;
       }
       .help-card {
-        background: #f8fafc;
+        background: var(--bg-app);
         border: 1px solid var(--color-border);
         border-radius: 10px;
         padding: 1rem;
@@ -217,7 +210,7 @@ const userInitials = isOwnerPreview
         align-items: center;
         gap: 0.65rem;
         padding: 0.35rem 0.75rem;
-        background: #f8fafc;
+        background: var(--bg-app);
         border: 1px solid var(--color-border);
         border-radius: 9999px;
         font-size: 0.85rem;

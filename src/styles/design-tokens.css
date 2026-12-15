@@ -1827,3 +1827,49 @@ html.dark .theme-pill {
 @media (max-width: 640px) {
   body:has(.hsr-checkout, .pricing-table) #hsr-floating-contact { display:none; }
 }
+
+/* Shared public, customer and operations surfaces. Resolve aliases on the theme root. */
+html.dark {
+  --bg-app: var(--color-navy-950);
+  --bg-surface: var(--hsr-surface-card);
+  --bg-surface-subtle: var(--color-navy-800);
+  --text-main: var(--color-slate-100);
+  --text-brand: var(--color-slate-50);
+  --text-muted: var(--color-slate-300);
+  --border-subtle: #283853;
+  --border-default: #435574;
+}
+:root, html.dark {
+  --color-primary: var(--color-navy-900);
+  --color-primary-dark: var(--color-navy-950);
+  --color-primary-light: var(--bg-surface-subtle);
+  --color-accent: var(--color-action);
+  --color-steel: var(--color-steel-600);
+  --color-text-main: var(--text-main);
+  --color-text-muted: var(--text-muted);
+  --color-bg: var(--bg-app);
+  --color-card: var(--bg-surface);
+  --color-border: var(--border-subtle);
+  --navy-dark: var(--color-navy-900);
+  --navy-surface: var(--color-navy-800);
+  --orange-action: var(--color-action);
+  --steel-blue: var(--color-steel);
+  --border-color: var(--border-subtle);
+  --card-bg: var(--bg-surface);
+  --bg-canvas: var(--bg-app);
+  --focus-ring: var(--color-steel-600);
+}
+html.dark {
+  --focus-ring: var(--color-steel-400);
+  --color-steel: var(--color-steel-400);
+}
+html :is(a,button,input,select,textarea,summary):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+html.dark :is(.trust-badge,.trust-badge-dark,.sp-badge,.hsr-price-chip) {
+  background: #1e3351;
+  border-color: #395779;
+  color: #dbeafe;
+}
+.checker-input-compact { min-width: 0; max-width: 100%; }

@@ -231,6 +231,7 @@ const telUrl = `tel:${cleanPhone}`;
     if (!container || !toggleBtn || container.dataset.waBound === '1') return;
     container.dataset.waBound = '1';
 
+    let footerVisible = false;
     const syncVisibility = () => {
       const mobileDrawer = document.getElementById('mobile-nav-drawer');
       const complianceModal = document.getElementById('compliance-alert-modal');
@@ -245,7 +246,7 @@ const telUrl = `tel:${cleanPhone}`;
         (feedbackModal && feedbackModal.style.display && feedbackModal.style.display !== 'none') ||
         document.body.style.overflow === 'hidden';
 
-      const shouldHide = Boolean(hasOpenOverlay);
+      const shouldHide = footerVisible || Boolean(hasOpenOverlay);
       if (container.classList.contains('is-auto-hidden') !== shouldHide) {
         container.classList.toggle('is-auto-hidden', shouldHide);
       }
@@ -268,6 +269,13 @@ const telUrl = `tel:${cleanPhone}`;
       }
     });
 
+    const footer = document.querySelector('footer.app-footer');
+    if (footer) {
+      new IntersectionObserver(([entry]) => {
+        footerVisible = entry.isIntersecting;
+        syncVisibility();
+      }).observe(footer);
+    }
     const bodyObserver = new MutationObserver(syncVisibility);
     bodyObserver.observe(document.body, {
       attributes: true,

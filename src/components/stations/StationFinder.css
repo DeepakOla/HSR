@@ -1192,3 +1192,21 @@ html.dark .hsr-drawer-sub {
   .station-pane .hsr-detail-drawer-head {border:0; padding:1rem 1rem 0;}
   .station-pane .hsr-drawer-primary-ctas {flex-wrap:wrap;}
 }
+
+/* Stretch the native disclosure hit area without nesting the booking and map links. */
+.hsr-card-closed { position: relative; isolation: isolate; }
+.hsr-card-closed .hsr-station-trigger { position: static; min-width: 44px; min-height: 44px; }
+.hsr-card-closed .hsr-station-trigger::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  cursor: pointer;
+}
+.hsr-card-closed :is(a,button):not(.hsr-station-trigger) { position: relative; z-index: 2; }
+.hsr-card-closed:has(.hsr-station-trigger:is(:hover,:focus-visible)) .hsr-station-name {
+  color: var(--focus-ring);
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+.hsr-station-trigger[aria-expanded=true] .hsr-chevron-icon { transform: rotate(180deg); }

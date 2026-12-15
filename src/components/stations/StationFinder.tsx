@@ -815,7 +815,6 @@ export default function StationFinder({
   );
   const waDeskDigits = deskWhatsapp ? deskWhatsapp.replace(/\D/g, '') : '919910055355';
   const helplinePhone = deskPhone || '+919910055355';
-  const deskPhoneDigits = helplinePhone.replace(/\D/g, '');
   const contextFilterParams = new URLSearchParams();
   if (selectedVehicle === 'CAR' || selectedVehicle === 'TRUCK' || selectedVehicle === 'BUS') {
     contextFilterParams.set('vehicle', selectedVehicle);
@@ -830,29 +829,8 @@ export default function StationFinder({
   const extraSsrRows = showAllCards ? [] : allRows.slice(initialLimit);
 
   const buildStationDisplayMeta = (st: PublicStationItem, approxKm: number | null) => {
-    const stationWaDigits = (st.whatsappPhone || '').replace(/\D/g, '');
-    const hasOwnStationWa =
-      stationWaDigits.length >= 10 &&
-      stationWaDigits !== waDeskDigits &&
-      stationWaDigits !== '919910055355' &&
-      stationWaDigits !== '9910055355';
-    const waDigits = hasOwnStationWa ? stationWaDigits : waDeskDigits;
-    const waLabel = hasOwnStationWa
-      ? hi
-        ? 'WhatsApp स्टेशन'
-        : 'WhatsApp Station'
-      : hi
-        ? 'WhatsApp HSR डेस्क'
-        : 'WhatsApp HSR Desk';
-
-    const stationPhone = (st.contactPhone || '').trim();
-    const stationPhoneDigits = stationPhone.replace(/\D/g, '');
-    const hasOwnStationPhone =
-      stationPhoneDigits.length >= 10 &&
-      stationPhoneDigits !== deskPhoneDigits &&
-      stationPhoneDigits !== '919910055355' &&
-      stationPhoneDigits !== '9910055355';
-    const callLabel = hi ? 'कॉल स्टेशन' : 'Call Station';
+    const waDigits = waDeskDigits;
+    const waLabel = hi ? 'WhatsApp HSR डेस्क' : 'WhatsApp HSR Desk';
     const hasVerifiedGps = st.latitude != null && st.longitude != null && approxKm !== null;
     const fullStationHref = hi ? `/stations/${st.id}/?lang=hi` : `/stations/${st.id}/`;
     const vehicleTag =
@@ -955,10 +933,6 @@ export default function StationFinder({
     return {
       waDigits,
       waLabel,
-      hasOwnStationWa,
-      stationPhone,
-      hasOwnStationPhone,
-      callLabel,
       hasVerifiedGps,
       fullStationHref,
       vehicleTag,
@@ -1041,16 +1015,6 @@ export default function StationFinder({
               >
                 <MessageCircle size={14} aria-hidden="true" />
                 <span>{meta.waLabel}</span>
-              </a>
-            )}
-            {meta.hasOwnStationPhone && (
-              <a
-                href={`tel:${meta.stationPhone}`}
-                className="hsr-btn-action"
-                onClick={() => trackOutboundClick(st.id, 'CALL', meta.waRefCode)}
-              >
-                <Phone size={14} aria-hidden="true" />
-                <span>{meta.callLabel}</span>
               </a>
             )}
             {meta.directionsUrl && (
@@ -1564,19 +1528,7 @@ export default function StationFinder({
 
                     {/* Line 2 & 3: Clickable Station Name + 1-Line Price & Confidence Badge */}
                     <div className="hsr-card-row2">
-                      <h3 className="hsr-station-name">
-                        <a
-                          href={meta.fullStationHref}
-                          className="hsr-station-link"
-                          onClick={() => {
-                            if (hi && typeof document !== 'undefined') {
-                              document.cookie = 'hsr_lang=hi; path=/; max-age=31536000; SameSite=Lax';
-                            }
-                          }}
-                        >
-                          {st.name}
-                        </a>
-                      </h3>
+                      <h3 className="hsr-station-name">{st.name}</h3>
                       <div className="hsr-row2-meta">
                         {tileConfig.showPrice && meta.showPrimaryPriceChip && (
                           <span className="hsr-price-chip">{meta.priceDisplay}</span>
@@ -1636,16 +1588,6 @@ export default function StationFinder({
                           <span>{meta.waLabel}</span>
                         </a>
                       )}
-                      {meta.hasOwnStationPhone && (
-                        <a
-                          href={`tel:${meta.stationPhone}`}
-                          className="hsr-btn-action"
-                          onClick={() => trackOutboundClick(st.id, 'CALL', meta.waRefCode)}
-                        >
-                          <Phone size={14} aria-hidden="true" />
-                          <span>{meta.callLabel}</span>
-                        </a>
-                      )}
                       {meta.directionsUrl && (
                         <a
                           href={meta.directionsUrl}
@@ -1661,6 +1603,7 @@ export default function StationFinder({
                       <button
                         type="button"
                         className="hsr-station-trigger hsr-btn-details"
+                        aria-label={(hi ? 'विवरण · ' : 'Details · ') + st.name}
                         onClick={(e) => {
                           lastDetailTriggerRef.current = e.currentTarget;
                           setOpenId(current => current === st.id ? '' : st.id);
@@ -1669,7 +1612,7 @@ export default function StationFinder({
 
                         aria-controls={isDesktopViewport ? 'hsr-station-detail-drawer' : `panel-${st.id}`}
                       >
-                        <span>{hi ? 'विवरण' : 'Details'}</span>
+
                         <ChevronDown size={14} className="hsr-chevron-icon" aria-hidden="true" />
                       </button>
                     </div>

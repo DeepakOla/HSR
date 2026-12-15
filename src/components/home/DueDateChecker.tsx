@@ -223,8 +223,8 @@ export default function DueDateChecker({
                   required
                   placeholder={
                     hindi
-                      ? 'गाड़ी का RC नंबर डालें (जैसे HR26AB1234)'
-                      : 'Enter Vehicle RC Number (e.g. HR26AB1234)'
+                      ? 'आरसी · HR26AB1234'
+                      : 'RC · HR26AB1234'
                   }
                   value={queryInput}
                   onChange={(e) => setQueryInput(e.target.value)}
@@ -309,7 +309,7 @@ export default function DueDateChecker({
                       required
                       value={ownerName}
                       onChange={(e) => setOwnerName(e.target.value)}
-                      placeholder={hindi ? 'RC के अनुसार नाम (Name as on RC)' : 'Name as on RC *'}
+                      placeholder={hindi ? 'RC के अनुसार नाम *' : 'Name as on RC *'}
                       className="wa-help-input"
                     />
                     <input
