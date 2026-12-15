@@ -28,8 +28,11 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
     expect(stationsPage).toContain('id="dir-demand-form"');
     expect(stationsPage).toContain('id="filter-demand-form"');
 
-    // Local WebP hero image (0 cross-origin roundtrips)
-    expect(homeContent).toContain('src="/images/hydro-test-rig.webp"');
+    // Local vector hero image (0 cross-origin roundtrips)
+    expect(homeContent).toContain('src="/images/nh48-road.svg"');
+    const hero = await fs.readFile('public/images/nh48-road.svg', 'utf-8');
+    expect(hero).toContain('viewBox="0 0 820 430"');
+    expect(hero).not.toMatch(/<script|href="https?:/i);
     expect(homeContent).not.toContain('images.unsplash.com');
   });
 
@@ -60,10 +63,13 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
   it('verifies CustomerLayout.astro imports design-tokens.css and unifies industrial palette', async () => {
     const custContent = await fs.readFile('src/layouts/CustomerLayout.astro', 'utf-8');
     expect(custContent).toContain("import '../styles/design-tokens.css';");
-    expect(custContent).toContain('--color-primary: #0a1128;');
-    expect(custContent).toContain('--color-accent: #ea580c;');
-    expect(custContent).toContain('--color-steel: #0284c7;');
-    expect(custContent).not.toContain('--color-primary: #15803d;');
+    const tokens = await fs.readFile('src/styles/design-tokens.css', 'utf-8');
+    expect(tokens).toContain('--color-primary: var(--color-navy-900);');
+    expect(tokens).toContain('--color-navy-900: #0a1128;');
+    expect(tokens).toContain('--color-accent: var(--color-action);');
+    expect(tokens).toContain('--color-action: #c2410c;');
+    expect(tokens).toContain('--color-steel: var(--color-steel-600);');
+    expect(custContent).not.toMatch(/--color-(primary|accent|steel)\s*:/);
   });
 
   it('verifies InlineBooking.tsx has terms acceptance, PENDING VERIFICATION status, and fleet desk handoff', async () => {
