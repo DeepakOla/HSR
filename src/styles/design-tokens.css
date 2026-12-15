@@ -65,6 +65,9 @@
   --color-danger-bg: #fef2f2;
 
   /* Typography Scale — Plus Jakarta Sans & Inter */
+  --type-title: clamp(1.85rem, 3.4vw, 2.65rem);
+  --type-section: clamp(1.25rem, 2vw, 1.6rem);
+  --hero-sky: #e4effa;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --font-heading: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', Menlo, Monaco, Consolas, monospace;
@@ -74,8 +77,8 @@
   --hsr-brand-green-soft: #ecfdf5;
   --hsr-brand-green-border: #a7f3d0;
   --hsr-brand-navy: #0f172a;
-  --hsr-cta-primary: #c2410c;
-  --hsr-cta-primary-hover: #9a3412;
+  --hsr-cta-primary: var(--color-action);
+  --hsr-cta-primary-hover: var(--color-action-hover);
   --hsr-surface-card: #ffffff;
   --hsr-surface-subtle: #f8fafc;
   --hsr-border-card: #e2e8f0;
@@ -123,7 +126,7 @@ body {
 
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-heading);
-  color: var(--color-navy-900);
+  color: var(--text-brand);
   font-weight: 700;
   line-height: 1.25;
   margin-top: 0;
@@ -192,10 +195,9 @@ a:hover {
 
 .card {
   background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  padding: 1.5rem;
-  box-shadow: var(--shadow-sm);
+  border: 0;
+  border-radius: var(--radius-lg);
+  padding: clamp(1rem, 2vw, 1.5rem);
 }
 
 /* Industrial Buttons & Actions */
@@ -207,7 +209,7 @@ a:hover {
   min-height: 48px; /* Touch target minimum */
   padding: 0.75rem 1.5rem;
   border-radius: var(--radius-md);
-  font-weight: 700;
+  font-weight: 500;
   font-size: 1rem;
   text-decoration: none;
   cursor: pointer;
@@ -586,10 +588,8 @@ a:hover {
 .due-date-checker-card {
   max-width: 860px;
   margin: 0 auto;
-  background: #ffffff;
-  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
   border-radius: var(--radius-lg);
-  box-shadow: 0 4px 16px rgba(10, 17, 40, 0.05);
   padding: 1.25rem 1.5rem;
 }
 
@@ -1037,8 +1037,8 @@ html.dark {
   --hsr-brand-green-soft: rgba(92, 230, 160, 0.14);
   --hsr-brand-green-border: rgba(92, 230, 160, 0.35);
   --hsr-brand-navy: #0b132b;
-  --hsr-cta-primary: #f97316;
-  --hsr-cta-primary-hover: #ea580c;
+  --hsr-cta-primary: var(--color-action);
+  --hsr-cta-primary-hover: var(--color-action-hover);
   --hsr-surface-card: #131b2e;
   --hsr-surface-subtle: #0f172a;
   --hsr-border-card: #1e293b;
@@ -1830,6 +1830,7 @@ html.dark .theme-pill {
 
 /* Shared public, customer and operations surfaces. Resolve aliases on the theme root. */
 html.dark {
+  --hero-sky: #172e4c;
   --bg-app: var(--color-navy-950);
   --bg-surface: var(--hsr-surface-card);
   --bg-surface-subtle: var(--color-navy-800);
@@ -1873,3 +1874,21 @@ html.dark :is(.trust-badge,.trust-badge-dark,.sp-badge,.hsr-price-chip) {
   color: #dbeafe;
 }
 .checker-input-compact { min-width: 0; max-width: 100%; }
+
+.nav-book-btn { color:var(--focus-ring); font-weight:500; }
+:is(.hsr-btn-primary,.hsr-btn-dark) {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:.4rem;
+  border:0;
+  color:white;
+  background:var(--color-action);
+  min-height:44px;
+  padding:.6rem 1rem;
+  border-radius:var(--radius-md);
+  font-weight:500;
+  cursor:pointer;
+}
+html.dark :is(.checker-subtext-inline,.checker-title-compact) { color:var(--text-main); }
+@media(prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }

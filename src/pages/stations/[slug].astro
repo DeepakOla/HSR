@@ -1,6 +1,6 @@
 ---
-import SellerDetails from '../../components/booking/SellerDetails';
-import { checkoutPrice, mapEmbed } from '../../lib/stations-shared';
+import StationDetailsView from '../../components/stations/StationDetailsView';
+import { projectStation } from '../../lib/stations-public';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { isE2eFixtureStation } from '../../lib/city-catalog';
 import { buildStationWhatsAppEnquiryMessage, generateEnquiryRefCode } from '../../lib/crm-refs';
@@ -10,7 +10,7 @@ import { localeHref, resolveRequestLocale } from '../../lib/i18n';
 import { getRuntimeEnv, isIsolatedTestMode } from '../../lib/runtime-env';
 import { buildStationSchemas } from '../../lib/seo';
 import { projectPublicStationPricing, SAFE_PUBLIC_STATION_COLUMNS } from '../../lib/station-pricing';
-import { formatAreaDistrictLabel, formatDeduplicatedAddress } from '../../lib/stations-shared';
+import { formatAreaDistrictLabel } from '../../lib/stations-shared';
 
 const locale = resolveRequestLocale(Astro.url, Astro.cookies);
 const hi = locale === 'hi';
@@ -59,13 +59,8 @@ const totalReviewCount = Number(reviewAgg?.review_count ?? reviews.length ?? 0);
 const avgRating =
   totalReviewCount > 0 && reviewAgg?.avg_rating != null ? Number(reviewAgg.avg_rating) : null;
 
-const pesoValid = Boolean(station.peso_license_no && station.peso_valid_until && String(station.peso_valid_until) >= todayIst);
-const canBook =
-  station.onboarding_status === 'PARTNER_ACTIVE' &&
-  pesoValid &&
-  station.booking_consent === 'BOOKING_ENABLED';
+const item = projectStation(station, todayIst, { revAgg: { reviewCount: totalReviewCount, avgRating } });
 const publicPricing = projectPublicStationPricing(station, hi);
-const pricingSummary = publicPricing.pricingSummary;
 const whatsappDigits = station.whatsapp_phone_e164
   ? String(station.whatsapp_phone_e164).replace(/\D/g, '')
   : String(settings.whatsapp_number || '919910055355').replace(/\D/g, '');
@@ -73,15 +68,8 @@ const hasOwnWa =
   Boolean(station.whatsapp_phone_e164) &&
   whatsappDigits !== String(settings.whatsapp_number || '919910055355').replace(/\D/g, '') &&
   whatsappDigits !== '919910055355';
-const lat = station.latitude != null && !Number.isNaN(Number(station.latitude)) ? Number(station.latitude) : null;
-const lng = station.longitude != null && !Number.isNaN(Number(station.longitude)) ? Number(station.longitude) : null;
-const mapsHref =
-  lat != null && lng != null
-    ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
-    : null;
-const areaDistrict = formatAreaDistrictLabel(station.city_or_hub, station.district, station.state);
-const embed = mapEmbed(station.maps_embed_url);
-const cleanAddress = formatDeduplicatedAddress(station.display_address || station.address_line, station.district, station.state, station.pincode);
+const areaDistrict = formatAreaDistrictLabel(item.cityOrHub, item.district, item.state);
+const mapsHref = item.directionsUrl;
 const waRefCode = generateEnquiryRefCode();
 const waEnquiryText = buildStationWhatsAppEnquiryMessage({
   stationName: station.name,
@@ -90,7 +78,7 @@ const waEnquiryText = buildStationWhatsAppEnquiryMessage({
   refCode: waRefCode,
   hindi: hi,
 });
-const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const dayNames = hi ? ['रवि','सोम','मंगल','बुध','गुरु','शुक्र','शनि'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const siteOrigin = Astro.site ?? new URL('https://hsrcng.app');
 const extraSchemas = buildStationSchemas({
   siteOrigin: siteOrigin.toString(),
@@ -98,12 +86,12 @@ const extraSchemas = buildStationSchemas({
     id: station.id,
     name: station.name,
     legalEntityName: station.legal_entity_name || null,
-    addressLine: cleanAddress,
+    addressLine: item.addressLine,
     district: station.district,
-    state: station.state || 'Haryana',
+    state: item.state,
     pincode: station.pincode || null,
-    latitude: lat,
-    longitude: lng,
+    latitude: item.latitude,
+    longitude: item.longitude,
     contactPhone: station.contact_phone_e164 || null,
     pesoLicense: station.peso_license_no || null,
     googleMapsUrl: mapsHref,
@@ -130,136 +118,42 @@ const extraSchemas = buildStationSchemas({
     <div class="container st-profile">
       <nav class="crumbs"><a href={localeHref('/stations/', locale)}>{hi ? 'स्टेशन डायरेक्टरी' : 'Stations Directory'}</a> / <span>{station.name}</span></nav>
 
-      <header class="hero-card">
-        <div class="badges">
-          {station.is_sponsored === 1 && <span class="badge sp">Sponsored</span>}
-          <span class={`badge ${canBook ? 'ok' : 'warn'}`}>
-            {canBook ? 'Active Verified Partner' : pesoValid ? station.onboarding_status : 'PESO Verification / Renewal Pending'}
-          </span>
+      <StationDetailsView station={item} hi={hi} page phone={station.contact_phone_e164} refCode={waRefCode}>
+        <div class="station-actions">
+          {item.canBookOnline && <a class="btn btn-primary" href={`/book/${station.id}/${hi ? '?lang=hi' : ''}`}>{hi ? 'स्लॉट बुक करें' : 'Book Slot'}</a>}
+          {whatsappDigits && <a class="slug-outbound-link" href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(waEnquiryText)}`}
+            data-channel="WHATSAPP" data-station-id={station.id} data-ref-code={waRefCode}>
+            {hasOwnWa ? (hi ? 'स्टेशन को संदेश' : 'WhatsApp Station') : (hi ? 'HSR सहायता' : 'WhatsApp HSR Desk')}
+          </a>}
         </div>
-        <h1>{station.name}</h1>
-        <p class="sub">{station.legal_entity_name || station.name} &bull; {cleanAddress}</p>
-
-        <SellerDetails hi={hi} station={{
-          name: station.name, legalEntityName: station.legal_entity_name, pesoLicense: station.peso_license_no,
-          pesoValidUntil: station.peso_valid_until, gstin: station.gstin, registeredAddress: station.address_line,
-          contactPhone: station.contact_phone_e164
-        }}/>
-        {embed && <iframe src={embed} title={station.name + ' map'} loading="lazy" style="width:100%;height:240px;border:0;border-radius:12px"></iframe>}
-        <div class="spec-grid">
-          <div><span>PESO License No.</span><strong class="mono">{station.peso_license_no || 'Pending'}</strong></div>
-          <div><span>Valid Until</span><strong>{station.peso_valid_until || 'Pending'}</strong></div>
-          <div><span>GSTIN / Udyam</span><strong class="mono">{station.gstin || station.msme_udyam_no || 'Disclosed on Invoice'}</strong></div>
-          <div><span>Daily PESO Cap</span><strong>{station.daily_peso_cap_confirmed ? `${station.daily_peso_cap_cylinders} cylinders/day` : 'Confirm with station'}</strong></div>
-          <div>
-            <span>Car / Auto Tariff</span>
-            <strong>{pricingSummary.classes.CAR.primaryLabel}</strong>
-          </div>
-          <div><span>Truck / Bus Support</span><strong>{station.supports_heavy_trucks_buses ? `Yes (${station.max_cylinder_length_mm ? `up to ${station.max_cylinder_length_mm} mm` : 'Confirm cylinder length'})` : 'Cars / LCV Only'}</strong></div>
-        </div>
-
-        <section class="class-pricing-box">
-          <h2>{hi ? 'प्रति सिलेंडर' : 'Price per cylinder'}</h2>
-          {(['CAR','TRUCK','BUS'] as const).map(kind => {
-            const rate = pricingSummary.classes[kind];
-            return <div class="class-rate">
-              <span>{kind[0] + kind.slice(1).toLowerCase()}</span>
-              <strong>{publicPricing.priceVisibility === 'CONFIRMED' && rate.exactTotalInr != null
-                ? checkoutPrice(rate, 1).label : rate.primaryLabel}</strong>
-            </div>;
-          })}
-        </section>
-        {station.operating_hours_notes && (
-          <p class="sub" style="margin-top: -0.4rem;"><strong>Hours:</strong> {station.operating_hours_notes}</p>
-        )}
-
-        <div class="cta-bar">
-          {canBook ? (
-            <a href={hi ? `/book/${station.id}/?lang=hi` : `/book/${station.id}/`} class="btn-primary">{hi ? 'Slot Book करें' : 'Book Verified Slot'}</a>
-          ) : (
-            <span class="blocked-note">
-              {pesoValid && station.booking_consent === 'LISTED_ONLY'
-                ? 'Verified directory listing — contact this station directly by phone or WhatsApp.'
-                : 'Online slot booking unavailable until active PESO credentials and partner booking consent are confirmed.'}
-            </span>
-          )}
-          {station.contact_phone_e164 && (
-            <a
-              href={`tel:${station.contact_phone_e164}`}
-              class="btn-outline slug-outbound-link"
-              data-station-id={station.id}
-              data-ref-code={waRefCode}
-              data-channel="CALL"
-            >
-              📞 Call {station.contact_phone_e164}
-            </a>
-          )}
-          {whatsappDigits && (
-            <a
-              href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(waEnquiryText)}`}
-              target="_blank"
-              rel="noreferrer"
-              class="btn-outline slug-outbound-link"
-              data-station-id={station.id}
-              data-ref-code={waRefCode}
-              data-channel="WHATSAPP"
-            >
-              💬 {hasOwnWa ? (hi ? 'WhatsApp स्टेशन' : 'WhatsApp Station') : (hi ? 'WhatsApp HSR डेस्क' : 'WhatsApp HSR Desk')}
-            </a>
-          )}
-          {mapsHref && (
-            <a
-              href={mapsHref}
-              target="_blank"
-              rel="noreferrer"
-              class="btn-outline slug-outbound-link"
-              data-station-id={station.id}
-              data-ref-code={waRefCode}
-              data-channel="DIRECTIONS"
-            >
-              🗺️ Directions
-            </a>
-          )}
-        </div>
-      </header>
+      </StationDetailsView>
 
       <div class="two-col">
-        <section class="card">
+        <section class="profile-section">
           <h2>{hi ? 'साप्ताहिक स्लॉट और क्षमता' : 'Weekly slots and capacity'}</h2>
           {quotas.length === 0 ? (
-            <p class="sub">No active weekly schedule published yet.</p>
+            <p class="sub">{hi ? 'साप्ताहिक समय अभी उपलब्ध नहीं है।' : 'No active weekly schedule published yet.'}</p>
           ) : (
             [1,2,3,4,5,6,0].map(day => {
               const slots = quotas.filter(q => q.day_of_week === day);
               return slots.length > 0 && <details>
-                <summary>{dayNames[day]} · {slots.length} slots (IST)</summary>
-                {slots.map(q => <p>{q.slot_start_time}–{q.slot_end_time} · {q.vehicle_class === 'ANY' ? 'All' : q.vehicle_class === 'TRUCK_BUS' ? 'Truck / Bus' : 'Car'} · {q.max_vehicles} vehicles / {q.max_cylinders} cylinders</p>)}
+                <summary>{dayNames[day]} · {slots.length} {hi ? 'स्लॉट' : 'slots'} (IST)</summary>
+                {slots.map(q => <p>{q.slot_start_time}–{q.slot_end_time} · {q.vehicle_class === 'ANY' ? (hi ? 'सभी' : 'All') : q.vehicle_class === 'TRUCK_BUS' ? (hi ? 'ट्रक / बस' : 'Truck / Bus') : (hi ? 'कार' : 'Car')} · {q.max_vehicles} {hi ? 'वाहन' : 'vehicles'} / {q.max_cylinders} {hi ? 'सिलेंडर' : 'cylinders'}</p>)}
               </details>;
             })
           )}
         </section>
 
-        <section class="card" id="reviews">
+        <section class="profile-section" id="reviews">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;">
             <div>
               <h2 style="margin:0;">{hi ? `सत्यापित ग्राहक समीक्षाएँ (${totalReviewCount})` : `Verified Visit Reviews (${totalReviewCount})`}</h2>
               {totalReviewCount >= 1 && avgRating != null && (
-                <p style="margin:0.2rem 0 0;font-size:0.86rem;font-weight:700;color:#0f172a;font-variant-numeric:tabular-nums;">
+                <p style="margin:0.2rem 0 0;font-size:0.86rem;font-weight:500;color:var(--text-main);font-variant-numeric:tabular-nums;">
                   ★ {avgRating.toFixed(1)} / 5 ({totalReviewCount} {totalReviewCount === 1 ? 'verified review' : 'verified reviews'})
                 </p>
               )}
             </div>
-            {mapsHref && (
-              <a
-                href={mapsHref}
-                target="_blank"
-                rel="noreferrer"
-                class="btn-outline"
-                style="font-size:0.82rem;padding:0.45rem 0.8rem;"
-              >
-                {hi ? 'Google Maps लिस्टिंग देखें ↗' : 'View on Google Maps ↗'}
-              </a>
-            )}
           </div>
 
           {reviews.length === 0 ? (
@@ -399,30 +293,13 @@ const extraSchemas = buildStationSchemas({
     .class-pricing-box {margin-block:1rem; background:var(--hsr-surface-subtle); border-radius:1rem; padding:1rem;}
     .class-rate {display:flex; justify-content:space-between; gap:.75rem; padding-block:.35rem;}
     .class-rate strong {text-align:end;}
-    .hero-card, .card { background:var(--hsr-surface-card); min-width:0; overflow-wrap:anywhere; border-radius: 16px; padding: 1.5rem; margin-bottom: 1.25rem; }
-    .badges { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; }
-    .badge { font-size: 0.74rem; font-weight: 700; padding: 0.2rem 0.6rem; border-radius: 999px; }
-    .badge.ok { background: #dcfce7; color: #166534; }
-    .badge.warn { background: #fef3c7; color: #92400e; }
-    .badge.sp { background: #e0f2fe; color: #0369a1; }
-    .hero-card h1 { margin: 0 0 0.35rem; font-size: 1.75rem; color: #0a1128; }
-    .sub { color: #64748b; font-size: 0.9rem; margin: 0 0 1rem; }
-    .spec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; background: var(--hsr-surface-subtle); padding: 1rem; border-radius: 12px; margin-bottom: 1rem; }
-    .spec-grid span { display: block; font-size: 0.72rem; color: #64748b; }
-    .spec-grid strong { color: #0a1128; font-size: 0.92rem; }
-    .mono { font-family: monospace; }
-    .cta-bar { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
-    .btn-primary { background: #ea580c; color: #fff; padding: 0.7rem 1.25rem; border-radius: 8px; font-weight: 700; text-decoration: none; }
-    .btn-outline { border: 1px solid #cbd5e1; color: #0a1128; padding: 0.65rem 1rem; border-radius: 8px; font-weight: 700; text-decoration: none; }
-    .blocked-note { color: #991b1b; font-weight: 600; font-size: 0.88rem; }
-    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 1rem; }
-    .card h2 { margin: 0 0 0.75rem; font-size: 1.1rem; color: #0a1128; }
-    .q-table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
-    .q-table th, .q-table td { text-align: left; padding: 0.45rem; border-bottom: 1px solid #e2e8f0; }
-    .rev-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem; }
-    .rev-list li { border-bottom: 1px solid #f1f5f9; padding-bottom: 0.65rem; }
-    .rev-head { display: flex; justify-content: space-between; font-size: 0.82rem; color: #0a1128; }
-    .rev-meta { color: #64748b; font-size: 0.75rem; }
-    .rev-input { padding: 0.5rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: max(16px, 0.9rem); width: 100%; }
+    .two-col { display:grid; gap:2rem; margin-top:2rem; }
+    @media(min-width: 900px){ .two-col { grid-template-columns:1fr 1fr; } }
+    .profile-section { min-width:0; overflow-wrap:anywhere; }
+    .profile-section h2 { font-size:var(--type-section); }
+    .profile-section summary { cursor:pointer; padding-block:.85rem; }
+    .rev-input { min-width:0; padding:.75rem; background:var(--bg-surface); color:var(--text-main); border:1px solid var(--border-default); border-radius:var(--radius-md); }
+    .rev-meta,.sub { color:var(--text-muted); }
+    .station-actions { display:flex; flex-wrap:wrap; gap:1.25rem; align-items:center; }
   </style>
 </BaseLayout>

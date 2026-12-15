@@ -125,19 +125,19 @@ if (env?.DB && session) {
       font-size: 0.75rem;
       font-weight: 700;
       letter-spacing: 0.08em;
-      color: #64748b;
+      color: var(--text-muted);
       margin-bottom: 0.25rem;
     }
     .welcome-title {
       font-family: 'Plus Jakarta Sans', sans-serif;
-      font-size: clamp(1.8rem, 3.5vw, 2.25rem);
+      font-size: var(--type-title);
       font-weight: 800;
-      color: #0a1128;
+      color: var(--text-main);
       margin: 0 0 0.4rem;
       letter-spacing: -0.02em;
     }
     .welcome-subtitle {
-      color: #64748b;
+      color: var(--text-muted);
       font-size: 0.95rem;
       margin: 0 0 2rem;
     }
@@ -149,8 +149,8 @@ if (env?.DB && session) {
       margin-bottom: 2.5rem;
     }
     .kpi-card {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
+      background: var(--bg-surface);
+      border: 0;
       border-radius: 12px;
       padding: 1.25rem 1.5rem;
       display: flex;
@@ -158,40 +158,25 @@ if (env?.DB && session) {
       align-items: flex-start;
       transition: transform 0.12s ease, box-shadow 0.12s ease;
     }
-    .kpi-card:hover {
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-    }
+
     .kpi-label {
       font-size: 0.82rem;
-      font-weight: 600;
-      color: #475569;
+      font-weight: 400;
+      color: var(--text-muted);
       margin-bottom: 0.6rem;
     }
     .kpi-value {
       font-family: 'Plus Jakarta Sans', sans-serif;
       font-size: 2.25rem;
       font-weight: 800;
-      color: #0a1128;
+      color: var(--text-main);
       line-height: 1;
       margin-bottom: 0.4rem;
     }
     .kpi-subtext {
       font-size: 0.75rem;
-      color: #94a3b8;
+      color: var(--text-muted);
     }
-    .kpi-badge {
-      width: 32px;
-      height: 32px;
-      border-radius: 8px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.95rem;
-    }
-    .badge-green { background: #dcfce7; color: #15803d; }
-    .badge-amber { background: #fef3c7; color: #b45309; }
-    .badge-blue { background: #e0f2fe; color: #0284c7; }
-
     /* Section Styling */
     .section-header {
       display: flex;
@@ -201,20 +186,20 @@ if (env?.DB && session) {
     }
     .section-title {
       font-family: 'Plus Jakarta Sans', sans-serif;
-      font-size: 1.15rem;
+      font-size: var(--type-section);
       font-weight: 700;
-      color: #0a1128;
+      color: var(--text-main);
       margin: 0 0 0.2rem;
     }
     .section-desc {
-      color: #64748b;
+      color: var(--text-muted);
       font-size: 0.85rem;
       margin: 0;
     }
     .section-link {
       font-size: 0.85rem;
-      font-weight: 600;
-      color: #0284c7;
+      font-weight: 400;
+      color: var(--focus-ring);
       text-decoration: none;
     }
     .section-link:hover {
@@ -223,8 +208,8 @@ if (env?.DB && session) {
 
     /* Empty State Box (Sugam Reference) */
     .empty-card {
-      background: #ffffff;
-      border: 1px dashed #cbd5e1;
+      background: var(--bg-surface);
+      border: 0;
       border-radius: 12px;
       padding: 3.5rem 2rem;
       text-align: center;
@@ -238,8 +223,8 @@ if (env?.DB && session) {
       width: 44px;
       height: 44px;
       border-radius: 10px;
-      background: #f1f5f9;
-      color: #64748b;
+      background: var(--bg-surface-subtle);
+      color: var(--text-muted);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -254,12 +239,12 @@ if (env?.DB && session) {
     }
     .empty-desc {
       font-size: 0.85rem;
-      color: #64748b;
+      color: var(--text-muted);
       max-width: 360px;
       margin: 0 auto 1.25rem;
     }
     .btn-add-vehicle {
-      background: #166534;
+      background: var(--color-action);
       color: #ffffff;
       padding: 0.55rem 1.25rem;
       border-radius: 8px;
@@ -269,7 +254,7 @@ if (env?.DB && session) {
       transition: background 0.12s ease;
     }
     .btn-add-vehicle:hover {
-      background: #14532d;
+      background: var(--color-action-hover);
     }
 
     /* Appointments Table / Cards */
@@ -280,8 +265,9 @@ if (env?.DB && session) {
       margin-bottom: 2.5rem;
     }
     .appt-card {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
+      flex-wrap:wrap; gap:.75rem;
+      background: var(--bg-surface);
+      border: 0;
       border-radius: 10px;
       padding: 1.25rem;
       display: flex;
@@ -292,11 +278,11 @@ if (env?.DB && session) {
       font-family: 'JetBrains Mono', monospace;
       font-weight: 700;
       font-size: 1.1rem;
-      color: #0a1128;
+      color: var(--text-main);
     }
     .appt-meta {
       font-size: 0.82rem;
-      color: #64748b;
+      color: var(--text-muted);
       margin-top: 0.2rem;
     }
     .appt-status-badge {
@@ -309,7 +295,7 @@ if (env?.DB && session) {
       letter-spacing: 0.04em;
     }
     .status-confirmed { background: #dcfce7; color: #15803d; }
-    .status-in-bay { background: #e0f2fe; color: #0284c7; }
+    .status-in-bay { background: var(--bg-surface-subtle); color: var(--focus-ring); }
     .status-testing { background: #fef3c7; color: #b45309; }
 
     @media (max-width: 768px) {
@@ -328,17 +314,16 @@ if (env?.DB && session) {
   {userVouchers.length > 0 && (
     <div style="margin-bottom: 2rem;">
       {userVouchers.map((vch: any) => (
-        <div style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border: 1.5px solid #86efac; border-radius: 14px; padding: 1.1rem 1.4rem; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+        <div style="background: var(--bg-surface); border-radius: var(--radius-md); padding: 1.1rem 1.4rem; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
           <div>
-            <span style="background: #16a34a; color: #fff; font-size: 0.72rem; font-weight: 800; padding: 0.2rem 0.6rem; border-radius: 9999px; text-transform: uppercase;">Active ₹200 Voucher</span>
-            <h3 style="font-size: 1.15rem; font-weight: 800; color: #14532d; margin: 0.35rem 0 0.15rem;">
-              ₹{Math.round((vch.voucher_discount_paise || 20000)/100)} Voucher Code: <span style="font-family: monospace; letter-spacing: 0.05em; background: #fff; padding: 0.15rem 0.6rem; border-radius: 6px; border: 1px solid #bbf7d0;">{vch.voucher_code}</span>
+            <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-main); margin: 0.35rem 0 0.15rem;">
+              ₹{Math.round((vch.voucher_discount_paise || 20000)/100)} Voucher Code: <span style="font-family: monospace; letter-spacing: 0.05em; background: var(--bg-surface-subtle); padding: 0.15rem 0.6rem;">{vch.voucher_code}</span>
             </h3>
-            <p style="font-size: 0.88rem; color: #166534; margin: 0;">
+            <p style="font-size: 0.88rem; color: var(--text-muted); margin: 0;">
               Connected Car Registration: <strong>{vch.display_reg_no || vch.vehicle_registration}</strong>
             </p>
           </div>
-          <a href="/user/book/" style="background: #15803d; color: #fff; text-decoration: none; font-weight: 700; font-size: 0.9rem; padding: 0.65rem 1.35rem; border-radius: 10px; display: inline-flex; align-items: center; gap: 0.35rem; box-shadow: 0 2px 6px rgba(21, 128, 61, 0.25);">
+          <a href="/user/book/" style="background: var(--color-action); color: #fff; text-decoration: none; font-weight: 700; font-size: 0.9rem; padding: 0.65rem 1.35rem; border-radius: 10px; display: inline-flex; align-items: center; gap: 0.35rem; ">
             Book Testing Slot
           </a>
         </div>
@@ -354,9 +339,6 @@ if (env?.DB && session) {
         <div class="kpi-value">{overviewData.metrics.registeredVehiclesCount}</div>
         <div class="kpi-subtext">Vehicles in your account</div>
       </div>
-      <div class="kpi-badge badge-green">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>
-      </div>
     </div>
 
     <div class="kpi-card">
@@ -365,9 +347,6 @@ if (env?.DB && session) {
         <div class="kpi-value">{overviewData.metrics.testsDueSoonCount}</div>
         <div class="kpi-subtext">Due within the next 90 days</div>
       </div>
-      <div class="kpi-badge badge-amber">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-      </div>
     </div>
 
     <div class="kpi-card">
@@ -375,9 +354,6 @@ if (env?.DB && session) {
         <div class="kpi-label">Completed tests</div>
         <div class="kpi-value">{overviewData.metrics.completedTestsCount}</div>
         <div class="kpi-subtext">Certificates in your history</div>
-      </div>
-      <div class="kpi-badge badge-blue">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
       </div>
     </div>
   </div>

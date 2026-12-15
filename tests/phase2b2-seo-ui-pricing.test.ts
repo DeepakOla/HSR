@@ -297,13 +297,14 @@ describe('Phase 2B-2: Technical SEO, NCR Hero/Search, Station Cards, First-Party
   });
 
   describe('Step 2 — Homepage Hero, Navigation Drawer, Global Search & FloatingWhatsApp', () => {
-    it('rebuilds Homepage Hero around Delhi NCR network copy + 3 clear CTAs without phone/WA clutter', async () => {
+    it('rebuilds Homepage Hero around Delhi NCR network copy + one clear search action without phone/WA clutter', async () => {
       const homeSrc = await fs.readFile('src/components/HomePage.astro', 'utf8');
       expect(homeSrc).toContain('CNG Cylinder Hydrotesting in Delhi NCR');
-      const heroBlock = homeSrc.slice(homeSrc.indexOf('id="hero"'), homeSrc.indexOf('id="quick-strip"'));
-      expect(heroBlock).toContain('Book Now');
-      expect(heroBlock).toContain('Find Testing Centre');
-      expect(heroBlock).toContain('Compare Testing Prices');
+      const heroBlock = homeSrc.slice(homeSrc.indexOf('id="hero"'), homeSrc.indexOf('id="station-finder"'));
+      expect(heroBlock).not.toMatch(/<button|<a\s|hero-visual-card/);
+      expect(heroBlock).toContain('nh48-road.svg');
+      expect(homeSrc.match(/<StationFinder\s/g)).toHaveLength(1);
+      expect(homeSrc).toContain('enableInPageBooking={true}');
       expect(heroBlock).not.toContain('Book on WhatsApp');
       expect(heroBlock).not.toContain('tel:');
       expect(homeSrc).toContain('content-visibility: auto');

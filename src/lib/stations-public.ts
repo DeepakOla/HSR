@@ -440,137 +440,15 @@ export async function fetchPublicStations(
     });
   }
 
-  const items: PublicStationItem[] = stationRows.map((row) => {
-    const pesoValid = Boolean(
-      row.peso_license_no && row.peso_valid_until && String(row.peso_valid_until) >= todayIst
-    );
-    const bookingConsent = row.booking_consent || 'LISTED_ONLY';
-    const canBookOnline =
-      row.onboarding_status === 'PARTNER_ACTIVE' &&
-      pesoValid &&
-      row.id !== 'hsr-primary' && bookingConsent === 'BOOKING_ENABLED';
-
-    const projectedPricing = projectPublicStationPricing(row);
-    const pricingSummary = projectedPricing.pricingSummary;
-    const carTariffInr = projectedPricing.carTariffInr;
-    const truckTariffPerCylInr = projectedPricing.truckTariffPerCylInr;
-
-    const lat = row.latitude != null && !Number.isNaN(Number(row.latitude)) ? Number(row.latitude) : null;
-    const lng = row.longitude != null && !Number.isNaN(Number(row.longitude)) ? Number(row.longitude) : null;
-    const directionsUrl =
-      lat != null && lng != null
-        ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
-        : null;
-    const googleMapsUrl = row.google_maps_url || directionsUrl;
-
-    const feeRefundPolicy =
-      row.fee_refund_policy === 'NON_REFUNDABLE_NO_SHOW' || row.fee_refund_policy === 'FREE_12H_CANCEL'
-        ? row.fee_refund_policy
-        : null;
-
-    const revAgg = reviewAggMap.get(row.id);
-    const reviewCount = revAgg ? revAgg.reviewCount : Number(row.review_count ?? 0);
-    const avgRating =
-      reviewCount > 0 ? (revAgg ? revAgg.avgRating : row.avg_rating != null ? Number(row.avg_rating) : null) : null;
-    const approvedPriceReport = approvedPriceMap.get(row.id);
-
-    const nextSlotLabel = canBookOnline
-      ? resolveNextSlotLabel(
-          row.id,
-          quotasByStation.get(row.id)?.filter(q => supportsQuotaClass(row, q.vehicle_class)),
-          overrideMap,
-          allocMap,
-          todayIst,
-          nowTime
-        )
-      : null;
-
-    return {
-      id: row.id,
-      name: row.name,
-      legalEntityName: row.legal_entity_name || null,
-      pesoLicense: row.peso_license_no || null,
-      pesoValidUntil: row.peso_valid_until || null,
-      pesoValid,
-      gstin: row.gstin || null,
-      msmeUdyamNo: row.msme_udyam_no || null,
-      state: row.state || '',
-      district: row.district,
-      cityOrHub: row.city_or_hub,
-      addressLine: formatDeduplicatedAddress(row.display_address || row.address_line, row.district, row.state, row.pincode),
-      registeredAddress: row.address_line,
-      mapsEmbedUrl: mapEmbed(row.maps_embed_url),
-      pincode: row.pincode || '',
-      latitude: lat,
-      longitude: lng,
-      googleMapsUrl,
-      directionsUrl,
-      contactPhone: null,
-      whatsappPhone: null,
-      supportsCars: Number(row.supports_cars ?? 1) === 1,
-      supportsHeavyTrucks: Number(row.supports_heavy_trucks_buses ?? 0) === 1,
-      maxCylinderLengthMm:
-        row.max_cylinder_length_mm != null ? Number(row.max_cylinder_length_mm) : null,
-      carTariffInr,
-      truckTariffPerCylInr,
-      pricingDisplayMode: projectedPricing.legacyPricingDisplayMode,
-      priceVisibility: projectedPricing.priceVisibility,
-      priceDisplayMode: projectedPricing.priceDisplayMode,
-      carBaseInr: projectedPricing.carBaseInr,
-      carGstMode: projectedPricing.carGstMode,
-      carExactTotalInr: projectedPricing.carExactTotalInr,
-      truckBaseInr: projectedPricing.truckBaseInr,
-      truckGstMode: projectedPricing.truckGstMode,
-      truckExactTotalInr: projectedPricing.truckExactTotalInr,
-      busBaseInr: projectedPricing.busBaseInr,
-      busGstMode: projectedPricing.busGstMode,
-      busExactTotalInr: projectedPricing.busExactTotalInr,
-      pricingSummary,
-      feeRefundPolicy,
-      carPlatformFeeInr: row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_car_platform_fee_inr ?? 0),
-      truckPlatformFeeInr: row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_truck_flat_platform_fee_inr ?? 0),
-      isSponsored: Number(row.is_sponsored ?? 0) === 1,
-      isOwnedByHsr: Number(row.is_owned_by_hsr ?? 0) === 1,
-      onboardingStatus: row.onboarding_status,
-      bookingConsent,
-      canBookOnline,
-      operatingHoursNotes: row.operating_hours_notes || null,
-      nextSlotLabel,
-      avgRating,
-      reviewCount,
-      directoryRefCode: row.directory_ref_code || null,
-      corridorZone: row.corridor_zone || null,
-      tradeAliases: row.trade_aliases || null,
-      pesoDocNo: row.peso_doc_no || null,
-      pesoRegistryVintage: row.peso_registry_vintage || null,
-      verificationBadge: row.verification_badge || null,
-      operationalAlert: row.operational_alert || null,
-      highwayLandmark: row.highway_landmark || null,
-      registeredOrBookingOffice: row.registered_or_booking_office || null,
-      officePlantSeparated: Number(row.office_plant_separated ?? 0) === 1,
-      plusCode: row.plus_code || null,
-      geocodeStatus: row.geocode_status || 'PENDING_VERIFICATION',
-      phoneSecondary: null,
-      websiteUrl: row.website_url || null,
-      carPriceInrMin: projectedPricing.carPriceInrMin,
-      carPriceInrMax: projectedPricing.carPriceInrMax,
-      carPriceBasis: projectedPricing.carPriceBasis,
-      commercialPriceNote: projectedPricing.commercialPriceNote,
-      turnaroundTimeNote: row.turnaround_time_note || null,
-      bookingWorkflowNote: row.booking_workflow_note || null,
-      lastVerifiedDate: row.last_verified_date || null,
-      partnerBookingMode: row.partner_booking_mode || 'NONE',
-      approvedPriceReport: approvedPriceReport
-        ? {
-            reportedPriceInr: Number(approvedPriceReport.reported_price_inr),
-            vehicleClass: approvedPriceReport.vehicle_class,
-            includesPlateCert: Number(approvedPriceReport.includes_plate_cert) === 1,
-            createdAt: approvedPriceReport.created_at,
-          }
-        : null,
-      searchText: stationSearchText(row),
-    };
-  });
+  const items = stationRows.map(row => projectStation(row, todayIst, {
+    revAgg: reviewAggMap.get(row.id),
+    approvedPriceReport: approvedPriceMap.get(row.id),
+    nextSlotLabel: resolveNextSlotLabel(
+      row.id,
+      quotasByStation.get(row.id)?.filter(q => supportsQuotaClass(row, q.vehicle_class)),
+      overrideMap, allocMap, todayIst, nowTime
+    ),
+  }));
 
   items.sort((a, b) => {
     const rank = stationRank(a.district) - stationRank(b.district);
@@ -584,4 +462,134 @@ export async function fetchPublicStations(
   });
 
   return items;
+}
+
+// The public projection always omits direct contacts. Only the dedicated page passes
+// its additional contact information to the server-rendered station view.
+export function projectStation(
+  row: StationRow, todayIst: string,
+  { revAgg, approvedPriceReport, nextSlotLabel = null }: {
+    revAgg?: { reviewCount: number; avgRating: number | null };
+    approvedPriceReport?: ApprovedPriceReportRow;
+    nextSlotLabel?: string | null;
+  } = {}
+): PublicStationItem {
+  const pesoValid = Boolean(
+    row.peso_license_no && row.peso_valid_until && String(row.peso_valid_until) >= todayIst
+  );
+  const bookingConsent = row.booking_consent || 'LISTED_ONLY';
+  const canBookOnline =
+    row.onboarding_status === 'PARTNER_ACTIVE' &&
+    pesoValid &&
+    row.id !== 'hsr-primary' && bookingConsent === 'BOOKING_ENABLED';
+
+  const projectedPricing = projectPublicStationPricing(row);
+  const pricingSummary = projectedPricing.pricingSummary;
+  const carTariffInr = projectedPricing.carTariffInr;
+  const truckTariffPerCylInr = projectedPricing.truckTariffPerCylInr;
+
+  const lat = row.latitude != null && !Number.isNaN(Number(row.latitude)) ? Number(row.latitude) : null;
+  const lng = row.longitude != null && !Number.isNaN(Number(row.longitude)) ? Number(row.longitude) : null;
+  const directionsUrl =
+    lat != null && lng != null
+      ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
+      : null;
+  const googleMapsUrl = row.google_maps_url || directionsUrl;
+
+  const feeRefundPolicy =
+    row.fee_refund_policy === 'NON_REFUNDABLE_NO_SHOW' || row.fee_refund_policy === 'FREE_12H_CANCEL'
+      ? row.fee_refund_policy
+      : null;
+
+
+  const reviewCount = revAgg ? revAgg.reviewCount : Number(row.review_count ?? 0);
+  const avgRating =
+    reviewCount > 0 ? (revAgg ? revAgg.avgRating : row.avg_rating != null ? Number(row.avg_rating) : null) : null;
+
+
+  return {
+    id: row.id,
+    name: row.name,
+    legalEntityName: row.legal_entity_name || null,
+    pesoLicense: row.peso_license_no || null,
+    pesoValidUntil: row.peso_valid_until || null,
+    pesoValid,
+    gstin: row.gstin || null,
+    msmeUdyamNo: row.msme_udyam_no || null,
+    state: row.state || '',
+    district: row.district,
+    cityOrHub: row.city_or_hub,
+    addressLine: formatDeduplicatedAddress(row.display_address || row.address_line, row.district, row.state, row.pincode),
+    registeredAddress: row.address_line,
+    mapsEmbedUrl: mapEmbed(row.maps_embed_url),
+    pincode: row.pincode || '',
+    latitude: lat,
+    longitude: lng,
+    googleMapsUrl,
+    directionsUrl,
+    contactPhone: null,
+    whatsappPhone: null,
+    supportsCars: Number(row.supports_cars ?? 1) === 1,
+    supportsHeavyTrucks: Number(row.supports_heavy_trucks_buses ?? 0) === 1,
+    maxCylinderLengthMm:
+      row.max_cylinder_length_mm != null ? Number(row.max_cylinder_length_mm) : null,
+    carTariffInr,
+    truckTariffPerCylInr,
+    pricingDisplayMode: projectedPricing.legacyPricingDisplayMode,
+    priceVisibility: projectedPricing.priceVisibility,
+    priceDisplayMode: projectedPricing.priceDisplayMode,
+    carBaseInr: projectedPricing.carBaseInr,
+    carGstMode: projectedPricing.carGstMode,
+    carExactTotalInr: projectedPricing.carExactTotalInr,
+    truckBaseInr: projectedPricing.truckBaseInr,
+    truckGstMode: projectedPricing.truckGstMode,
+    truckExactTotalInr: projectedPricing.truckExactTotalInr,
+    busBaseInr: projectedPricing.busBaseInr,
+    busGstMode: projectedPricing.busGstMode,
+    busExactTotalInr: projectedPricing.busExactTotalInr,
+    pricingSummary,
+    feeRefundPolicy,
+    carPlatformFeeInr: row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_car_platform_fee_inr ?? 0),
+    truckPlatformFeeInr: row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_truck_flat_platform_fee_inr ?? 0),
+    isSponsored: Number(row.is_sponsored ?? 0) === 1,
+    isOwnedByHsr: Number(row.is_owned_by_hsr ?? 0) === 1,
+    onboardingStatus: row.onboarding_status,
+    bookingConsent,
+    canBookOnline,
+    operatingHoursNotes: row.operating_hours_notes || null,
+    nextSlotLabel: canBookOnline ? nextSlotLabel : null,
+    avgRating,
+    reviewCount,
+    directoryRefCode: row.directory_ref_code || null,
+    corridorZone: row.corridor_zone || null,
+    tradeAliases: row.trade_aliases || null,
+    pesoDocNo: row.peso_doc_no || null,
+    pesoRegistryVintage: row.peso_registry_vintage || null,
+    verificationBadge: row.verification_badge || null,
+    operationalAlert: row.operational_alert || null,
+    highwayLandmark: row.highway_landmark || null,
+    registeredOrBookingOffice: row.registered_or_booking_office || null,
+    officePlantSeparated: Number(row.office_plant_separated ?? 0) === 1,
+    plusCode: row.plus_code || null,
+    geocodeStatus: row.geocode_status || 'PENDING_VERIFICATION',
+    phoneSecondary: null,
+    websiteUrl: row.website_url || null,
+    carPriceInrMin: projectedPricing.carPriceInrMin,
+    carPriceInrMax: projectedPricing.carPriceInrMax,
+    carPriceBasis: projectedPricing.carPriceBasis,
+    commercialPriceNote: projectedPricing.commercialPriceNote,
+    turnaroundTimeNote: row.turnaround_time_note || null,
+    bookingWorkflowNote: row.booking_workflow_note || null,
+    lastVerifiedDate: row.last_verified_date || null,
+    partnerBookingMode: row.partner_booking_mode || 'NONE',
+    approvedPriceReport: approvedPriceReport
+      ? {
+          reportedPriceInr: Number(approvedPriceReport.reported_price_inr),
+          vehicleClass: approvedPriceReport.vehicle_class,
+          includesPlateCert: Number(approvedPriceReport.includes_plate_cert) === 1,
+          createdAt: approvedPriceReport.created_at,
+        }
+      : null,
+    searchText: stationSearchText(row),
+  };
 }

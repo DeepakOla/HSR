@@ -137,16 +137,13 @@
   font-weight: 500;
 }
 
-/* Structured Industrial Cards */
 .admin-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 1.35rem;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.02);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  background: var(--bg-surface);
+  border: 0;
+  border-radius: var(--radius-lg);
+  padding: clamp(1rem,2vw,1.35rem);
 }
-
+.admin-card .admin-card { padding: 0; background: transparent; }
 .admin-section-title {
   font-family: 'Plus Jakarta Sans', sans-serif;
   font-size: 1.12rem;
@@ -170,29 +167,12 @@
   flex-direction: column;
   justify-content: space-between;
   padding: 1.15rem 1.25rem;
-  border-left: 3.5px solid #0a1128;
-}
-
-.admin-metrics .admin-card:nth-child(2) {
-  border-left-color: #0284c7;
-}
-
-.admin-metrics .admin-card:nth-child(3) {
-  border-left-color: #ea580c;
-}
-
-.admin-metrics .admin-card:nth-child(4) {
-  border-left-color: #15803d;
 }
 
 .admin-metric-label {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: #64748b;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 0.35rem;
+  font: 400 .9rem var(--font-sans);
+  color: var(--text-muted);
+  margin-bottom: .35rem;
 }
 
 .admin-metric-value {
@@ -363,19 +343,17 @@
   border-radius: 8px;
   font-family: 'Plus Jakarta Sans', sans-serif;
   font-size: 0.88rem;
-  font-weight: 700;
+  font-weight: 500;
   cursor: pointer;
   transition: all 0.15s ease;
   border: none;
-  background-color: #ea580c;
+  background-color: var(--color-action);
   color: #ffffff;
-  box-shadow: 0 2px 4px rgba(234, 88, 12, 0.2);
   text-decoration: none;
 }
 
 .admin-button:hover:not(:disabled) {
-  background-color: #c2410c;
-  box-shadow: 0 4px 8px rgba(234, 88, 12, 0.28);
+  background-color: var(--color-action-hover);
 }
 
 .admin-button:disabled {

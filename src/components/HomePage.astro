@@ -24,10 +24,10 @@ const helplineNumber = phoneReady ? settings.contact_phone : '+919910055355';
 
 const heading = locale === 'en'
   ? 'CNG Cylinder Hydrotesting in Delhi NCR'
-  : 'दिल्ली-NCR में CNG Cylinder Hydrotesting';
+  : 'दिल्ली एनसीआर में सीएनजी सिलेंडर की जाँच';
 const subHeading = locale === 'en'
-  ? 'Compare verified PESO Form GCT testing centres across Delhi, Gurugram, Manesar, Dharuhera, Rewari, and Noida by per-cylinder rate, vehicle class, and Mon–Fri slots.'
-  : 'दिल्ली, गुरुग्राम, मानेसर, धारूहेड़ा, रेवाड़ी और नोएडा में Verified PESO Form GCT केंद्र चुनें — प्रति सिलेंडर पक्का रेट, वाहन श्रेणी और Mon–Fri स्लॉट की तुलना करें।';
+  ? 'Compare testing charges and book a time at a centre near you.'
+  : 'अपने पास के केंद्रों का शुल्क देखें और जाँच का समय बुक करें।';
 
 const fleetWaText = locale === 'en'
   ? 'Hi HSR, I want to enquire about CNG cylinder hydrotesting for a commercial fleet.'
@@ -94,78 +94,20 @@ const blogLinks = locale === 'en'
     ];
 ---
 
-<!-- SECTION 1: HERO (2-COL DESKTOP / CLEAN PHOTO RIGHT) -->
-<section class="section hero-section" id="hero">
-  <div class="container hero-grid">
-    <div class="hero-content">
-      <p class="hero-eyebrow">
-        {locale === 'en'
-          ? 'HSR — CNG Testing Network · PESO Form GCT Directory'
-          : 'HSR — CNG Testing Network · Verified PESO केंद्र'}
-      </p>
-      <h1 class="hero-title">{heading}</h1>
-      <p class="hero-subtitle-trust">{subHeading}</p>
-
-      <div class="hero-actions">
-        <a class="btn btn-primary hero-btn-main" href={localeHref('/book/', locale)}>
-          {locale === 'en' ? 'Book Now' : 'अभी बुक करें'}
-        </a>
-        <a class="btn btn-secondary hero-btn-secondary" href="#station-finder">
-          {locale === 'en' ? 'Find Testing Centre' : 'टेस्टिंग केंद्र खोजें'}
-        </a>
-        <a class="hero-link-compact" href={localeHref('/pricing/', locale)}>
-          {locale === 'en' ? 'Compare Testing Prices →' : 'रेट चार्ट तुलना करें →'}
-        </a>
-      </div>
+<section id="hero" aria-labelledby="home-title">
+  <div class="container road-scene">
+    <div class="hero-copy">
+      <p class="network-name">{locale === 'en' ? 'HSR — CNG Testing Network' : 'HSR — सीएनजी जाँच नेटवर्क'}</p>
+      <h1 id="home-title">{heading}</h1>
+      <p>{subHeading}</p>
     </div>
-
-    <div class="hero-media">
-      <div class="hero-visual-card">
-        <img
-          src="/images/nh48-road.svg"
-          alt={locale === 'en' ? 'CNG vehicle on the NH-48 corridor' : 'एनएच-48 पर सीएनजी वाहन'}
-          class="hero-img"
-          loading="eager"
-          width="820"
-          height="430"
-          fetchpriority="high"
-        />
-      </div>
-    </div>
+    <img src="/images/nh48-road.svg" width="820" height="430" alt="" loading="eager" fetchpriority="high" />
   </div>
 </section>
 
-<!-- SECTION 2: COMPACT 2-LINE QUICK STRIP -->
-<nav class="quick-strip-bar" id="quick-strip" aria-label={locale === 'en' ? 'Quick actions' : 'त्वरित लिंक'}>
-  <div class="container">
-    <div class="quick-strip-list">
-      <a href="#due-check" class="quick-strip-chip">
-        {locale === 'en' ? 'Check Due Date' : 'Due Date चेक करें'}
-      </a>
-      <a href="#why-3-years" class="quick-strip-chip">
-        {locale === 'en' ? 'Why Test Every 3 Years?' : 'हर 3 साल टेस्ट क्यों?'}
-      </a>
-      <a href="#why-3-years" class="quick-strip-chip">
-        {locale === 'en' ? 'What Happens With Fake Plates?' : 'Fake Plate से क्या होता है?'}
-      </a>
-      <a href="#how-hydrotesting" class="quick-strip-chip">
-        {locale === 'en' ? 'How Hydrotesting Works?' : 'Hydrotesting कैसे होती है?'}
-      </a>
-    </div>
-  </div>
-</nav>
-
-<!-- SECTION 3: STATION FINDER -->
-<section class="section booking-section" id="station-finder">
-  <div class="container">
-    <div class="section-title-wrap">
-      <span class="section-kicker">{locale === 'en' ? 'Station Finder' : 'केंद्र खोजें'}</span>
-      <h2 class="section-heading">
-        {locale === 'en' ? 'Search Verified CNG Hydrotesting Centres' : 'प्रमाणित सीएनजी हाइड्रोटेस्टिंग केंद्र खोजें'}
-      </h2>
-    </div>
+<section class="container" id="station-finder" aria-label={locale === 'en' ? 'Search Verified CNG Hydrotesting Centres' : 'सीएनजी जाँच केंद्र खोजें'}>
     <StationFinder
-      client:visible
+      client:load
       stations={stations}
       locale={locale}
       tileConfig={tileConfig}
@@ -178,7 +120,6 @@ const blogLinks = locale === 'en'
       directoryHref="/stations/"
       turnstileSiteKey={turnstileSiteKey}
     />
-  </div>
 </section>
 
 <!-- SECTION 4: SIMPLE DUE-DATE CHECK -->
@@ -212,23 +153,23 @@ const blogLinks = locale === 'en'
       tabindex="0"
       aria-label={locale === 'en' ? '5-Step Hydrostatic Testing Process' : '5-Step CNG Hydro Testing प्रक्रिया'}
     >
-      <li class="card standard-card">
+      <li class="standard-card">
         <span class="step-num">01</span>
         <h3>{locale === 'en' ? 'Degas & Empty' : 'Degas और गैस खाली'}</h3>
       </li>
-      <li class="card standard-card">
+      <li class="standard-card">
         <span class="step-num">02</span>
         <h3>{locale === 'en' ? 'Visual & Ultrasonic Check' : 'Visual और Ultrasonic जांच'}</h3>
       </li>
-      <li class="card standard-card">
+      <li class="standard-card">
         <span class="step-num">03</span>
         <h3>{locale === 'en' ? '300-Bar Water Test' : '300-Bar वाटर टेस्ट'}</h3>
       </li>
-      <li class="card standard-card">
+      <li class="standard-card">
         <span class="step-num">04</span>
         <h3>{locale === 'en' ? 'Controlled Heat Dry' : 'Heat से सुखाना'}</h3>
       </li>
-      <li class="card standard-card">
+      <li class="standard-card">
         <span class="step-num">05</span>
         <h3>{locale === 'en' ? 'Brass Plate & PESO Certificate' : 'Brass Plate व PESO Certificate'}</h3>
       </li>
@@ -262,8 +203,9 @@ const blogLinks = locale === 'en'
 <section class="section location-faq-section home-below-fold" id="fleets">
   <div class="container">
     <div class="fleet-partner-row">
-      <div class="facility-info-card">
-        <span class="trust-badge">{locale === 'en' ? 'For Fleets' : 'फ्लीट सेवा'}</span>
+      <div class="service">
+        <img src="/images/fleet.svg" alt="" loading="lazy" />
+        <span class="service-label">{locale === 'en' ? 'For Fleets' : 'फ्लीट सेवा'}</span>
         <h3 class="facility-card-title">
           {locale === 'en' ? 'Cabs, Autos, Buses & Transport Fleets' : 'टैक्सी, ऑटो, बस और ट्रांसपोर्ट फ्लीट के लिए'}
         </h3>
@@ -273,17 +215,18 @@ const blogLinks = locale === 'en'
             : 'एक साथ कई गाड़ियों या कमर्शियल बस/ट्रक के सिलेंडर टेस्टिंग के लिए सीधे HSR Fleet Desk से स्लॉट तय करें।'}
         </p>
         <div class="fleet-partner-actions">
-          <a href={`tel:${helplineNumber}`} class="btn btn-secondary">
+          <a href={`tel:${helplineNumber}`} class="service-link">
             {locale === 'en' ? 'Call Fleet Desk' : 'फ्लीट डेस्क को कॉल करें'}
           </a>
-          <a href={fleetWaHref} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+          <a href={fleetWaHref} target="_blank" rel="noopener noreferrer" class="service-link">
             {locale === 'en' ? 'WhatsApp Fleet Desk' : 'WhatsApp फ्लीट डेस्क'}
           </a>
         </div>
       </div>
 
-      <div class="facility-info-card" id="partner-cta">
-        <span class="trust-badge trust-badge-amber">{locale === 'en' ? 'Partner With Us' : 'पार्टनर बनें'}</span>
+      <div class="service" id="partner-cta">
+        <img src="/images/station.svg" alt="" loading="lazy" />
+        <span class="service-label">{locale === 'en' ? 'Partner With Us' : 'पार्टनर बनें'}</span>
         <h3 class="facility-card-title">
           {locale === 'en' ? 'Operate a PESO Form GCT Testing Plant?' : 'क्या आपका PESO Form GCT Hydro Testing स्टेशन है?'}
         </h3>
@@ -293,10 +236,10 @@ const blogLinks = locale === 'en'
             : 'Verified कस्टमर Booking पाएँ, अपनी स्वतंत्र टेस्टिंग दर दिखाएँ और Mon–Fri स्लॉट आसानी से मैनेज करें।'}
         </p>
         <div class="fleet-partner-actions">
-          <a href={partnerWaHref} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+          <a href={partnerWaHref} target="_blank" rel="noopener noreferrer" class="service-link">
             {locale === 'en' ? 'WhatsApp Partner Desk' : 'पार्टनर डेस्क WhatsApp'}
           </a>
-          <a href="/login/?role=partner" class="btn btn-secondary">
+          <a href="/login/?role=partner" class="service-link">
             {locale === 'en' ? 'Partner Sign In' : 'पार्टनर साइन इन'}
           </a>
         </div>
@@ -308,7 +251,7 @@ const blogLinks = locale === 'en'
         {locale === 'en' ? 'Common Questions' : 'अक्सर पूछे जाने वाले सवाल'}
       </h2>
       <div class="faqs-list">
-        <details class="faq-item">
+        <details class="home-faq">
           <summary class="faq-question">
             {locale === 'en'
               ? 'Why is CNG cylinder hydrotesting required every 3 years?'
@@ -321,7 +264,7 @@ const blogLinks = locale === 'en'
           </p>
         </details>
 
-        <details class="faq-item">
+        <details class="home-faq">
           <summary class="faq-question">
             {locale === 'en'
               ? 'Can I refill CNG immediately after testing?'
@@ -334,7 +277,7 @@ const blogLinks = locale === 'en'
           </p>
         </details>
 
-        <details class="faq-item">
+        <details class="home-faq">
           <summary class="faq-question">
             {locale === 'en'
               ? 'How do station prices and online slot bookings work?'
@@ -347,7 +290,7 @@ const blogLinks = locale === 'en'
           </p>
         </details>
 
-        <details class="faq-item">
+        <details class="home-faq">
           <summary class="faq-question">
             {locale === 'en'
               ? 'What happens if a cylinder fails the 300-bar test?'
@@ -365,397 +308,52 @@ const blogLinks = locale === 'en'
 </section>
 
 <style>
-  .home-below-fold {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 400px;
+  #hero { overflow:hidden; background:linear-gradient(180deg,var(--hero-sky),var(--bg-app)); }
+  .road-scene { position:relative; display:flex; align-items:center; min-height:clamp(21rem,31vw,28rem); padding-block:2rem 5rem; }
+  .road-scene img {
+    position:absolute; bottom:0; right:-5%; width:66%; height:auto;
+    mask-image:linear-gradient(90deg,transparent 0%,#000 30%,#000 91%,transparent),
+      linear-gradient(0deg,transparent,#000 12%,#000 94%,transparent);
+    mask-composite:intersect;
   }
-
-  .section-title-wrap {
-    text-align: center;
-    max-width: 720px;
-    margin: 0 auto 1.75rem;
+  .hero-copy { position:relative; z-index:1; max-width:48%; }
+  .hero-copy h1 { margin:.55rem 0 1rem; font-size:clamp(2.4rem,4.35vw,4.1rem); line-height:1.09; letter-spacing:-.045em; color:var(--text-brand); text-wrap:balance; }
+  .hero-copy p { margin:0; font-size:clamp(1rem,1.38vw,1.18rem); line-height:1.6; color:var(--text-muted); max-width:40ch; }
+  .hero-copy .network-name,.service-label,.why-blog-tag { font-size:.9rem; color:var(--focus-ring); font-weight:500; }
+  :global(html[lang=hi]) .hero-copy h1 { line-height:1.25; letter-spacing:normal; }
+  #station-finder { margin-top:-3.25rem; scroll-margin-top:6rem; }
+  .home-below-fold { content-visibility: auto; contain-intrinsic-size:auto 400px; padding-block:clamp(2rem,5vw,4rem); }
+  .section-heading { font-size:var(--type-section); line-height:1.25; margin:0 0 .6rem; }
+  .section-subtext,.home-below-fold p { color:var(--text-muted); margin:.5rem 0; line-height:1.6; }
+  .standards-grid,.why-blog-grid,.fleet-partner-row { display:grid; gap:2rem; padding:0; list-style:none; margin:1.75rem 0 0; }
+  .standards-grid { grid-template-columns:repeat(5,1fr); }
+  .standard-card h3,.why-blog-tile h3,.service h3 { margin:.45rem 0; line-height:1.35; font-size:1.1rem; color:var(--text-main); }
+  .step-num { font:1rem var(--font-mono); color:var(--focus-ring); }
+  .why-compliance-section { background:var(--bg-surface); }
+  .why-blog-grid { grid-template-columns:repeat(4,1fr); }
+  .why-blog-tile { color:var(--text-main); text-decoration:none; }
+  .why-blog-cta,.service-link { color:var(--focus-ring); font-weight:500; }
+  .fleet-partner-row { grid-template-columns:1fr 1fr; margin:0 0 4rem; gap:clamp(2rem,6vw,5rem); }
+  .service img { display:block; width:100%; height:clamp(8rem,14vw,11rem); object-fit:contain; object-position:left center; margin-bottom:1rem; }
+  .fleet-partner-actions { display:flex; flex-wrap:wrap; gap:.4rem 1.5rem; }
+  .service-link { padding-block:.7rem; }
+  .faqs-block { max-width:52rem; margin:auto; }
+  .home-faq { border-bottom:1px solid var(--border-subtle); padding-block:.45rem; }
+  .home-faq summary { padding:.7rem 0; cursor:pointer; font-weight:500; }
+  @media(max-width:900px) {
+    .standards-grid,.why-blog-grid { grid-template-columns:1fr 1fr; }
   }
-  .section-kicker {
-    display: inline-block;
-    font-size: 0.78rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--color-steel-600);
-    margin-bottom: 0.35rem;
+  @media(max-width:780px) {
+    .road-scene { display:block; padding:1.5rem 0 0; min-height:0; }
+    .hero-copy { max-width:none; }
+    .hero-copy h1 { font-size:clamp(1.85rem,7vw,2.65rem); margin:.3rem 0 .5rem; }
+    .hero-copy p { line-height:1.45; }
+    .road-scene img { position:relative; width:calc(100% + 2.5rem); max-width:none; right:auto; margin:0 -1.25rem; height:clamp(8rem,47vw,15rem); object-fit:cover; display:block; mask-image:linear-gradient(90deg,transparent,#000 28%,#000 92%,transparent),linear-gradient(0deg,transparent,#000 14%,#000 88%,transparent); }
+    #station-finder { margin-top:-1.4rem; }
   }
-  .section-heading {
-    margin: 0 0 0.5rem;
-    font-size: clamp(1.5rem, 2.8vw, 2.05rem);
-    color: var(--color-navy-900);
-    letter-spacing: -0.02em;
-  }
-  .section-subtext {
-    margin: 0;
-    color: var(--color-slate-600);
-    font-size: 0.96rem;
-    line-height: 1.55;
-  }
-
-  /* Hero */
-  .hero-section {
-    padding-top: 2.25rem;
-    padding-bottom: 1.75rem;
-  }
-  .hero-grid {
-    display: grid;
-    grid-template-columns: 1.15fr 1fr;
-    gap: 2.25rem;
-    align-items: center;
-  }
-  .hero-eyebrow {
-    font-size: 0.84rem;
-    font-weight: 700;
-    color: var(--hsr-brand-green, #047857);
-    margin: 0 0 0.55rem;
-  }
-  .hero-title {
-    font-size: clamp(1.9rem, 3.6vw, 2.7rem);
-    line-height: 1.15;
-    margin: 0 0 0.85rem;
-    letter-spacing: -0.025em;
-    color: var(--color-navy-900);
-  }
-  .hero-subtitle-trust {
-    font-size: 1.02rem;
-    line-height: 1.6;
-    color: var(--color-slate-600);
-    margin: 0 0 1.4rem;
-  }
-  .hero-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem 1rem;
-  }
-  .hero-btn-main,
-  .hero-btn-secondary {
-    min-height: 48px;
-    padding: 0.7rem 1.35rem;
-    font-size: 0.96rem;
-  }
-  .hero-link-compact {
-    display: inline-flex;
-    align-items: center;
-    min-height: 40px;
-    font-size: 0.92rem;
-    font-weight: 700;
-    color: var(--hsr-brand-green, #047857);
-    text-decoration: none;
-    padding: 0.25rem 0.2rem;
-  }
-  .hero-link-compact:hover {
-    text-decoration: underline;
-  }
-  .hero-visual-card {
-    border-radius: var(--radius-lg);
-    overflow: hidden;
-    box-shadow: var(--shadow-md);
-    border: 1px solid var(--border-subtle);
-    background: var(--color-slate-200);
-  }
-  .hero-img {
-    display: block;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 820 / 430;
-    object-fit: cover;
-  }
-
-  /* Quick Strip */
-  .quick-strip-bar {
-    padding: 0.65rem 0 1rem;
-    border-bottom: 1px solid var(--border-subtle);
-    background: var(--bg-surface);
-  }
-  .quick-strip-list {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.5rem;
-  }
-  .quick-strip-chip {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.38rem 0.8rem;
-    border-radius: 9999px;
-    border: 1px solid var(--border-default);
-    background: var(--color-slate-50);
-    color: var(--color-navy-900);
-    font-size: 0.82rem;
-    font-weight: 600;
-    text-decoration: none;
-    white-space: nowrap;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
-  }
-  .quick-strip-chip:hover {
-    border-color: var(--hsr-brand-green, #047857);
-    background: var(--hsr-brand-green-soft, #ecfdf5);
-    color: var(--hsr-status-green-fg, #065f46);
-  }
-
-  /* 5-Step Standards */
-  .standards-grid {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 1rem;
-  }
-  .standards-grid:focus-visible {
-    outline: 2px solid var(--hsr-brand-green, #00875a);
-    outline-offset: 4px;
-    border-radius: 10px;
-  }
-  .standard-card {
-    padding: 1.15rem 1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-  }
-  .step-num {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 8px;
-    background: var(--hsr-brand-green-soft, #ecfdf5);
-    color: var(--hsr-status-green-fg, #065f46);
-    font-family: var(--font-mono);
-    font-size: 0.85rem;
-    font-weight: 800;
-  }
-  .standard-card h3 {
-    margin: 0;
-    font-size: 0.98rem;
-    line-height: 1.35;
-    color: var(--color-navy-900);
-  }
-
-  /* 4 Blog Tiles */
-  .why-blog-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1rem;
-  }
-  .why-blog-tile {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    background: #ffffff;
-    border: 1px solid var(--border-default);
-    border-radius: 12px;
-    padding: 1.15rem;
-    text-decoration: none;
-    color: inherit;
-    box-shadow: var(--shadow-sm);
-    transition: border-color 0.15s ease, transform 0.15s ease;
-  }
-  .why-blog-tile:hover {
-    border-color: var(--color-steel-600);
-    transform: translateY(-2px);
-  }
-  .why-blog-tag {
-    font-size: 0.72rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--hsr-brand-green, #047857);
-  }
-  .why-blog-tile h3 {
-    margin: 0;
-    font-size: 1rem;
-    line-height: 1.35;
-    color: var(--color-navy-900);
-  }
-  .why-blog-tile p {
-    margin: 0;
-    font-size: 0.85rem;
-    line-height: 1.5;
-    color: var(--color-slate-600);
-    flex: 1;
-  }
-  .why-blog-cta {
-    margin-top: 0.35rem;
-    font-size: 0.84rem;
-    font-weight: 700;
-    color: var(--color-steel-600);
-  }
-
-  /* Fleets + Partner + FAQs */
-  .fleet-partner-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1.25rem;
-    margin-bottom: 2.5rem;
-  }
-  .facility-info-card {
-    background: #ffffff;
-    border: 1px solid var(--border-default);
-    border-radius: 14px;
-    padding: 1.35rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-    box-shadow: var(--shadow-sm);
-  }
-  .facility-card-title {
-    margin: 0;
-    font-size: 1.18rem;
-    color: var(--color-navy-900);
-  }
-  .fleet-partner-desc {
-    margin: 0 0 0.5rem;
-    font-size: 0.9rem;
-    line-height: 1.55;
-    color: var(--color-slate-600);
-    flex: 1;
-  }
-  .fleet-partner-actions {
-    display: flex;
-    gap: 0.65rem;
-    flex-wrap: wrap;
-  }
-
-  .faqs-block {
-    max-width: 860px;
-    margin: 0 auto;
-  }
-  .faq-block-title {
-    text-align: center;
-    margin-bottom: 1.25rem;
-  }
-  .faqs-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-  .faq-item {
-    background: #ffffff;
-    border: 1px solid var(--border-default);
-    border-radius: 10px;
-    padding: 0.95rem 1.15rem;
-  }
-  .faq-question {
-    font-weight: 700;
-    color: var(--color-navy-900);
-    cursor: pointer;
-    list-style: none;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-  }
-  .faq-question::-webkit-details-marker {
-    display: none;
-  }
-  .faq-question::after {
-    content: '+';
-    font-size: 1.2rem;
-    color: var(--color-steel-600);
-    flex-shrink: 0;
-  }
-  .faq-item[open] .faq-question::after {
-    content: '−';
-  }
-  .faq-answer {
-    margin: 0.65rem 0 0;
-    font-size: 0.9rem;
-    line-height: 1.6;
-    color: var(--color-slate-600);
-  }
-
-  :global(html.dark) .quick-strip-bar {
-    background: #0f172a;
-    border-color: #1e293b;
-  }
-  :global(html.dark) .quick-strip-chip {
-    background: #1e293b;
-    border-color: #334155;
-    color: #f8fafc;
-  }
-  :global(html.dark) .hero-link-compact {
-    color: #5ce6a0;
-  }
-  :global(html.dark) .why-blog-tile {
-    background: #131b2e;
-    border-color: #1e293b;
-  }
-  :global(html.dark) .why-blog-tile h3,
-  :global(html.dark) .facility-card-title {
-    color: #f8fafc;
-  }
-  :global(html.dark) .why-blog-tile p,
-  :global(html.dark) .fleet-partner-desc,
-  :global(html.dark) .faq-answer,
-  :global(html.dark) .hero-subtitle-trust {
-    color: #cbd5e1;
-  }
-
-  @media (max-width: 960px) {
-    .hero-grid,
-    .fleet-partner-row {
-      grid-template-columns: 1fr;
-    }
-    .why-blog-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  @media (max-width: 768px) {
-    .standards-grid {
-      display: flex;
-      flex-direction: row;
-      gap: 0.8rem;
-      overflow-x: auto;
-      scroll-snap-type: x mandatory;
-      scrollbar-width: none;
-      padding-bottom: 0.35rem;
-    }
-    .standards-grid::-webkit-scrollbar {
-      display: none;
-    }
-    .standards-grid .standard-card {
-      flex: 0 0 72%;
-      max-width: 240px;
-      scroll-snap-align: start;
-    }
-  }
-
-  @media (max-width: 640px) {
-    .quick-strip-bar {
-      padding: 0.45rem 0 0.55rem;
-    }
-    .quick-strip-list {
-      display: grid;
-      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-      gap: 0.32rem;
-    }
-    .quick-strip-chip {
-      font-size: 0.66rem;
-      letter-spacing: -0.01em;
-      padding: 0.34rem 0.38rem;
-      justify-content: center;
-      text-align: center;
-    }
-    .why-blog-grid {
-      grid-template-columns: 1fr;
-    }
-    .hero-actions .hero-btn-main,
-    .hero-actions .hero-btn-secondary {
-      flex: 1 1 100%;
-    }
-    .hero-actions .hero-link-compact {
-      width: 100%;
-      justify-content: center;
-      text-align: center;
-    }
+  @media(max-width:600px) {
+    .standards-grid,.why-blog-grid,.fleet-partner-row { grid-template-columns:1fr; gap:1.3rem; }
+    .standard-card { display:grid; grid-template-columns:2rem 1fr; align-items:baseline; }
+    .standard-card p { grid-column:2; margin:0; }
   }
 </style>

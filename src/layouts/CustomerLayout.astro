@@ -123,7 +123,7 @@ const userInitials = isOwnerPreview
         gap: 0.75rem;
         padding: 0.65rem 0.75rem;
         border-radius: 8px;
-        color: #475569;
+        color: var(--text-muted);
         font-weight: 600;
         font-size: 0.9rem;
         text-decoration: none;
@@ -135,7 +135,7 @@ const userInitials = isOwnerPreview
       }
       .nav-link.active {
         background: var(--bg-surface-subtle);
-        color: #0a1128;
+        color: var(--text-main);
         border-left: 3px solid #ea580c;
         font-weight: 700;
       }
@@ -218,14 +218,14 @@ const userInitials = isOwnerPreview
       .user-avatar {
         width: 28px;
         height: 28px;
-        background: #e2e8f0;
+        background: var(--bg-surface-subtle);
         border-radius: 9999px;
         display: flex;
         align-items: center;
         justify-content: center;
         font-weight: 700;
         font-size: 0.75rem;
-        color: #334155;
+        color: var(--text-main);
       }
       .user-meta {
         line-height: 1.1;
@@ -239,7 +239,7 @@ const userInitials = isOwnerPreview
         color: var(--color-text-muted);
       }
       .btn-primary-action {
-        background: var(--color-primary-dark);
+        background: var(--color-action);
         color: #ffffff;
         padding: 0.55rem 1.1rem;
         border-radius: 8px;
@@ -252,7 +252,7 @@ const userInitials = isOwnerPreview
         transition: background 0.12s ease;
       }
       .btn-primary-action:hover {
-        background: #14532d;
+        background: var(--color-action-hover);
       }
       .page-content {
         padding: 2.25rem 2rem 4rem;
@@ -388,7 +388,7 @@ const userInitials = isOwnerPreview
           {isOwnerPreview && (
             <div style="display: flex; gap: 0.4rem; align-items: center;">
               <a href="/admin/owner/" style="background: #0a1128; color: #fff; padding: 0.4rem 0.7rem; border-radius: 7px; font-size: 0.76rem; font-weight: 700; text-decoration: none; white-space: nowrap;">← Admin</a>
-              <a href="/partner/" style="border: 1px solid #cbd5e1; color: #0a1128; padding: 0.38rem 0.65rem; border-radius: 7px; font-size: 0.76rem; font-weight: 700; text-decoration: none; white-space: nowrap;">Partner</a>
+              <a href="/partner/" style="border: 1px solid #cbd5e1; color: var(--text-main); padding: 0.38rem 0.65rem; border-radius: 7px; font-size: 0.76rem; font-weight: 700; text-decoration: none; white-space: nowrap;">Partner</a>
             </div>
           )}
           <div class="user-pill">

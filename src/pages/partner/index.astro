@@ -611,14 +611,14 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
     .partner-price-form { display: flex; flex-direction: column; gap: 0.75rem; }
     .partner-price-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
     .partner-price-class-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; align-items: start; }
-    .partner-price-box { border: 1px solid var(--hsr-border-card, #cbd5e1); border-radius: 10px; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.45rem; }
+    .partner-price-box { border: 0; background:var(--bg-app); border-radius: var(--radius-md); padding: 0.75rem; display: flex; flex-direction: column; gap: 0.45rem; }
     .partner-team-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; align-items: center; }
     .arrival-summary-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.75rem; align-items: stretch; }
     @media(max-width:1280px) { .arrival-summary-grid { grid-template-columns:repeat(auto-fit,minmax(min(10rem,100%),1fr)); } }
-    .arrival-summary-grid :global(.arrival-day-card) { border: 1px solid var(--hsr-border-card, #cbd5e1); border-radius: 10px; padding: 0.7rem 0.85rem; background: var(--hsr-surface-subtle, #f8fafc); }
-    .arrival-summary-grid :global(.arrival-day-card.has-pending) { border-color: var(--hsr-cta-primary, #ea580c); background: var(--hsr-status-amber-bg, #fff7ed); }
-    .arrival-summary-grid :global(.arrival-day-date) { font-size: 0.78rem; font-weight: 800; color: var(--text-main); }
-    .arrival-summary-grid :global(.arrival-day-count) { font-size: 1rem; font-weight: 800; color: var(--focus-ring); margin: 0.25rem 0; }
+    .arrival-summary-grid :global(.arrival-day-card) { border: 0; background:var(--bg-app); border-radius: var(--radius-md); padding: 0.7rem 0.85rem;  }
+    .arrival-summary-grid :global(.arrival-day-card.has-pending) { background: var(--hsr-status-amber-bg, #fff7ed); }
+    .arrival-summary-grid :global(.arrival-day-date) { font-size: 0.78rem; font-weight: 500; color: var(--text-main); }
+    .arrival-summary-grid :global(.arrival-day-count) { font-size: 1rem; font-weight: 500; color: var(--focus-ring); margin: 0.25rem 0; }
     .arrival-summary-grid :global(.arrival-day-meta) { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.75rem; color: var(--text-muted, #475569); }
   </style>
 </AdminLayout>

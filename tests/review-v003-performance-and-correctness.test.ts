@@ -9,10 +9,10 @@ import { POST as fleetEnquiryPost } from '../src/pages/api/public/fleet-enquiry'
 import { createMockD1 } from './helpers/d1-mock';
 
 describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status Correctness', () => {
-  it('verifies HomePage.astro implements marketplace station finder, quick strip, visible 5-step process, #why-3-years, and local WebP hero image', async () => {
+  it('verifies HomePage.astro implements marketplace station finder, single dock, visible 5-step process, #why-3-years, and local SVG hero image', async () => {
     const homeContent = await fs.readFile('src/components/HomePage.astro', 'utf-8');
 
-    expect(homeContent).toContain('id="quick-strip"');
+    expect(homeContent).not.toContain('id="quick-strip"');
     expect(homeContent).toContain('id="station-finder"');
     expect(homeContent).toContain('id="due-check"');
     expect(homeContent).toContain('id="how-hydrotesting"');

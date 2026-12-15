@@ -3,7 +3,7 @@
 .checkout-dialog {
   --paper: var(--hsr-surface-card, #fff);
   --ink: var(--hsr-brand-navy, #101d36);
-  --accent: var(--hsr-brand-green, #047857);
+  --accent: var(--focus-ring);
   color: var(--ink);
   max-inline-size: 40rem;
   margin-inline: auto;
@@ -12,7 +12,7 @@
 html.dark :is(.hsr-checkout, .hsr-booking-confirmation, .checkout-dialog) {
   --paper: #172437;
   --ink: #f1f5f9;
-  --accent: #55dfaf;
+  --accent: var(--focus-ring);
   color-scheme: dark;
 }
 .checkout-dialog {
@@ -52,7 +52,7 @@ html.dark :is(.hsr-checkout, .hsr-booking-confirmation, .checkout-dialog) {
   padding: clamp(0.85rem, 3vw, 1.5rem);
   margin-block: 0;
   border: 0;
-  border-radius: 1rem;
+  border-radius: var(--radius-md);
   background: var(--paper);
   gap: 0.85rem;
 }
@@ -66,7 +66,7 @@ html.dark :is(.hsr-checkout, .hsr-booking-confirmation, .checkout-dialog) {
   display: grid;
   gap: 0.35rem;
   font-size: 0.92rem;
-  font-weight: 600;
+  font-weight: 400;
   min-inline-size: 0;
 }
 .hsr-checkout :is(input:not([type='checkbox']), select, button) {
@@ -104,9 +104,9 @@ html.dark :is(.hsr-checkout, .hsr-booking-confirmation, .checkout-dialog) {
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
 }
 .hsr-checkout :is(button[aria-pressed='true'], button.confirm) {
-  background: #057456;
+  background: var(--color-action);
   color: white;
-  font-weight: 700;
+  font-weight: 500;
   border-color: transparent;
 }
 .hsr-checkout button:disabled {
@@ -131,5 +131,27 @@ html.dark :is(.hsr-checkout, .hsr-booking-confirmation, .checkout-dialog) {
 }
 .seller-details summary {
   padding-block: 0.55rem;
-  font-weight: 650;
+  font-weight: 500;
+}
+.hsr-checkout button[aria-pressed='true'] {
+  background: var(--bg-surface-subtle);
+  color: var(--focus-ring);
+  border-color: var(--focus-ring);
+}
+.checkout-dialog .hsr-checkout fieldset {
+  padding-inline: 0;
+}
+.hsr-checkout .totals {
+  background: var(--bg-surface-subtle);
+}
+@media (max-width: 600px) {
+  .checkout-dialog {
+    margin: auto 0 0;
+    max-inline-size: 100%;
+    border-radius: 1rem 1rem 0 0;
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+  .hsr-checkout .when {
+    grid-template-columns: 1fr;
+  }
 }

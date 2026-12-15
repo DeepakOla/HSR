@@ -100,7 +100,7 @@ const telUrl = `tel:${cleanPhone}`;
     width: 52px;
     height: 52px;
     border-radius: 50%;
-    background: #16a34a;
+    background: var(--color-navy-800);
     color: #ffffff;
     border: none;
     box-shadow: 0 4px 12px rgba(10, 17, 40, 0.18);
@@ -113,7 +113,7 @@ const telUrl = `tel:${cleanPhone}`;
 
   .floating-btn:hover {
     transform: translateY(-2px);
-    background: #15803d;
+    background: var(--color-steel-600);
   }
 
   .btn-icon {
@@ -240,7 +240,7 @@ const telUrl = `tel:${cleanPhone}`;
       const hasOpenOverlay =
         (mobileDrawer && !mobileDrawer.hasAttribute('hidden')) ||
         Boolean(document.getElementById('hsr-station-detail-drawer')) ||
-        Boolean(document.querySelector('.hsr-booking-sheet-backdrop')) ||
+        Boolean(document.querySelector('.checkout-dialog[open]')) ||
         (pricingContactModal && !pricingContactModal.hasAttribute('hidden')) ||
         (complianceModal && complianceModal.style.display && complianceModal.style.display !== 'none') ||
         (feedbackModal && feedbackModal.style.display && feedbackModal.style.display !== 'none') ||

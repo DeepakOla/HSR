@@ -201,19 +201,16 @@ const extraSchemas = [
     <div class="container pricing-container">
       <div class="pricing-header-top">
         <div>
-          <span class="pricing-kicker">
-            {hi ? 'दिल्ली NCR व NH-48 रेट तुलना' : 'Delhi NCR & NH-48 Tariff Directory'}
-          </span>
           <h1 class="pricing-title">
             {hi ? 'CNG सिलेंडर हाइड्रोटेस्टिंग रेट चार्ट' : 'CNG Cylinder Hydrotesting Price Chart'}
           </h1>
           <p class="pricing-lead">
-            Compare testing charges per cylinder. GST-inclusive totals are shown where confirmed.
+            {hi ? 'प्रति सिलेंडर शुल्क देखें। पक्के शुल्क में GST शामिल है।' : 'Compare testing charges per cylinder. GST-inclusive totals are shown where confirmed.'}
           </p>
         </div>
         <div class="pricing-coverage-pill">
-          <strong>Prices available for {pricedCount} of {totalCount} centres</strong>
-          <span>Separate station gate tariff · Platform fee ₹0 where free</span>
+          <span>{hi ? `${totalCount} में से ${pricedCount} केंद्रों के शुल्क उपलब्ध` : `Prices available for ${pricedCount} of ${totalCount} centres`}</span>
+          <span>{hi ? 'HSR बुकिंग शुल्क अलग है।' : 'HSR booking fees are separate.'}</span>
         </div>
       </div>
 
@@ -685,18 +682,9 @@ const extraSchemas = [
       gap: 1.25rem;
       flex-wrap: wrap;
     }
-    .pricing-kicker {
-      display: inline-block;
-      font-size: 0.74rem;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--hsr-brand-green, #047857);
-      margin-bottom: 0.35rem;
-    }
     .pricing-title {
       margin: 0 0 0.35rem;
-      font-size: clamp(1.5rem, 3vw, 2.15rem);
+      font-size: var(--type-title);
       color: var(--text-main, #0f172a);
     }
     .pricing-lead {
@@ -704,24 +692,7 @@ const extraSchemas = [
       font-size: 0.96rem;
       color: var(--text-muted, #475569);
     }
-    .pricing-coverage-pill {
-      display: flex;
-      flex-direction: column;
-      gap: 0.15rem;
-      padding: 0.65rem 0.95rem;
-      border-radius: 10px;
-      background: #f4f6f8;
-      border: 1px solid rgba(15, 23, 42, 0.08);
-      font-size: 0.84rem;
-      font-variant-numeric: tabular-nums;
-    }
-    .pricing-coverage-pill strong {
-      color: #0f172a;
-    }
-    .pricing-coverage-pill span {
-      font-size: 0.76rem;
-      color: #475569;
-    }
+    .pricing-coverage-pill { display:grid; font-size:.9rem; color:var(--text-muted); }
     .pricing-city-jumps {
       display: flex;
       flex-wrap: wrap;
@@ -811,13 +782,7 @@ const extraSchemas = [
       color: #047857;
       text-decoration: none;
     }
-    .pricing-table-wrap {
-      background: #ffffff;
-      border: 1px solid rgba(15, 23, 42, 0.08);
-      border-radius: 12px;
-      overflow-x: auto;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
-    }
+    .pricing-table-wrap { background:var(--bg-surface); overflow-x:auto; }
     .pricing-table {
       width: 100%;
       border-collapse: collapse;
@@ -904,7 +869,7 @@ const extraSchemas = [
       opacity: 0.38;
     }
     .is-highlighted {
-      background: rgba(4, 120, 87, 0.05);
+      background: var(--bg-surface-subtle);
     }
     .pricing-contact-btn {
       min-height: 36px;
@@ -924,7 +889,7 @@ const extraSchemas = [
       min-height: 36px;
       padding: 0.38rem 0.78rem;
       border-radius: 8px;
-      background: #c2410c;
+      background: var(--color-action);
       color: #ffffff;
       font-size: 0.8rem;
       font-weight: 700;
@@ -1005,8 +970,8 @@ const extraSchemas = [
       text-decoration: none;
     }
     .pc-btn[hidden] { display: none; }
-    .pc-btn.is-primary { background: #c2410c; color: #ffffff; }
-    .pc-btn.is-wa { background: #047857; color: #ffffff; }
+    .pc-btn.is-primary { background: var(--color-action); color: #ffffff; }
+    .pc-btn.is-wa { background: var(--bg-surface-subtle); color: var(--text-main); }
     .pc-btn.is-outline { background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; }
 
     @media (max-width: 767px) {
