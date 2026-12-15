@@ -4,6 +4,7 @@ import { VALID_REPORTING_TIMES } from '../../lib/reporting-slots';
 import { checkoutPrice } from '../../lib/stations-shared';
 import type { PublicStationItem } from '../../lib/stations-public';
 import SellerDetails from './SellerDetails';
+import { checkoutTerms, type AvailabilityData } from './checkout-terms';
 import './booking.css';
 
 type Vehicle = 'CAR' | 'TRUCK' | 'BUS';
@@ -53,7 +54,9 @@ export default function InlineBooking({
     eligible.find((s) => s.id === stationId) ??
     eligible.find((s) => s.id === 'axn-motors-garhi-alawalpur-dharuhera') ??
     eligible[0];
-  const [availability, setAvailability] = useState<{ key: string; slots: Slot[]; failed?: boolean } | null>(null);
+  const [availability, setAvailability] = useState<
+    { key: string; data: AvailabilityData<Slot> | null } | null
+  >(null);
   const [vehicleRegistration, setVehicleRegistration] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [mobile, setMobile] = useState('');
@@ -89,18 +92,18 @@ export default function InlineBooking({
     const controller = new AbortController();
     fetch('/api/booking/reserve-slot/?' + key, { signal: controller.signal, cache: 'no-store' })
       .then(async (res) => {
-        const json = (await res.json()) as { data?: { slots: Slot[] } };
-        if (!res.ok || !json.data) throw Error();
-        if (!controller.signal.aborted) setAvailability({ key, slots: json.data.slots });
+        const json = (await res.json()) as { data?: AvailabilityData<Slot> };
+        if (!res.ok || !json.data?.platform || !Array.isArray(json.data.slots)) throw Error();
+        if (!controller.signal.aborted) setAvailability({ key, data: json.data });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setAvailability({ key, slots: [], failed: true });
+        if (!controller.signal.aborted) setAvailability({ key, data: null });
       });
     return () => controller.abort();
   }, [key, vehicleClass]);
 
   const current = availability?.key === key ? availability : null;
-  const slot = current?.slots.find(
+  const slot = current?.data?.slots.find(
     (s) =>
       s.isAvailable &&
       s.remainingCylinders >= cylinders &&
@@ -112,6 +115,7 @@ export default function InlineBooking({
     cylinders,
   );
   const fee = vehicleClass === 'CAR' ? station?.carPlatformFeeInr : station?.truckPlatformFeeInr;
+  const terms = checkoutTerms(fee ?? 0, station?.feeRefundPolicy ?? null, current?.data ?? null, hi);
   const money = (amount: number) => '₹' + amount.toLocaleString('en-IN');
 
   async function submit(event: React.FormEvent) {
@@ -611,29 +615,28 @@ export default function InlineBooking({
                   <p role="status">
                     {!current
                       ? 'Checking availability…'
-                      : current.failed
+                    : !current.data
                         ? 'Could not check availability. Try another date or station.'
                         : hi
                           ? 'दूसरी तारीख, समय या स्टेशन चुनें।'
                           : 'No slot available. Choose another date, time or station.'}
                   </p>
                 )}
-                {(fee ?? 0) > 0 && (
-                  <p>
-                    {station.feeRefundPolicy === 'NON_REFUNDABLE_NO_SHOW'
-                      ? 'Late cancellations and no-shows are non-refundable.'
-                      : 'Cancel at least 12 hours before your slot for a full refund.'}
-                  </p>
-                )}
+                {terms && <p id="booking-cancellation-terms">{terms}</p>}
                 <label className="check">
                   <input
                     id="booking-terms-checkbox"
+                    disabled={terms === null}
+                    aria-describedby={terms ? 'booking-cancellation-terms' : undefined}
                     type="checkbox"
                     required
                     checked={acceptedDisclosures}
                     onChange={(e) => setAcceptedDisclosures(e.target.checked)}
                   />
                   <span>
+                    {terms && (hi
+                      ? 'मैं ऊपर दी गई रद्द करने की शर्तें स्वीकार करता हूँ। '
+                      : 'I accept the cancellation terms above. ')}
                     {hi
                       ? 'मैं मूल RC लाऊँगा और CNG 10% से कम रखूँगा। मैं सहमत हूँ '
                       : 'I’ll bring the original RC and arrive with less than 10% CNG. I accept the seller details and '}
