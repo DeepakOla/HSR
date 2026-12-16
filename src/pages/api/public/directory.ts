@@ -1,4 +1,4 @@
-import { stationRank, formatDeduplicatedAddress } from '../../../lib/stations-shared';
+import { stationRank, workshopAddress } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import { isE2eFixtureStation } from '../../../lib/city-catalog';
 import { getDb, queryAll } from '../../../lib/db';
@@ -80,7 +80,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
         reviewCount > 0 ? (revAgg ? revAgg.avgRating : row.avg_rating != null ? Number(row.avg_rating) : null) : null;
       return {
         ...row,
-        address_line: formatDeduplicatedAddress(row.display_address || row.address_line, row.district, row.state, row.pincode),
+        address_line: workshopAddress(row),
         avg_rating: avgRating,
         review_count: reviewCount,
         car_station_tariff_inr: p.carTariffInr,

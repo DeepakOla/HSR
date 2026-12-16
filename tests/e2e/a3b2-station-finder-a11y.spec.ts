@@ -112,9 +112,14 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
     const sheet = page.locator('dialog.station-sheet[open]');
     await expect(sheet).toBeVisible();
     await expect(page.locator('.station-split.has-pane .station-pane')).toHaveCount(0);
-    await expect(sheet.locator('.pane-actions')).toContainText('WhatsApp HSR Desk');
+    const consentBox = sheet.locator('.lead-consent input[type="checkbox"]');
+    await expect(consentBox).not.toBeChecked();
+    await expect(consentBox).toHaveAttribute('required','');
+    await expect(sheet.locator('.lead-consent')).toContainText('contact@hsrcng.app');
+    await sheet.getByRole('button',{name:'Skip & show number'}).click();
+    await expect(sheet.locator('.contact-links')).toContainText('WhatsApp HSR Desk');
     await expect(sheet.locator('.hsr-btn-book, a[href^="tel:"]')).toHaveCount(0);
-    const row3Buttons = sheet.locator('.pane-actions a, .hsr-drawer-actions button');
+    const row3Buttons = sheet.locator('.contact-links a, .hsr-drawer-actions button');
     const btnCount = await row3Buttons.count();
     expect(btnCount).toBeGreaterThanOrEqual(2);
     for (let i = 0; i < btnCount; i++) {
@@ -123,13 +128,6 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
       expect(box!.height, `Mobile action button #${i} height below 44px`).toBeGreaterThanOrEqual(44);
     }
 
-    // Ask HSR Desk callback form enforces unchecked DPDP consent checkbox before submission
-    const askBtn = sheet.locator('button', { hasText: 'Ask HSR Desk' });
-    await expect(askBtn).toBeVisible();
-    await askBtn.click();
-    const consentBox = sheet.locator('.hsr-dpdp-consent input[type="checkbox"]');
-    await expect(consentBox).not.toBeChecked();
-    await expect(sheet.locator('.hsr-dpdp-consent')).toContainText('contact@hsrcng.app');
     guard.assertClean();
   });
 

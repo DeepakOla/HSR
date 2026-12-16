@@ -1,0 +1,70 @@
+.lead-strip {
+  display: grid;
+  gap: 0.65rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  padding: 0.85rem;
+  background: var(--bg-surface-subtle);
+  border-radius: 1rem;
+  color: var(--text-main);
+  min-width: 0;
+}
+.lead-strip > :not(label),
+.lead-strip .lead-consent {
+  grid-column: 1/-1;
+}
+.lead-strip label {
+  font-size: 0.85rem;
+  min-width: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.lead-strip input:not([type='checkbox']) {
+  display: block;
+  margin-top: 0.2rem;
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.55rem;
+  font-size: 1rem;
+  padding: 0.4rem;
+}
+.lead-consent input {
+  accent-color: var(--color-action);
+  margin-right: 0.45rem;
+}
+.contact-links {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.contact-links :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  max-width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--focus-ring);
+  font: inherit;
+  font-size: 0.92rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.contact-links button[type='submit'],
+.contact-links a[href^='tel:'] {
+  padding-inline: 0.8rem;
+  background: var(--color-action);
+  color: white;
+  border-radius: 0.75rem;
+}
+.contact-links button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}

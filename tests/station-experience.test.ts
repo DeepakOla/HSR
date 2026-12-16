@@ -61,7 +61,6 @@ it('shares exact GST totals, suppresses private rates and keeps active partners 
     createElement(StationDetailsView, {
       ...props,
       page: true,
-      phone: '+919999900001',
     }),
   );
   expect(page).not.toContain('+919999900001');
@@ -131,10 +130,9 @@ it('only returns direct numbers for listed public stations and supports a desk f
         hi: false,
         refCode: 'qa',
         page: true,
-        phone: '+919999900001',
       }),
     ),
-  ).toContain('tel:+919999900001');
+  ).not.toContain('tel:');
   await db.prepare("UPDATE stations SET contact_phone_e164=NULL WHERE id='contact-centre'").run();
   expect(await (await contact('contact-centre')).json()).toEqual({
     phone: '',

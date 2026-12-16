@@ -1,5 +1,6 @@
 import { locationKey, matchesLocation, ncrTowns } from '../../lib/station-location';
-import { isListedContact, stationRank } from '../../lib/stations-shared';
+import { StationContact } from './StationContact';
+import { licenceLabel, isListedContact, stationRank } from '../../lib/stations-shared';
 import StationDetailsView, { stationRate } from './StationDetailsView';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -11,7 +12,7 @@ import {
   X,
   SlidersHorizontal,
 } from 'lucide-react';
-import { buildStationWhatsAppEnquiryMessage, generateEnquiryRefCode } from '../../lib/crm-refs';
+import { generateEnquiryRefCode } from '../../lib/crm-refs';
 import { validateCylinderRateRange } from '../../lib/station-pricing';
 import {
   DEFAULT_TILE_CONFIG,
@@ -204,15 +205,6 @@ export default function StationFinder({
   const drawerCloseBtnRef = useRef<HTMLButtonElement | null>(null);
   const lastDetailTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [bookingStation, setBookingStation] = useState<PublicStationItem | null>(null);
-  const [assistOpenId, setAssistOpenId] = useState<string | null>(null);
-  const [assistPhone, setAssistPhone] = useState<string>('');
-  const [assistVehicle, setAssistVehicle] = useState<'CAR' | 'TRUCK_BUS'>('CAR');
-  const [assistSubmitting, setAssistSubmitting] = useState<boolean>(false);
-  const [assistConsentById, setAssistConsentById] = useState<Record<string, boolean>>({});
-  const [assistFeedback, setAssistFeedback] = useState<Record<string, { ok: boolean; text: string }>>({});
-  const [assistTurnstileToken, setAssistTurnstileToken] = useState<string | null>(null);
-  const [assistTurnstileActive, setAssistTurnstileActive] = useState<boolean>(false);
-  const [assistTurnstileReset, setAssistTurnstileReset] = useState<number>(0);
   const [priceReportOpenId, setPriceReportOpenId] = useState<string | null>(null);
   const [priceReportVehicle, setPriceReportVehicle] = useState<string>('CAR');
   const [priceReportPrice, setPriceReportPrice] = useState<string>('');
@@ -410,8 +402,6 @@ export default function StationFinder({
   // A disclosure or anti-bot token belongs to one station, even when switching in the split view.
   useEffect(() => {
     setPriceReportOpenId(null);
-    setAssistOpenId(null);
-    setAssistTurnstileToken(null);
     setPriceTurnstileToken(null);
     setPriceReportPrice('');
     setPriceReportNote('');
@@ -605,90 +595,6 @@ export default function StationFinder({
     }
   };
 
-  const handleAssistanceSubmit = async (e: React.SyntheticEvent<HTMLFormElement>, st: PublicStationItem) => {
-    e.preventDefault();
-    if (!assistConsentById[st.id]) {
-      setAssistFeedback((prev) => ({
-        ...prev,
-        [st.id]: {
-          ok: false,
-          text: hi ? 'कृपया आगे बढ़ने से पहले सहमति चेकबॉक्स चुनें।' : 'Please tick the consent box before submitting.',
-        },
-      }));
-      return;
-    }
-    if (assistTurnstileActive && !assistTurnstileToken) {
-      setAssistFeedback((prev) => ({
-        ...prev,
-        [st.id]: {
-          ok: false,
-          text: hi
-            ? 'कृपया आगे बढ़ने से पहले मानव सत्यापन (Turnstile) पूरा करें।'
-            : 'Please complete the human verification check before submitting.',
-        },
-      }));
-      return;
-    }
-    setAssistSubmitting(true);
-    try {
-      const areaTown = `${st.name} (${st.cityOrHub}, ${st.district})`;
-      const res = await fetch('/api/public/station-demand/', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          areaTown,
-          stationId: st.id,
-          source: 'WEB_CALLBACK',
-          sourcePath: typeof window !== 'undefined' ? window.location.pathname : '/',
-          vehicleType: assistVehicle,
-          whatsappMobile: assistPhone.trim(),
-          consentGiven: true,
-          locale: hi ? 'hi' : 'en',
-          ...(assistTurnstileToken ? { turnstileToken: assistTurnstileToken } : {}),
-        }),
-      });
-      const json = (await res.json()) as any;
-      setAssistTurnstileReset((n) => n + 1);
-      if (!res.ok) {
-        setAssistFeedback((prev) => ({
-          ...prev,
-          [st.id]: {
-            ok: false,
-            text:
-              json?.error?.message ||
-              (hi
-                ? 'कृपया 10 अंकों का मान्य WhatsApp नंबर दर्ज करें।'
-                : 'Please enter a valid 10-digit WhatsApp number.'),
-          },
-        }));
-      } else {
-        setAssistFeedback((prev) => ({
-          ...prev,
-          [st.id]: {
-            ok: true,
-            text:
-              json?.data?.message ||
-              (hi
-                ? 'अनुरोध दर्ज हो गया! HSR टीम जल्द संपर्क करेगी।'
-                : 'Request recorded! HSR will coordinate on WhatsApp.'),
-          },
-        }));
-        setAssistPhone('');
-        setAssistConsentById((prev) => ({ ...prev, [st.id]: false }));
-      }
-    } catch {
-      setAssistFeedback((prev) => ({
-        ...prev,
-        [st.id]: {
-          ok: false,
-          text: hi ? 'नेटवर्क त्रुटि। पुनः प्रयास करें।' : 'Network error. Please try again.',
-        },
-      }));
-    } finally {
-      setAssistSubmitting(false);
-    }
-  };
-
   const activeCorridorObj = HIGHWAY_CORRIDORS.find((c) => c.id === selectedCorridor);
   const hasActiveFilter = Boolean(
     searchQuery.trim() ||
@@ -724,49 +630,7 @@ export default function StationFinder({
         ? 'TRUCK'
         : 'CAR';
   const reference = (st: PublicStationItem) => (hydrated && waRefByStation[st.id]) || SSR_WA_REF_FALLBACK;
-  const detail = activeDetailRow?.station;
-  const listedId =
-    detail && isListedContact(detail.id, detail.onboardingStatus, detail.bookingConsent) ? detail.id : null;
-  const [contact, setContact] = useState<{
-    id: string;
-    phone: string;
-    whatsapp: string;
-  } | null>(null);
-  useEffect(() => {
-    setContact(null);
-    if (!listedId) return;
-    const controller = new AbortController();
-    fetch('/api/public/station-contact/?id=' + encodeURIComponent(listedId), {
-      signal: controller.signal,
-    })
-      .then(async (response) =>
-        response.ok ? (response.json() as Promise<{ phone: string; whatsapp: string }>) : null,
-      )
-      .then((data) => {
-        if (!controller.signal.aborted)
-          setContact({
-            id: listedId,
-            phone: data?.phone || '',
-            whatsapp: data?.whatsapp || '',
-          });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setContact({ id: listedId, phone: '', whatsapp: '' });
-      });
-    return () => controller.abort();
-  }, [listedId]);
-
   const primaryAction = (st: PublicStationItem) => {
-    if (!st.canBookOnline || selectedCylinders > 6)
-      return (
-        <a
-          href={'tel:' + helplinePhone}
-          className="desk-link"
-          onClick={() => trackOutboundClick(st.id, 'CALL', reference(st))}
-        >
-          {hi ? 'HSR से पूछें' : 'HSR Desk'}
-        </a>
-      );
     const label = hi ? 'स्लॉट बुक करें' : 'Book Slot';
     if (!enableInPageBooking) {
       const params = new URLSearchParams(bookContextQs);
@@ -791,17 +655,7 @@ export default function StationFinder({
     );
   };
   const renderDetails = (st: PublicStationItem) => {
-    const direct = contact?.id === st.id ? contact : null;
-    const isAssistOpen = assistOpenId === st.id;
-    const feedback = assistFeedback[st.id];
-    const message = buildStationWhatsAppEnquiryMessage({
-      stationName: st.name,
-      townOrArea: st.cityOrHub,
-      pesoLicenseNo: st.pesoLicense,
-      vehicleLabel: kindFor(st),
-      refCode: reference(st),
-      hindi: hi,
-    });
+    const listed = isListedContact(st.id, st.onboardingStatus, st.bookingConsent);
     return (
       <>
         <header className="pane-head">
@@ -821,13 +675,35 @@ export default function StationFinder({
             <X size={21} />
           </button>
         </header>
-        <div className="pane-body">
+        <div key={st.id} className="pane-body">
           <StationDetailsView
             station={st}
             hi={hi}
             refCode={reference(st)}
             onDirections={() => trackOutboundClick(st.id, 'DIRECTIONS', reference(st))}
-          />
+            vehicle={kindFor(st)}
+            count={selectedCylinders}
+          >
+            <div className="station-contact-actions">
+              {!listed && st.canBookOnline && selectedCylinders <= 6 && primaryAction(st)}
+              <StationContact
+                key={st.id + ':' + kindFor(st) + ':' + selectedCylinders}
+                id={st.id}
+                name={st.name}
+                listed={listed}
+                vehicle={kindFor(st)}
+                count={selectedCylinders}
+                desk={waDeskDigits}
+                hi={hi}
+                refCode={reference(st)}
+                siteKey={turnstileSiteKey}
+                track={(channel, ref) => trackOutboundClick(st.id, channel, ref)}
+              />
+            </div>
+          </StationDetailsView>
+          {st.reviewCount >= 3 && st.avgRating != null && (
+            <p className="review-line">★ {st.avgRating.toFixed(1)} · {st.reviewCount} {hi ? 'समीक्षाएँ' : 'reviews'}</p>
+          )}
           <div className="hsr-drawer-actions">
             <button
               type="button"
@@ -836,16 +712,6 @@ export default function StationFinder({
             >
               {hi ? 'दर रिपोर्ट / अपडेट करें' : 'Report / Update Price'}
             </button>
-
-            {!st.canBookOnline && (
-              <button
-                type="button"
-                className="hsr-btn-secondary"
-                onClick={() => setAssistOpenId((prev) => (prev === st.id ? null : st.id))}
-              >
-                {hi ? 'HSR सहायता लें' : 'Ask HSR Desk'}
-              </button>
-            )}
           </div>
 
           {priceReportOpenId === st.id && (
@@ -906,100 +772,7 @@ export default function StationFinder({
               {priceReportFeedback[st.id]}
             </p>
           )}
-
-          {isAssistOpen && (
-            <form className="hsr-assist-form" onSubmit={(e) => handleAssistanceSubmit(e, st)}>
-              <select
-                aria-label={hi ? 'वाहन प्रकार' : 'Vehicle type'}
-                value={assistVehicle}
-                onChange={(e) => setAssistVehicle(e.target.value as 'CAR' | 'TRUCK_BUS')}
-              >
-                <option value="CAR">{hi ? 'कार / टैक्सी' : 'Car / Taxi'}</option>
-                <option value="TRUCK_BUS">{hi ? 'ट्रक / बस' : 'Truck / Bus'}</option>
-              </select>
-              <input
-                type="tel"
-                required
-                inputMode="tel"
-                placeholder={hi ? '10 अंकों का WhatsApp नंबर' : '10-digit WhatsApp number'}
-                value={assistPhone}
-                onChange={(e) => setAssistPhone(e.target.value)}
-              />
-              <label className="hsr-dpdp-consent">
-                <input
-                  type="checkbox"
-                  required
-                  checked={Boolean(assistConsentById[st.id])}
-                  onChange={(e) =>
-                    setAssistConsentById((prev) => ({
-                      ...prev,
-                      [st.id]: e.target.checked,
-                    }))
-                  }
-                />
-                <span>
-                  {hi
-                    ? 'मैं सहमत हूँ कि मेरा नंबर केवल HSR CNG Network द्वारा स्टेशन उपलब्धता पर कॉल/WhatsApp करने हेतु उपयोग होगा (हटाने हेतु: contact@hsrcng.app)।'
-                    : 'I consent to HSR CNG Network using my mobile only to call/WhatsApp back with station availability (withdraw/erase via contact@hsrcng.app).'}
-                </span>
-              </label>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <TurnstileWidget
-                  siteKey={turnstileSiteKey}
-                  action="station_demand"
-                  onTokenChange={setAssistTurnstileToken}
-                  onActiveChange={setAssistTurnstileActive}
-                  resetSignal={assistTurnstileReset}
-                />
-              </div>
-              <button type="submit" disabled={assistSubmitting} className="hsr-btn-dark">
-                {assistSubmitting ? '...' : hi ? 'सहायता भेजें' : 'Send'}
-              </button>
-            </form>
-          )}
-          {feedback && (
-            <p className={`hsr-assist-msg ${feedback.ok ? 'is-ok' : 'is-err'}`} role="status">
-              {feedback.text}
-            </p>
-          )}
         </div>
-        <footer className="pane-actions">
-          {listedId && !direct ? (
-            <span role="status">{hi ? 'संपर्क लोड हो रहा है…' : 'Loading contact…'}</span>
-          ) : (
-            <>
-              <a
-                href={
-                  'https://wa.me/' +
-                  (direct?.whatsapp || waDeskDigits) +
-                  '?text=' +
-                  encodeURIComponent(message)
-                }
-                target="_blank"
-                rel="noreferrer"
-                onClick={() => {
-                  trackOutboundClick(st.id, 'WHATSAPP', reference(st));
-                  setWaRefByStation((prev) => ({
-                    ...prev,
-                    [st.id]: generateEnquiryRefCode(),
-                  }));
-                }}
-              >
-                {direct?.whatsapp ? 'WhatsApp' : hi ? 'HSR को संदेश' : 'WhatsApp HSR Desk'}
-              </a>
-              {listedId
-                ? direct?.phone && (
-                    <a
-                      href={'tel:' + direct.phone}
-                      onClick={() => trackOutboundClick(st.id, 'CALL', reference(st))}
-                    >
-                      {hi ? 'कॉल करें' : 'Call station'}
-                    </a>
-                  )
-                : primaryAction(st)}
-            </>
-          )}
-        </footer>
       </>
     );
   };
@@ -1237,12 +1010,9 @@ export default function StationFinder({
                 const kind = kindFor(st);
                 const priced =
                   st.priceVisibility === 'CONFIRMED' && st.pricingSummary.classes[kind].exactTotalInr != null;
-                const rate =
-                  selectedCylinders > 6
-                    ? hi
-                      ? 'फ्लीट शुल्क पूछें'
-                      : 'Ask for fleet price'
-                    : stationRate(st, kind, selectedCylinders, hi);
+                const rate = stationRate(st, kind, selectedCylinders, hi);
+                const full = licenceLabel(st, hi);
+                const short = licenceLabel(st, hi, true);
                 return (
                   <article key={st.id} className="st-card hsr-station-card" data-station-id={st.id}>
                     <h3>
@@ -1263,14 +1033,21 @@ export default function StationFinder({
                       {formatAreaDistrictLabel(st.cityOrHub, st.district, st.state)}
                       {approxKm != null && ' · ' + approxKm + ' km'}
                       {st.isSponsored && (hi ? ' · प्रायोजित' : ' · Sponsored')}
-                      {st.reviewCount >= 3 && st.avgRating != null && ' · ★ ' + st.avgRating.toFixed(1)}
-                      {!st.pesoValid && (hi ? ' · लाइसेंस जाँचें' : ' · Check licence')}
+                    </span>
+                    <span className="row-licence">
+                      <span className="full-licence">
+                        PESO · {full.code}
+                        <small>{full.status}</small>
+                      </span>
+                      <span className="compact-licence" title={full.code + ' · ' + full.status}>
+                        {short.code} · {short.status}
+                      </span>
                     </span>
                     <span className="row-price">
                       {tileConfig.showPrice && (
                         <>
                           <strong>{rate}</strong>
-                          {priced && selectedCylinders <= 6 && (
+                          {priced && (
                             <small>
                               {
                                 (hi
@@ -1286,7 +1063,7 @@ export default function StationFinder({
                       )}
                     </span>
                     <div className="row-action">
-                      {isListedContact(st.id, st.onboardingStatus, st.bookingConsent) ? (
+                      {!st.canBookOnline || selectedCylinders > 6 ? (
                         <span>{hi ? 'संपर्क' : 'Contact'} →</span>
                       ) : (
                         primaryAction(st)

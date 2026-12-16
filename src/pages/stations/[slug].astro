@@ -1,17 +1,18 @@
 ---
-import { listedContact } from '../../lib/stations-shared';
+import { StationContact } from '../../components/stations/StationContact';
+import { isListedContact } from '../../lib/stations-shared';
 import StationDetailsView from '../../components/stations/StationDetailsView';
 import { projectStation } from '../../lib/stations-public';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { isE2eFixtureStation } from '../../lib/city-catalog';
-import { buildStationWhatsAppEnquiryMessage, generateEnquiryRefCode } from '../../lib/crm-refs';
+import { generateEnquiryRefCode } from '../../lib/crm-refs';
 import { getBusinessSettings, getDb, queryAll } from '../../lib/db';
 import { todayInIndia } from '../../lib/expiry';
 import { localeHref, resolveRequestLocale } from '../../lib/i18n';
 import { getRuntimeEnv, isIsolatedTestMode } from '../../lib/runtime-env';
 import { buildStationSchemas } from '../../lib/seo';
 import { projectPublicStationPricing, SAFE_PUBLIC_STATION_COLUMNS } from '../../lib/station-pricing';
-import { formatAreaDistrictLabel } from '../../lib/stations-shared';
+
 
 const locale = resolveRequestLocale(Astro.url, Astro.cookies);
 const hi = locale === 'hi';
@@ -62,24 +63,14 @@ const avgRating =
 
 const item = projectStation(station, todayIst, { revAgg: { reviewCount: totalReviewCount, avgRating } });
 const publicPricing = projectPublicStationPricing(station, hi);
-const contact = listedContact(station);
-const whatsappDigits = contact?.whatsapp
-  ? String(contact?.whatsapp).replace(/\D/g, '')
-  : String(settings.whatsapp_number || '919910055355').replace(/\D/g, '');
-const hasOwnWa =
-  Boolean(contact?.whatsapp) &&
-  whatsappDigits !== String(settings.whatsapp_number || '919910055355').replace(/\D/g, '') &&
-  whatsappDigits !== '919910055355';
-const areaDistrict = formatAreaDistrictLabel(item.cityOrHub, item.district, item.state);
+const listed = isListedContact(item.id,item.onboardingStatus,item.bookingConsent);
+const vehicleParam = Astro.url.searchParams.get('vehicle');
+const vehicle = vehicleParam==='TRUCK'||vehicleParam==='BUS'?vehicleParam:item.supportsCars?'CAR':'TRUCK';
+const countParam=Number(Astro.url.searchParams.get('cylinders'));
+const count = Number.isInteger(countParam)&&countParam>=1&&countParam<=12?countParam:1;
+const desk = String(settings.whatsapp_number || '').replace(/\D/g,'') || '919910055355';
 const mapsHref = item.directionsUrl;
 const waRefCode = generateEnquiryRefCode();
-const waEnquiryText = buildStationWhatsAppEnquiryMessage({
-  stationName: station.name,
-  townOrArea: areaDistrict,
-  pesoLicenseNo: station.peso_license_no,
-  refCode: waRefCode,
-  hindi: hi,
-});
 const dayNames = hi ? ['रवि','सोम','मंगल','बुध','गुरु','शुक्र','शनि'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const siteOrigin = Astro.site ?? new URL('https://hsrcng.app');
 const extraSchemas = buildStationSchemas({
@@ -94,7 +85,7 @@ const extraSchemas = buildStationSchemas({
     pincode: station.pincode || null,
     latitude: item.latitude,
     longitude: item.longitude,
-    contactPhone: contact?.phone || null,
+    contactPhone: null,
     pesoLicense: station.peso_license_no || null,
     googleMapsUrl: mapsHref,
   },
@@ -120,13 +111,11 @@ const extraSchemas = buildStationSchemas({
     <div class="container st-profile">
       <nav class="crumbs"><a href={localeHref('/stations/', locale)}>{hi ? 'स्टेशन डायरेक्टरी' : 'Stations Directory'}</a> / <span>{station.name}</span></nav>
 
-      <StationDetailsView station={item} hi={hi} page phone={contact?.phone} refCode={waRefCode}>
+      <StationDetailsView station={item} hi={hi} page vehicle={vehicle} count={count} refCode={waRefCode}>
         <div class="station-actions">
-          {item.canBookOnline && <a class="btn btn-primary" href={`/book/${station.id}/${hi ? '?lang=hi' : ''}`}>{hi ? 'स्लॉट बुक करें' : 'Book Slot'}</a>}
-          {whatsappDigits && <a class="slug-outbound-link" href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(waEnquiryText)}`}
-            data-channel="WHATSAPP" data-station-id={station.id} data-ref-code={waRefCode}>
-            {hasOwnWa ? (hi ? 'स्टेशन को संदेश' : 'WhatsApp Station') : (hi ? 'HSR सहायता' : 'WhatsApp HSR Desk')}
-          </a>}
+          {item.canBookOnline && count<=6 && <a class="btn btn-primary" href={`/book/${station.id}/?vehicle=${vehicle}&cylinders=${count}${hi?'&lang=hi':''}`}>{hi ? 'स्लॉट बुक करें' : 'Book Slot'}</a>}
+          <StationContact client:load id={item.id} name={item.name} listed={listed} vehicle={vehicle} count={count}
+            desk={desk} hi={hi} refCode={waRefCode} siteKey={getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY}/>
         </div>
       </StationDetailsView>
 

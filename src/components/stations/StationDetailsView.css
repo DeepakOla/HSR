@@ -87,6 +87,63 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-.station-links.address-heading {align-items:center;justify-content:space-between}
-.station-links.address-heading h3 {margin:0}
-.address-heading a {display:inline-flex;align-items:center;gap:.25rem;min-height:44px}
+.station-links.address-heading {
+  align-items: center;
+  justify-content: space-between;
+}
+.station-links.address-heading h3 {
+  margin: 0;
+}
+.address-heading a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+}
+
+.station-view .licence-line {
+  color: var(--focus-ring);
+  font-size: 0.9rem;
+}
+.station-view .station-contact-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-block: 0.6rem;
+}
+.station-view .lead-strip {
+  flex: 1 1 100%;
+  width: 100%;
+  box-sizing: border-box;
+}
+.station-view .station-actions {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.station-view .station-actions astro-island {
+  min-width: 0;
+}
+.station-view > dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.station-view > dl > div {
+  display: block;
+  border: 0;
+}
+.station-view > dl dd {
+  text-align: start;
+  font-size: 1rem;
+}
+.station-view > dl dt {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.station-view > h3 {
+  margin-block: 0.6rem 0.1rem;
+}
+.station-view .address-heading {
+  margin-top: 0.45rem;
+}

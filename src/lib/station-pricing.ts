@@ -1,3 +1,4 @@
+import {publicCopy} from './stations-shared';
 export type VehiclePricingClass = 'CAR' | 'TRUCK' | 'BUS';
 export type PriceVisibility = 'CONFIRMED' | 'INDICATIVE' | 'ON_REQUEST';
 export type PriceDisplayMode = 'ROUNDED_100' | 'EXACT';
@@ -423,10 +424,9 @@ export const SAFE_PUBLIC_STATION_COLUMNS = `
   is_sponsored, is_owned_by_hsr, onboarding_status, booking_consent,
   google_maps_url, operating_hours_notes, avg_rating, review_count,
   directory_ref_code, corridor_zone, trade_aliases, verification_badge,
-  operational_alert, highway_landmark, registered_or_booking_office,
+  highway_landmark, registered_or_booking_office,
   office_plant_separated, car_price_inr_min, car_price_inr_max,
-  car_price_basis, commercial_price_note, turnaround_time_note,
-  booking_workflow_note, last_verified_date,
+  car_price_basis, commercial_price_note, last_verified_date,
   partner_booking_mode
 `.replace(/\s+/g, ' ').trim();
 
@@ -553,7 +553,7 @@ export function projectPublicStationPricing(
       carPriceInrMin: row.car_price_inr_min != null ? Number(row.car_price_inr_min) : null,
       carPriceInrMax: row.car_price_inr_max != null ? Number(row.car_price_inr_max) : null,
       carPriceBasis: row.car_price_basis || null,
-      commercialPriceNote: row.commercial_price_note || null,
+      commercialPriceNote: publicCopy(row.commercial_price_note),
       pricingSummary,
       seoTariffPhrase: hindi ? `${indicativeLabel} अनुमानित गेट शुल्क` : `indicative tariff ${indicativeLabel}`,
       bookingChargeLabel: pricingSummary.classes.CAR.detailLabel,
@@ -579,7 +579,7 @@ export function projectPublicStationPricing(
     carPriceInrMin: row.car_price_inr_min != null ? Number(row.car_price_inr_min) : null,
     carPriceInrMax: row.car_price_inr_max != null ? Number(row.car_price_inr_max) : null,
     carPriceBasis: row.car_price_basis || null,
-    commercialPriceNote: row.commercial_price_note || null,
+    commercialPriceNote: publicCopy(row.commercial_price_note),
     pricingSummary,
     seoTariffPhrase: hindi
       ? `${pricingSummary.classes.CAR.primaryLabel} गेट फीस`

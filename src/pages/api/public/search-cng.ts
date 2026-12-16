@@ -1,7 +1,8 @@
+import {workshopDirections, publicCopy} from '../../../lib/stations-shared';
 import { effectiveLimits, supportsQuotaClass } from '../../../lib/station-quotas';
 import { matchesLocation, stationSearchText } from '../../../lib/station-location';
 import { knownRefundPolicy } from '../../../lib/station-pricing';
-import { formatDeduplicatedAddress, stationRank } from '../../../lib/stations-shared';
+import { workshopAddress, stationRank } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import { addDays } from '../../../lib/booking-wizard-helpers';
 import { isE2eFixtureStation } from '../../../lib/city-catalog';
@@ -371,7 +372,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     liveStations = dbRows
       .filter(row => matchesLocation({
         state: row.state, district: row.district, cityOrHub: row.city_or_hub,
-        addressLine: row.display_address || row.address_line,
+        addressLine: workshopAddress(row),
         searchText: stationSearchText(row),
       }, { state: stateParam, district: districtParam, area: areaParam, query: qParam }))
       .filter((row) => includeTest || !isE2eFixtureStation(row))
@@ -392,9 +393,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       const busPrice = projectedPricing.busTariffPerCylInr;
       const lat = row.latitude != null && !Number.isNaN(Number(row.latitude)) ? Number(row.latitude) : null;
       const lng = row.longitude != null && !Number.isNaN(Number(row.longitude)) ? Number(row.longitude) : null;
-      const directionsUrl =
-        lat != null && lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}` : null;
-
+      const directionsUrl = workshopDirections(row);
       const carPlatformFeeInr = row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_car_platform_fee_inr ?? 0);
       const truckPlatformFeeInr = row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_truck_flat_platform_fee_inr ?? 0);
       const platformFeeInr = vehicleFilter === 'TRUCK_BUS' ? truckPlatformFeeInr : carPlatformFeeInr;
@@ -431,16 +430,16 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         state: row.state || 'Haryana',
         district: row.district,
         city_or_hub: row.city_or_hub,
-        address_line: formatDeduplicatedAddress(row.display_address || row.address_line, row.district, row.state, row.pincode),
-        landmark: row.highway_landmark || `${row.city_or_hub}, ${row.district}`,
-        highway_landmark: row.highway_landmark || null,
+        address_line: workshopAddress(row),
+        landmark: publicCopy(row.highway_landmark) || `${row.city_or_hub}, ${row.district}`,
+        highway_landmark: publicCopy(row.highway_landmark) || null,
         corridor_zone: row.corridor_zone || null,
         trade_aliases: row.trade_aliases || null,
         verification_badge: row.verification_badge || null,
         partner_booking_mode: row.partner_booking_mode || null,
         office_plant_separated: Number(row.office_plant_separated ?? 0) === 1,
-        registered_or_booking_office: row.registered_or_booking_office || null,
-        operational_alert: row.operational_alert || null,
+        registered_or_booking_office: null,
+        operational_alert: null,
         car_price_inr_min: projectedPricing.carPriceInrMin,
         car_price_inr_max: projectedPricing.carPriceInrMax,
         last_verified_date: row.last_verified_date || null,
@@ -486,8 +485,8 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         next_slot_label: availability.nextSlotLabel,
         contact_phone_e164: null,
         whatsapp_phone_e164: null,
-        google_maps_url: row.google_maps_url || null,
-        operating_hours_notes: row.operating_hours_notes || null,
+        google_maps_url: directionsUrl,
+        operating_hours_notes: publicCopy(row.operating_hours_notes),
         avg_rating: avgRating,
         review_count: reviewCount,
         booking_mode_summary: canBookOnline ? 'Online slot booking enabled' : 'Verified station · Call or WhatsApp',

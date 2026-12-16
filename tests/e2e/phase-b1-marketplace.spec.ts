@@ -52,7 +52,9 @@ test.describe('Phase B1 Marketplace, Rural UX, 1-Hr Slots, CRM & Codex Fixes', (
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
     const drawer = page.locator('.station-split.has-pane .station-pane');
     await expect(drawer).toBeVisible();
-    const waLink = drawer.locator('.pane-actions a[href^="https://wa.me/"]');
+    const skip = drawer.getByRole('button',{name:'Skip & show number'});
+    if (await skip.isVisible()) await skip.click();
+    const waLink = drawer.locator('.contact-links a[href^="https://wa.me/"]');
     await expect(waLink).toBeVisible();
     const decodedWa = decodeURIComponent((await waLink.getAttribute('href'))!);
     expect(decodedWa).toMatch(/— Ref: HSR-\d{2}[A-Z][a-z]{2}-[2-9A-HJ-NP-Z]{3}\nHSR CNG Testing Network/);

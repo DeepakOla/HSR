@@ -1,6 +1,6 @@
 import { effectiveLimits } from '../../../lib/station-quotas';
 import { knownRefundPolicy } from '../../../lib/station-pricing';
-import { checkoutPrice, formatDeduplicatedAddress } from '../../../lib/stations-shared';
+import { checkoutPrice, workshopAddress } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import QRCode from 'qrcode';
 import { z } from 'zod';
@@ -289,7 +289,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       gstin: station.gstin,
       msmeUdyamNo: station.msme_udyam_no,
       district: station.district,
-      addressLine: formatDeduplicatedAddress(station.display_address || station.address_line, station.district, station.state, station.pincode),
+      addressLine: workshopAddress(station),
       supportsCars: Boolean(station.supports_cars),
       supportsHeavyTrucksBuses: Boolean(station.supports_heavy_trucks_buses),
       maxCylinderLengthMm: station.max_cylinder_length_mm,

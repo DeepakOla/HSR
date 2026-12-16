@@ -777,6 +777,7 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
           stationId: 'stn-crm-1',
           source: 'WEB_CALLBACK',
           sourcePath: '/stations/',
+          contactRequest:true, customerName:'Test Driver', preferredDate:'2099-06-10', cylinderCount:4,
           vehicleType: 'TRUCK',
           whatsappMobile: '9811776655',
           consentGiven: true,
@@ -785,6 +786,8 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
       locals: { runtime: { env: envNoTurnstile } },
     } as any);
     expect(demandRes.status).toBe(201);
+    const lead = await db.prepare("SELECT * FROM enquiries WHERE station_id='stn-crm-1' AND customer_name='Test Driver'").first();
+    expect(lead).toMatchObject({vehicle_class:'TRUCK',cylinder_count:4,notes:expect.stringContaining('2099-06-10')});
     const demandJson: any = await demandRes.json();
     expect(demandJson.data.refCode).toMatch(/^HSR-\d{2}[A-Z][a-z]{2}-[2-9A-HJ-NP-Z]{3}$/);
     expect(sentEmails).toHaveLength(1);

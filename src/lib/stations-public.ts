@@ -1,3 +1,4 @@
+import {workshopAddress,workshopDirections,publicCopy} from './stations-shared';
 import { stationSearchText } from './station-location';
 import { effectiveLimits, supportsQuotaClass } from './station-quotas';
 import { mapEmbed, stationRank } from './stations-shared';
@@ -490,11 +491,8 @@ export function projectStation(
 
   const lat = row.latitude != null && !Number.isNaN(Number(row.latitude)) ? Number(row.latitude) : null;
   const lng = row.longitude != null && !Number.isNaN(Number(row.longitude)) ? Number(row.longitude) : null;
-  const directionsUrl =
-    lat != null && lng != null
-      ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
-      : null;
-  const googleMapsUrl = row.google_maps_url || directionsUrl;
+  const directionsUrl = workshopDirections(row);
+  const googleMapsUrl = directionsUrl;
 
   const feeRefundPolicy =
     row.fee_refund_policy === 'NON_REFUNDABLE_NO_SHOW' || row.fee_refund_policy === 'FREE_12H_CANCEL'
@@ -519,8 +517,8 @@ export function projectStation(
     state: row.state || '',
     district: row.district,
     cityOrHub: row.city_or_hub,
-    addressLine: formatDeduplicatedAddress(row.display_address || row.address_line, row.district, row.state, row.pincode),
-    registeredAddress: row.address_line,
+    addressLine: workshopAddress(row),
+    registeredAddress: publicCopy(row.address_line) || '',
     mapsEmbedUrl: mapEmbed(row.maps_embed_url),
     pincode: row.pincode || '',
     latitude: lat,
@@ -556,7 +554,7 @@ export function projectStation(
     onboardingStatus: row.onboarding_status,
     bookingConsent,
     canBookOnline,
-    operatingHoursNotes: row.operating_hours_notes || null,
+    operatingHoursNotes: publicCopy(row.operating_hours_notes),
     nextSlotLabel: canBookOnline ? nextSlotLabel : null,
     avgRating,
     reviewCount,
@@ -566,9 +564,9 @@ export function projectStation(
     pesoDocNo: row.peso_doc_no || null,
     pesoRegistryVintage: row.peso_registry_vintage || null,
     verificationBadge: row.verification_badge || null,
-    operationalAlert: row.operational_alert || null,
-    highwayLandmark: row.highway_landmark || null,
-    registeredOrBookingOffice: row.registered_or_booking_office || null,
+    operationalAlert: null,
+    highwayLandmark: publicCopy(row.highway_landmark),
+    registeredOrBookingOffice: null,
     officePlantSeparated: Number(row.office_plant_separated ?? 0) === 1,
     plusCode: row.plus_code || null,
     geocodeStatus: row.geocode_status || 'PENDING_VERIFICATION',
@@ -578,8 +576,8 @@ export function projectStation(
     carPriceInrMax: projectedPricing.carPriceInrMax,
     carPriceBasis: projectedPricing.carPriceBasis,
     commercialPriceNote: projectedPricing.commercialPriceNote,
-    turnaroundTimeNote: row.turnaround_time_note || null,
-    bookingWorkflowNote: row.booking_workflow_note || null,
+    turnaroundTimeNote: null,
+    bookingWorkflowNote: null,
     lastVerifiedDate: row.last_verified_date || null,
     partnerBookingMode: row.partner_booking_mode || 'NONE',
     approvedPriceReport: approvedPriceReport
