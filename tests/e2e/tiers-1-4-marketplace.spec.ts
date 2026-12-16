@@ -91,7 +91,7 @@ test.describe('Tier 1 — F1: Public Landing, i18n, Ticker, Drawer, Footer & Mod
       expect(res?.status()).toBe(200);
       await expect(page.locator('html')).toHaveAttribute('lang', expectedLang);
       await expect(page.locator('main h1')).toBeVisible();
-      await expect(page.locator('#quick-strip')).toBeVisible();
+      await expect(page.locator('.search-dock button[type=submit]')).toBeVisible();
       await expect(page.locator('#station-finder')).toBeVisible();
       await expect(page.locator('#due-check')).toBeVisible();
       await expect(page.locator('#how-hydrotesting')).toBeVisible();
@@ -444,23 +444,20 @@ test.describe('Tier 1 — F3: HSR Plant, Marketplace Booking, Fee Labels & UPI H
   }) => {
     await page.goto('/stations/');
     await expect(page.locator('.hsr-finder-wrap[data-hydrated="true"]')).toBeVisible({ timeout: 15_000 });
-    const card = page.locator(`.st-card:has(a[href="/book/${E2E_STATIONS.ACTIVE}/"])`);
+    const card = page.locator(`.hsr-station-card[data-station-id="${E2E_STATIONS.ACTIVE}"]`);
     await expect(card).toBeVisible();
-    await expect(card.locator('.sp-badge')).toContainText('Sponsored');
+    await expect(card.locator('.row-meta')).toContainText('Sponsored');
     await expect(card).toContainText(/₹1,?800/);
 
     const trigger = card.locator('.hsr-station-trigger');
     await trigger.click();
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    if ((page.viewportSize()?.width ?? 1280) >= 1024) {
-      const detailDrawer = page.locator('.station-split.has-pane .station-pane');
-      await expect(detailDrawer).toBeVisible();
-      await expect(detailDrawer).toContainText('A/G/NC/HN/E2E/01');
-      await detailDrawer.locator(`a[href="/book/${E2E_STATIONS.ACTIVE}/"]`).click();
-    } else {
-      await expect(card).toContainText('A/G/NC/HN/E2E/01');
-      await card.locator(`a[href="/book/${E2E_STATIONS.ACTIVE}/"]`).click();
-    }
+    const detailDrawer = page.locator((page.viewportSize()?.width ?? 1280) >= 1024
+      ? '.station-split.has-pane .station-pane' : 'dialog.station-sheet[open]');
+    await expect(detailDrawer).toBeVisible();
+    await detailDrawer.locator('.seller-details summary').click();
+    await expect(detailDrawer).toContainText('A/G/NC/HN/E2E/01');
+    await detailDrawer.locator(`a[href^="/book/${E2E_STATIONS.ACTIVE}/?"][href*="vehicle=CAR"]`).click();
     await page.waitForURL(new RegExp(`/book/${E2E_STATIONS.ACTIVE}/`));
   });
 

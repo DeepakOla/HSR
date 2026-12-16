@@ -231,6 +231,8 @@ const telUrl = `tel:${cleanPhone}`;
     if (!container || !toggleBtn || container.dataset.waBound === '1') return;
     container.dataset.waBound = '1';
 
+    let finderVisible = false;
+    const compact = matchMedia("(max-width: 767px)");
     let footerVisible = false;
     const syncVisibility = () => {
       const mobileDrawer = document.getElementById('mobile-nav-drawer');
@@ -246,7 +248,7 @@ const telUrl = `tel:${cleanPhone}`;
         (feedbackModal && feedbackModal.style.display && feedbackModal.style.display !== 'none') ||
         document.body.style.overflow === 'hidden';
 
-      const shouldHide = footerVisible || Boolean(hasOpenOverlay);
+      const shouldHide = (compact.matches && finderVisible) || footerVisible || Boolean(hasOpenOverlay);
       if (container.classList.contains('is-auto-hidden') !== shouldHide) {
         container.classList.toggle('is-auto-hidden', shouldHide);
       }
@@ -275,6 +277,14 @@ const telUrl = `tel:${cleanPhone}`;
         footerVisible = entry.isIntersecting;
         syncVisibility();
       }).observe(footer);
+    }
+    const finder = document.querySelector('.hsr-finder-wrap');
+    if (finder && 'IntersectionObserver' in window) {
+      new IntersectionObserver(([entry]) => {
+        finderVisible = entry.isIntersecting;
+        syncVisibility();
+      }).observe(finder);
+      compact.addEventListener('change', syncVisibility);
     }
     const bodyObserver = new MutationObserver(syncVisibility);
     bodyObserver.observe(document.body, {

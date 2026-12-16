@@ -135,7 +135,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
           <div class="partner-price-box">
             <strong>Car / Auto (per cylinder)</strong>
             <input type="number" id="pp-car-base" min="1000" max="5000" placeholder="e.g. 1600" class="admin-input" />
-            <select id="pp-car-gst" class="admin-select">
+            <select id="pp-car-gst" aria-label="Car GST treatment" class="admin-select">
               <option value="EXCL_GST">+ 18% GST Extra</option>
               <option value="INCL_GST">Incl. GST (Final)</option>
               <option value="UNCONFIRMED">Unconfirmed</option>
@@ -145,7 +145,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
           <div class="partner-price-box">
             <strong>Truck (per cylinder)</strong>
             <input type="number" id="pp-truck-base" min="1000" max="5000" placeholder="e.g. 2200" class="admin-input" />
-            <select id="pp-truck-gst" class="admin-select">
+            <select id="pp-truck-gst" aria-label="Truck GST treatment" class="admin-select">
               <option value="EXCL_GST">+ 18% GST Extra</option>
               <option value="INCL_GST">Incl. GST (Final)</option>
               <option value="UNCONFIRMED">Unconfirmed</option>
@@ -155,7 +155,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
           <div class="partner-price-box">
             <strong>Bus (per cylinder)</strong>
             <input type="number" id="pp-bus-base" min="1000" max="5000" placeholder="e.g. 2600" class="admin-input" />
-            <select id="pp-bus-gst" class="admin-select">
+            <select id="pp-bus-gst" aria-label="Bus GST treatment" class="admin-select">
               <option value="EXCL_GST">+ 18% GST Extra</option>
               <option value="INCL_GST">Incl. GST (Final)</option>
               <option value="UNCONFIRMED">Unconfirmed</option>
@@ -620,5 +620,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
     .arrival-summary-grid :global(.arrival-day-date) { font-size: 0.78rem; font-weight: 500; color: var(--text-main); }
     .arrival-summary-grid :global(.arrival-day-count) { font-size: 1rem; font-weight: 500; color: var(--focus-ring); margin: 0.25rem 0; }
     .arrival-summary-grid :global(.arrival-day-meta) { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.75rem; color: var(--text-muted, #475569); }
+    :global(html.dark) .txt-danger {color:#fca5a5}
+    :global(html.dark) .txt-ok {color:#86efac}
   </style>
 </AdminLayout>

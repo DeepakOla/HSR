@@ -299,7 +299,8 @@ describe('Phase 2B-2: Technical SEO, NCR Hero/Search, Station Cards, First-Party
   describe('Step 2 — Homepage Hero, Navigation Drawer, Global Search & FloatingWhatsApp', () => {
     it('rebuilds Homepage Hero around Delhi NCR network copy + one clear search action without phone/WA clutter', async () => {
       const homeSrc = await fs.readFile('src/components/HomePage.astro', 'utf8');
-      expect(homeSrc).toContain('CNG Cylinder Hydrotesting in Delhi NCR');
+      expect(homeSrc).toContain("'CNG Cylinder Hydrotesting'");
+      expect(homeSrc).not.toContain("'CNG Cylinder Hydrotesting in Delhi NCR'");
       const heroBlock = homeSrc.slice(homeSrc.indexOf('id="hero"'), homeSrc.indexOf('id="station-finder"'));
       expect(heroBlock).not.toMatch(/<button|<a\s|hero-visual-card/);
       expect(heroBlock).toContain('nh48-road.svg');

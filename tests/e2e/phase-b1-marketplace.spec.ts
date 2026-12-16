@@ -26,52 +26,43 @@ test.describe('Phase B1 Marketplace, Rural UX, 1-Hr Slots, CRM & Codex Fixes', (
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/', { waitUntil: 'networkidle' });
 
-    const heroPrimary = page.locator('#hero a.hero-btn-main');
-    await expect(heroPrimary).toHaveText('Book Now');
-    await expect(heroPrimary).toHaveAttribute('href', '/book/');
-    const heroFinder = page.locator('#hero a.hero-btn-secondary');
-    await expect(heroFinder).toHaveText('Find Testing Centre');
-    await expect(heroFinder).toHaveAttribute('href', '#station-finder');
-
     const finder = page.locator('#station-finder .hsr-finder-wrap[data-hydrated="true"]');
     await expect(finder).toBeVisible({ timeout: 15_000 });
-
-    // Verify 3 Rural controls directly under GPS: State -> District/Town -> Vehicle toggle
+    const submit = finder.locator('.search-dock button[type=submit]');
+    await expect(submit).toHaveText('Find centres');
+    await expect(finder.locator('button.hsr-btn-book', {hasText:'Book Slot'}).first()).toBeVisible();
+    await submit.click();
+    await expect(finder.locator('.finder-count')).toBeFocused();
+    await finder.locator('#hsr-more-filters-btn').click();
     const stateSel = page.locator('#hsr-state-select');
     const distSel = page.locator('#hsr-district-select');
     await expect(stateSel).toBeVisible();
     await expect(distSel).toBeVisible();
-    await expect(page.locator('.hsr-vehicle-toggle .hsr-veh-pill', { hasText: 'All' })).toBeVisible();
-    await expect(page.locator('.hsr-vehicle-toggle .hsr-veh-pill', { hasText: 'Car' })).toBeVisible();
-    await expect(page.locator('.hsr-vehicle-toggle .hsr-veh-pill', { hasText: 'Truck' })).toBeVisible();
-    await expect(page.locator('.hsr-vehicle-toggle .hsr-veh-pill', { hasText: 'Bus' })).toBeVisible();
+    await expect(finder.locator('#hsr-vehicle-select option')).toHaveText(['All vehicles','Car / Auto','Truck','Bus']);
 
     // Cascading State -> District filter + Vehicle price switch
     await stateSel.selectOption('Haryana');
     await distSel.selectOption('Rewari');
     const firstCard = page.locator('.hsr-station-card').first();
     await expect(firstCard).toBeVisible();
-    await expect(firstCard.locator('.hsr-confidence-badge')).toBeVisible();
-
-    // Verify non-partner WhatsApp enquiry pre-fill ends with Ref code & never claims "confirm my booking"
-    const waLink = firstCard.locator('.hsr-card-row3 a', { hasText: 'WhatsApp' }).first();
-    const waHref = (await waLink.getAttribute('href')) || '';
-    const decodedWa = decodeURIComponent(waHref);
-    const isPartner = await firstCard.locator('.hsr-partner-pill').isVisible();
-    if (!isPartner) {
-      expect(decodedWa).toMatch(/— Ref: HSR-\d{2}[A-Z][a-z]{2}-[2-9A-HJ-NP-Z]{3}\nHSR CNG Testing Network/);
-      expect(decodedWa.toLowerCase()).not.toContain('confirm my booking');
-    }
-
+    await expect(firstCard.locator('.row-price')).toBeVisible();
+    await expect(firstCard.locator('.row-meta')).toContainText(/Rewari/i);
     const trigger = firstCard.locator('.hsr-station-trigger');
     await trigger.click();
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
     const drawer = page.locator('.station-split.has-pane .station-pane');
     await expect(drawer).toBeVisible();
-    await expect(drawer.locator('.station-facts dt')).toHaveText([
-      'Area', 'PESO Licence', 'Car', 'Truck', 'Bus', 'Hours',
-    ]);
-    await expect(drawer.locator('.station-facts dd')).toHaveText(Array(6).fill(/\S/));
+    const waLink = drawer.locator('.pane-actions a[href^="https://wa.me/"]');
+    await expect(waLink).toBeVisible();
+    const decodedWa = decodeURIComponent((await waLink.getAttribute('href'))!);
+    expect(decodedWa).toMatch(/— Ref: HSR-\d{2}[A-Z][a-z]{2}-[2-9A-HJ-NP-Z]{3}\nHSR CNG Testing Network/);
+    expect(decodedWa.toLowerCase()).not.toContain('confirm my booking');
+    await expect(drawer.locator('.station-view > dl dt')).toHaveText(['Car / Auto','Truck','Bus']);
+    await expect(drawer.locator('.station-view > dl dd')).toHaveText(Array(3).fill(/\S/));
+    await expect(drawer.locator('.station-address')).toHaveText(/\S/);
+    await expect(drawer).toContainText('Hours');
+    await drawer.locator('.seller-details summary').click();
+    await expect(drawer.locator('.seller-details')).toContainText('PESO');
 
     await drawer.locator('button', { hasText: 'Report / Update Price' }).click();
     await expect(drawer.locator('.hsr-price-report-label')).toContainText('Final amount paid per cylinder (with GST) in ₹');
@@ -139,7 +130,7 @@ test.describe('Phase B1 Marketplace, Rural UX, 1-Hr Slots, CRM & Codex Fixes', (
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/admin/enquiries/', { waitUntil: 'networkidle' });
 
-    await expect(page.locator('main h1')).toContainText('Customer Enquiries');
+    await expect(page.locator('main h1')).toContainText('Enquiries & callbacks');
     await page.locator('#enq-source').selectOption('PHONE_CALL');
     await page.locator('#enq-mobile').fill('9811445566');
     await page.locator('#enq-name').fill('E2E Test Caller');

@@ -1,3 +1,4 @@
+import { validateVehicleRegistration } from '../../lib/vehicle-registration';
 import React, { useEffect, useState } from 'react';
 import { todayInIndia } from '../../lib/expiry';
 import { checkoutPrice } from '../../lib/stations-shared';
@@ -56,6 +57,8 @@ export default function InlineBooking({
     { key: string; data: AvailabilityData<Slot> | null } | null
   >(null);
   const [vehicleRegistration, setVehicleRegistration] = useState('');
+  const rc = validateVehicleRegistration(vehicleRegistration, locale);
+  const rcError = vehicleRegistration.length > 0 && !rc.valid ? rc.error : undefined;
   const [ownerName, setOwnerName] = useState('');
   const [mobile, setMobile] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -124,6 +127,7 @@ export default function InlineBooking({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (terms === null || !station || !slot || !acceptedDisclosures || submitting || cylinders > 6) return;
+    if (!rc.valid) { setError(rc.error || 'Invalid RC'); return; }
     const slotCode = slot.slotCode;
     setError('');
     const cleanMobile = mobile.replace(/\D/g, '');
@@ -145,7 +149,7 @@ export default function InlineBooking({
           slotDate: date,
           slotCode,
           reportingSlotTime: time,
-          vehicleRegistration,
+          vehicleRegistration: rc.normalized,
           vehicleClass,
           bookedCylinderCount: cylinders,
           customerName: ownerName,
@@ -500,9 +504,13 @@ export default function InlineBooking({
               required
               minLength={4}
               maxLength={20}
+              placeholder={hi ? 'जैसे HR26AB1234' : 'e.g. HR26AB1234'}
+              aria-invalid={Boolean(rcError)}
+              aria-describedby={rcError ? 'rc-error' : undefined}
               value={vehicleRegistration}
               onChange={(e) => setVehicleRegistration(e.target.value.toUpperCase())}
             />
+            <span id="rc-error" aria-live="polite">{rcError}</span>
           </label>
         )}
       </fieldset>

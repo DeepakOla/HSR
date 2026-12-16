@@ -259,11 +259,11 @@ const isOwner = auth.staff.role === 'OWNER';
         const counts = d.counts || {};
         const kpiEl = document.getElementById('crm-kpis');
         if (kpiEl) {
-          kpiEl.innerHTML =
-            '<div class="kpi-card"><span class="kpi-label">Enquiries</span><strong class="kpi-val tabular">' + Number(counts.total || 0) + '</strong></div>' +
-            '<div class="kpi-card kpi-card-new"><span class="kpi-label">New</span><strong class="kpi-val tabular">' + Number(counts.newCount || 0) + '</strong></div>' +
-            '<div class="kpi-card"><span class="kpi-label">Contacted</span><strong class="kpi-val tabular">' + Number(counts.contactedCount || 0) + '</strong></div>' +
-            '<div class="kpi-card kpi-card-booked"><span class="kpi-label">Booked / Arrived</span><strong class="kpi-val tabular">' + Number(counts.bookedCount || 0) + ' / ' + Number(counts.arrivedCheckinsTotal || 0) + '</strong></div>';
+          const values = [counts.total, counts.newCount, counts.contactedCount,
+            [counts.bookedCount, counts.arrivedCheckinsTotal].map(n => n ?? '—').join(' / ')];
+          kpiEl.querySelectorAll('.kpi-val').forEach((node, index) => {
+            node.textContent = String(values[index] ?? '—');
+          });
         }
 
         const stSelect = document.getElementById('enq-station');
@@ -390,9 +390,9 @@ const isOwner = auth.staff.role === 'OWNER';
   <style>
     .crm-wrap { max-width: 1280px; margin: 0 auto; width: 100%; }
     .crm-head { margin-bottom: 0.9rem; }
-    .eyebrow { font-size: 0.72rem; font-weight: 800; color: #0369a1; margin: 0 0 0.25rem; letter-spacing: 0.04em; }
+    .eyebrow { font-size: 0.72rem; font-weight: 800; color: var(--focus-ring); margin: 0 0 0.25rem; letter-spacing: 0.04em; }
     .crm-head h1 { margin: 0; font-size: 1.55rem; color: var(--hsr-brand-navy, #0f172a); }
-    .sub { color: #475569; font-size: 0.84rem; margin: 0.2rem 0 0; }
+    .sub { color: var(--text-muted); font-size: 0.84rem; margin: 0.2rem 0 0; }
 
     .enquiries-kpi-grid {
       display: grid;
@@ -440,7 +440,7 @@ const isOwner = auth.staff.role === 'OWNER';
     .field { display: flex; flex-direction: column; gap: 0.28rem; font-size: 0.78rem; font-weight: 600; min-width: 120px; }
     .input { width: 100%; min-width: 120px; box-sizing: border-box; padding: 0.52rem 0.68rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; background: var(--bg-surface); color: var(--text-main); }
     .btn-primary { background: var(--color-action); color: #fff; border: none; border-radius: 8px; padding: 0.65rem 1.1rem; font-weight: 700; cursor: pointer; min-height: 44px; }
-    .btn-outline { border: 1px solid #0f172a; background: transparent; color: #0f172a; padding: 0.45rem 0.85rem; border-radius: 8px; font-weight: 700; cursor: pointer; min-height: 40px; }
+    .btn-outline { border: 1px solid #0f172a; background: transparent; color: var(--text-main); padding: 0.45rem 0.85rem; border-radius: 8px; font-weight: 700; cursor: pointer; min-height: 40px; }
     .btn-danger { background: #dc2626; color: #fff; border: none; border-radius: 8px; padding: 0.55rem 0.9rem; font-weight: 700; cursor: pointer; min-height: 44px; }
 
     .pipeline-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem; }
@@ -450,14 +450,16 @@ const isOwner = auth.staff.role === 'OWNER';
     .table-wrap { overflow-x: auto; width: 100%; }
     .crm-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
     .crm-table th, .crm-table td { text-align: left; padding: 0.6rem 0.65rem; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
-    .crm-table th { background: #f8fafc; font-weight: 700; white-space: nowrap; }
+    .crm-table th { background: var(--bg-surface-subtle); font-weight: 700; white-space: nowrap; }
     .num-th, .num-td { text-align: right !important; }
     .tabular { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
     .station-single-line { display: block; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
-    .station-loc-cell { white-space: nowrap; color: #475569; }
+    .station-loc-cell { white-space: nowrap; color: var(--text-muted); }
     .msg { padding: 0.6rem 0.85rem; border-radius: 8px; margin-bottom: 0.85rem; font-weight: 600; font-size: 0.86rem; }
     .msg.ok { background: #dcfce7; color: #166534; }
     .msg.err { background: #fee2e2; color: #991b1b; }
     .mono { font-family: monospace; }
+    :global(html.dark) .txt-danger {color:#fca5a5}
+    :global(html.dark) .txt-ok {color:#86efac}
   </style>
 </AdminLayout>

@@ -23,8 +23,8 @@ const whatsappDigits = whatsappReady ? settings.whatsapp_number.replace(/\D/g, '
 const helplineNumber = phoneReady ? settings.contact_phone : '+919910055355';
 
 const heading = locale === 'en'
-  ? 'CNG Cylinder Hydrotesting in Delhi NCR'
-  : 'दिल्ली एनसीआर में सीएनजी सिलेंडर की जाँच';
+  ? 'CNG Cylinder Hydrotesting'
+  : 'सीएनजी सिलेंडर की जाँच';
 const subHeading = locale === 'en'
   ? 'Compare testing charges and book a time at a centre near you.'
   : 'अपने पास के केंद्रों का शुल्क देखें और जाँच का समय बुक करें।';
@@ -334,7 +334,7 @@ const blogLinks = locale === 'en'
   .why-blog-tile { color:var(--text-main); text-decoration:none; }
   .why-blog-cta,.service-link { color:var(--focus-ring); font-weight:500; }
   .fleet-partner-row { grid-template-columns:1fr 1fr; margin:0 0 4rem; gap:clamp(2rem,6vw,5rem); }
-  .service img { display:block; width:100%; height:clamp(8rem,14vw,11rem); object-fit:contain; object-position:left center; margin-bottom:1rem; }
+  .service img { display:block; width:100%; height:clamp(8rem,14vw,11rem); object-fit:contain; object-position:left center; mask-image:linear-gradient(90deg,transparent,#000 9%,#000 90%,transparent); margin-bottom:1rem; }
   .fleet-partner-actions { display:flex; flex-wrap:wrap; gap:.4rem 1.5rem; }
   .service-link { padding-block:.7rem; }
   .faqs-block { max-width:52rem; margin:auto; }

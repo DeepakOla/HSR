@@ -11,7 +11,7 @@ type Seller = Pick<
   | 'registeredAddress'
   | 'contactPhone'
 >;
-export default function SellerDetails({ station, hi }: { station: Seller; hi: boolean }) {
+export default function SellerDetails({ station, hi, hoursNote }: { station: Seller; hi: boolean; hoursNote?: string }) {
   return (
     <details className="seller-details">
       <summary>{hi ? 'विक्रेता और PESO विवरण' : 'View Seller & PESO Details'}</summary>
@@ -21,6 +21,7 @@ export default function SellerDetails({ station, hi }: { station: Seller; hi: bo
         {hi ? 'PESO लाइसेंस' : 'PESO Licence'}: {station.pesoLicense || (hi ? 'लंबित' : 'Pending')} ·{' '}
         {hi ? 'वैधता' : 'Valid until'}: {station.pesoValidUntil || (hi ? 'लंबित' : 'Pending')}
       </div>
+      {hoursNote && <p>{hoursNote}</p>}
       <div>GSTIN: {station.gstin || (hi ? 'उपलब्ध नहीं' : 'Not supplied')}</div>
       <div>
         {hi ? 'पंजीकृत पता' : 'Registered address'}: {station.registeredAddress}

@@ -1,4 +1,5 @@
 ---
+import { listedContact } from '../../lib/stations-shared';
 import StationDetailsView from '../../components/stations/StationDetailsView';
 import { projectStation } from '../../lib/stations-public';
 import BaseLayout from '../../layouts/BaseLayout.astro';
@@ -61,11 +62,12 @@ const avgRating =
 
 const item = projectStation(station, todayIst, { revAgg: { reviewCount: totalReviewCount, avgRating } });
 const publicPricing = projectPublicStationPricing(station, hi);
-const whatsappDigits = station.whatsapp_phone_e164
-  ? String(station.whatsapp_phone_e164).replace(/\D/g, '')
+const contact = listedContact(station);
+const whatsappDigits = contact?.whatsapp
+  ? String(contact?.whatsapp).replace(/\D/g, '')
   : String(settings.whatsapp_number || '919910055355').replace(/\D/g, '');
 const hasOwnWa =
-  Boolean(station.whatsapp_phone_e164) &&
+  Boolean(contact?.whatsapp) &&
   whatsappDigits !== String(settings.whatsapp_number || '919910055355').replace(/\D/g, '') &&
   whatsappDigits !== '919910055355';
 const areaDistrict = formatAreaDistrictLabel(item.cityOrHub, item.district, item.state);
@@ -92,7 +94,7 @@ const extraSchemas = buildStationSchemas({
     pincode: station.pincode || null,
     latitude: item.latitude,
     longitude: item.longitude,
-    contactPhone: station.contact_phone_e164 || null,
+    contactPhone: contact?.phone || null,
     pesoLicense: station.peso_license_no || null,
     googleMapsUrl: mapsHref,
   },
@@ -118,7 +120,7 @@ const extraSchemas = buildStationSchemas({
     <div class="container st-profile">
       <nav class="crumbs"><a href={localeHref('/stations/', locale)}>{hi ? 'स्टेशन डायरेक्टरी' : 'Stations Directory'}</a> / <span>{station.name}</span></nav>
 
-      <StationDetailsView station={item} hi={hi} page phone={station.contact_phone_e164} refCode={waRefCode}>
+      <StationDetailsView station={item} hi={hi} page phone={contact?.phone} refCode={waRefCode}>
         <div class="station-actions">
           {item.canBookOnline && <a class="btn btn-primary" href={`/book/${station.id}/${hi ? '?lang=hi' : ''}`}>{hi ? 'स्लॉट बुक करें' : 'Book Slot'}</a>}
           {whatsappDigits && <a class="slug-outbound-link" href={`https://wa.me/${whatsappDigits}?text=${encodeURIComponent(waEnquiryText)}`}

@@ -80,3 +80,13 @@
     min-height: 18rem;
   }
 }
+.station-address {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.station-links.address-heading {align-items:center;justify-content:space-between}
+.station-links.address-heading h3 {margin:0}
+.address-heading a {display:inline-flex;align-items:center;gap:.25rem;min-height:44px}

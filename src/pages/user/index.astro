@@ -6,7 +6,7 @@ import { getRuntimeEnv } from '../../lib/runtime-env';
 const env = getRuntimeEnv(Astro.locals);
 const session = await getCustomerSessionFromCookie(Astro.request, env);
 const customerName = session?.fullName || 'Customer';
-const firstName = customerName.split(' ')[0];
+const firstName = /^(valued customer|customer)$/i.test(customerName.trim()) ? '' : customerName.trim().split(/\s+/)[0];
 
 // Format date like Sugam reference: SATURDAY, 14 NOVEMBER 2026
 const todayFormatted = new Intl.DateTimeFormat('en-IN', {
@@ -234,7 +234,7 @@ if (env?.DB && session) {
     .empty-title {
       font-weight: 700;
       font-size: 0.95rem;
-      color: #1e293b;
+      color: var(--text-main);
       margin-bottom: 0.25rem;
     }
     .empty-desc {
@@ -307,7 +307,7 @@ if (env?.DB && session) {
 
   <!-- Greeting Header -->
   <div class="welcome-date">{todayFormatted}</div>
-  <h1 class="welcome-title">Welcome, {firstName}</h1>
+  <h1 class="welcome-title">Welcome{firstName ? ', ' + firstName : ''}</h1>
   <p class="welcome-subtitle">Stay ahead of your vehicle cylinder testing, all in one place.</p>
 
   <!-- Active Loyalty Vouchers Connected to Vehicle -->
@@ -409,12 +409,12 @@ if (env?.DB && session) {
     <a href="/user/history" class="section-link">View history</a>
   </div>
 
-  <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.5rem;">
+  <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.5rem;">
     <div style="display: flex; align-items: flex-start; gap: 1rem;">
       <div style="width: 32px; height: 32px; border-radius: 8px; background: #f0fdf4; color: #16a34a; display: flex; align-items: center; justify-content: center; font-weight: 700;">✓</div>
       <div>
-        <div style="font-weight: 700; font-size: 0.92rem; color: #0a1128;">Profile Active on HSR CNG Testing System</div>
-        <div style="font-size: 0.82rem; color: #64748b; margin-top: 0.2rem;">All historical test certificates and reminder schedules are synchronized under Rewari station compliance.</div>
+        <div style="font-weight: 700; font-size: 0.92rem; color: var(--text-main);">Profile Active on HSR CNG Testing System</div>
+        <div style="font-size: 0.82rem; color: var(--text-muted); margin-top: 0.2rem;">All historical test certificates and reminder schedules are synchronized under Rewari station compliance.</div>
       </div>
     </div>
   </div>

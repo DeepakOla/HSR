@@ -1892,3 +1892,17 @@ html.dark :is(.trust-badge,.trust-badge-dark,.sp-badge,.hsr-price-chip) {
 }
 html.dark :is(.checker-subtext-inline,.checker-title-compact) { color:var(--text-main); }
 @media(prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+
+.sr-only {
+  position:absolute!important; width:1px; height:1px; overflow:hidden;
+  clip:rect(0,0,0,0); clip-path:inset(50%); white-space:nowrap;
+  margin:-1px; padding:0; border:0;
+}
+body { font-variant-numeric:tabular-nums; }
+:is(.lang-pill,.mobile-lang-pill) { min-inline-size:3rem; justify-content:center; }
+:where(button,a[role=button],.btn-primary,.hsr-btn-book) { touch-action:manipulation; }
+@media (prefers-reduced-motion:no-preference) {
+  :where(button:not(:disabled),.btn-primary,.hsr-btn-book):active { filter:brightness(.9); }
+}
+#rc-error {color:#b91c1c;font-size:.9rem}
+html.dark #rc-error {color:#fca5a5}

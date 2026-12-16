@@ -1,6 +1,7 @@
 import React from 'react';
+import { MapPin } from 'lucide-react';
 import type { PublicStationItem } from '../../lib/stations-public';
-import { checkoutPrice, mapEmbed } from '../../lib/stations-shared';
+import { checkoutPrice, isListedContact, mapEmbed } from '../../lib/stations-shared';
 import SellerDetails from '../booking/SellerDetails';
 import './StationDetailsView.css';
 
@@ -44,16 +45,36 @@ export default function StationDetailsView({
     mapEmbed(st.mapsEmbedUrl) ||
     (coords ? 'https://www.google.com/maps?q=' + coords + '&output=embed' : null);
   const directions = st.directionsUrl || (st.googleMapsUrl?.startsWith('https://') ? st.googleMapsUrl : null);
+  const hours = st.operatingHoursNotes?.trim();
+  const note = hours?.match(/\s+\(([^()]*?(?:PESO|Justdial|verify live)[^()]*)\)\.?$/i);
+  const schedule = note ? hours?.slice(0, note.index) : hours;
   const tracking = { 'data-ref-code': refCode, 'data-station-id': st.id };
   return (
     <div className="station-view">
       {page && <h1>{st.name}</h1>}
-      <p>{address}</p>
-      {landmark && !address.toLowerCase().includes(landmark.toLowerCase()) && <p>{landmark}</p>}
+      <div className="station-links address-heading">
+        <h3>{hi ? 'पता' : 'Address'}</h3>
+        {directions && (
+          <a
+            {...tracking}
+            className="slug-outbound-link"
+            data-channel="DIRECTIONS"
+            target="_blank"
+            rel="noreferrer"
+            href={directions}
+            onClick={onDirections}
+          >
+            <MapPin size={17} aria-hidden="true" /> {hi ? 'रास्ता देखें' : 'Directions'} ↗
+          </a>
+        )}
+      </div>
+      <p className="station-address">
+        {landmark && !address.toLowerCase().includes(landmark.toLowerCase()) ? landmark + ', ' : ''}
+        {address}
+      </p>
       {st.operationalAlert && <p role="note">{st.operationalAlert}</p>}
       <p>
-        {hi ? 'समय' : 'Hours'} ·{' '}
-        {st.operatingHoursNotes || (hi ? 'आने से पहले समय पूछें' : 'Confirm before visiting')}
+        {hi ? 'समय' : 'Hours'} · {schedule || (hi ? 'समय पूछें' : 'Ask station')}
       </p>
       <h3>{hi ? 'प्रति सिलेंडर स्टेशन शुल्क' : 'Station charge per cylinder'}</h3>
       <dl>
@@ -78,20 +99,7 @@ export default function StationDetailsView({
         />
       )}
       <div className="station-links">
-        {directions && (
-          <a
-            {...tracking}
-            className="slug-outbound-link"
-            data-channel="DIRECTIONS"
-            target="_blank"
-            rel="noreferrer"
-            href={directions}
-            onClick={onDirections}
-          >
-            {hi ? 'रास्ता देखें' : 'Directions'} ↗
-          </a>
-        )}
-        {page && phone && (
+        {page && phone && isListedContact(st.id, st.onboardingStatus, st.bookingConsent) && (
           <a {...tracking} className="slug-outbound-link" data-channel="CALL" href={'tel:' + phone}>
             {hi ? 'स्टेशन को कॉल करें' : 'Call Station'} · {phone}
           </a>
@@ -102,7 +110,7 @@ export default function StationDetailsView({
           </a>
         )}
       </div>
-      <SellerDetails station={st} hi={hi} />
+      <SellerDetails station={st} hi={hi} hoursNote={note?.[1]} />
       {children}
     </div>
   );

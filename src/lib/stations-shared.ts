@@ -87,3 +87,33 @@ export function checkoutPrice(rate: {exactTotalInr: number | null; baseInr: numb
     ? ' (₹' + (rate.baseInr * count).toLocaleString('en-IN') + '+GST)' : '';
   return { total, label: '₹' + total.toLocaleString('en-IN') + base };
 }
+
+export function isListedContact(id: string, status: unknown, consent: unknown) {
+  return (
+    id !== 'hsr-primary' &&
+    status === 'LISTED_UNCLAIMED' &&
+    consent === 'LISTED_ONLY'
+  );
+}
+
+export function listedContact(row: {
+  id: string;
+  onboarding_status?: unknown;
+  booking_consent?: unknown;
+  contact_phone_e164?: unknown;
+  phone_secondary?: unknown;
+  whatsapp_phone_e164?: unknown;
+}) {
+  if (!isListedContact(row.id, row.onboarding_status, row.booking_consent))
+    return null;
+  function digits(value: unknown) {
+    const match = String(value ?? '')
+      .replace(/[\s()-]/g, '')
+      .match(/^(?:\+?91|0)?([1-9]\d{9})$/);
+    return match ? '91' + match[1] : '';
+  }
+  const wa = digits(row.whatsapp_phone_e164);
+  const call =
+    digits(row.contact_phone_e164) || digits(row.phone_secondary) || wa;
+  return { phone: call ? '+' + call : '', whatsapp: wa || call };
+}

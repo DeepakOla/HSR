@@ -416,3 +416,50 @@ html:has(:is(.station-sheet, .checkout-dialog)[open]) {
     animation: none;
   }
 }
+
+.location-field {
+  position: relative;
+  min-width: 0;
+}
+.location-field input {
+  padding-inline-end: 6rem;
+  box-sizing: border-box;
+}
+.location-field button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  position: absolute;
+  inset-inline-end: 0.25rem;
+  bottom: 0;
+  min-height: 44px;
+  width: 5.75rem;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--bg-surface-subtle);
+  color: var(--text-main);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.hsr-station-card:has([aria-expanded='true']) {
+  box-shadow: inset 4px 0 var(--focus-ring);
+}
+.row-action:has(> span) {
+  pointer-events: none;
+  color: var(--focus-ring);
+}
+.pane-actions a,
+.hsr-drawer-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+}
+@media (hover: hover) {
+  .location-field button:hover,
+  .hsr-station-card:has(.hsr-station-trigger:hover) {
+    background: var(--row-selected);
+  }
+}

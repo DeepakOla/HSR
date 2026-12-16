@@ -1,5 +1,5 @@
 import { locationKey, matchesLocation, ncrTowns } from '../../lib/station-location';
-import { stationRank } from '../../lib/stations-shared';
+import { isListedContact, stationRank } from '../../lib/stations-shared';
 import StationDetailsView, { stationRate } from './StationDetailsView';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -149,7 +149,15 @@ export function filterStationList(
   const corridor = HIGHWAY_CORRIDORS.find((c) => c.id === corridorId);
 
   return stations.filter((st) => {
-    if (!matchesLocation(st, { state: stateVal, district: districtVal, area, query: search })) return false;
+    if (
+      !matchesLocation(st, {
+        state: stateVal,
+        district: districtVal,
+        area,
+        query: search,
+      })
+    )
+      return false;
     const matchCorridor =
       !corridor || corridor.stops.some((stop) => locationKey(st.searchText).includes(stop.toLowerCase()));
     const matchVehicle =
@@ -218,7 +226,11 @@ export default function StationFinder({
 
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'locating' | 'active'>('idle');
   const [gpsNotice, setGpsNotice] = useState<string>('');
-  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number; label: string } | null>(null);
+  const [gpsCoords, setGpsCoords] = useState<{
+    lat: number;
+    lng: number;
+    label: string;
+  } | null>(null);
   const [waRefByStation, setWaRefByStation] = useState<Record<string, string>>({});
 
   const availableStates = useMemo(() => {
@@ -419,7 +431,9 @@ export default function StationFinder({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     window.dispatchEvent(
-      new CustomEvent('hsr:overlay-change', { detail: { open: Boolean(openId || bookingStation) } }),
+      new CustomEvent('hsr:overlay-change', {
+        detail: { open: Boolean(openId || bookingStation) },
+      }),
     );
   }, [openId, bookingStation]);
 
@@ -436,7 +450,10 @@ export default function StationFinder({
   useEffect(() => {
     window.dispatchEvent(
       new CustomEvent('hsr:station-filter-change', {
-        detail: { visibleCount: totalCount, areaQuery: searchQuery || selectedArea || selectedDistrict },
+        detail: {
+          visibleCount: totalCount,
+          areaQuery: searchQuery || selectedArea || selectedDistrict,
+        },
       }),
     );
   }, [totalCount, searchQuery, selectedArea, selectedDistrict]);
@@ -662,7 +679,10 @@ export default function StationFinder({
     } catch {
       setAssistFeedback((prev) => ({
         ...prev,
-        [st.id]: { ok: false, text: hi ? 'नेटवर्क त्रुटि। पुनः प्रयास करें।' : 'Network error. Please try again.' },
+        [st.id]: {
+          ok: false,
+          text: hi ? 'नेटवर्क त्रुटि। पुनः प्रयास करें।' : 'Network error. Please try again.',
+        },
       }));
     } finally {
       setAssistSubmitting(false);
@@ -704,6 +724,38 @@ export default function StationFinder({
         ? 'TRUCK'
         : 'CAR';
   const reference = (st: PublicStationItem) => (hydrated && waRefByStation[st.id]) || SSR_WA_REF_FALLBACK;
+  const detail = activeDetailRow?.station;
+  const listedId =
+    detail && isListedContact(detail.id, detail.onboardingStatus, detail.bookingConsent) ? detail.id : null;
+  const [contact, setContact] = useState<{
+    id: string;
+    phone: string;
+    whatsapp: string;
+  } | null>(null);
+  useEffect(() => {
+    setContact(null);
+    if (!listedId) return;
+    const controller = new AbortController();
+    fetch('/api/public/station-contact/?id=' + encodeURIComponent(listedId), {
+      signal: controller.signal,
+    })
+      .then(async (response) =>
+        response.ok ? (response.json() as Promise<{ phone: string; whatsapp: string }>) : null,
+      )
+      .then((data) => {
+        if (!controller.signal.aborted)
+          setContact({
+            id: listedId,
+            phone: data?.phone || '',
+            whatsapp: data?.whatsapp || '',
+          });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setContact({ id: listedId, phone: '', whatsapp: '' });
+      });
+    return () => controller.abort();
+  }, [listedId]);
+
   const primaryAction = (st: PublicStationItem) => {
     if (!st.canBookOnline || selectedCylinders > 6)
       return (
@@ -739,6 +791,7 @@ export default function StationFinder({
     );
   };
   const renderDetails = (st: PublicStationItem) => {
+    const direct = contact?.id === st.id ? contact : null;
     const isAssistOpen = assistOpenId === st.id;
     const feedback = assistFeedback[st.id];
     const message = buildStationWhatsAppEnquiryMessage({
@@ -799,7 +852,11 @@ export default function StationFinder({
             <form className="hsr-price-report-form" onSubmit={(e) => handlePriceReportSubmit(e, st)}>
               <label
                 className="hsr-price-report-label"
-                style={{ gridColumn: '1 / -1', fontSize: '0.78rem', fontWeight: 700 }}
+                style={{
+                  gridColumn: '1 / -1',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                }}
               >
                 {hi
                   ? 'प्रति सिलेंडर अंतिम भुगतान की गई राशि (GST सहित) ₹ में (₹1,000–₹5,000)'
@@ -907,18 +964,41 @@ export default function StationFinder({
           )}
         </div>
         <footer className="pane-actions">
-          <a
-            href={'https://wa.me/' + waDeskDigits + '?text=' + encodeURIComponent(message)}
-            target="_blank"
-            rel="noreferrer"
-            onClick={() => {
-              trackOutboundClick(st.id, 'WHATSAPP', reference(st));
-              setWaRefByStation((prev) => ({ ...prev, [st.id]: generateEnquiryRefCode() }));
-            }}
-          >
-            {hi ? 'HSR को संदेश' : 'WhatsApp HSR Desk'}
-          </a>
-          {primaryAction(st)}
+          {listedId && !direct ? (
+            <span role="status">{hi ? 'संपर्क लोड हो रहा है…' : 'Loading contact…'}</span>
+          ) : (
+            <>
+              <a
+                href={
+                  'https://wa.me/' +
+                  (direct?.whatsapp || waDeskDigits) +
+                  '?text=' +
+                  encodeURIComponent(message)
+                }
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => {
+                  trackOutboundClick(st.id, 'WHATSAPP', reference(st));
+                  setWaRefByStation((prev) => ({
+                    ...prev,
+                    [st.id]: generateEnquiryRefCode(),
+                  }));
+                }}
+              >
+                {direct?.whatsapp ? 'WhatsApp' : hi ? 'HSR को संदेश' : 'WhatsApp HSR Desk'}
+              </a>
+              {listedId
+                ? direct?.phone && (
+                    <a
+                      href={'tel:' + direct.phone}
+                      onClick={() => trackOutboundClick(st.id, 'CALL', reference(st))}
+                    >
+                      {hi ? 'कॉल करें' : 'Call station'}
+                    </a>
+                  )
+                : primaryAction(st)}
+            </>
+          )}
         </footer>
       </>
     );
@@ -950,18 +1030,29 @@ export default function StationFinder({
             results.current?.scrollIntoView({ block: 'start' });
           }}
         >
-          <label className="location-field">
-            {hi ? 'स्थान' : 'Location'}
-            <input
-              type="search"
-              id={enableFilterIds ? 'hsr-search-input' : undefined}
-              placeholder={hi ? 'शहर, ज़िला या स्टेशन' : 'Town, district or station'}
-              value={searchQuery}
-              onChange={(e) =>
-                applyFilters(e.target.value, selectedState, selectedDistrict, selectedArea, selectedVehicle)
-              }
-            />
-          </label>
+          <div className="location-field">
+            <label>
+              {hi ? 'स्थान' : 'Location'}
+              <input
+                type="search"
+                id={enableFilterIds ? 'hsr-search-input' : undefined}
+                placeholder={hi ? 'शहर, ज़िला या स्टेशन' : 'Town, district or station'}
+                value={searchQuery}
+                onChange={(e) =>
+                  applyFilters(e.target.value, selectedState, selectedDistrict, selectedArea, selectedVehicle)
+                }
+              />
+            </label>{' '}
+            <button
+              type="button"
+              id={enableFilterIds ? 'hsr-gps-btn' : undefined}
+              onClick={handleUseMyLocation}
+              disabled={gpsStatus === 'locating'}
+            >
+              <Navigation size={16} />
+              {gpsStatus === 'locating' ? '…' : hi ? 'मेरे पास' : 'Near me'}
+            </button>
+          </div>
           <label>
             {hi ? 'वाहन' : 'Vehicle'}
             <select
@@ -996,15 +1087,6 @@ export default function StationFinder({
         </form>
       )}
       <div className="finder-tools">
-        <button
-          type="button"
-          id={enableFilterIds ? 'hsr-gps-btn' : undefined}
-          onClick={handleUseMyLocation}
-          disabled={gpsStatus === 'locating'}
-        >
-          <Navigation size={16} />
-          {gpsStatus === 'locating' ? '…' : hi ? 'मेरे पास' : 'Near me'}
-        </button>
         <button
           type="button"
           id="hsr-more-filters-btn"
@@ -1203,7 +1285,13 @@ export default function StationFinder({
                         </>
                       )}
                     </span>
-                    <div className="row-action">{primaryAction(st)}</div>
+                    <div className="row-action">
+                      {isListedContact(st.id, st.onboardingStatus, st.bookingConsent) ? (
+                        <span>{hi ? 'संपर्क' : 'Contact'} →</span>
+                      ) : (
+                        primaryAction(st)
+                      )}
+                    </div>
                   </article>
                 );
               })}
@@ -1243,7 +1331,7 @@ export default function StationFinder({
           {extraSsrRows.length > 0 && (
             <nav className="sr-only" aria-label={hi ? 'सभी सूचीबद्ध केंद्र लिंक' : 'All listed testing stations'}>
               {extraSsrRows.map(({ station: extraSt }) => (
-                <a key={extraSt.id} href={stationPath(extraSt, hi)}>
+                <a tabIndex={-1} key={extraSt.id} href={stationPath(extraSt, hi)}>
                   {extraSt.name}
                 </a>
               ))}

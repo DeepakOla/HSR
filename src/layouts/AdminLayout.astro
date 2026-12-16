@@ -199,7 +199,7 @@ const derivedBreadcrumb = breadcrumb || (
       <!-- Sticky Command Top Bar -->
       <header class="top-command-bar">
         <div class="command-bar-left">
-          <button id="sidebar-toggle-btn" class="btn-hamburger" onclick="toggleSidebar()" aria-label="Toggle Portal Sidebar" title="Toggle Sidebar">
+          <button id="sidebar-toggle-btn" aria-controls="mgmt-sidebar" class="btn-hamburger" onclick="toggleSidebar()" aria-label="Toggle Portal Sidebar" title="Toggle Sidebar">
             <span class="hamburger-bar"></span>
             <span class="hamburger-bar"></span>
             <span class="hamburger-bar"></span>
@@ -268,6 +268,23 @@ const derivedBreadcrumb = breadcrumb || (
 
     <!-- Client-side script for sidebar collapse & dark mode -->
     <script is:inline>
+      const mobileSidebar = matchMedia('(max-width: 1023px)');
+      function syncSidebar() {
+        const panel = document.getElementById('mgmt-sidebar');
+        const toggle = document.getElementById('sidebar-toggle-btn');
+        const open = mobileSidebar.matches && panel.classList.contains('open');
+        panel.inert = mobileSidebar.matches && !open;
+        toggle.setAttribute('aria-expanded', String(mobileSidebar.matches ? open : !panel.classList.contains('collapsed')));
+        if (!mobileSidebar.matches) {
+          panel.classList.remove('open');
+          document.getElementById('sidebar-backdrop').classList.remove('active');
+          document.body.classList.remove('drawer-locked');
+        }
+      }
+      mobileSidebar.addEventListener('change', syncSidebar);
+      document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && mobileSidebar.matches && document.getElementById('mgmt-sidebar').classList.contains('open')) toggleSidebar(false);
+      });
       function toggleSidebar(forceState) {
         const sidebar = document.getElementById('mgmt-sidebar');
         const backdrop = document.getElementById('sidebar-backdrop');
@@ -298,6 +315,8 @@ const derivedBreadcrumb = breadcrumb || (
             localStorage.setItem('hsr_admin_sidebar_collapsed', 'false');
           }
         }
+        syncSidebar();
+        if (isMobile) document.getElementById(sidebar.inert ? 'sidebar-toggle-btn' : 'sidebar-close-btn').focus();
       }
 
       function toggleTheme() {
@@ -328,6 +347,7 @@ const derivedBreadcrumb = breadcrumb || (
             document.getElementById('mgmt-canvas')?.classList.add('sidebar-collapsed');
           }
         }
+        syncSidebar();
       });
     </script>
     <script>
@@ -1060,6 +1080,7 @@ const derivedBreadcrumb = breadcrumb || (
       box-shadow: 10px 0 30px rgba(10, 17, 40, 0.2);
     }
 
+    .mgmt-sidebar:not(.open) { visibility:hidden; }
     .mgmt-sidebar.open {
       transform: translateX(0);
     }
@@ -1241,4 +1262,9 @@ const derivedBreadcrumb = breadcrumb || (
     background: #0f172a;
     border-color: #1e293b;
   }
+
+  :global(html.dark) :is(.nav-item,.nav-label,.nav-section-title,.brand-tag,.user-name,.ws-label,.user-role,.sidebar-quick-link) { color:var(--text-muted); }
+  :global(html.dark) .nav-item:is(.active,:hover) { background:var(--bg-surface-subtle); color:var(--text-main); }
+  :global(html.dark) .nav-item:is(.active,:hover) .nav-label { color:inherit; }
+  .nav-item.active { box-shadow:inset 3px 0 var(--focus-ring); }
 </style>
