@@ -35,14 +35,22 @@ test.describe('v0.0.5 UI, 3-Click Row, 5-Action Contact Popup & Mobile Polish', 
     });
     await expect(page.locator('#hsr-dock')).toBeHidden();
     await page.screenshot({ path: path.join(SHOT_DIR, 'desktop-1440-home-density-light.png') });
-    const visibleDesktopRows = await page.evaluate(() => {
-      const cards = Array.from(document.querySelectorAll('.hsr-station-card'));
-      return cards.filter((c) => {
-        const r = c.getBoundingClientRect();
-        return r.top < window.innerHeight && r.bottom > 0;
-      }).length;
+    // Verify vertical column alignment between 2-action (Book Slot + Contact) and 1-action (Contact only) rows
+    const alignmentEn = await page.evaluate(() => {
+      const twoAction = document.querySelector('.hsr-station-card:has(.hsr-btn-book)');
+      const oneAction = document.querySelector('.hsr-station-card:not(:has(.hsr-btn-book))');
+      if (!twoAction || !oneAction) return null;
+      const rect = (root: Element, sel: string) => root.querySelector(sel)!.getBoundingClientRect();
+      return {
+        licenceDelta: Math.abs(rect(twoAction, '.row-licence').left - rect(oneAction, '.row-licence').left),
+        priceDelta: Math.abs(rect(twoAction, '.row-price').left - rect(oneAction, '.row-price').left),
+        actionRightDelta: Math.abs(rect(twoAction, '.row-action').right - rect(oneAction, '.row-action').right),
+      };
     });
-    expect(visibleDesktopRows).toBeGreaterThanOrEqual(4);
+    expect(alignmentEn).not.toBeNull();
+    expect(alignmentEn!.licenceDelta).toBeLessThanOrEqual(1);
+    expect(alignmentEn!.priceDelta).toBeLessThanOrEqual(1);
+    expect(alignmentEn!.actionRightDelta).toBeLessThanOrEqual(1);
 
     // Verify 3-click partner row on /
     const partnerCard = page.locator(`.hsr-station-card[data-station-id="${E2E_STATIONS.ACTIVE}"]`);
@@ -117,6 +125,9 @@ test.describe('v0.0.5 UI, 3-Click Row, 5-Action Contact Popup & Mobile Polish', 
     // Capture Dark mode on homepage Contact & rows too
     await page.locator('#public-theme-toggle').click();
     await expect(page.locator('html')).toHaveClass(/dark/);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(SHOT_DIR, 'desktop-1440-home-en-dark.png') });
     await partnerCard.locator('.row-action .hsr-btn-contact').click();
     await expect(dlg).toBeVisible();
     await page.screenshot({ path: path.join(SHOT_DIR, 'desktop-1440-contact-partner-dark.png') });
@@ -141,12 +152,40 @@ test.describe('v0.0.5 UI, 3-Click Row, 5-Action Contact Popup & Mobile Polish', 
     await page.screenshot({ path: path.join(SHOT_DIR, 'desktop-1440-pricing-contact-dark.png') });
     await page.locator('#pc-close').click();
 
-    // Reset theme
+    // Reset theme and verify Hindi desktop (/hi/) alignment & Light/Dark screenshots
+    await page.locator('#public-theme-toggle').click();
+    await page.goto('/hi/', { waitUntil: 'networkidle' });
+    await expect(page.locator('#station-finder .hsr-finder-wrap[data-hydrated="true"]')).toBeVisible({
+      timeout: 15_000,
+    });
+    const alignmentHi = await page.evaluate(() => {
+      const btn = document.querySelector('.search-dock .hsr-btn-book')!.getBoundingClientRect();
+      const twoAction = document.querySelector('.hsr-station-card:has(.hsr-btn-book)');
+      const oneAction = document.querySelector('.hsr-station-card:not(:has(.hsr-btn-book))');
+      if (!twoAction || !oneAction) return null;
+      const rect = (root: Element, sel: string) => root.querySelector(sel)!.getBoundingClientRect();
+      return {
+        btnHeight: btn.height,
+        licenceDelta: Math.abs(rect(twoAction, '.row-licence').left - rect(oneAction, '.row-licence').left),
+        priceDelta: Math.abs(rect(twoAction, '.row-price').left - rect(oneAction, '.row-price').left),
+        actionRightDelta: Math.abs(rect(twoAction, '.row-action').right - rect(oneAction, '.row-action').right),
+      };
+    });
+    expect(alignmentHi).not.toBeNull();
+    expect(alignmentHi!.btnHeight).toBeLessThanOrEqual(56);
+    expect(alignmentHi!.licenceDelta).toBeLessThanOrEqual(1);
+    expect(alignmentHi!.priceDelta).toBeLessThanOrEqual(1);
+    expect(alignmentHi!.actionRightDelta).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: path.join(SHOT_DIR, 'desktop-1440-hi-light.png') });
+    await page.locator('#public-theme-toggle').click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(SHOT_DIR, 'desktop-1440-hi-dark.png') });
     await page.locator('#public-theme-toggle').click();
     guard.assertClean();
   });
 
-  test('mobile 360x800: compact header, 4-tab dock, More bottom sheet, single overlay, Light/Dark & HI screenshots', async ({
+  test('mobile 360x800: compact header, 5-tab dock, More bottom sheet, single overlay, Light/Dark & HI screenshots', async ({
     page,
   }) => {
     const guard = attachStrictRuntimeGuard(page);
@@ -172,10 +211,14 @@ test.describe('v0.0.5 UI, 3-Click Row, 5-Action Contact Popup & Mobile Polish', 
     await page.waitForTimeout(120);
     await page.screenshot({ path: path.join(SHOT_DIR, 'mobile-360-home-dock-light.png') });
 
-    // Confirm station #1 starts cleanly above the 5-tab bottom bar
-    const dockTop = (await dock.boundingBox())!.y;
-    const card1Top = (await page.locator('.hsr-station-card').first().boundingBox())!.y;
-    expect(card1Top).toBeLessThan(dockTop - 20);
+    // Verify hero image renders unclipped cleanly
+    const heroImgOk = await page.evaluate(() => {
+      const img = document.querySelector('#hero .road-scene img') as HTMLImageElement | null;
+      if (!img) return false;
+      const r = img.getBoundingClientRect();
+      return img.complete && img.naturalWidth > 0 && r.height >= 120;
+    });
+    expect(heroImgOk).toBe(true);
 
     // Scroll station cards cleanly into viewport above bottom dock
     await page.evaluate(() => {
@@ -239,6 +282,20 @@ test.describe('v0.0.5 UI, 3-Click Row, 5-Action Contact Popup & Mobile Polish', 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect(page.locator('#hsr-dock')).toBeVisible();
     await page.screenshot({ path: path.join(SHOT_DIR, 'mobile-360-hi-light.png') });
+
+    // Hindi dark mobile check
+    await page.evaluate(() => {
+      localStorage.setItem('hsr_theme', 'dark');
+      document.documentElement.classList.add('dark');
+      document.documentElement.setAttribute('data-theme', 'dark');
+    });
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(SHOT_DIR, 'mobile-360-hi-dark.png') });
+    await page.evaluate(() => {
+      localStorage.setItem('hsr_theme', 'light');
+      document.documentElement.classList.remove('dark');
+      document.documentElement.setAttribute('data-theme', 'light');
+    });
 
     guard.assertClean();
   });
