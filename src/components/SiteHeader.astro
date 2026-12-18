@@ -74,6 +74,15 @@ const stationSearchEntries: SearchEntry[] = stations.map((s) => {
 const waDeskDigits = _settings?.whatsapp_number
   ? _settings.whatsapp_number.replace(/\D/g, '') || '919910055355'
   : '919910055355';
+const phoneDeskDigits = _settings?.contact_phone && _settings.contact_phone !== 'SETUP_REQUIRED'
+  ? _settings.contact_phone.replace(/\D/g, '') || '919910055355'
+  : '919910055355';
+const deskTelHref = `tel:+${phoneDeskDigits.length === 10 ? `91${phoneDeskDigits}` : phoneDeskDigits}`;
+const deskWaHref = `https://wa.me/${waDeskDigits.length === 10 ? `91${waDeskDigits}` : waDeskDigits}?text=${encodeURIComponent(
+  locale === 'hi'
+    ? 'नमस्ते HSR डेस्क, मुझे CNG सिलेंडर हाइड्रोटेस्टिंग बुकिंग में सहायता चाहिए।'
+    : 'Hi HSR Desk, I need help with CNG cylinder hydrotesting booking.'
+)}`;
 
 const guideSearchEntries: SearchEntry[] =
   locale === 'hi'
@@ -316,7 +325,7 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...cityHubSearchE
         href={alternateHref}
         aria-label={locale === 'en' ? 'Change language' : 'भाषा बदलें'}
       >
-        {alternate === 'hi' ? 'हिंदी' : 'EN'}
+        {locale === 'hi' ? 'हिं | EN' : 'EN | हिं'}
       </a>
       <button
         type="button"
@@ -370,8 +379,8 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...cityHubSearchE
   set:html={JSON.stringify(searchEntries)}
 />
 
-<!-- Clean Mobile Navigation Drawer (No embedded search input, No 5-Step bloat) -->
-<div class="mobile-nav-drawer" id="mobile-nav-drawer" hidden>
+<!-- Clean Mobile Navigation Drawer / More Bottom Sheet -->
+<dialog class="mobile-nav-drawer" aria-label={locale === 'hi' ? 'अन्य' : 'More'} id="mobile-nav-drawer" hidden>
   <div class="mobile-nav-backdrop" id="mobile-nav-backdrop"></div>
   <div class="mobile-nav-panel">
     <div class="mobile-nav-header">
@@ -390,6 +399,11 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...cityHubSearchE
     </div>
 
     <nav aria-label={locale === 'en' ? 'Mobile navigation' : 'मोबाइल नेविगेशन'} class="mobile-nav-links">
+      {!hasInlineSearchOnPage && (
+        <button id="more-search" type="button" class="mobile-nav-item">
+          {locale === 'hi' ? 'खोजें' : 'Search'}
+        </button>
+      )}
       <a href={bookHref} class="mobile-nav-item mobile-book-cta">
         {locale === 'en' ? 'Book Now' : 'अभी बुक करें'}
       </a>
@@ -408,14 +422,19 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...cityHubSearchE
       <a href={localeHref('/#partner-cta', locale)} class="mobile-nav-item">
         {locale === 'en' ? 'Partner With Us' : 'पार्टनर बनें'}
       </a>
-      <a
-        href="/login/?role=customer"
-        class="mobile-nav-item"
-        style="border-top: 1px solid var(--border-subtle); margin-top: 0.45rem; padding-top: 0.9rem; color: var(--color-steel-600); font-weight: 700;"
-      >
+      <a href="/login/?role=customer" class="mobile-nav-item is-signin">
         {locale === 'en' ? 'Sign In' : 'साइन इन'}
       </a>
     </nav>
+
+    <div class="mobile-desk-strip" aria-label={locale === 'hi' ? 'HSR सहायता डेस्क' : 'HSR Desk Support'}>
+      <a href={deskWaHref} target="_blank" rel="noreferrer" class="mobile-desk-link">
+        {locale === 'hi' ? 'WhatsApp HSR डेस्क' : 'WhatsApp HSR Desk'}
+      </a>
+      <a href={deskTelHref} class="mobile-desk-link">
+        {locale === 'hi' ? 'कॉल HSR डेस्क' : 'Call HSR Desk'}
+      </a>
+    </div>
 
     <div class="mobile-nav-footer">
       <div style="display: flex; gap: 0.5rem; align-items: center;">
@@ -425,18 +444,24 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...cityHubSearchE
         <button
           type="button"
           id="mobile-theme-toggle"
-          class="theme-pill"
+          class="theme-pill mobile-theme-btn"
+          data-hi={locale === 'hi' ? '1' : '0'}
           aria-label={locale === 'en' ? 'Toggle Dark/Light Mode' : 'डार्क/लाइट मोड बदलें'}
         >
-          🌙
+          🌙 {locale === 'hi' ? 'डार्क' : 'Dark'}
         </button>
       </div>
-      <a href="/login/?role=staff" class="staff-login-link mobile-staff-link">
-        {locale === 'en' ? 'Staff / Partner Login' : 'कर्मचारी / पार्टनर लॉगिन'}
-      </a>
+      <div class="mobile-staff-links">
+        <a href="/login/?role=admin" class="staff-login-link mobile-admin-link">
+          {locale === 'hi' ? 'एडमिन लॉगिन' : 'Admin Login'}
+        </a>
+        <a href="/login/?role=staff" class="staff-login-link mobile-staff-link">
+          {locale === 'en' ? 'Staff / Partner Login' : 'कर्मचारी / पार्टनर लॉगिन'}
+        </a>
+      </div>
     </div>
   </div>
-</div>
+</dialog>
 
 <script>
   import {
@@ -626,16 +651,28 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...cityHubSearchE
     const closeBtn = document.getElementById('mobile-nav-close');
     if (!toggle || !drawer) return;
 
+    const moreSearch = document.getElementById('more-search');
+
     function openDrawer() {
       drawer.removeAttribute('hidden');
+      if (typeof HTMLDialogElement !== 'undefined' && drawer instanceof HTMLDialogElement && !drawer.open) {
+        drawer.showModal();
+      }
       toggle.setAttribute('aria-expanded', 'true');
+      const moreBtn = document.getElementById('more-open');
+      if (moreBtn) moreBtn.setAttribute('aria-expanded', 'true');
       document.body.style.overflow = 'hidden';
       window.dispatchEvent(new CustomEvent('hsr:overlay-change'));
     }
 
     function closeDrawer() {
+      if (typeof HTMLDialogElement !== 'undefined' && drawer instanceof HTMLDialogElement && drawer.open) {
+        drawer.close();
+      }
       drawer.setAttribute('hidden', '');
       toggle.setAttribute('aria-expanded', 'false');
+      const moreBtn = document.getElementById('more-open');
+      if (moreBtn) moreBtn.setAttribute('aria-expanded', 'false');
       document.body.style.overflow = '';
       window.dispatchEvent(new CustomEvent('hsr:overlay-change'));
     }
@@ -644,6 +681,23 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...cityHubSearchE
       e.preventDefault();
       if (toggle.getAttribute('aria-expanded') === 'true') closeDrawer();
       else openDrawer();
+    });
+
+    if (moreSearch) {
+      moreSearch.addEventListener('click', function (e) {
+        e.stopPropagation();
+        closeDrawer();
+        const mobileSearchBtn = document.getElementById('mobile-header-search-trigger') || document.getElementById('header-search-trigger');
+        if (mobileSearchBtn) mobileSearchBtn.click();
+      });
+    }
+
+    drawer.addEventListener('close', function () {
+      if (!drawer.hasAttribute('hidden')) closeDrawer();
+    });
+
+    drawer.addEventListener('click', function (e) {
+      if (e.target === drawer) closeDrawer();
     });
 
     if (backdrop) backdrop.addEventListener('click', closeDrawer);
@@ -667,7 +721,14 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...cityHubSearchE
     const syncThemeIcons = function () {
       const isDark = document.documentElement.classList.contains('dark');
       themeBtns.forEach(function (btn) {
-        btn.textContent = isDark ? '☀️' : '🌙';
+        if (btn.id === 'mobile-theme-toggle') {
+          const hi = btn.getAttribute('data-hi') === '1';
+          btn.textContent = isDark
+            ? (hi ? '☀️ लाइट मोड' : '☀️ Light mode')
+            : (hi ? '🌙 डार्क मोड' : '🌙 Dark mode');
+        } else {
+          btn.textContent = isDark ? '☀️' : '🌙';
+        }
       });
     };
 
@@ -825,6 +886,15 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...cityHubSearchE
     min-height: 38px;
     padding: 0.3rem 0.7rem;
     font-size: 0.8rem;
+  }
+
+  .mobile-theme-btn {
+    min-height: 44px;
+    padding: 0.45rem 0.85rem;
+    width: auto;
+    font-size: 0.85rem;
+    font-weight: 700;
+    white-space: nowrap;
   }
 
   @media (max-width: 1120px) {

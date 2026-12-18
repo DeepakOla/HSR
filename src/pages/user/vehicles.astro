@@ -2,11 +2,13 @@
 import CustomerLayout from '../../layouts/CustomerLayout.astro';
 import { getCustomerSessionFromCookie } from '../../lib/customer-auth';
 import { getRuntimeEnv } from '../../lib/runtime-env';
+import { retestReminder } from '../../lib/retest-reminder';
 
 const env = getRuntimeEnv(Astro.locals);
 const session = await getCustomerSessionFromCookie(Astro.request, env);
 
 let vehicles: any[] = [];
+let unavailable = true;
 if (env?.DB && session) {
   try {
     const res = await env.DB.prepare(
@@ -25,8 +27,9 @@ if (env?.DB && session) {
       .bind(session.partyId)
       .all<any>();
     vehicles = res.results || [];
-  } catch (e) {
-    // Graceful fallback
+    unavailable = false;
+  } catch {
+    // Never report a failed read as an empty garage.
   }
 }
 ---
@@ -47,41 +50,48 @@ if (env?.DB && session) {
   </div>
 
   <div id="vehicles-list-region">
-    <div id="vehicles-grid" style={`display: ${vehicles.length > 0 ? 'grid' : 'none'}; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.25rem;`}>
+    <div id="vehicles-grid" style={`display: ${vehicles.length > 0 ? 'grid' : 'none'}; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 1.25rem;`}>
       {vehicles.map((v) => (
-        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.5rem; display: flex; flex-direction: column; justify-content: space-between;">
+        <div class="veh-card" style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 1.5rem; display: flex; flex-direction: column; justify-content: space-between;">
           <div>
             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.75rem;">
-              <span style="font-family: 'JetBrains Mono', monospace; font-size: 1.25rem; font-weight: 700; color: #0a1128;">
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 1.25rem; font-weight: 700; color: var(--text-main);">
                 {v.displayRegNo}
               </span>
-              <span style="background: #f1f5f9; color: #475569; font-size: 0.75rem; font-weight: 700; padding: 0.25rem 0.5rem; border-radius: 6px;">
+              <span style="background: var(--bg-surface-subtle); color: var(--text-muted); font-size: 0.75rem; font-weight: 700; padding: 0.25rem 0.5rem; border-radius: 6px;">
                 {v.vehicleCategory}
               </span>
             </div>
-            <div style="font-size: 0.85rem; color: #64748b; margin-bottom: 0.5rem;">
+            <div style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.5rem;">
               Cylinders: <strong>{v.cylinderCount}</strong> {v.makeModel && `• ${v.makeModel}`}
             </div>
-            <div style="font-size: 0.82rem; color: #64748b; margin-bottom: 1rem;">
+            <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1rem;">
               {v.nextTestDueDate ? (
-                <span>Next Retest Due: <strong style="color: #b45309;">{v.nextTestDueDate}</strong></span>
+                <span>Next Retest Due: <strong style="color: #b45309;">{v.nextTestDueDate}</strong>
+                  {retestReminder(v.nextTestDueDate) && (
+                    <a style="display:block;padding-block:12px;color:var(--focus-ring);" download="cng-retest.ics" href={retestReminder(v.nextTestDueDate)}>
+                      Add due date to calendar
+                    </a>
+                  )}
+                </span>
               ) : (
-                <span style="color: #ea580c;">⚠️ Test Certificate Pending</span>
+                <span style="color: var(--color-action);">⚠️ Test Certificate Pending</span>
               )}
             </div>
           </div>
-          <div style="display: flex; gap: 0.5rem; border-top: 1px solid #f1f5f9; padding-top: 1rem;">
-            <a href={`/book/?reg=${v.displayRegNo}`} style="flex: 1; text-align: center; background: #0a1128; color: #fff; padding: 0.5rem; border-radius: 6px; font-size: 0.82rem; font-weight: 700; text-decoration: none;">
+          <div style="display: flex; gap: 0.5rem; border-top: 1px solid var(--border-subtle); padding-top: 1rem;">
+            <a href={'/book/?savedVehicle=' + encodeURIComponent(v.id)} style="flex: 1; text-align: center; background: var(--color-action); color: #fff; padding: 0.5rem; border-radius: 6px; font-size: 0.82rem; font-weight: 700; text-decoration: none;">
               ⚡ Book Retest
             </a>
-            <a href={`/api/public/due-date-lookup/?regNumber=${v.displayRegNo}`} target="_blank" style="padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; text-decoration: none;">
+            <a href="/#due-check" target="_blank" style="padding: 0.5rem 0.75rem; border: 1px solid var(--border-default); border-radius: 6px; font-size: 0.82rem; font-weight: 600; color: var(--text-main); text-decoration: none;">
               Check Due
             </a>
           </div>
         </div>
       ))}
     </div>
-    {vehicles.length === 0 && (
+    {unavailable && <p role="status">Vehicles unavailable. <a href="/user/vehicles/">Retry</a></p>}
+    {!unavailable && vehicles.length === 0 && (
       <div id="vehicles-empty" style="background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 3.5rem 2rem; text-align: center;">
         <div style="font-size: 2.5rem; margin-bottom: 1rem;">🚗</div>
         <div style="font-weight: 700; font-size: 1.1rem; color: #0a1128; margin-bottom: 0.35rem;">No vehicles registered yet</div>
@@ -204,15 +214,15 @@ if (env?.DB && session) {
             top.append(hdr, cylDiv, dueDiv);
 
             const actions = document.createElement('div');
-            actions.style.cssText = 'display: flex; gap: 0.5rem; border-top: 1px solid #f1f5f9; padding-top: 1rem;';
+            actions.style.cssText = 'display: flex; gap: 0.5rem; border-top: 1px solid var(--border-subtle); padding-top: 1rem;';
             const bookLink = document.createElement('a');
-            bookLink.href = '/book/?reg=' + encodeURIComponent(displayReg);
-            bookLink.style.cssText = 'flex: 1; text-align: center; background: #0a1128; color: #fff; padding: 0.5rem; border-radius: 6px; font-size: 0.82rem; font-weight: 700; text-decoration: none;';
+            bookLink.href = '/book/?savedVehicle=' + encodeURIComponent(created.vehicleId);
+            bookLink.style.cssText = 'flex: 1; text-align: center; background: var(--color-action); color: #fff; padding: 0.5rem; border-radius: 6px; font-size: 0.82rem; font-weight: 700; text-decoration: none;';
             bookLink.textContent = '⚡ Book Retest';
             const checkLink = document.createElement('a');
-            checkLink.href = '/api/public/due-date-lookup/?regNumber=' + encodeURIComponent(displayReg);
+            checkLink.href = '/#due-check';
             checkLink.target = '_blank';
-            checkLink.style.cssText = 'padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; text-decoration: none;';
+            checkLink.style.cssText = 'padding: 0.5rem 0.75rem; border: 1px solid var(--border-default); border-radius: 6px; font-size: 0.82rem; font-weight: 600; color: var(--text-main); text-decoration: none;';
             checkLink.textContent = 'Check Due';
             actions.append(bookLink, checkLink);
 

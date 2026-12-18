@@ -2,6 +2,7 @@
 import { getCustomerSessionFromCookie } from '../lib/customer-auth';
 import { getStaffContext } from '../lib/auth';
 import { getRuntimeEnv } from '../lib/runtime-env';
+import MobileViewport from '../components/MobileViewport.astro';
 import '../styles/design-tokens.css';
 
 interface Props {
@@ -35,7 +36,7 @@ const userInitials = isOwnerPreview
         (!savedTheme && matchMedia('(prefers-color-scheme: dark)').matches));
     </script>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex,nofollow" />
     <title>{title}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -270,8 +271,8 @@ const userInitials = isOwnerPreview
         right: 0;
         min-height: 60px;
         padding: 0.25rem 0.4rem calc(0.25rem + env(safe-area-inset-bottom));
-        background: #ffffff;
-        border-top: 1px solid var(--color-border);
+        background: var(--bg-surface);
+        border-top: 1px solid var(--border-subtle);
         z-index: 50;
         justify-content: space-around;
         align-items: center;
@@ -284,13 +285,15 @@ const userInitials = isOwnerPreview
         min-width: 44px;
         min-height: 44px;
         text-decoration: none;
-        color: #64748b;
-        font-size: 0.7rem;
+        color: var(--text-muted);
+        font-size: 0.72rem;
         font-weight: 600;
         padding: 4px 6px;
+        border-radius: 10px;
       }
       .mobile-tab-item.active {
-        color: var(--color-primary-dark);
+        color: var(--text-main);
+        background: var(--bg-surface-subtle);
       }
       @media (max-width: 1023px) {
         .sidebar {
@@ -434,6 +437,16 @@ const userInitials = isOwnerPreview
         <slot />
       </main>
 
+      <dialog id="customer-more" aria-label="More">
+        <div class="customer-more-head">
+          <strong>More</strong>
+          <form method="dialog"><button aria-label="Close">×</button></form>
+        </div>
+        <a href="/user/documents/">Documents</a>
+        <a href="/user/profile/">Profile</a>
+        <a href="/contact/">HSR Desk</a>
+        <button type="button" onclick="hsrCustomerSignOut()">Sign out</button>
+      </dialog>
       <!-- Mobile Tab Bar (< 1024px) -->
       <nav class="mobile-tab-bar" aria-label="Mobile Customer Navigation">
         <a href="/user/" class={`mobile-tab-item ${activeNav === 'overview' ? 'active' : ''}`}>
@@ -445,12 +458,12 @@ const userInitials = isOwnerPreview
         <a href="/user/vehicles/" class={`mobile-tab-item ${activeNav === 'vehicles' ? 'active' : ''}`}>
           <span aria-hidden="true">🚗</span> Vehicles
         </a>
-        <a href="/user/documents/" class={`mobile-tab-item ${activeNav === 'documents' ? 'active' : ''}`}>
-          <span aria-hidden="true">📄</span> Docs
+        <a href="/user/payments/" class={`mobile-tab-item ${activeNav === 'payments' ? 'active' : ''}`}>
+          <span aria-hidden="true">₹</span> Payments
         </a>
-        <a href="/user/profile/" class={`mobile-tab-item ${activeNav === 'profile' ? 'active' : ''}`}>
-          <span aria-hidden="true">⚙</span> Profile
-        </a>
+        <button type="button" class="mobile-tab-item" aria-haspopup="dialog" onclick="document.getElementById('customer-more').showModal()">
+          <span aria-hidden="true">☰</span> More
+        </button>
       </nav>
     </div>
     <script is:inline>
@@ -465,5 +478,6 @@ const userInitials = isOwnerPreview
           });
       }
     </script>
+    <MobileViewport />
   </body>
 </html>

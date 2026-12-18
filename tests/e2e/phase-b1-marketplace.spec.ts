@@ -52,13 +52,16 @@ test.describe('Phase B1 Marketplace, Rural UX, 1-Hr Slots, CRM & Codex Fixes', (
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
     const drawer = page.locator('.station-split.has-pane .station-pane');
     await expect(drawer).toBeVisible();
-    const skip = drawer.getByRole('button',{name:'Skip & show number'});
-    if (await skip.isVisible()) await skip.click();
-    const waLink = drawer.locator('.contact-links a[href^="https://wa.me/"]');
+    await drawer.locator('.hsr-btn-contact').click();
+    const contactDialog = page.locator('#pricing-contact-dialog[open]');
+    await expect(contactDialog).toBeVisible();
+    const waLink = contactDialog.locator('a[href^="https://wa.me/"]').last();
     await expect(waLink).toBeVisible();
     const decodedWa = decodeURIComponent((await waLink.getAttribute('href'))!);
     expect(decodedWa).toMatch(/— Ref: HSR-\d{2}[A-Z][a-z]{2}-[2-9A-HJ-NP-Z]{3}\nHSR CNG Testing Network/);
     expect(decodedWa.toLowerCase()).not.toContain('confirm my booking');
+    await page.locator('#pc-close').click();
+    await expect(contactDialog).toBeHidden();
     await expect(drawer.locator('.station-view > dl dt')).toHaveText(['Car / Auto','Truck','Bus']);
     await expect(drawer.locator('.station-view > dl dd')).toHaveText(Array(3).fill(/\S/));
     await expect(drawer.locator('.station-address')).toHaveText(/\S/);
@@ -90,7 +93,7 @@ test.describe('Phase B1 Marketplace, Rural UX, 1-Hr Slots, CRM & Codex Fixes', (
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(overflow).toBe(false);
 
-    await page.locator('#mobile-nav-toggle').click();
+    await page.locator('#mobile-nav-toggle:visible, #more-open:visible').click();
     await expect(page.locator('#mobile-nav-drawer')).toBeVisible();
     await expect(page.locator('#mobile-nav-drawer input[type="search"]')).toHaveCount(0);
     await page.locator('#mobile-nav-close').click();

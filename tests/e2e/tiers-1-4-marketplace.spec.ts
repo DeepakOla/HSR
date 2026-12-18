@@ -116,7 +116,7 @@ test.describe('Tier 1 — F1: Public Landing, i18n, Ticker, Drawer, Footer & Mod
         await expect(header.locator('.nav-book-btn')).toBeVisible();
       } else {
         await expect(header.locator('.mobile-topbar-controls .lang-pill')).toBeVisible();
-        await expect(header.locator('#mobile-nav-toggle')).toBeVisible();
+        await expect(page.locator('#mobile-nav-toggle:visible, #more-open:visible')).toBeVisible();
       }
 
       const overflow = await page.evaluate(
@@ -1064,11 +1064,13 @@ test.describe('Tier 2 — F1: Shell, i18n, Drawer, Modal Hoisting & Layout Bound
     });
     expect(insideHeader).toBe(false);
 
-    await page.locator('#mobile-nav-toggle').click();
-    await expect(page.locator('#mobile-nav-toggle')).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('#mobile-nav-toggle:visible, #more-open:visible').click();
+    await expect(page.locator('#mobile-nav-drawer')).toBeVisible();
     const drawerBox = await page.locator('#mobile-nav-drawer .mobile-nav-panel').boundingBox();
     expect(drawerBox).not.toBeNull();
-    expect(drawerBox!.height).toBeGreaterThanOrEqual(600);
+    expect(drawerBox!.height).toBeGreaterThan(0);
+    expect(drawerBox!.height + drawerBox!.y).toBeCloseTo(page.viewportSize()!.height, 0);
+    await expect(page.locator('#mobile-nav-drawer a[href="/login/?role=admin"]')).toBeInViewport();
 
     await page.keyboard.press('Escape');
     await expect(page.locator('#mobile-nav-drawer')).toBeHidden();
@@ -1100,16 +1102,23 @@ test.describe('Tier 2 — F1: Shell, i18n, Drawer, Modal Hoisting & Layout Bound
     ]) {
       await page.setViewportSize(vp);
       await page.goto('/');
-      const waBox = await page.locator('#floating-toggle-btn').boundingBox();
       const fbBox = await page.locator('#open-feedback-btn-pill').boundingBox();
-      expect(waBox).not.toBeNull();
       expect(fbBox).not.toBeNull();
 
+      let floatingBox;
+      if (vp.width < 768) {
+        await expect(page.locator('#hsr-floating-contact')).toBeHidden();
+        floatingBox = await page.locator('#hsr-dock').boundingBox();
+      } else {
+        floatingBox = await page.locator('#floating-toggle-btn').boundingBox();
+      }
+      expect(floatingBox).not.toBeNull();
+
       const intersects = !(
-        waBox!.x + waBox!.width <= fbBox!.x ||
-        fbBox!.x + fbBox!.width <= waBox!.x ||
-        waBox!.y + waBox!.height <= fbBox!.y ||
-        fbBox!.y + fbBox!.height <= waBox!.y
+        floatingBox!.x + floatingBox!.width <= fbBox!.x ||
+        fbBox!.x + fbBox!.width <= floatingBox!.x ||
+        floatingBox!.y + floatingBox!.height <= fbBox!.y ||
+        fbBox!.y + fbBox!.height <= floatingBox!.y
       );
       expect(intersects).toBe(false);
     }
@@ -2423,7 +2432,7 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     });
     expect(drawerOutside).toBe(true);
 
-    await page.locator('#mobile-nav-toggle').click();
+    await page.locator('#mobile-nav-toggle:visible, #more-open:visible').click();
     await expect(page.locator('#mobile-nav-drawer')).toBeVisible();
     await expect(page.locator('#mobile-nav-drawer input[type="search"]')).toHaveCount(0);
     await page.locator('#mobile-nav-drawer a[href="/stations/?lang=hi"]').click();
@@ -2435,15 +2444,16 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     );
     expect(overflow).toBeLessThanOrEqual(1);
 
-    const waBox = await page.locator('#floating-toggle-btn').boundingBox();
+    await expect(page.locator('#hsr-floating-contact')).toBeHidden();
+    const dockBox = await page.locator('#hsr-dock').boundingBox();
     const fbBox = await page.locator('#open-feedback-btn-pill').boundingBox();
-    expect(waBox).not.toBeNull();
+    expect(dockBox).not.toBeNull();
     expect(fbBox).not.toBeNull();
     const intersects = !(
-      waBox!.x + waBox!.width <= fbBox!.x ||
-      fbBox!.x + fbBox!.width <= waBox!.x ||
-      waBox!.y + waBox!.height <= fbBox!.y ||
-      fbBox!.y + fbBox!.height <= waBox!.y
+      dockBox!.x + dockBox!.width <= fbBox!.x ||
+      fbBox!.x + fbBox!.width <= dockBox!.x ||
+      dockBox!.y + dockBox!.height <= fbBox!.y ||
+      fbBox!.y + fbBox!.height <= dockBox!.y
     );
     expect(intersects).toBe(false);
   });

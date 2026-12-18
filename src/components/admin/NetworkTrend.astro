@@ -1,0 +1,83 @@
+---
+import { todayInIndia } from '../../lib/expiry';
+
+interface Props {
+  db: D1Database;
+}
+
+const { db } = Astro.props;
+const trend = await db
+  .prepare(
+    `WITH RECURSIVE days(day) AS (
+      SELECT date(?1, '-6 days') UNION ALL SELECT date(day, '+1 day') FROM days WHERE day < ?1
+    )
+    SELECT day, COUNT(b.id) AS vehicles, COALESCE(SUM(b.booked_cylinder_count), 0) AS cylinders
+    FROM days
+    LEFT JOIN station_bookings b
+      ON b.slot_date = day
+     AND b.station_id != 'hsr-primary'
+     AND lower(b.station_id) NOT LIKE 'e2e-%'
+     AND b.status NOT IN ('CANCELLED', 'EXPIRED', 'NO_SHOW')
+    GROUP BY day
+    ORDER BY day`
+  )
+  .bind(todayInIndia())
+  .all<{ day: string; vehicles: number; cylinders: number }>()
+  .catch(() => null);
+
+const rows = trend?.results ?? [];
+const max = Math.max(1, ...rows.map((row) => row.vehicles));
+---
+
+<details class="network-trend">
+  <summary>Scheduled vehicles · Last 7 days including today (IST)</summary>
+  {!trend ? (
+    <p role="status">Trend unavailable. <a href={Astro.url.href}>Retry</a></p>
+  ) : (
+    rows.map((row) => (
+      <a href={'/admin/bookings/?date=' + row.day} class="trend-row">
+        <time datetime={row.day}>{row.day.slice(5)}</time>
+        <span class="trend-bar" aria-hidden="true" style={'width:' + (row.vehicles / max) * 100 + '%'}></span>
+        <strong>{row.vehicles} vehicles · {row.cylinders} cylinders</strong>
+      </a>
+    ))
+  )}
+</details>
+
+<style>
+  .network-trend {
+    margin-block: 1rem;
+    background: var(--bg-surface);
+    border-radius: var(--radius-md);
+    padding: 0.25rem 1rem;
+  }
+  .network-trend summary,
+  .trend-row {
+    min-height: 48px;
+    cursor: pointer;
+    padding: 12px 0;
+  }
+  .network-trend summary {
+    font-weight: 700;
+    color: var(--text-main);
+  }
+  .trend-row {
+    display: grid;
+    align-items: center;
+    grid-template-columns: auto 1fr auto;
+    gap: 10px;
+    color: var(--text-main);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    text-decoration: none;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .trend-bar {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--focus-ring);
+  }
+  .trend-row strong {
+    font-weight: 500;
+  }
+</style>

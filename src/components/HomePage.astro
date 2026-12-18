@@ -42,7 +42,7 @@ const partnerWaHref = `https://wa.me/${whatsappDigits || '919910055355'}?text=${
 const blogLinks = locale === 'en'
   ? [
       {
-        tag: 'Rule 35 · MoRTH',
+        tag: 'CNG',
         title: 'Mandatory 3-Year Rule',
         summary: 'Why every CNG tank requires 300-bar testing every 36 months under Gas Cylinders Rules 2016 and IS 15975.',
         href: '/blog/cng-cylinder-testing-rules-frequency-peso/',
@@ -68,7 +68,7 @@ const blogLinks = locale === 'en'
     ]
   : [
       {
-        tag: 'Rule 35 · MoRTH',
+        tag: 'CNG',
         title: 'हर 3 साल का Mandatory Rule',
         summary: 'Gas Cylinders Rules 2016 और IS 15975 के तहत हर CNG Cylinder की 3 साल में Hydro Testing अनिवार्य है।',
         href: '/hi/blog/cng-cylinder-hydro-testing-niyam-samay-seemaye/',
@@ -143,8 +143,8 @@ const blogLinks = locale === 'en'
       </h2>
       <p class="section-subtext">
         {locale === 'en'
-          ? 'Every CNG cylinder goes through a 300-bar safety check before receiving its stamped brass plate and Form C certificate.'
-          : 'हर CNG Cylinder को Brass Plate और PESO Form C Certificate से पहले इन 5 ज़रूरी स्टेप्स से गुजरना होता है।'}
+          ? 'Compare testing charges, check PESO licences and book a slot where online booking is available.'
+          : 'टेस्टिंग केंद्र और दाम देखें। जहाँ ऑनलाइन बुकिंग उपलब्ध है, वहाँ स्लॉट चुनें।'}
       </p>
     </div>
 
@@ -259,8 +259,8 @@ const blogLinks = locale === 'en'
           </summary>
           <p class="faq-answer">
             {locale === 'en'
-              ? 'CNG tanks operate at 200 bar pressure. Testing at 300 bar every 3 years removes hidden moisture or rust risks and keeps your vehicle compliant under Rule 35.'
-              : 'CNG टैंक 200-bar दबाव पर चलते हैं। हर 3 साल में 300-bar टेस्ट से अंदर की नमी व जंग की जांच होती है और Rule 35 के तहत गाड़ी वैध रहती है।'}
+              ? 'Inspection and pressure testing help identify unsafe cylinders. Check the date on your cylinder plate and confirm the next test with the centre.'
+              : 'जाँच से असुरक्षित सिलेंडर का पता लगाने में मदद मिलती है। प्लेट पर तारीख देखें और अगली जाँच की तारीख केंद्र से पूछें।'}
           </p>
         </details>
 
@@ -272,8 +272,8 @@ const blogLinks = locale === 'en'
           </summary>
           <p class="faq-answer">
             {locale === 'en'
-              ? 'Yes. After passing the 300-bar test, the centre fits an official stamped brass plate near the filling valve and issues a PESO Form C certificate accepted at CNG pumps.'
-              : 'हाँ। 300-bar टेस्ट पास होने पर सेंटर फिलिंग वाल्व के पास नई Brass Plate और PESO Form C Certificate देता है, जो सभी CNG पंप पर मान्य है।'}
+              ? 'Wait for the testing centre to confirm that your cylinder has passed and is safe to refill. Collect the test record before leaving.'
+              : 'केंद्र से पुष्टि करें कि सिलेंडर जाँच में पास हुआ है और गैस भरना सुरक्षित है। जाने से पहले जाँच का रिकॉर्ड लें।'}
           </p>
         </details>
 
@@ -285,16 +285,16 @@ const blogLinks = locale === 'en'
           </summary>
           <p class="faq-answer">
             {locale === 'en'
-              ? 'Each station sets its own testing tariff paid directly at the centre gate. For online-bookable centres, confirmed slots include 12-hour free cancellation and 100% refund if cancelled by the station.'
-              : 'हर स्टेशन अपनी टेस्टिंग फीस खुद तय करता है जो स्टेशन पर ही देनी होती है। ऑनलाइन Slot Booking वाले केंद्रों पर 12 घंटे पहले फ्री कैंसिलेशन मिलता है।'}
+              ? 'Check the station charge and any online fee separately. Review the cancellation and refund terms shown at checkout before paying.'
+              : 'स्टेशन का शुल्क और ऑनलाइन शुल्क अलग से देखें। भुगतान से पहले रद्द करने और रिफंड की शर्तें पढ़ें।'}
           </p>
         </details>
 
         <details class="home-faq">
           <summary class="faq-question">
             {locale === 'en'
-              ? 'What happens if a cylinder fails the 300-bar test?'
-              : 'अगर कोई सिलेंडर 300-Bar टेस्ट में फेल हो जाए तो क्या होता है?'}
+              ? 'What happens if a cylinder fails the test?'
+              : 'अगर सिलेंडर जाँच में फेल हो जाए तो क्या होता है?'}
           </summary>
           <p class="faq-answer">
             {locale === 'en'
@@ -309,19 +309,19 @@ const blogLinks = locale === 'en'
 
 <style>
   #hero { overflow:hidden; background:linear-gradient(180deg,var(--hero-sky),var(--bg-app)); }
-  .road-scene { position:relative; display:flex; align-items:center; min-height:clamp(21rem,31vw,28rem); padding-block:2rem 5rem; }
+  .road-scene { position:relative; display:flex; align-items:center; min-height:clamp(19.5rem,25vw,24.5rem); padding-block:1.75rem 4.25rem; }
   .road-scene img {
-    position:absolute; bottom:0; right:-5%; width:66%; height:auto;
-    mask-image:linear-gradient(90deg,transparent 0%,#000 30%,#000 91%,transparent),
-      linear-gradient(0deg,transparent,#000 12%,#000 94%,transparent);
+    position:absolute; bottom:0; right:-2%; width:59%; max-width:720px; height:auto;
+    mask-image:linear-gradient(90deg,transparent 0%,#000 24%,#000 94%,transparent),
+      linear-gradient(0deg,transparent,#000 10%,#000 96%,transparent);
     mask-composite:intersect;
   }
   .hero-copy { position:relative; z-index:1; max-width:48%; }
-  .hero-copy h1 { margin:.55rem 0 1rem; font-size:clamp(2.4rem,4.35vw,4.1rem); line-height:1.09; letter-spacing:-.045em; color:var(--text-brand); text-wrap:balance; }
-  .hero-copy p { margin:0; font-size:clamp(1rem,1.38vw,1.18rem); line-height:1.6; color:var(--text-muted); max-width:40ch; }
-  .hero-copy .network-name,.service-label,.why-blog-tag { font-size:.9rem; color:var(--hsr-brand-green); font-weight:500; }
-  :global(html[lang=hi]) .hero-copy h1 { line-height:1.25; letter-spacing:normal; }
-  #station-finder { margin-top:-3.25rem; scroll-margin-top:6rem; }
+  .hero-copy h1 { margin:.45rem 0 .75rem; font-size:clamp(2.25rem,3.7vw,3.5rem); line-height:1.09; letter-spacing:-.035em; color:var(--text-brand); text-wrap:balance; }
+  .hero-copy p { margin:0; font-size:clamp(.98rem,1.25vw,1.12rem); line-height:1.55; color:var(--text-muted); max-width:40ch; }
+  .hero-copy .network-name,.service-label,.why-blog-tag { font-size:.88rem; color:var(--focus-ring); font-weight:600; }
+  :global(html[lang=hi]) .hero-copy h1 { line-height:1.28; letter-spacing:normal; }
+  #station-finder { margin-top:-2.6rem; scroll-margin-top:5.5rem; }
   .home-below-fold { content-visibility: auto; contain-intrinsic-size:auto 400px; padding-block:clamp(2rem,5vw,4rem); }
   .section-heading { font-size:var(--type-section); line-height:1.25; margin:0 0 .6rem; }
   .section-subtext,.home-below-fold p { color:var(--text-muted); margin:.5rem 0; line-height:1.6; }
@@ -344,12 +344,13 @@ const blogLinks = locale === 'en'
     .standards-grid,.why-blog-grid { grid-template-columns:1fr 1fr; }
   }
   @media(max-width:780px) {
-    .road-scene { display:block; padding:1.5rem 0 0; min-height:0; }
+    .road-scene { display:block; padding:1rem 0 0; min-height:0; }
     .hero-copy { max-width:none; }
-    .hero-copy h1 { font-size:clamp(1.85rem,7vw,2.65rem); margin:.3rem 0 .5rem; }
-    .hero-copy p { line-height:1.45; }
-    .road-scene img { position:relative; width:calc(100% + 2.5rem); max-width:none; right:auto; margin:0 -1.25rem; height:clamp(8rem,47vw,15rem); object-fit:cover; display:block; mask-image:linear-gradient(90deg,transparent,#000 28%,#000 92%,transparent),linear-gradient(0deg,transparent,#000 14%,#000 88%,transparent); }
-    #station-finder { margin-top:-1.4rem; }
+    .hero-copy h1 { font-size:clamp(1.68rem,6.6vw,2.35rem); margin:.25rem 0 .4rem; line-height:1.14; }
+    .hero-copy p { font-size:.94rem; line-height:1.44; }
+    :global(html[lang=hi]) .hero-copy h1 { line-height:1.28; }
+    .road-scene img { position:relative; width:100%; max-width:420px; height:auto; right:auto; margin:.35rem auto 0; display:block; mask-image:linear-gradient(90deg,transparent,#000 10%,#000 94%,transparent),linear-gradient(0deg,transparent,#000 10%,#000 96%,transparent); }
+    #station-finder { margin-top:-.85rem; }
   }
   @media(max-width:600px) {
     .standards-grid,.why-blog-grid,.fleet-partner-row { grid-template-columns:1fr; gap:1.3rem; }

@@ -34,10 +34,9 @@ const telUrl = `tel:${cleanPhone}`;
   <div class="hsr-floating-contact" id="hsr-floating-contact" aria-label={isHi ? 'त्वरित संपर्क और सहायता' : 'Quick Contact & Support'}>
     <div class="contact-popover" id="contact-popover">
       <div class="popover-header">
-        <div class="online-indicator"></div>
         <div>
           <div class="popover-title">{isHi ? 'HSR हेल्प डेस्क' : 'HSR Support Desk'}</div>
-          <div class="popover-subtitle">{isHi ? 'PESO Verified CNG Testing सपोर्ट' : 'Authorized CNG Testing Support'}</div>
+          <div class="popover-subtitle">{isHi ? 'टेस्टिंग और बुकिंग सहायता' : 'Testing and booking support'}</div>
         </div>
       </div>
       <div class="popover-body">
@@ -169,13 +168,6 @@ const telUrl = `tel:${cleanPhone}`;
     gap: 10px;
   }
 
-  .online-indicator {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: #22c55e;
-  }
-
   .popover-title {
     font-size: 0.88rem;
     font-weight: 700;
@@ -205,21 +197,37 @@ const telUrl = `tel:${cleanPhone}`;
   }
 
   .btn-wa {
-    background: #f0fdf4;
-    color: #15803d;
-    border: 1px solid #bbf7d0;
+    background: var(--bg-soft, #f1f5f9);
+    color: var(--ink-main, #0a1128);
+    border: 1px solid var(--border-subtle, #cbd5e1);
   }
 
   .btn-call {
-    background: #f8fafc;
-    color: #0a1128;
-    border: 1px solid #e2e8f0;
+    background: var(--bg-muted, #f8fafc);
+    color: var(--ink-main, #0a1128);
+    border: 1px solid var(--border-subtle, #e2e8f0);
   }
 
-  @media (max-width: 640px) {
+  :global(html.dark) .contact-popover {
+    background: var(--bg-surface, #111827);
+    border-color: var(--border-subtle, #334155);
+  }
+
+  :global(html.dark) .btn-wa,
+  :global(html.dark) .btn-call {
+    background: var(--bg-soft, #1e293b);
+    color: var(--ink-main, #f8fafc);
+    border-color: var(--border-subtle, #334155);
+  }
+
+  @media (max-width: 767px) {
     .hsr-floating-contact {
       bottom: calc(18px + env(safe-area-inset-bottom));
       right: 16px;
+    }
+
+    :global(body:has(#hsr-dock)) .hsr-floating-contact {
+      display: none !important;
     }
   }
 </style>
@@ -238,12 +246,11 @@ const telUrl = `tel:${cleanPhone}`;
       const mobileDrawer = document.getElementById('mobile-nav-drawer');
       const complianceModal = document.getElementById('compliance-alert-modal');
       const feedbackModal = document.getElementById('feedback-modal-backdrop');
-      const pricingContactModal = document.getElementById('pricing-contact-backdrop');
       const hasOpenOverlay =
-        (mobileDrawer && !mobileDrawer.hasAttribute('hidden')) ||
+        Boolean(document.querySelector('dialog[open]')) ||
+        (mobileDrawer && (mobileDrawer.hasAttribute('open') || !mobileDrawer.hasAttribute('hidden'))) ||
         Boolean(document.getElementById('hsr-station-detail-drawer')) ||
         Boolean(document.querySelector('.checkout-dialog[open]')) ||
-        (pricingContactModal && !pricingContactModal.hasAttribute('hidden')) ||
         (complianceModal && complianceModal.style.display && complianceModal.style.display !== 'none') ||
         (feedbackModal && feedbackModal.style.display && feedbackModal.style.display !== 'none') ||
         document.body.style.overflow === 'hidden';

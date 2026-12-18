@@ -44,7 +44,7 @@ test.describe('Customer Booking & Demo Preview Journeys (E2E)', () => {
     await expect(page.locator('main h1')).toBeVisible();
 
     // Check staff login link in footer
-    const staffLink = page.locator('.app-footer .staff-login-link');
+    const staffLink = page.locator('.app-footer .staff-login-link[href="/login/?tab=staff"]');
     await expect(staffLink).toBeVisible();
     await expect(staffLink).toHaveAttribute('href', '/login/?tab=staff');
     await staffLink.click();
@@ -57,7 +57,7 @@ test.describe('Customer Booking & Demo Preview Journeys (E2E)', () => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto('/');
 
-    const toggle = page.locator('#mobile-nav-toggle');
+    const toggle = page.locator((page.viewportSize()?.width ?? 390) < 768 ? '#more-open' : '#mobile-nav-toggle');
     await expect(toggle).toBeVisible();
 
     const drawer = page.locator('#mobile-nav-drawer');

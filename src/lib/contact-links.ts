@@ -4,6 +4,8 @@ export type ContactStation = {
   id: string;
   name: string;
   listed: boolean;
+  canBook?: boolean;
+  bookHref?: string | null;
   rates: Record<string, number | null>;
   directions?: string | null;
 };

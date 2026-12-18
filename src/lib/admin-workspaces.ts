@@ -1,6 +1,7 @@
 export type AdminWorkspace = 'network' | 'plant' | 'partner';
 
 export type AdminNavKey =
+  | 'bookings'
   | 'overview'
   | 'reception'
   | 'testing'
@@ -40,6 +41,7 @@ export interface MobileDockTab {
 
 export const NETWORK_NAV_ITEMS: WorkspaceNavItem[] = [
   { key: 'overview', label: 'Network Overview', href: '/admin/', icon: '🌐' },
+  { key: 'bookings', label: 'Network bookings', href: '/admin/bookings/', icon: '📅' },
   { key: 'enquiries', label: 'Enquiries CRM', href: '/admin/enquiries/', icon: '💬' },
   { key: 'fleet-intake', label: 'Fleet Intake', href: '/admin/fleet-intake/', icon: '🚚' },
   { key: 'stations', label: 'Partner Stations', href: '/admin/stations/', icon: '🏭' },
@@ -92,6 +94,7 @@ const PLANT_ONLY_PREFIXES = [
 ];
 
 const NETWORK_ONLY_PREFIXES = [
+  '/admin/bookings',
   '/admin/enquiries',
   '/admin/fleet-intake',
   '/admin/stations',
@@ -171,7 +174,7 @@ export function getMobileBottomTabs(
     return [
       { key: 'overview', label: 'Overview', icon: '🌐', href: '/admin/' },
       { key: 'enquiries', label: 'Enquiries', icon: '💬', href: '/admin/enquiries/' },
-      { key: 'partner', label: 'Bookings', icon: '📅', href: '/partner/' },
+      { key: 'bookings', label: 'Bookings', icon: '📅', href: '/admin/bookings/' },
       { key: 'stations', label: 'Stations', icon: '🏭', href: '/admin/stations/' },
       { key: 'more', label: 'More', icon: '☰', action: 'drawer' },
     ];
@@ -188,6 +191,7 @@ export function getMobileBottomTabs(
 
 export function detectAdminNavKey(pathname: string): AdminNavKey {
   const p = pathname.toLowerCase();
+  if (p.includes('/admin/bookings')) return 'bookings';
   if (p.includes('/admin/reception') || p.includes('/staff/reception')) return 'reception';
   if (p.includes('/staff/testing')) return 'testing';
   if (p.includes('/staff/certificates')) return 'certificates';

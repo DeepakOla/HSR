@@ -1,4 +1,5 @@
 ---
+import { getCustomerSessionFromCookie } from '../lib/customer-auth';
 import { bookingContext } from '../lib/booking-policy';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import InlineBooking from '../components/booking/InlineBooking';
@@ -15,6 +16,32 @@ const [settings, seo] = await Promise.all([
   getBusinessSettings(db),
   getSeoMeta(db, locale),
 ]);
+
+const savedId = Astro.url.searchParams.get('savedVehicle');
+const selection = bookingContext(Astro.url.searchParams);
+let registration = '';
+if (savedId) {
+  Astro.response.headers.set('Cache-Control', 'private, no-store');
+  Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+  Astro.response.headers.set('X-Robots-Tag', 'noindex');
+  const session = await getCustomerSessionFromCookie(Astro.request, getRuntimeEnv(Astro.locals));
+  const saved =
+    session &&
+    (await db
+      .prepare(
+        `SELECT COALESCE(v.normalized_reg_no,v.registration_normalized) AS reg,
+            v.vehicle_category AS category,v.default_cylinder_count AS quantity
+     FROM vehicles v JOIN party_vehicle_access a ON a.vehicle_id=CAST(v.id AS TEXT)
+     WHERE a.party_id=? AND a.vehicle_id=? AND COALESCE(v.is_active,1)=1 AND a.access_role='OWNER'`
+      )
+      .bind(session.partyId, savedId)
+      .first<{ reg: string; category: string; quantity: number }>());
+  if (saved?.reg) {
+    registration = saved.reg;
+    selection.initialVehicleClass = saved.category === 'TRUCK_BUS' ? 'TRUCK' : 'CAR';
+    selection.initialCylinders = saved.quantity >= 1 && saved.quantity <= 12 ? saved.quantity : 0;
+  }
+}
 
 const businessName = locale === 'hi' ? settings.business_name_hi : settings.business_name_en;
 const stations = (await fetchPublicStations(db, settings, { includeTest: isIsolatedTestMode(getRuntimeEnv(Astro.locals)) })).filter(s => s.canBookOnline);
@@ -36,7 +63,27 @@ const stations = (await fetchPublicStations(db, settings, { includeTest: isIsola
         </h1>
 
       </div>
-      <InlineBooking {...bookingContext(Astro.url.searchParams)} client:load initialStationId={Astro.url.searchParams.get('station') || undefined} locale={locale} stations={stations} stationPhone={settings.contact_phone} deskWhatsapp={settings.whatsapp_number} />
+      {savedId && (
+        <p role="status" style="max-width: 40rem; margin: 0 auto 0.5rem;">
+          {registration
+            ? locale === 'hi'
+              ? 'वाहन का प्रकार और सिलेंडर की संख्या जाँचें।'
+              : 'Check the saved vehicle class and cylinder count before booking.'
+            : locale === 'hi'
+              ? 'वाहन उपलब्ध नहीं है। विवरण भरें।'
+              : 'Saved vehicle unavailable. Enter your details below.'}
+        </p>
+      )}
+      <InlineBooking
+        {...selection}
+        initialRegistration={registration}
+        client:load
+        initialStationId={Astro.url.searchParams.get('station') || undefined}
+        locale={locale}
+        stations={stations}
+        stationPhone={settings.contact_phone}
+        deskWhatsapp={settings.whatsapp_number}
+      />
     </div>
   </section>
 </BaseLayout>
