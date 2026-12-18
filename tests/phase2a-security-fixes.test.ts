@@ -362,6 +362,8 @@ describe('Phase 2A Security, Auth, Accounting & Data-Safety Fixes (C-01 to C-07)
 
       const db = createMockD1();
       const env = makeEnv(db, {
+        HSR_ENVIRONMENT: 'production',
+        SESSION_SECRET: 'synthetic-signing-key-for-mocked-delivery',
         RESEND_API_KEY: 're_test_key',
         RESEND_FROM_EMAIL: 'noreply@hsrcng.app',
       });
@@ -1467,6 +1469,8 @@ describe('Phase 2A Security, Auth, Accounting & Data-Safety Fixes (C-01 to C-07)
       const db = createMockD1();
       const env = makeEnv(db, {
         WHATSAPP_APP_SECRET: 'wa_app_secret_001',
+        HSR_ENVIRONMENT: 'production',
+        SESSION_SECRET: 'synthetic-signing-key-for-mocked-delivery',
         WHATSAPP_ACCESS_TOKEN: 'wa_tok_001',
         WHATSAPP_PHONE_NUMBER_ID: '1234567890',
       });

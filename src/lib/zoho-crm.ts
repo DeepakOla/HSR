@@ -22,6 +22,7 @@
 // ---------------------------------------------------------------------------
 
 export interface ZohoEnv {
+  HSR_ENVIRONMENT?: string;
   ZOHO_CLIENT_ID: string;
   ZOHO_CLIENT_SECRET: string;
   ZOHO_REFRESH_TOKEN: string;
@@ -252,6 +253,7 @@ export async function syncToZohoCrm(
   existingZohoLeadId: string | null | undefined,
   payload: ZohoLeadPayload
 ): Promise<ZohoCrmResult> {
+  if (env.HSR_ENVIRONMENT !== 'production') return { success: false, queued: false, error: 'CRM sync disabled' };
   // Guard: secrets must be present
   if (!env.ZOHO_CLIENT_ID || !env.ZOHO_CLIENT_SECRET || !env.ZOHO_REFRESH_TOKEN) {
     return { success: false, queued: false, error: 'Zoho credentials not configured in Worker env' };

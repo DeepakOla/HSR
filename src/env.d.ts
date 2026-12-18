@@ -1,6 +1,7 @@
 /// <reference path="../.astro/types.d.ts" />
 
 interface Env {
+  HSR_ENVIRONMENT?: string;
   DB: D1Database;
   EVIDENCE_BUCKET?: R2Bucket;
   ACCESS_AUDIENCE?: string;

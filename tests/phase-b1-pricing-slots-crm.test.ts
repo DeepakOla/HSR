@@ -706,6 +706,8 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
     });
 
     const envNoTurnstile = makeEnv(db, {
+      HSR_ENVIRONMENT: 'production',
+      SESSION_SECRET: 'synthetic-signing-key-for-mocked-delivery',
       RESEND_API_KEY: 're_test_key',
       ADMIN_ALERT_EMAIL: 'alerts@hsrcng.app',
     });

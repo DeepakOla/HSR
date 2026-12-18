@@ -9,6 +9,7 @@ export default {
   },
 
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+    if (env.HSR_ENVIRONMENT === 'preview') return;
     if (controller.cron === '35 18 * * *') {
       const createdCount = await extendFutureSnapshots(env.DB);
       console.log(`HSR availability horizon extended; new daily slot snapshots: ${createdCount}`);
@@ -21,6 +22,7 @@ export default {
   },
 
   async email(message: any, env: Env): Promise<void> {
+    if (env.HSR_ENVIRONMENT === 'preview') return;
     try {
       const parsedAlert = await parseBankAlertEmail(message.raw);
       if (parsedAlert && env.DB) {

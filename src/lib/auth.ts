@@ -62,7 +62,7 @@ export const STAFF_LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
 
 export function getSessionSecret(env: Env): string {
   if (isConfiguredSecret(env?.SESSION_SECRET)) return env.SESSION_SECRET.trim();
-  if (isNonProdDevOrTest()) {
+  if (!env?.HSR_ENVIRONMENT && isNonProdDevOrTest()) {
     return 'hsr_dev_test_ephemeral_session_secret_2026';
   }
   throw new Error('SESSION_SECRET must be configured in production');
@@ -672,4 +672,15 @@ export async function requireStationScope(
     return errorResponse('Forbidden: staff account does not have access to this station', 403, 'STATION_FORBIDDEN');
   }
   return { staff };
+}
+
+export function sessionConfigurationError(request: Request, env: Env): Response {
+  const reference = crypto.randomUUID();
+  const environment = env?.HSR_ENVIRONMENT === 'preview' ? 'preview'
+    : env?.HSR_ENVIRONMENT === 'production' ? 'production' : 'unknown';
+  console.error('AUTH_CONFIG_ERROR', { reference, environment, reason: 'session_signing_unavailable' });
+  const message = request.headers.get('accept-language')?.startsWith('hi')
+    ? 'अभी साइन इन नहीं हो पा रहा है। HSR डेस्क को यह कोड बताएं'
+    : 'Sign-in is temporarily unavailable. Please give HSR Desk this reference';
+  return errorResponse(message + ' ' + reference, 500, 'AUTH_CONFIG_ERROR');
 }
