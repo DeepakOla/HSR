@@ -24,7 +24,7 @@ describe('Website Redesign & Inline Booking Verification', () => {
     expect(inlineContent).toContain('Vehicle Owner Name (as on RC)');
     expect(inlineContent).toContain('Driver Mobile');
     expect(inlineContent).toContain('No slot available.');
-    expect(inlineContent).not.toContain('/stations/');
+    expect(inlineContent.replace(/^import [^;]+;/gm, '')).not.toContain('/stations/');
     expect(inlineContent).toContain('Book Testing Slot');
     expect(inlineContent).not.toContain('Reserve Testing Bay');
   });

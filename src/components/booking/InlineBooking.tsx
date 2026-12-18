@@ -43,7 +43,8 @@ export default function InlineBooking({
   locale,
   stationPhone,deskWhatsapp,
 }: Props) {
-  const [refCode]=useState(()=>generateEnquiryRefCode());
+  const [refCode,setRefCode]=useState('');
+  useEffect(()=>setRefCode(generateEnquiryRefCode()),[]);
   const hi = locale === 'hi';
   const desk = stationPhone && stationPhone !== 'SETUP_REQUIRED' ? stationPhone : '+919910055355';
   const [vehicleClass, setVehicleClass] = useState<Vehicle>(initialVehicleClass);
@@ -493,7 +494,7 @@ export default function InlineBooking({
         {assisted ? (
           <>
           <p role="status">{cylinders ? cylinders+(hi?' सिलेंडर · एक वाहन के लिए सहायता':' cylinders · Single vehicle assistance') : hi?'सही संख्या चुनें':'Choose the exact quantity'}</p>
-          {station && cylinders>0 && <StationContact key={station.id+vehicleClass+cylinders} id={station.id} name={station.name}
+          {station && cylinders>0 && refCode && <StationContact key={station.id+vehicleClass+cylinders} id={station.id} name={station.name}
             listed={false} vehicle={vehicleClass} count={cylinders} hi={hi} refCode={refCode} rates={contactRates(station)}
             desk={deskWhatsapp?.replace(/\D/g,'')||'919910055355'} />}
           <p>{hi?'12 से अधिक या बिना केंद्र चुने':'Over 12 or no station selected'} · <a href={'tel:' + desk}>{hi?'HSR डेस्क को कॉल करें':'Call HSR Desk'} · {desk}</a></p>

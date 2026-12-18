@@ -109,13 +109,14 @@ it('applies the day and slot overrides to live local availability and respects a
     )
     .bind(date, date)
     .run();
-  const read = async (vehicleClass: string) => {
+  const read = async (vehicleClass: string, quantity = 1) => {
     const url = new URL(
       'https://hsrcng.app/api/booking/reserve-slot/?stationId=quota-test&date=' +
         date +
         '&vehicleClass=' +
         vehicleClass,
     );
+    url.searchParams.set('cylinderCount', String(quantity));
     const response = await GET({
       url,
       locals: { runtime: { env: { DB: db } } },
@@ -126,6 +127,7 @@ it('applies the day and slot overrides to live local availability and respects a
   expect(await read('CAR')).toMatchObject([
     { maxVehicles: 1, maxCylinders: 4, reportingHours: ['05:00 PM'] },
   ]);
+  expect(await read('CAR', 8)).toMatchObject([{isAvailable:false, remainingCylinders:4}]);
   expect(await read('BUS')).toEqual([]);
   await db
     .prepare(
