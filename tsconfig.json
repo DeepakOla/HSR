@@ -6,6 +6,8 @@
       "vitest/globals",
       "@cloudflare/workers-types"
     ],
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
     "baseUrl": ".",
     "paths": {
       "@/*": [
@@ -17,6 +19,8 @@
     "src",
     "tests",
     "astro.config.mjs",
-    "playwright.config.ts"
+    "cloudflare.config.ts",
+    "playwright.config.ts",
+    ".cloudflare/types"
   ]
 }

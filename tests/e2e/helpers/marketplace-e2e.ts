@@ -42,7 +42,7 @@ export function hashStaffPasswordNode(plain: string): string {
 }
 
 export function getLocalD1Path(): string {
-  const dir = path.resolve(process.cwd(), '.wrangler/state/v3/d1/miniflare-D1DatabaseObject');
+  const dir = path.resolve(process.cwd(), '.cloudflare/state/v3/d1/miniflare-D1DatabaseObject');
   if (!fs.existsSync(dir)) {
     throw new Error(
       `Local D1 directory not found at ${dir}. Run "npm run db:migrate:local" before running E2E tests.`

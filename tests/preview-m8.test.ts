@@ -301,41 +301,40 @@ describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', 
   });
 
   describe('Pillar 4: Cloudflare Preview Isolation Configuration', () => {
-    it('verifies wrangler.jsonc has isolated preview D1 and R2 bindings without email', () => {
-      const wranglerPath = path.resolve(__dirname, '../wrangler.jsonc');
-      const content = fs.readFileSync(wranglerPath, 'utf8');
-
-      // Strip JSON comments safely
-      const clean = content.replace(/\/\*[\s\S]*?\*\/|([^:]|^)\/\/.*$/gm, '$1');
-      const parsed = JSON.parse(clean);
+    it('verifies cloudflare.config.ts has isolated preview D1 and R2 bindings without email', async () => {
+      const configUrl = path.resolve(__dirname, '../cloudflare.config.ts');
+      const source = fs.readFileSync(configUrl, 'utf8');
 
       // Booking-status URLs contain private capabilities.
-      expect(parsed.observability.logs.invocation_logs).toBe(false);
+      expect(source).toMatch(/invocationLogs:\s*false/);
+      expect(source).toMatch(/traces:\s*\{\s*enabled:\s*true/);
+      expect(source).toMatch(/issues:\s*\{\s*enabled:\s*true/);
 
-      // Production D1
-      expect(parsed.d1_databases[0].database_name).toBe('hsr_green_energy_prod');
-      expect([
-        '2167157a-4c00-4063-b183-c0a5bd12ed5d',
-        '00000000-0000-0000-0000-000000000000',
-      ]).toContain(parsed.d1_databases[0].database_id);
-
-      // Production R2 bucket present at root
-      expect(parsed.r2_buckets).toBeDefined();
-      expect(parsed.r2_buckets[0].bucket_name).toBe('hsr-prod');
-
-      // Preview environment isolated
-      expect(parsed.env).toBeDefined();
-      expect(parsed.env.preview).toBeDefined();
-      expect(parsed.env.preview.d1_databases[0].database_name).toBe('hsr_green_energy_preview');
-      expect(parsed.env.preview.d1_databases[0].database_id).toBe('3220c6e5-64ff-4874-9d5d-0e237f5af9ad');
-
-      expect(parsed.vars.HSR_ENVIRONMENT).toBe('production');
-      for (const preview of [parsed.env.preview, parsed.previews]) {
-        expect(preview.vars.HSR_ENVIRONMENT).toBe('preview');
-        expect(preview.d1_databases).toEqual(parsed.env.preview.d1_databases);
-        expect(preview.r2_buckets).toEqual([{ binding: 'EVIDENCE_BUCKET', bucket_name: 'hsr-preview' }]);
-        expect(preview.send_email).toEqual([]);
+      // Plaintext vars and secrets discipline
+      expect(source).not.toMatch(/\bASSETS\s*:/);
+      expect(source).not.toMatch(/\baccountId\s*:/);
+      expect(source).toMatch(/R2_MAX_EVIDENCE_BYTES:\s*bindings\.text\(['"]1048576['"]\)/);
+      for (const secretName of [
+        'RESEND_API_KEY',
+        'SESSION_SECRET',
+        'ZOHO_CLIENT_ID',
+        'ZOHO_CLIENT_SECRET',
+        'ZOHO_REFRESH_TOKEN',
+      ]) {
+        expect(source).toMatch(new RegExp(`${secretName}:\\s*bindings\\.secret\\(\\)`));
       }
+
+      // Production vs preview isolation (D1, R2, EMAIL, APP_BASE_URL, domains, triggers)
+      expect(source).toContain('2167157a-4c00-4063-b183-c0a5bd12ed5d');
+      expect(source).toContain('3220c6e5-64ff-4874-9d5d-0e237f5af9ad');
+      expect(source).toContain('hsr-prod');
+      expect(source).toContain('hsr-preview');
+      expect(source).toMatch(/isPreview\s*\?\s*\{\s*\}\s*:\s*\{\s*EMAIL:\s*bindings\.sendEmail\(\)\s*\}/);
+      expect(source).toMatch(/HSR_ENVIRONMENT:\s*bindings\.text\(isPreview\s*\?\s*['"]preview['"]\s*:\s*['"]production['"]\)/);
+      expect(source).toMatch(/domains:\s*isPreview\s*\?\s*\[\]\s*:\s*\['hsrcng\.app'\]/);
+      expect(source).toMatch(/triggers:\s*isPreview\s*\?\s*\[\]/);
+      expect(source).toContain('https://copilot-build-cng-cylinder-hydro-testing-website-hsr.kumardeepakola.workers.dev');
+      expect(fs.existsSync(path.resolve(__dirname, '../wrangler.jsonc'))).toBe(false);
     });
 
     it('verifies .nvmrc and .node-version enforce Node 22 for Cloudflare Workers Builds', () => {
