@@ -143,6 +143,9 @@ const isHi = locale === 'hi';
           <span class="feedback-btn-label">{isHi ? 'प्रतिक्रिया दें' : 'Give Feedback'}</span>
         </button>
         <div class="footer-staff-login">
+          <a href="/login/?role=admin" class="staff-login-link">
+            {locale === 'en' ? 'Admin Login' : 'एडमिन लॉगिन'}
+          </a>
           <a href="/login/?tab=staff" class="staff-login-link">
             {locale === 'en' ? 'Staff / Partner Login' : 'कर्मचारी / पार्टनर लॉगिन'}
           </a>
@@ -157,6 +160,13 @@ const isHi = locale === 'hi';
     display: flex;
     align-items: center;
     gap: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .footer-staff-login {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
     flex-wrap: wrap;
   }
 

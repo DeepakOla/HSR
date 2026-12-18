@@ -14,6 +14,9 @@ export default defineConfig({
   session: false,
   output: 'server',
   integrations: [react()],
+  devToolbar: {
+    enabled: process.env.E2E_TEST_MODE !== '1',
+  },
   vite: {
     define: {
       __HSR_E2E_TEST_MODE__: JSON.stringify(process.env.E2E_TEST_MODE === '1' ? '1' : ''),

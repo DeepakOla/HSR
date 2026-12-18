@@ -1,0 +1,153 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { requireRole } from '../../lib/auth';
+import { getRuntimeEnv } from '../../lib/runtime-env';
+import { todayInIndia } from '../../lib/expiry';
+
+const env = getRuntimeEnv(Astro.locals);
+const auth = await requireRole(Astro.request, env, ['OWNER']);
+if (!auth.ok) return auth.response;
+if (auth.staff.accountScope !== 'INTERNAL') return new Response('Forbidden', { status: 403 });
+
+const params = Astro.url.searchParams;
+const day = params.get('date') || todayInIndia();
+const station = params.get('station') || '';
+const pending = params.get('pending') === '1';
+const cursor = params.get('after') || '';
+const query = new URLSearchParams({ date: day, station, pending: pending ? '1' : '0' });
+
+type Entry = {
+  id: string;
+  name: string;
+  vehicle_registration: string;
+  slot: string;
+  status: string;
+  booked_cylinder_count: number;
+  payment_state: string;
+  station_id: string;
+};
+
+const result = env?.DB
+  ? await env.DB.prepare(
+      `SELECT b.id, s.name, b.station_id, b.vehicle_registration,
+              COALESCE(b.reporting_slot_time, b.slot_code) AS slot, b.status, b.payment_state, b.booked_cylinder_count
+       FROM station_bookings b
+       JOIN stations s ON s.id = b.station_id
+       WHERE b.slot_date = ?
+         AND b.station_id != 'hsr-primary'
+         AND lower(b.station_id) NOT LIKE 'e2e-%'
+         AND b.status NOT IN ('CANCELLED', 'EXPIRED', 'NO_SHOW')
+         AND (? = '' OR b.station_id = ?)
+         AND (? = 0 OR (b.partner_status = 'PENDING_PARTNER' AND b.status NOT IN ('COMPLETED', 'CHECKED_IN')))
+         AND b.id > ?
+       ORDER BY b.id
+       LIMIT 21`
+    )
+      .bind(day, station, station, Number(pending), cursor)
+      .all<Entry>()
+      .catch(() => null)
+  : null;
+
+const rows = result?.results.slice(0, 20) ?? [];
+if (rows.length) query.set('after', rows[rows.length - 1].id);
+---
+
+<AdminLayout title="Network bookings" activeNav="bookings" owner workspace="network">
+  <div class="bookings-page">
+    <h1>Network bookings</h1>
+    <form class="bookings-filters">
+      <label>
+        Reporting day · IST
+        <input name="date" type="date" value={day} required />
+      </label>
+      {station && <input type="hidden" name="station" value={station} />}
+      <label class="pending-toggle">
+        <input type="checkbox" name="pending" value="1" checked={pending} />
+        Awaiting partner
+      </label>
+      <button type="submit" class="admin-button">Apply</button>
+      <a href="/admin/bookings/" class="reset-link">Reset</a>
+    </form>
+
+    {!result ? (
+      <p role="alert">Bookings unavailable. <a href={Astro.url.href}>Retry</a></p>
+    ) : !rows.length ? (
+      <p>No matching scheduled bookings.</p>
+    ) : (
+      rows.map((row) => (
+        <details class="booking-item">
+          <summary>
+            <strong>{row.vehicle_registration}</strong> · {row.slot}
+            <br />
+            {row.name} · {row.status}
+          </summary>
+          <p>{row.booked_cylinder_count} cylinders · Payment {row.payment_state}</p>
+          <code>{row.id}</code>
+          <a href={'/partner/?stationId=' + encodeURIComponent(row.station_id) + '#partner-bookings-section'}>
+            Station schedule →
+          </a>
+        </details>
+      ))
+    )}
+
+    {result && result.results.length > 20 && (
+      <a href={'?' + query.toString()} class="next-page-link">Next 20 →</a>
+    )}
+  </div>
+</AdminLayout>
+
+<style>
+  .bookings-filters {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-block: 16px;
+  }
+  .bookings-filters label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-main);
+    min-height: 44px;
+  }
+  .bookings-filters input:not([type='checkbox']) {
+    min-height: 44px;
+    padding: 0.45rem 0.65rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-default);
+    background: var(--bg-surface);
+    color: var(--text-main);
+    font: inherit;
+  }
+  .bookings-filters button,
+  .booking-item summary,
+  .bookings-page a {
+    min-height: 44px;
+    font: inherit;
+  }
+  .booking-item {
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 16px 0;
+    overflow-wrap: anywhere;
+    line-height: 1.65;
+  }
+  .booking-item[open] {
+    background: var(--bg-surface-subtle);
+    padding-inline: 12px;
+    border-radius: var(--radius-md);
+  }
+  .booking-item summary {
+    cursor: pointer;
+  }
+  .bookings-page a {
+    display: inline-flex;
+    align-items: center;
+    color: var(--focus-ring);
+  }
+  .booking-item code {
+    display: block;
+    font-family: var(--font-mono);
+    margin-bottom: 6px;
+  }
+</style>

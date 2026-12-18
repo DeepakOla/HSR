@@ -9,6 +9,8 @@ import SiteFooter from '../components/SiteFooter.astro';
 import ComplianceModal from '../components/ComplianceModal.astro';
 import FeedbackModal from '../components/FeedbackModal.astro';
 import FloatingWhatsApp from '../components/FloatingWhatsApp.astro';
+import MobileDock from '../components/MobileDock.astro';
+import MobileViewport from '../components/MobileViewport.astro';
 import '../styles/design-tokens.css';
 
 interface Props {
@@ -96,7 +98,7 @@ const fontsHref =
 <html lang={locale}>
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{title}</title>
     <meta name="description" content={description} />
     {shouldNoindex && <meta name="robots" content={robotsContent} />}
@@ -184,6 +186,9 @@ const fontsHref =
       businessName={businessName}
       showFloating={effectiveSettings.show_floating_whatsapp ?? 1}
     />
+
+    <MobileDock locale={locale} settings={effectiveSettings} />
+    <MobileViewport />
   </body>
 </html>
 

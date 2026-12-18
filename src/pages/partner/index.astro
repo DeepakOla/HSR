@@ -315,7 +315,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
                 <td>${esc(b.slot_date)}<div class="admin-note">${esc(b.reporting_slot_time || b.slot_code)}</div></td>
                 <td>${b.booked_cylinder_count}</td>
                 <td>${esc(b.customer_name || '—')}<div class="admin-note">${esc(b.customer_mobile || '')}</div></td>
-                <td>₹${b.station_payable_inr ?? 0}</td>
+                <td>${b.station_payable_inr == null ? 'Ask station' : '₹' + esc(String(b.station_payable_inr))}</td>
                 <td>
                   <span class="admin-status">${esc(b.status)}</span>
                   <div class="admin-note">Partner: <strong>${esc(pStatus)}</strong></div>

@@ -661,6 +661,41 @@ export default function StationFinder({
       </button>
     );
   };
+  const renderContact = (st: PublicStationItem, row = false) => {
+    const listed = isListedContact(st.id, st.onboardingStatus, st.bookingConsent);
+    const kind = kindFor(st);
+    const fallbackCount = Math.max(1, selectedCylinders || 1);
+    return (
+      <StationContact
+        key={(row ? 'row-' : '') + st.id + ':' + kind + ':' + selectedCylinders}
+        row={row}
+        id={st.id}
+        name={st.name}
+        listed={listed}
+        canBook={st.canBookOnline}
+        bookHref={!enableInPageBooking ? `/book/${st.id}/?vehicle=${kind}&cylinders=${fallbackCount}${hi ? '&lang=hi' : ''}` : null}
+        onBook={
+          enableInPageBooking && st.canBookOnline && onlineCount(selectedCylinders)
+            ? () => {
+                trackOutboundClick(st.id, 'BOOK_NOW', reference(st));
+                setBookingStation(st);
+              }
+            : undefined
+        }
+        rates={contactRates(st)}
+        directions={st.directionsUrl}
+        vehicle={kind}
+        count={selectedCylinders}
+        prefillContext={selectedVehicle !== 'ALL' || pickedCount}
+        desk={waDeskDigits}
+        deskPhone={helplinePhone}
+        hi={hi}
+        refCode={reference(st)}
+        siteKey={turnstileSiteKey}
+        track={(channel, ref) => trackOutboundClick(st.id, channel, ref)}
+      />
+    );
+  };
   const renderDetails = (st: PublicStationItem) => {
     const listed = isListedContact(st.id, st.onboardingStatus, st.bookingConsent);
     return (
@@ -693,21 +728,7 @@ export default function StationFinder({
           >
             <div className="station-contact-actions">
               {!listed && st.canBookOnline && onlineCount(selectedCylinders) && primaryAction(st)}
-              <StationContact
-                key={st.id + ':' + kindFor(st) + ':' + selectedCylinders}
-                id={st.id}
-                name={st.name}
-                listed={listed}
-                rates={contactRates(st)}
-                directions={st.directionsUrl}
-                vehicle={kindFor(st)}
-                count={selectedCylinders}
-                desk={waDeskDigits}
-                hi={hi}
-                refCode={reference(st)}
-                siteKey={turnstileSiteKey}
-                track={(channel, ref) => trackOutboundClick(st.id, channel, ref)}
-              />
+              {renderContact(st)}
             </div>
           </StationDetailsView>
           {st.reviewCount >= 3 && st.avgRating != null && (
@@ -820,7 +841,15 @@ export default function StationFinder({
               <input
                 type="search"
                 id={enableFilterIds ? 'hsr-search-input' : undefined}
-                placeholder={hi ? 'शहर, ज़िला या स्टेशन' : 'Town, district or station'}
+                placeholder={
+                  hi
+                    ? isMobileViewport
+                      ? 'शहर या स्टेशन'
+                      : 'शहर, ज़िला या स्टेशन'
+                    : isMobileViewport
+                      ? 'Town or station'
+                      : 'Town, district or station'
+                }
                 value={searchQuery}
                 onChange={(e) =>
                   applyFilters(e.target.value, selectedState, selectedDistrict, selectedArea, selectedVehicle)
@@ -1025,9 +1054,29 @@ export default function StationFinder({
                     : 'Choose count';
                 const full = licenceLabel(st, hi);
                 const short = licenceLabel(st, hi, true);
+                const listed = isListedContact(st.id, st.onboardingStatus, st.bookingConsent);
+                const rowPageParams = new URLSearchParams(bookContextQs);
+                rowPageParams.set('vehicle', kind);
                 return (
-                  <article key={st.id} className="st-card hsr-station-card" data-station-id={st.id}>
-                    <h3>
+                  <article
+                    key={st.id}
+                    className="st-card hsr-station-card"
+                    data-station-id={st.id}
+                    onClick={(e) => {
+                      const target = e.target as HTMLElement | null;
+                      if (target?.closest('a, button')) return;
+                      lastDetailTriggerRef.current =
+                        e.currentTarget.querySelector<HTMLButtonElement>('.hsr-station-trigger');
+                      setOpenId(open ? null : st.id);
+                    }}
+                  >
+                    <h3 className="hsr-row-heading">
+                      <a
+                        className="hsr-station-name-link"
+                        href={`/stations/${encodeURIComponent(st.id)}/?${rowPageParams}`}
+                      >
+                        {st.name}
+                      </a>
                       <button
                         className="hsr-station-trigger"
                         type="button"
@@ -1038,7 +1087,8 @@ export default function StationFinder({
                           setOpenId(open ? null : st.id);
                         }}
                       >
-                        {st.name} <ChevronRight size={17} aria-hidden="true" />
+                        <span className="sr-only">{st.name}</span>
+                        <ChevronRight size={17} aria-hidden="true" />
                       </button>
                     </h3>
                     <span className="row-meta">
@@ -1075,11 +1125,8 @@ export default function StationFinder({
                       )}
                     </span>
                     <div className="row-action">
-                      {!st.canBookOnline || !onlineCount(selectedCylinders) ? (
-                        <span>{hi ? 'संपर्क' : 'Contact'} →</span>
-                      ) : (
-                        primaryAction(st)
-                      )}
+                      {!listed && st.canBookOnline && onlineCount(selectedCylinders) && primaryAction(st)}
+                      {renderContact(st, true)}
                     </div>
                   </article>
                 );

@@ -1,0 +1,186 @@
+---
+import { Home, IndianRupee, LayoutGrid, CalendarCheck, User } from 'lucide-react';
+
+const { locale } = Astro.props;
+const hi = locale === 'hi';
+const path = Astro.url.pathname.replace(/^\/hi\//, '/');
+const isHome = path === '/' || path.startsWith('/stations/');
+const isPrices = path.startsWith('/pricing/');
+const isBook = path.startsWith('/book/');
+const isProfile = path.startsWith('/user/') || path.startsWith('/login/');
+const homeHref = hi ? '/hi/' : '/';
+const pricesHref = hi ? '/pricing/?lang=hi' : '/pricing/';
+const bookHref = hi ? '/book/?lang=hi' : '/book/';
+---
+
+<nav id="hsr-dock" aria-label={hi ? 'मुख्य मोबाइल नेविगेशन' : 'Primary mobile navigation'}>
+  <a href={homeHref} aria-current={isHome ? 'page' : undefined}>
+    <Home size={19} aria-hidden="true" />
+    <span>{hi ? 'होम' : 'Home'}</span>
+  </a>
+  <a href={pricesHref} aria-current={isPrices ? 'page' : undefined}>
+    <IndianRupee size={19} aria-hidden="true" />
+    <span>{hi ? 'कीमत' : 'Prices'}</span>
+  </a>
+  <button
+    type="button"
+    id="more-open"
+    class="dock-hub-btn"
+    aria-controls="mobile-nav-drawer"
+    aria-haspopup="dialog"
+    aria-expanded="false"
+  >
+    <span class="dock-hub-icon" aria-hidden="true">
+      <LayoutGrid size={19} />
+    </span>
+    <span>{hi ? 'अन्य' : 'More'}</span>
+  </button>
+  <a href={bookHref} class="dock-book-tab" aria-current={isBook ? 'page' : undefined}>
+    <CalendarCheck size={19} className="dock-book-icon" aria-hidden="true" />
+    <span>{hi ? 'बुक' : 'Book'}</span>
+  </a>
+  <a href="/user/" aria-current={isProfile ? 'page' : undefined}>
+    <User size={19} aria-hidden="true" />
+    <span>{hi ? 'प्रोफ़ाइल' : 'Profile'}</span>
+  </a>
+</nav>
+
+<script>
+  document.querySelector('#more-open')?.addEventListener('click', () => {
+    document.getElementById('mobile-nav-toggle')?.click();
+  });
+</script>
+
+<style>
+  #hsr-dock {
+    display: none;
+  }
+
+  @media (max-width: 767px) {
+    #hsr-dock {
+      position: fixed;
+      inset: auto 0 0;
+      z-index: 85;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      align-items: center;
+      gap: 2px;
+      background: var(--bg-surface, #ffffff);
+      border-top: 1px solid var(--border-subtle, #e2e8f0);
+      padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+      box-shadow: 0 -2px 12px rgba(10, 17, 40, 0.06);
+    }
+
+    #hsr-dock :is(a, button) {
+      background: transparent;
+      border: 0;
+      color: var(--text-muted, #475569);
+      font: inherit;
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-decoration: none;
+      display: grid;
+      justify-items: center;
+      align-content: center;
+      gap: 2px;
+      min-height: 52px;
+      padding: 4px 2px;
+      border-radius: 14px;
+      cursor: pointer;
+      transition: background-color 0.14s ease, color 0.14s ease;
+    }
+
+    #hsr-dock :is(a, button):active {
+      background: #eef4ff;
+      color: #0a1128;
+    }
+
+    #hsr-dock :is(a, button)[aria-current='page'] {
+      background: #eef4ff;
+      color: #0a1128;
+      font-weight: 700;
+    }
+
+    #hsr-dock .dock-hub-btn {
+      color: #0a1128;
+      font-weight: 700;
+    }
+
+    #hsr-dock .dock-hub-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 30px;
+      border-radius: 999px;
+      background: #eef4ff;
+      border: 1px solid #dbeafe;
+      color: #0a1128;
+      transition: background-color 0.14s ease, border-color 0.14s ease;
+    }
+
+    #hsr-dock .dock-hub-btn[aria-expanded='true'] .dock-hub-icon,
+    #hsr-dock .dock-hub-btn:active .dock-hub-icon {
+      background: #dbeafe;
+      border-color: #93c5fd;
+    }
+
+    #hsr-dock .dock-book-tab {
+      color: #9a3412;
+    }
+
+    #hsr-dock .dock-book-tab :global(.dock-book-icon) {
+      color: #c2410c;
+    }
+
+    #hsr-dock .dock-book-tab[aria-current='page'] {
+      background: #fff7ed;
+      color: #9a3412;
+    }
+
+    :global(html.dark) #hsr-dock {
+      background: #0f172a;
+      border-color: #1e293b;
+      box-shadow: 0 -2px 14px rgba(0, 0, 0, 0.35);
+    }
+
+    :global(html.dark) #hsr-dock :is(a, button) {
+      color: #cbd5e1;
+    }
+
+    :global(html.dark) #hsr-dock :is(a, button):active,
+    :global(html.dark) #hsr-dock :is(a, button)[aria-current='page'] {
+      background: #1e293b;
+      color: #f8fafc;
+    }
+
+    :global(html.dark) #hsr-dock .dock-hub-btn {
+      color: #f8fafc;
+    }
+
+    :global(html.dark) #hsr-dock .dock-hub-icon {
+      background: #1e293b;
+      border-color: #334155;
+      color: #f8fafc;
+    }
+
+    :global(html.dark) #hsr-dock .dock-hub-btn[aria-expanded='true'] .dock-hub-icon,
+    :global(html.dark) #hsr-dock .dock-hub-btn:active .dock-hub-icon {
+      background: #334155;
+      border-color: #475569;
+    }
+
+    :global(html.dark) #hsr-dock .dock-book-tab {
+      color: #fdba74;
+    }
+
+    :global(html.dark) #hsr-dock .dock-book-tab :global(.dock-book-icon) {
+      color: #fb923c;
+    }
+
+    :global(html.dark) #hsr-dock .dock-book-tab[aria-current='page'] {
+      background: rgba(194, 65, 12, 0.22);
+      color: #ffedd5;
+    }
+  }
+</style>

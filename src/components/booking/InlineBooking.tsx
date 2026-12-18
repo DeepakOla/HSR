@@ -1,5 +1,6 @@
-import {StationContact} from '../stations/StationContact';
-import {generateEnquiryRefCode} from '../../lib/crm-refs';
+import MobileField from '../common/MobileField';
+import { StationContact } from '../stations/StationContact';
+import { generateEnquiryRefCode, normalizeIndianMobileDigits } from '../../lib/crm-refs';
 import {contactRates} from '../../lib/stations-shared';
 import {onlineCount} from '../../lib/booking-policy';
 import {CylinderPicker} from '../booking/CylinderPicker';
@@ -16,6 +17,7 @@ type Vehicle = 'CAR' | 'TRUCK' | 'BUS';
 interface Props {
   stations: PublicStationItem[];
   initialStationId?: string;
+  initialRegistration?: string;
   initialVehicleClass?: Vehicle;
   initialCylinders?: number;
   locale: 'en' | 'hi';
@@ -38,6 +40,7 @@ interface Slot {
 export default function InlineBooking({
   stations,
   initialStationId,
+  initialRegistration = '',
   initialVehicleClass = 'CAR',
   initialCylinders,
   locale,
@@ -48,7 +51,7 @@ export default function InlineBooking({
   const hi = locale === 'hi';
   const desk = stationPhone && stationPhone !== 'SETUP_REQUIRED' ? stationPhone : '+919910055355';
   const [vehicleClass, setVehicleClass] = useState<Vehicle>(initialVehicleClass);
-  const [pickedCount,setPickedCount]=useState(false);
+  const [pickedCount,setPickedCount]=useState(Boolean(initialRegistration));
   const [cylinders, setCylinders] = useState(initialCylinders ?? (vehicleClass === 'CAR' ? 1 : 4));
   const [date, setDate] = useState(() => todayInIndia());
   const [revision, setRevision] = useState(0);
@@ -65,7 +68,7 @@ export default function InlineBooking({
   const [availability, setAvailability] = useState<
     { key: string; data: AvailabilityData<Slot> | null } | null
   >(null);
-  const [vehicleRegistration, setVehicleRegistration] = useState('');
+  const [vehicleRegistration, setVehicleRegistration] = useState(initialRegistration);
   const rc = validateVehicleRegistration(vehicleRegistration, locale);
   const rcError = vehicleRegistration.length > 0 && !rc.valid ? rc.error : undefined;
   const [ownerName, setOwnerName] = useState('');
@@ -139,7 +142,7 @@ export default function InlineBooking({
     if (!rc.valid) { setError(rc.error || 'Invalid RC'); return; }
     const slotCode = slot.slotCode;
     setError('');
-    const cleanMobile = mobile.replace(/\D/g, '');
+    const cleanMobile = normalizeIndianMobileDigits(mobile);
     if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
       setError(
         hi
@@ -495,8 +498,8 @@ export default function InlineBooking({
           <>
           <p role="status">{cylinders ? cylinders+(hi?' सिलेंडर · एक वाहन के लिए सहायता':' cylinders · Single vehicle assistance') : hi?'सही संख्या चुनें':'Choose the exact quantity'}</p>
           {station && cylinders>0 && refCode && <StationContact key={station.id+vehicleClass+cylinders} id={station.id} name={station.name}
-            listed={false} vehicle={vehicleClass} count={cylinders} hi={hi} refCode={refCode} rates={contactRates(station)}
-            desk={deskWhatsapp?.replace(/\D/g,'')||'919910055355'} />}
+            listed={false} canBook={false} prefillContext={true} vehicle={vehicleClass} count={cylinders} hi={hi} refCode={refCode} rates={contactRates(station)}
+            desk={deskWhatsapp?.replace(/\D/g,'')||'919910055355'} deskPhone={desk} />}
           <p>{hi?'12 से अधिक या बिना केंद्र चुने':'Over 12 or no station selected'} · <a href={'tel:' + desk}>{hi?'HSR डेस्क को कॉल करें':'Call HSR Desk'} · {desk}</a></p>
           </>
         ) : (
@@ -527,21 +530,14 @@ export default function InlineBooking({
                 autoComplete="name"
                 minLength={2}
                 maxLength={120}
+                placeholder={hi ? 'जैसे रमेश कुमार' : 'e.g. Ramesh Kumar'}
                 value={ownerName}
                 onChange={(e) => setOwnerName(e.target.value)}
               />
             </label>
             <label>
               {hi ? 'मोबाइल नंबर' : 'Mobile Number'}
-              <input
-                type="tel"
-                autoComplete="tel-national"
-                required
-                pattern="[6-9][0-9]{9}"
-                maxLength={10}
-                value={mobile}
-                onChange={(e) => setMobile(e.target.value)}
-              />
+              <MobileField hi={hi} value={mobile} onChange={setMobile} required />
             </label>
             <label className="check">
               <input type="checkbox" checked={driver} onChange={(e) => setDriver(e.target.checked)} />
@@ -556,19 +552,14 @@ export default function InlineBooking({
                   <input
                     minLength={2}
                     maxLength={120}
+                    placeholder={hi ? 'जैसे सुरेश कुमार' : 'e.g. Suresh Kumar'}
                     value={driverName}
                     onChange={(e) => setDriverName(e.target.value)}
                   />
                 </label>
                 <label>
                   {hi ? 'ड्राइवर का मोबाइल' : 'Driver Mobile'}
-                  <input
-                    type="tel"
-                    pattern="[6-9][0-9]{9}"
-                    maxLength={10}
-                    value={driverMobile}
-                    onChange={(e) => setDriverMobile(e.target.value)}
-                  />
+                  <MobileField hi={hi} value={driverMobile} onChange={setDriverMobile} />
                 </label>
               </>
             )}

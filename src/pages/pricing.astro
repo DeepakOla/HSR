@@ -41,6 +41,10 @@ const deskWa =
   settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED'
     ? String(settings.whatsapp_number).replace(/\D/g, '')
     : '919910055355';
+const deskPhone =
+  settings.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED'
+    ? String(settings.contact_phone)
+    : '+919910055355';
 const waRefCode = generateEnquiryRefCode();
 
 const cityEntries = Object.entries(CITY_CATALOG);
@@ -339,7 +343,7 @@ const extraSchemas = [
                           <span class="desktop-label">{hi ? 'स्लॉट बुक करें' : 'Book Slot'}</span>
                           <span class="mobile-label">{hi ? 'बुक करें' : 'Book'}</span>
                         </a>
-                      ) : <span class="desktop-only call-only-muted">{st.listed ? (hi ? 'सीधे कॉल करें' : 'Call Direct') : 'HSR Desk'}</span>}
+                      ) : <span class="desktop-only call-only-muted" aria-hidden="true">—</span>}
                           <button
                             type="button"
                             class="mobile-only pricing-contact-btn is-compact"
@@ -364,8 +368,8 @@ const extraSchemas = [
   </section>
 
   <PricingContact client:load refCode={waRefCode}
-    stations={projectedRows.map(({id,name,listed,rates,mapsHref}) => ({id,name,listed,rates,directions:mapsHref}))}
-    desk={deskWa} hi={hi} siteKey={getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY} />
+    stations={projectedRows.map(({id,name,listed,canBook,rates,mapsHref}) => ({id,name,listed,canBook,bookHref:canBook ? `/book/${id}/` : null,rates,directions:mapsHref}))}
+    desk={deskWa} deskPhone={deskPhone} hi={hi} siteKey={getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY} />
 
   <script is:inline>
     (function () {
@@ -380,6 +384,7 @@ const extraSchemas = [
       var exactLabel=document.getElementById('pricing-exact');
       var exact=exactLabel.querySelector('select');
       var initCount=Number(params.get('cylinders'));
+      var userPickedCount = params.has('cylinders');
       if(params.has('cylinders')){
         if(Number.isInteger(initCount)&&initCount>=1&&initCount<=Number(countInput.dataset.max))countInput.value=String(initCount);
         else {countInput.value='more';exact.value=String(initCount);}
@@ -403,8 +408,8 @@ const extraSchemas = [
           link.href=target.href;
         });
       }
-      countInput.addEventListener('change',syncCheckout);
-      exact.addEventListener('change',syncCheckout);
+      countInput.addEventListener('change',function(){ userPickedCount = true; syncCheckout(); });
+      exact.addEventListener('change',function(){ userPickedCount = true; syncCheckout(); });
       vehSelect.addEventListener('change',syncCheckout);
       var initVeh = (params.get('vehicle') || '').toUpperCase();
       var initTown = params.get('town') || params.get('q') || '';
@@ -569,8 +574,12 @@ const extraSchemas = [
       document.addEventListener('click',function(event){
         var btn=event.target.closest('.pricing-contact-btn');
         if(!btn)return;
+        var vehPicked = Boolean(vehSelect && vehSelect.value !== 'ALL');
         window.dispatchEvent(new CustomEvent('hsr:open-contact', {detail: {
-          trigger: btn, vehicle: vehSelect.value === 'ALL' ? 'CAR' : vehSelect.value, count: quantity()
+          trigger: btn,
+          vehicle: vehSelect && vehSelect.value !== 'ALL' ? vehSelect.value : 'CAR',
+          count: quantity(),
+          prefillContext: vehPicked || userPickedCount
         }}));
       });
       window.addEventListener('hsr:pricing-contact',function(e){trackBeacon(e.detail.stationId,e.detail.channel,e.detail.ref)});
@@ -762,7 +771,7 @@ const extraSchemas = [
       font-size: 0.68rem;
       font-weight: 800;
     }
-    .st-tag.is-partner { background: #ecfdf5; color: #065f46; }
+    .st-tag.is-partner { background: #eff6ff; color: #1e40af; }
     .st-tag.is-sponsored { background: #fffbeb; color: #92400e; }
     .num-cell {
       white-space: nowrap;
@@ -785,26 +794,33 @@ const extraSchemas = [
       background: var(--bg-surface-subtle);
     }
     .pricing-contact-btn {
-      min-height: 36px;
-      padding: 0.35rem 0.7rem;
-      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      min-width: 78px;
+      padding: 0.35rem 0.75rem;
+      border-radius: 10px;
       border: 1px solid #cbd5e1;
-      background: var(--bg-surface-subtle);
+      background: var(--bg-soft, #f1f5f9);
       color: var(--text-main);
-      font-size: 0.78rem;
+      font-size: 0.84rem;
       font-weight: 700;
       cursor: pointer;
+    }
+    .pricing-contact-btn:hover {
+      background: var(--bg-surface-subtle, #e2e8f0);
     }
     .pricing-book-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-height: 36px;
-      padding: 0.38rem 0.78rem;
-      border-radius: 8px;
+      min-height: 44px;
+      padding: 0.38rem 0.82rem;
+      border-radius: 10px;
       background: var(--color-action);
       color: #ffffff;
-      font-size: 0.8rem;
+      font-size: 0.84rem;
       font-weight: 700;
       text-decoration: none;
       white-space: nowrap;
@@ -870,8 +886,20 @@ const extraSchemas = [
     :global(html.dark) .rate-sub,
     :global(html.dark) .st-sub-meta,
     :global(html.dark) .pricing-coverage-pill span,
-    :global(html.dark) .pricing-legend {
+    :global(html.dark) .pricing-legend,
+    :global(html.dark) .call-only-muted {
       color: #cbd5e1;
+    }
+    :global(html.dark) .pricing-contact-btn:hover {
+      background: #475569;
+    }
+    :global(html.dark) .st-tag.is-partner {
+      background: #1e3a8a;
+      color: #bfdbfe;
+    }
+    :global(html.dark) .st-tag.is-sponsored {
+      background: #78350f;
+      color: #fde68a;
     }
     @media(max-width:767px) {
       .pricing-table [hidden] {display:none!important}

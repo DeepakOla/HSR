@@ -78,7 +78,7 @@ it('uses compact licence labels only in narrow rows', () => {
   expect(css).toContain("'name licence price action'");
   expect(css).toContain("'licence action'");
 });
-it('offers a voluntary lead without revealing direct numbers and keeps partner actions separate', () => {
+it('renders a shared zero-scroll contact button without leaking phone numbers in SSR and protects partner privacy', () => {
   const props = {
     id: 'centre',
     name: 'Centre',
@@ -89,14 +89,21 @@ it('offers a voluntary lead without revealing direct numbers and keeps partner a
     refCode: 'test',
   };
   const listed = renderToStaticMarkup(createElement(StationContact, { ...props, listed: true }));
-  expect(listed).toContain('Call Station');
-  expect(decodeURIComponent(listed)).toContain('Truck (3 cylinders)');
-  expect(listed).not.toMatch(/tel:|<form|checked=/);
+  expect(listed).toContain('Contact');
+  expect(listed).toContain('aria-haspopup="dialog"');
+  expect(listed).not.toMatch(/tel:|<form|checked=|wa\.me/);
+
+  const partner = renderToStaticMarkup(createElement(StationContact, { ...props, listed: false, canBook: true }));
+  expect(partner).toContain('Contact');
+  expect(partner).not.toMatch(/tel:|<form|checked=|wa\.me/);
+
   const modal = readFileSync('src/components/stations/StationContact.tsx', 'utf8');
-  expect(modal).toContain('Skip & show number');
+  expect(modal).toContain('Verified booking partner');
+  expect(modal).toContain('Listed centre · Direct contact');
+  expect(modal).toContain('Ask station directly');
+  expect(modal).toContain('HSR booking support');
+  expect(modal).toContain('if (!listed)');
+  expect(modal).not.toMatch(/LeadForm|Skip & show number|consentText/);
   expect(modal.indexOf('sheet?.close()')).toBeLessThan(modal.indexOf('node.showModal()'));
   expect(modal).toContain('trigger?.focus');
-  const partner = renderToStaticMarkup(createElement(StationContact, { ...props, listed: false }));
-  expect(decodeURIComponent(partner)).toContain('Truck (3 cylinders)');
-  expect(partner).not.toMatch(/<form|tel:/);
 });
