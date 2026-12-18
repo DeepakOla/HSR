@@ -1,0 +1,52 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { requireRole } from '../../lib/auth';
+import { getRuntimeEnv } from '../../lib/runtime-env';
+import { todayInIndia } from '../../lib/expiry';
+const env = getRuntimeEnv(Astro.locals);
+const auth = await requireRole(Astro.request, env, ['OWNER']);
+if (!auth.ok) return auth.response;
+if (auth.staff.accountScope !== 'INTERNAL') return new Response('Forbidden',{status:403});
+const params = Astro.url.searchParams;
+const day = params.get('date') || todayInIndia();
+const station = params.get('station') || '';
+const pending = params.get('pending') === '1';
+const cursor = params.get('after') || '';
+const query = new URLSearchParams({date:day,station,pending:pending?'1':'0'});
+type Entry = {id:string;name:string; vehicle_registration:string; slot:string; status:string; booked_cylinder_count:number; payment_state:string; station_id:string};
+const result = await env.DB.prepare(`SELECT b.id,s.name,b.station_id,b.vehicle_registration,
+ COALESCE(b.reporting_slot_time,b.slot_code) AS slot,b.status,b.payment_state,b.booked_cylinder_count
+ FROM station_bookings b JOIN stations s ON s.id=b.station_id
+ WHERE b.slot_date=? AND b.station_id!='hsr-primary' AND lower(b.station_id) NOT LIKE 'e2e-%'
+ AND b.status NOT IN ('CANCELLED','EXPIRED','NO_SHOW')
+ AND (?='' OR b.station_id=?) AND (?=0 OR (b.partner_status='PENDING_PARTNER' AND b.status NOT IN ('COMPLETED','CHECKED_IN')))
+ AND b.id>? ORDER BY b.id LIMIT 21`).bind(day,station,station,Number(pending),cursor).all<Entry>().catch(()=>null);
+const rows=result?.results.slice(0,20) ?? [];
+if(rows.length)query.set('after',rows[rows.length-1].id);
+---
+<AdminLayout title="Network bookings" activeNav="bookings" owner workspace="network">
+<h1>Network bookings</h1>
+<form>
+ <label>Reporting day · IST <input name="date" type="date" value={day} required/></label>
+ {station && <input type="hidden" name="station" value={station}/>}
+ <label><input type="checkbox" name="pending" value="1" checked={pending}/> Awaiting partner</label>
+ <button>Apply</button><a href="/admin/bookings/">Reset</a>
+</form>
+{!result ? <p role="alert">Bookings unavailable. <a href={Astro.url.href}>Retry</a></p> :
+ !rows.length ? <p>No matching scheduled bookings.</p> : rows.map(row=>
+ <details>
+ <summary><strong>{row.vehicle_registration}</strong> · {row.slot} <br/>{row.name} · {row.status}</summary>
+ <p>{row.booked_cylinder_count} cylinders · Payment {row.payment_state}</p>
+ <code>{row.id}</code>
+ <a href={'/partner/?stationId='+encodeURIComponent(row.station_id)+'#partner-bookings-section'}>Station schedule →</a>
+ </details>)}
+{result && result.results.length>20 && <a href={'?'+query}>Next 20 →</a>}
+</AdminLayout>
+<style>
+form{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-block:16px}
+input,button,summary,a{min-height:44px;font:inherit}
+details{border-bottom:1px solid var(--border-subtle);padding:16px 0;overflow-wrap:anywhere;line-height:1.65}
+details[open]{background:var(--bg-surface-subtle);padding-inline:12px}
+summary{cursor:pointer}a{display:inline-flex;align-items:center;color:var(--focus-ring)}
+code{display:block}
+</style>

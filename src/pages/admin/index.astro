@@ -91,6 +91,7 @@ if (env?.DB) {
                  sb.status, COALESCE(s.name, sb.station_id) AS stationName
           FROM station_bookings sb
           LEFT JOIN stations s ON s.id = sb.station_id
+          WHERE sb.station_id != 'hsr-primary' AND LOWER(sb.station_id) NOT LIKE 'e2e-%'
           ORDER BY sb.created_at DESC
           LIMIT 8
         `).all<any>().catch(() => null),
@@ -230,11 +231,12 @@ if (env?.DB) {
         </section>
         <section id="station-load" class="admin-card">
           <h2 class="admin-section-title">Today’s station load · IST</h2>
+          <a href="/admin/bookings/">View scheduled bookings →</a>
           {!stationLoad ? <p role="status">Station load unavailable. <a href={Astro.url.href}>Retry</a></p>
             : !stationLoad.length ? <p>No scheduled vehicles today.</p>
             : <div class="admin-table-wrap load-table"><table class="admin-table">
               <thead><tr><th>Station</th><th>Vehicles</th><th>Cylinders</th><th>Awaiting partner</th></tr></thead>
-              <tbody>{stationLoad.map(row => <tr><th scope="row">{row.name}</th><td>{row.vehicles}</td><td>{row.cylinders}</td>
+              <tbody>{stationLoad.map(row => <tr><th scope="row">{row.name}</th><td><a href={'/admin/bookings/?station='+encodeURIComponent(row.stationId)}>{row.vehicles}</a></td><td>{row.cylinders}</td>
                 <td>{row.pending ? <a href={`/partner/?stationId=${encodeURIComponent(row.stationId)}&queue=pending#partner-bookings-section`}>{row.pending} pending</a> : '0'}</td></tr>)}</tbody>
             </table></div>}
         </section>

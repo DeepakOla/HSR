@@ -1270,3 +1270,17 @@ const derivedBreadcrumb = breadcrumb || (
   :global(html.dark) .nav-item:is(.active,:hover) .nav-label { color:inherit; }
   .nav-item.active { box-shadow:inset 3px 0 var(--focus-ring); }
 </style>
+<script>
+  // Partner tables replace tbody content after every schedule refresh.
+  function labelRows(table: HTMLTableElement) {
+    const headings = table.tHead?.rows[0]?.cells;
+    if (!headings) return;
+    for (const cell of table.querySelectorAll<HTMLTableCellElement>('tbody td:not([data-label]):not([colspan])')) {
+      cell.dataset.label = headings[cell.cellIndex]?.textContent?.trim() || '';
+    }
+  }
+  document.querySelectorAll<HTMLTableElement>('.mgmt-content table.admin-table').forEach(table => {
+    labelRows(table);
+    new MutationObserver(() => labelRows(table)).observe(table, {childList:true,subtree:true});
+  });
+</script>

@@ -8,7 +8,7 @@
  window.visualViewport?.addEventListener('resize',syncKeyboard);
  document.addEventListener('focusin',syncKeyboard);
  document.addEventListener('focusout',()=>requestAnimationFrame(syncKeyboard));
- const sheets = '#desk-help, #mobile-nav-drawer';
+ const sheets = '#desk-help, #mobile-nav-drawer, #customer-more';
  document.addEventListener('toggle',e=>{
    const sheet=e.target;
    if(!(sheet instanceof HTMLDialogElement) || !sheet.matches(sheets))return;
@@ -41,4 +41,21 @@
  .app-header .brand-logo-svg{max-width:34vw}
 }
 @media(min-width:768px){.phone-account{display:none}}
+</style>
+
+<style is:global>
+ #customer-more{margin:auto auto 0;width:min(100%,480px);border:0;border-radius:20px 20px 0 0;background:var(--bg-surface);color:var(--text-main);padding:20px 20px calc(20px + env(safe-area-inset-bottom))}
+ #customer-more :is(a,button){display:flex;align-items:center;min-height:48px;background:none;border:0;color:inherit;font:inherit}
+ @media(max-width:767px){
+ #mgmt-sidebar.mgmt-sidebar{top:auto;bottom:0;width:100%;max-height:90dvh;height:auto;transform:translateY(100%);border-radius:20px 20px 0 0;overflow:auto;padding-bottom:env(safe-area-inset-bottom)}
+ #mgmt-sidebar.mgmt-sidebar.open{transform:none}
+ #mgmt-sidebar .sidebar-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));gap:6px}
+ #mgmt-sidebar .nav-item{min-height:48px;white-space:normal}
+ .mgmt-content .admin-table tbody tr{border:0;border-radius:0;border-bottom:1px solid var(--border-subtle);box-shadow:none;background:var(--bg-surface);padding:12px 4px}
+ .mgmt-content .admin-table tbody td{border:0;overflow-wrap:anywhere;word-break:normal;font-variant-numeric:tabular-nums}
+ .mgmt-content .admin-table tbody td::before{color:var(--text-muted);font-size:13px;text-transform:none;max-width:40%}
+ .mgmt-content .admin-table tbody tr:focus-within{background:var(--bg-surface-subtle)}
+ .mgmt-content :is(button,select),.mobile-tab-bar button{min-height:44px}
+ .mobile-tab-bar button{background:transparent;border:none}
+ }
 </style>

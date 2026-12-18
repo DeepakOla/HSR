@@ -131,6 +131,7 @@ describe('Prompt 2B-1: Workspaces, Stacked CRM, Pricing Privacy & Booking Flow',
       const ownerNetworkHrefs = getSidebarNavForRole('network', 'OWNER', 'INTERNAL').map((i) => i.href);
       expect(ownerNetworkHrefs).toEqual([
         '/admin/',
+        '/admin/bookings/',
         '/admin/enquiries/',
         '/admin/fleet-intake/',
         '/admin/stations/',
@@ -182,7 +183,7 @@ describe('Prompt 2B-1: Workspaces, Stacked CRM, Pricing Privacy & Booking Flow',
       expect(topbarSection).not.toContain('Reception Queue');
       expect(topbarSection).not.toContain('quick-nav-btn"');
 
-      // Customer mobile dock includes Home / Bookings / Vehicles / Docs / Profile at <1024px with safe-area padding
+      // Customer mobile dock includes Home / Bookings / Vehicles / Payments / More at <1024px with safe-area padding
       expect(customerLayout).toContain('env(safe-area-inset-bottom)');
       expect(customerLayout).toContain('max-width: 1023px');
       expect(customerLayout).toContain('/user/profile/');

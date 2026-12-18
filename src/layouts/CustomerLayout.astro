@@ -435,6 +435,13 @@ const userInitials = isOwnerPreview
         <slot />
       </main>
 
+      <dialog id="customer-more" aria-label="More">
+        <form method="dialog"><button>Close ×</button></form>
+        <a href="/user/documents/">Documents</a>
+        <a href="/user/profile/">Profile</a>
+        <a href="/contact/">HSR Desk</a>
+        <button onclick="hsrCustomerSignOut()">Sign out</button>
+      </dialog>
       <!-- Mobile Tab Bar (< 1024px) -->
       <nav class="mobile-tab-bar" aria-label="Mobile Customer Navigation">
         <a href="/user/" class={`mobile-tab-item ${activeNav === 'overview' ? 'active' : ''}`}>
@@ -446,12 +453,10 @@ const userInitials = isOwnerPreview
         <a href="/user/vehicles/" class={`mobile-tab-item ${activeNav === 'vehicles' ? 'active' : ''}`}>
           <span aria-hidden="true">🚗</span> Vehicles
         </a>
-        <a href="/user/documents/" class={`mobile-tab-item ${activeNav === 'documents' ? 'active' : ''}`}>
-          <span aria-hidden="true">📄</span> Docs
+        <a href="/user/payments/" class={`mobile-tab-item ${activeNav === 'payments' ? 'active' : ''}`}>
+          <span aria-hidden="true">₹</span> Payments
         </a>
-        <a href="/user/profile/" class={`mobile-tab-item ${activeNav === 'profile' ? 'active' : ''}`}>
-          <span aria-hidden="true">⚙</span> Profile
-        </a>
+        <button type="button" class="mobile-tab-item" aria-haspopup="dialog" onclick="document.getElementById('customer-more').showModal()"><span aria-hidden="true">☰</span> More</button>
       </nav>
     </div>
     <script is:inline>
