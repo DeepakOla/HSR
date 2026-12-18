@@ -421,12 +421,12 @@ describe('Challenger M2-1: Concurrency & Atomic Capacity Race Conditions', () =>
     expect(allocationCount?.count).toBe(1);
   }, 30000);
 
-  it('Scenario 5: 5 concurrent requests with cylinderCount > 6 on WEB -> all rejected HTTP 400 and ZERO D1 writes', async () => {
-    // Category 10 has 7 cylinders (id = 10)
+  it('Scenario 5: 5 concurrent requests with cylinderCount > 8 on WEB -> all rejected HTTP 400 and ZERO D1 writes', async () => {
+    // Category 12 has 9 cylinders (id = 12)
     const requests = Array.from({ length: 5 }, (_, i) => ({
       locale: 'en',
       slotSnapshotId: 185,
-      categoryId: 10, // 7 cylinders
+      categoryId: 12, // 9 cylinders
       vehicleType: 'Truck',
       customerName: `Tampering Customer ${i + 1}`,
       mobile: `98765436${(i + 10).toString().padStart(2, '0')}`,

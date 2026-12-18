@@ -1,3 +1,4 @@
+import {ONLINE_MAX} from '../../../lib/booking-policy';
 import { effectiveLimits } from '../../../lib/station-quotas';
 import { knownRefundPolicy } from '../../../lib/station-pricing';
 import { checkoutPrice, workshopAddress } from '../../../lib/stations-shared';
@@ -162,8 +163,8 @@ export const GET: APIRoute = async ({ url, locals }) => {
   let requestedCylinders = 1;
   if (rawCylParam !== null && rawCylParam.trim() !== '') {
     const parsedCyl = Number(rawCylParam);
-    if (!Number.isInteger(parsedCyl) || parsedCyl < 1 || parsedCyl > 12) {
-      return errorResponse('cylinderCount must be an integer between 1 and 12', 400, 'INVALID_CYLINDER_COUNT');
+    if (!Number.isInteger(parsedCyl) || parsedCyl < 1 || parsedCyl > ONLINE_MAX) {
+      return errorResponse('cylinderCount must be an integer between 1 and 8', 400, 'INVALID_CYLINDER_COUNT');
     }
     requestedCylinders = parsedCyl;
   }
@@ -366,9 +367,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
       input.vehicleClass === 'TRUCK_BUS' && effectivePricingClass === 'CAR') {
     return errorResponse('Vehicle and pricing class must match.', 400, 'INVALID_VEHICLE_CLASS');
   }
-  if (input.bookingSource !== 'FLEET_DESK' && input.bookedCylinderCount > 6) {
+  if (input.bookingSource !== 'FLEET_DESK' && input.bookedCylinderCount > ONLINE_MAX) {
     return errorResponse(
-      'Public online booking is limited to 1–6 cylinders. For fleets or >6 cylinders, contact our concierge desk.',
+      'Public online booking is limited to 1–8 cylinders. For 9 or more cylinders, contact our concierge desk.',
       400,
       'PUBLIC_CYLINDER_LIMIT_EXCEEDED'
     );

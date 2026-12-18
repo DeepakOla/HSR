@@ -506,9 +506,9 @@ export function seedMarketplaceFixtures(): void {
       ensureDailySlotSnapshots(db, addDaysIst(today, offset));
     }
 
-    // Restore standard vehicle_categories 1-6 = 50000, 7-12 = null
-    db.prepare('UPDATE vehicle_categories SET advance_paise = 50000 WHERE cylinder_count <= 6 AND is_active = 1').run();
-    db.prepare('UPDATE vehicle_categories SET advance_paise = NULL WHERE cylinder_count > 6 AND is_active = 1').run();
+    // Restore standard vehicle_categories 1-8 = 50000, 9-12 = null
+    db.prepare('UPDATE vehicle_categories SET advance_paise = 50000 WHERE cylinder_count <= 8 AND is_active = 1').run();
+    db.prepare('UPDATE vehicle_categories SET advance_paise = NULL WHERE cylinder_count > 8 AND is_active = 1').run();
 
     // Seed F2 lookup vehicles + cylinder_register + Priority-3 field vehicle
     const upsertVehicle = (
@@ -795,8 +795,8 @@ export function cleanupMarketplaceFixtures(): void {
     db.prepare("DELETE FROM parties WHERE id LIKE 'e2e-%'").run();
     db.prepare("DELETE FROM contact_phones WHERE id LIKE 'e2e-%' OR display_phone = '9899001122'").run();
     db.prepare("DELETE FROM vehicles WHERE registration_normalized LIKE 'HR99%'").run();
-    db.prepare('UPDATE vehicle_categories SET advance_paise = 50000 WHERE cylinder_count <= 6 AND is_active = 1').run();
-    db.prepare('UPDATE vehicle_categories SET advance_paise = NULL WHERE cylinder_count > 6 AND is_active = 1').run();
+    db.prepare('UPDATE vehicle_categories SET advance_paise = 50000 WHERE cylinder_count <= 8 AND is_active = 1').run();
+    db.prepare('UPDATE vehicle_categories SET advance_paise = NULL WHERE cylinder_count > 8 AND is_active = 1').run();
     db.prepare('UPDATE platform_settings SET booking_enabled = 1 WHERE id = 1').run();
   } finally {
     db.close();

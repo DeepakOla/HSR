@@ -1,3 +1,4 @@
+import {ONLINE_MAX} from './booking-policy';
 import type { Locale } from './constants';
 import { buildSnapshotScheduleRanges, type SnapshotScheduleVersion } from './schedule-ranges';
 import { getBusinessSettings, queryAll, querySingle } from './db';
@@ -276,8 +277,8 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
     [input.categoryId]
   );
 
-  if (input.source === 'WEB' && categoryRow.cylinderCount > 6) {
-    throw new Error('PUBLIC_CYLINDER_LIMIT_EXCEEDED: Online self-service booking is limited to a maximum of 6 cylinders.');
+  if (input.source === 'WEB' && categoryRow.cylinderCount > ONLINE_MAX) {
+    throw new Error('PUBLIC_CYLINDER_LIMIT_EXCEEDED: Online self-service booking is limited to a maximum of 8 cylinders.');
   }
 
   if (input.source === 'WEB' && (categoryRow.advancePaise === null || categoryRow.advancePaise === undefined)) {

@@ -200,8 +200,6 @@ describe('Adversarial Challenger M2-2: Security & Gating Boundaries', () => {
     });
 
     it.each([
-      { categoryId: 10, label: '7 cylinders' },
-      { categoryId: 11, label: '8 cylinders' },
       { categoryId: 12, label: '9 cylinders' },
       { categoryId: 13, label: '10 cylinders' },
       { categoryId: 14, label: '11 cylinders' },

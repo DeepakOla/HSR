@@ -1,3 +1,4 @@
+import {ONLINE_MAX} from '../../../lib/booking-policy';
 import type { APIRoute } from 'astro';
 import QRCode from 'qrcode';
 import { createHold } from '../../../lib/booking-engine';
@@ -73,11 +74,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return errorResponse(locale === 'hi' ? 'अमान्य वाहन श्रेणी' : 'Invalid vehicle category', 400, 'INVALID_CATEGORY');
   }
 
-  if (categoryRow.cylinderCount > 6) {
+  if (categoryRow.cylinderCount > ONLINE_MAX) {
     const contact = resolveContact(settings);
     const message = locale === 'hi'
-      ? 'ऑनलाइन बुकिंग अधिकतम 6 सिलेंडरों तक सीमित है। 6 से अधिक सिलेंडरों के लिए कृपया केंद्र से सीधे संपर्क करें।'
-      : 'Online self-service booking is limited to a maximum of 6 cylinders. For more than 6 cylinders, please contact our centre directly.';
+      ? 'ऑनलाइन बुकिंग अधिकतम 8 सिलेंडरों तक सीमित है। 8 से अधिक सिलेंडरों के लिए कृपया केंद्र से सीधे संपर्क करें।'
+      : 'Online self-service booking is limited to a maximum of 8 cylinders. For more than 8 cylinders, please contact our centre directly.';
 
     return new Response(
       JSON.stringify({

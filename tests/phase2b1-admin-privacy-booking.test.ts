@@ -410,7 +410,7 @@ describe('Prompt 2B-1: Workspaces, Stacked CRM, Pricing Privacy & Booking Flow',
 
       expect(inlineSrc).toContain("kind === 'CAR' ? 1 : 4");
       expect(inlineSrc).toContain('reportingSlotTime');
-      expect(inlineSrc).toContain('cylinders > 6');
+      expect(inlineSrc).toContain('!onlineCount(cylinders)');
       expect(inlineSrc).not.toContain('type="email"');
       const formStartIdx = inlineSrc.indexOf('className="hsr-checkout"');
       const step1Idx = inlineSrc.indexOf('Vehicle & Cylinders', formStartIdx);

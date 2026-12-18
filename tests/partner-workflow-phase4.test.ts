@@ -2132,9 +2132,9 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
     expect((await sendIntake('stn-alpha', 'DIRECT_STATION_PHONE', 'HR26WK0007')).status).toBe(201);
   });
 
-  it('unwraps { success, data } envelope and keeps BookingBottomSheet aligned with 1-6 public + fleet handoff policy', async () => {
+  it('unwraps { success, data } envelope and keeps BookingBottomSheet aligned with 1-8 public + assisted handoff policy', async () => {
     const sheetSource = await fs.readFile('src/components/booking/InlineBooking.tsx', 'utf8');
-    expect(sheetSource).toContain('cylinders > 6');
+    expect(sheetSource).toContain('!onlineCount(cylinders)');
     expect(sheetSource).not.toContain("vehicleClass === 'TRUCK_BUS' ? 12 : 6");
     expect(sheetSource).toContain('payload?.data');
     expect(sheetSource).not.toContain('if (!payload?.station)');
@@ -2191,8 +2191,8 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
     const dayA = futureWeekdayIso(3);
     const dayB = futureWeekdayIso(6);
 
-    // Public DIRECT_WEB: 7 rejected, 6 accepted
-    const web7 = await postPublicReservation(
+    // Public DIRECT_WEB: 9 rejected, 6–8 accepted
+    const web9 = await postPublicReservation(
       env,
       {
         stationId: 'stn-heavy',
@@ -2200,13 +2200,13 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         slotCode: 'AM_0800_TRUCK',
         vehicleRegistration: 'HR26HV0007',
         vehicleClass: 'TRUCK_BUS',
-        bookedCylinderCount: 7,
+        bookedCylinderCount: 9,
         acceptedDisclosures: true,
       },
       '10.96.0.1'
     );
-    expect(web7.status).toBe(400);
-    expect(((await web7.json()) as any).error?.code).toBe('PUBLIC_CYLINDER_LIMIT_EXCEEDED');
+    expect(web9.status).toBe(400);
+    expect(((await web9.json()) as any).error?.code).toBe('PUBLIC_CYLINDER_LIMIT_EXCEEDED');
 
     const web6 = await postPublicReservation(
       env,
@@ -2222,6 +2222,18 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
       '10.96.0.2'
     );
     expect(web6.status).toBe(201);
+    for (const count of [7,8]) {
+      const date = futureWeekdayIso(count===7 ? 15 : 19);
+      const reserve = (suffix:number) => postPublicReservation(env,{
+        stationId:'stn-heavy',slotDate:date,slotCode:'AM_0800_TRUCK',
+        vehicleRegistration:'HR26HV'+(count*1000+suffix),vehicleClass:'TRUCK_BUS',
+        bookedCylinderCount:count,acceptedDisclosures:true,
+      },'10.95.'+count+'.'+suffix);
+      const responses = await Promise.all([reserve(1),reserve(2)]);
+      expect(responses.filter(r=>r.status===201)).toHaveLength(1);
+      const allocation=await db.prepare("SELECT booked_vehicles,booked_cylinders FROM station_slot_allocations WHERE station_id='stn-heavy' AND slot_date=? AND slot_code='AM_0800_TRUCK'").bind(date).first();
+      expect(allocation).toEqual({booked_vehicles:1,booked_cylinders:count});
+    }
 
     // FLEET_DESK: 13 rejected, 12 accepted and consumes 12 cylinders
     const fleet13 = await postPublicReservation(
@@ -2808,7 +2820,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
       fs.readFile('public/embed.js', 'utf8'),
       fs.readFile('src/pages/admin/stations.astro', 'utf8'),
     ]);
-    expect(inlineSrc).toContain('Array.from({ length: 12 }');
+    expect(inlineSrc).toContain('<CylinderPicker');
     expect(inlineSrc).not.toContain('?? 499');
     expect(inlineSrc).toContain('acceptedDisclosures,');
     expect(embedSrc).toContain("buildSafeUrl('/book/'");

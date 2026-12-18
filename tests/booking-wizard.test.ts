@@ -43,16 +43,16 @@ describe('Booking Wizard Helpers & Options', () => {
   });
 
   describe('PUBLIC_CYLINDER_OPTIONS', () => {
-    it('contains 1 to 6 cylinders and "more"', () => {
-      expect(PUBLIC_CYLINDER_OPTIONS).toHaveLength(7);
+    it('contains 1 to 8 cylinders and "more"', () => {
+      expect(PUBLIC_CYLINDER_OPTIONS).toHaveLength(9);
       expect(PUBLIC_CYLINDER_OPTIONS.map((opt) => opt.value)).toEqual([
-        '1', '2', '3', '4', '5', '6', 'more',
+        '1', '2', '3', '4', '5', '6', '7', '8', 'more',
       ]);
     });
 
-    it('enforces public self-service limit of maximum 6 cylinders', () => {
+    it('enforces public self-service limit of maximum 8 cylinders', () => {
       const counts = PUBLIC_CYLINDER_OPTIONS.map((opt) => opt.count);
-      expect(counts).toEqual([1, 2, 3, 4, 5, 6, null]);
+      expect(counts).toEqual([1, 2, 3, 4, 5, 6, 7, 8, null]);
     });
 
     it('has bilingual labels for all cylinder options', () => {
@@ -61,8 +61,8 @@ describe('Booking Wizard Helpers & Options', () => {
         expect(opt.labelHi).toBeTruthy();
       }
       const more = PUBLIC_CYLINDER_OPTIONS.find((opt) => opt.value === 'more');
-      expect(more?.labelEn).toContain('More than 6');
-      expect(more?.labelHi).toContain('6 से अधिक');
+      expect(more?.labelEn).toContain('9 or more');
+      expect(more?.labelHi).toContain('9 या अधिक');
     });
   });
 

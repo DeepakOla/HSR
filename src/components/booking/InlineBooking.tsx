@@ -1,3 +1,5 @@
+import {onlineCount} from '../../lib/booking-policy';
+import {CylinderPicker} from '../booking/CylinderPicker';
 import { validateVehicleRegistration } from '../../lib/vehicle-registration';
 import React, { useEffect, useState } from 'react';
 import { todayInIndia } from '../../lib/expiry';
@@ -40,7 +42,8 @@ export default function InlineBooking({
   const hi = locale === 'hi';
   const desk = stationPhone && stationPhone !== 'SETUP_REQUIRED' ? stationPhone : '+919910055355';
   const [vehicleClass, setVehicleClass] = useState<Vehicle>(initialVehicleClass);
-  const [cylinders, setCylinders] = useState(initialCylinders || (vehicleClass === 'CAR' ? 1 : 4));
+  const [pickedCount,setPickedCount]=useState(false);
+  const [cylinders, setCylinders] = useState(initialCylinders ?? (vehicleClass === 'CAR' ? 1 : 4));
   const [date, setDate] = useState(() => todayInIndia());
   const [revision, setRevision] = useState(0);
   const [time, setTime] = useState('');
@@ -79,7 +82,7 @@ export default function InlineBooking({
   const [submittedUtr, setSubmittedUtr] = useState('');
   const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
   const key =
-    station && date && cylinders <= 6
+    station && date && onlineCount(cylinders)
       ? new URLSearchParams({
           stationId: station.id,
           vehicleClass,
@@ -126,7 +129,7 @@ export default function InlineBooking({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (terms === null || !station || !slot || !acceptedDisclosures || submitting || cylinders > 6) return;
+    if (terms === null || !station || !slot || !acceptedDisclosures || submitting || !onlineCount(cylinders)) return;
     if (!rc.valid) { setError(rc.error || 'Invalid RC'); return; }
     const slotCode = slot.slotCode;
     setError('');
@@ -460,7 +463,7 @@ export default function InlineBooking({
       </div>
     );
 
-  const fleet = cylinders > 6;
+  const assisted = !onlineCount(cylinders);
   const prefix = hi ? '/hi' : '';
   return (
     <form className="hsr-checkout" onSubmit={submit}>
@@ -474,27 +477,17 @@ export default function InlineBooking({
               aria-pressed={vehicleClass === kind}
               onClick={() => {
                 setVehicleClass(kind);
-                setCylinders(kind === 'CAR' ? 1 : 4);
+                if(!pickedCount) setCylinders(kind === 'CAR' ? 1 : 4);
               }}
             >
               {(hi ? ['कार', 'ट्रक', 'बस'] : ['Car', 'Truck', 'Bus'])[i]}
             </button>
           ))}
         </div>
-        <label>
-          {hi ? 'सिलेंडर' : 'Cylinders'}
-          <select value={cylinders} onChange={(e) => setCylinders(Number(e.target.value))}>
-            {Array.from({ length: 12 }, (_, i) => (
-              <option key={i} value={i + 1}>
-                {i + 1}
-                {i >= 6 ? ' · Fleet' : ''}
-              </option>
-            ))}
-          </select>
-        </label>
-        {fleet ? (
+        <CylinderPicker value={cylinders} hi={hi} onChange={n=>{setPickedCount(true);setCylinders(n)}}/>
+        {assisted ? (
           <p role="status">
-            7–12 {hi ? 'सिलेंडर के लिए कॉल करें' : 'cylinders require fleet booking.'}{' '}
+            {cylinders || ''} {hi?'सिलेंडर · एक वाहन के लिए HSR से सहायता लें। 12 से अधिक के लिए कॉल करें।':'cylinders · Single vehicle assistance. For more than 12, call HSR Desk.'}{' '}
             <a href={'tel:' + desk}>Call HSR Desk · {desk}</a>
           </p>
         ) : (
@@ -514,7 +507,7 @@ export default function InlineBooking({
           </label>
         )}
       </fieldset>
-      {!fleet && (
+      {!assisted && (
         <>
           <fieldset>
             <legend>2 · {hi ? 'संपर्क' : 'Contact Details'}</legend>

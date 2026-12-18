@@ -1,3 +1,4 @@
+import {ONLINE_MAX} from '../../../lib/booking-policy';
 import type { APIRoute } from 'astro';
 import { getDb, getBusinessSettings } from '../../../lib/db';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
@@ -34,7 +35,7 @@ export const GET: APIRoute = async ({ locals }) => {
     .prepare(
       `SELECT code, cylinder_count AS cylinderCount, advance_paise AS advancePaise
        FROM vehicle_categories
-       WHERE is_active = 1 AND cylinder_count <= 6
+       WHERE is_active = 1 AND cylinder_count <= ${ONLINE_MAX}
        ORDER BY sort_order ASC`
     )
     .all<{ code: string; cylinderCount: number; advancePaise: number | null }>()

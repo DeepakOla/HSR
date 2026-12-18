@@ -182,14 +182,14 @@ describe('Adversarial M3 Suite: 5-Row Pricing Breakdown Mathematical Invariants'
 
 describe('Adversarial M3 Suite: Public Cylinder Boundaries & Fleet Routing', () => {
   describe('Public Cylinder Options Structural Invariants', () => {
-    it('contains exactly 7 options with counts 1..6 and null for "more"', () => {
-      expect(PUBLIC_CYLINDER_OPTIONS).toHaveLength(7);
+    it('contains exactly 9 options with counts 1..8 and null for "more"', () => {
+      expect(PUBLIC_CYLINDER_OPTIONS).toHaveLength(9);
 
       const counts = PUBLIC_CYLINDER_OPTIONS.map((o) => o.count);
-      expect(counts).toEqual([1, 2, 3, 4, 5, 6, null]);
+      expect(counts).toEqual([1, 2, 3, 4, 5, 6, 7, 8, null]);
 
       const values = PUBLIC_CYLINDER_OPTIONS.map((o) => o.value);
-      expect(values).toEqual(['1', '2', '3', '4', '5', '6', 'more']);
+      expect(values).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', 'more']);
     });
 
     it('enforces that boundary 0 is NOT a public option', () => {
@@ -197,9 +197,9 @@ describe('Adversarial M3 Suite: Public Cylinder Boundaries & Fleet Routing', () 
       expect(zeroOpt).toBeUndefined();
     });
 
-    it('enforces that cylinder count 7 is NOT a direct numerical option (routed to "more")', () => {
-      const sevenOpt = PUBLIC_CYLINDER_OPTIONS.find((o) => o.value === '7' || o.count === 7);
-      expect(sevenOpt).toBeUndefined();
+    it('enforces that cylinder count 9 is NOT a direct numerical option (routed to "more")', () => {
+      const nineOpt = PUBLIC_CYLINDER_OPTIONS.find((o) => o.value === '9' || o.count === 9);
+      expect(nineOpt).toBeUndefined();
     });
 
     it('guarantees every option has non-empty English and Hindi labels', () => {

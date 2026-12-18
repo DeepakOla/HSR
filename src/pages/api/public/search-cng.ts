@@ -1,3 +1,4 @@
+import {onlineCount} from '../../../lib/booking-policy';
 import {workshopDirections, publicCopy} from '../../../lib/stations-shared';
 import { effectiveLimits, supportsQuotaClass } from '../../../lib/station-quotas';
 import { matchesLocation, stationSearchText } from '../../../lib/station-location';
@@ -137,7 +138,7 @@ function resolveNextAvailability(
   allocMap: Map<string, AllocationItem>,
   todayIst: string,
   nowTime: string,
-  vehicleFilter: string
+  vehicleFilter: string, count:number
 ): { nextAvailableDate: string | null; nextSlotLabel: string | null } {
   if (!quotas || quotas.length === 0) {
     return { nextAvailableDate: null, nextSlotLabel: null };
@@ -168,7 +169,7 @@ function resolveNextAvailability(
       const alloc = allocMap.get(`${stationId}|${dateStr}|${q.slot_code}`);
       const remVehicles = maxVehicles - Number(alloc?.booked_vehicles ?? 0);
       const remCylinders = maxCylinders - Number(alloc?.booked_cylinders ?? 0);
-      if (remVehicles > 0 && remCylinders > 0) {
+      if (remVehicles > 0 && onlineCount(count) && remCylinders >= count) {
         const prefix = offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : SHORT_DAYS[dow];
         return {
           nextAvailableDate: dateStr,
@@ -406,7 +407,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
             allocMap,
             todayIst,
             nowTime,
-            vehicleFilter
+            vehicleFilter, Number(url.searchParams.get('cylinders') ?? url.searchParams.get('cylinderCount') ?? 1)
           )
         : { nextAvailableDate: null, nextSlotLabel: null };
 

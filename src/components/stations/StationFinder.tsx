@@ -1,3 +1,5 @@
+import {onlineCount,readCount} from '../../lib/booking-policy';
+import {CylinderPicker} from '../booking/CylinderPicker';
 import { locationKey, matchesLocation, ncrTowns } from '../../lib/station-location';
 import { StationContact } from './StationContact';
 import { licenceLabel, isListedContact, stationRank } from '../../lib/stations-shared';
@@ -193,6 +195,7 @@ export default function StationFinder({
   const [selectedArea, setSelectedArea] = useState<string>(initialArea);
   const [selectedCorridor, setSelectedCorridor] = useState<string>('');
   const [selectedVehicle, setSelectedVehicle] = useState<StationVehicleFilter>(initialVehicle);
+  const [pickedCount,setPickedCount]=useState(false);
   const [selectedCylinders, setSelectedCylinders] = useState<number>(1);
   const [moreFiltersOpen, setMoreFiltersOpen] = useState<boolean>(false);
   const [showAllCards, setShowAllCards] = useState<boolean>(false);
@@ -294,7 +297,7 @@ export default function StationFinder({
     const distUrl = params.get('district') || '';
     const vUrl = (params.get('vehicle') || '').toUpperCase();
     setBookableOnly(['1', 'true'].includes(params.get('bookableOnly') || '') || vUrl === 'BOOKABLE');
-    const count = Number(params.get('cylinders'));
+    setPickedCount(params.has('cylinders'));
     const mappedV: StationVehicleFilter =
       vUrl === 'CAR' || vUrl === 'TRUCK' || vUrl === 'BUS' || vUrl === 'BOOKABLE'
         ? (vUrl as StationVehicleFilter)
@@ -303,8 +306,8 @@ export default function StationFinder({
           : initialVehicle;
 
     setSelectedCylinders(
-      Number.isInteger(count) && count >= 1 && count <= 12
-        ? count
+      params.has('cylinders')
+        ? readCount(params.get('cylinders'),1)
         : mappedV === 'TRUCK' || mappedV === 'BUS'
           ? 4
           : 1,
@@ -451,7 +454,7 @@ export default function StationFinder({
   const resetFilters = () => {
     setBookableOnly(false);
     setPriceSort('recommended');
-    setSelectedCylinders(1);
+    setPickedCount(false);setSelectedCylinders(1);
     setGpsCoords(null);
     setGpsStatus('idle');
     setGpsNotice('');
@@ -685,7 +688,7 @@ export default function StationFinder({
             count={selectedCylinders}
           >
             <div className="station-contact-actions">
-              {!listed && st.canBookOnline && selectedCylinders <= 6 && primaryAction(st)}
+              {!listed && st.canBookOnline && onlineCount(selectedCylinders) && primaryAction(st)}
               <StationContact
                 key={st.id + ':' + kindFor(st) + ':' + selectedCylinders}
                 id={st.id}
@@ -833,7 +836,7 @@ export default function StationFinder({
               value={selectedVehicle}
               onChange={(e) => {
                 const kind = e.target.value as StationVehicleFilter;
-                setSelectedCylinders(kind === 'BUS' || kind === 'TRUCK' ? 4 : 1);
+                if(!pickedCount) setSelectedCylinders(kind === 'BUS' || kind === 'TRUCK' ? 4 : 1);
                 applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, kind);
               }}
             >
@@ -843,17 +846,7 @@ export default function StationFinder({
               <option value="BUS">{hi ? 'बस' : 'Bus'}</option>
             </select>
           </label>
-          <label>
-            {hi ? 'सिलेंडर' : 'Cylinders'}
-            <select value={selectedCylinders} onChange={(e) => setSelectedCylinders(Number(e.target.value))}>
-              {Array.from({ length: 12 }, (_, i) => (
-                <option key={i} value={i + 1}>
-                  {i + 1}
-                  {i >= 6 ? (hi ? ' · फ्लीट' : ' · Fleet') : ''}
-                </option>
-              ))}
-            </select>
-          </label>
+          <CylinderPicker hi={hi} value={selectedCylinders} onChange={n=>{setSelectedCylinders(n);setPickedCount(true)}}/>
           <button className="hsr-btn-book" type="submit">
             {hi ? 'केंद्र खोजें' : 'Find centres'}
           </button>
@@ -1010,7 +1003,7 @@ export default function StationFinder({
                 const kind = kindFor(st);
                 const priced =
                   st.priceVisibility === 'CONFIRMED' && st.pricingSummary.classes[kind].exactTotalInr != null;
-                const rate = stationRate(st, kind, selectedCylinders, hi);
+                const rate = selectedCylinders ? stationRate(st, kind, selectedCylinders, hi) : hi?'संख्या चुनें':'Choose count';
                 const full = licenceLabel(st, hi);
                 const short = licenceLabel(st, hi, true);
                 return (
@@ -1047,7 +1040,7 @@ export default function StationFinder({
                       {tileConfig.showPrice && (
                         <>
                           <strong>{rate}</strong>
-                          {priced && (
+                          {priced && selectedCylinders>0 && (
                             <small>
                               {
                                 (hi
@@ -1063,7 +1056,7 @@ export default function StationFinder({
                       )}
                     </span>
                     <div className="row-action">
-                      {!st.canBookOnline || selectedCylinders > 6 ? (
+                      {!st.canBookOnline || !onlineCount(selectedCylinders) ? (
                         <span>{hi ? 'संपर्क' : 'Contact'} →</span>
                       ) : (
                         primaryAction(st)
