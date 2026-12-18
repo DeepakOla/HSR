@@ -34,10 +34,10 @@ const telUrl = `tel:${cleanPhone}`;
   <div class="hsr-floating-contact" id="hsr-floating-contact" aria-label={isHi ? 'त्वरित संपर्क और सहायता' : 'Quick Contact & Support'}>
     <div class="contact-popover" id="contact-popover">
       <div class="popover-header">
-        <div class="online-indicator"></div>
+
         <div>
           <div class="popover-title">{isHi ? 'HSR हेल्प डेस्क' : 'HSR Support Desk'}</div>
-          <div class="popover-subtitle">{isHi ? 'PESO Verified CNG Testing सपोर्ट' : 'Authorized CNG Testing Support'}</div>
+          <div class="popover-subtitle">{isHi ? 'टेस्टिंग और बुकिंग सहायता' : 'Testing and booking support'}</div>
         </div>
       </div>
       <div class="popover-body">
@@ -167,13 +167,6 @@ const telUrl = `tel:${cleanPhone}`;
     display: flex;
     align-items: center;
     gap: 10px;
-  }
-
-  .online-indicator {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: #22c55e;
   }
 
   .popover-title {
