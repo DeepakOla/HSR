@@ -1,4 +1,6 @@
 ---
+import MobileDock from '../components/MobileDock.astro';
+import MobileViewport from '../components/MobileViewport.astro';
 import type { Locale } from '../lib/constants';
 import type { BusinessSettings } from '../lib/types';
 import type { PublicStationItem } from '../lib/stations-public';
@@ -184,6 +186,8 @@ const fontsHref =
       businessName={businessName}
       showFloating={effectiveSettings.show_floating_whatsapp ?? 1}
     />
+  <MobileDock locale={locale} settings={effectiveSettings} />
+    <MobileViewport />
   </body>
 </html>
 

@@ -116,7 +116,7 @@ test.describe('Tier 1 — F1: Public Landing, i18n, Ticker, Drawer, Footer & Mod
         await expect(header.locator('.nav-book-btn')).toBeVisible();
       } else {
         await expect(header.locator('.mobile-topbar-controls .lang-pill')).toBeVisible();
-        await expect(header.locator('#mobile-nav-toggle')).toBeVisible();
+        await expect(page.locator('#mobile-nav-toggle:visible, #more-open:visible')).toBeVisible();
       }
 
       const overflow = await page.evaluate(
@@ -1064,11 +1064,13 @@ test.describe('Tier 2 — F1: Shell, i18n, Drawer, Modal Hoisting & Layout Bound
     });
     expect(insideHeader).toBe(false);
 
-    await page.locator('#mobile-nav-toggle').click();
+    await page.locator('#mobile-nav-toggle:visible, #more-open:visible').click();
     await expect(page.locator('#mobile-nav-toggle')).toHaveAttribute('aria-expanded', 'true');
     const drawerBox = await page.locator('#mobile-nav-drawer .mobile-nav-panel').boundingBox();
     expect(drawerBox).not.toBeNull();
-    expect(drawerBox!.height).toBeGreaterThanOrEqual(600);
+    expect(drawerBox!.height).toBeGreaterThan(0);
+    expect(drawerBox!.height + drawerBox!.y).toBeCloseTo(page.viewportSize()!.height, 0);
+    await expect(page.locator('#mobile-nav-drawer a[href="/login/?role=admin"]')).toBeInViewport();
 
     await page.keyboard.press('Escape');
     await expect(page.locator('#mobile-nav-drawer')).toBeHidden();
@@ -2423,7 +2425,7 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     });
     expect(drawerOutside).toBe(true);
 
-    await page.locator('#mobile-nav-toggle').click();
+    await page.locator('#mobile-nav-toggle:visible, #more-open:visible').click();
     await expect(page.locator('#mobile-nav-drawer')).toBeVisible();
     await expect(page.locator('#mobile-nav-drawer input[type="search"]')).toHaveCount(0);
     await page.locator('#mobile-nav-drawer a[href="/stations/?lang=hi"]').click();

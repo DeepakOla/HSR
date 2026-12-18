@@ -316,8 +316,9 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...cityHubSearchE
         href={alternateHref}
         aria-label={locale === 'en' ? 'Change language' : 'भाषा बदलें'}
       >
-        {alternate === 'hi' ? 'हिंदी' : 'EN'}
+        EN | हिंदी
       </a>
+      <a class="phone-account" href="/user/" aria-label={locale==='hi'?'खाता':'Account'}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 22v-2a8 6 0 0116 0v2"/></svg></a>
       <button
         type="button"
         class="mobile-nav-toggle"
@@ -371,7 +372,7 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...cityHubSearchE
 />
 
 <!-- Clean Mobile Navigation Drawer (No embedded search input, No 5-Step bloat) -->
-<div class="mobile-nav-drawer" id="mobile-nav-drawer" hidden>
+<dialog class="mobile-nav-drawer" aria-label={locale==="hi"?"अन्य":"More"} id="mobile-nav-drawer" hidden>
   <div class="mobile-nav-backdrop" id="mobile-nav-backdrop"></div>
   <div class="mobile-nav-panel">
     <div class="mobile-nav-header">
@@ -390,6 +391,7 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...cityHubSearchE
     </div>
 
     <nav aria-label={locale === 'en' ? 'Mobile navigation' : 'मोबाइल नेविगेशन'} class="mobile-nav-links">
+      {!hasInlineSearchOnPage && <button id="more-search" type="button" class="mobile-nav-item">{locale==='hi'?'खोजें':'Search'}</button>}
       <a href={bookHref} class="mobile-nav-item mobile-book-cta">
         {locale === 'en' ? 'Book Now' : 'अभी बुक करें'}
       </a>
@@ -431,12 +433,13 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...cityHubSearchE
           🌙
         </button>
       </div>
+      <a href="/login/?role=admin" class="mobile-nav-item">{locale==='hi'?'एडमिन लॉगिन':'Admin Login'}</a>
       <a href="/login/?role=staff" class="staff-login-link mobile-staff-link">
         {locale === 'en' ? 'Staff / Partner Login' : 'कर्मचारी / पार्टनर लॉगिन'}
       </a>
     </div>
   </div>
-</div>
+</dialog>
 
 <script>
   import {
@@ -626,16 +629,25 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...cityHubSearchE
     const closeBtn = document.getElementById('mobile-nav-close');
     if (!toggle || !drawer) return;
 
+    document.getElementById('more-search')?.addEventListener('click',()=>{
+      closeDrawer();
+      document.getElementById('mobile-header-search-trigger')?.click();
+    });
+    drawer.addEventListener('close',()=>{ if(!drawer.hasAttribute('hidden'))closeDrawer(); });
     function openDrawer() {
       drawer.removeAttribute('hidden');
+      if(drawer instanceof HTMLDialogElement && !drawer.open) drawer.showModal();
       toggle.setAttribute('aria-expanded', 'true');
+      document.getElementById('more-open')?.setAttribute('aria-expanded', 'true');
       document.body.style.overflow = 'hidden';
       window.dispatchEvent(new CustomEvent('hsr:overlay-change'));
     }
 
     function closeDrawer() {
+      if(drawer instanceof HTMLDialogElement && drawer.open) drawer.close();
       drawer.setAttribute('hidden', '');
       toggle.setAttribute('aria-expanded', 'false');
+      document.getElementById('more-open')?.setAttribute('aria-expanded', 'false');
       document.body.style.overflow = '';
       window.dispatchEvent(new CustomEvent('hsr:overlay-change'));
     }

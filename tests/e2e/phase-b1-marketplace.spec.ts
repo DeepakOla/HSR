@@ -90,7 +90,7 @@ test.describe('Phase B1 Marketplace, Rural UX, 1-Hr Slots, CRM & Codex Fixes', (
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(overflow).toBe(false);
 
-    await page.locator('#mobile-nav-toggle').click();
+    await page.locator('#mobile-nav-toggle:visible, #more-open:visible').click();
     await expect(page.locator('#mobile-nav-drawer')).toBeVisible();
     await expect(page.locator('#mobile-nav-drawer input[type="search"]')).toHaveCount(0);
     await page.locator('#mobile-nav-close').click();

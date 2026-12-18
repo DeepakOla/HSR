@@ -218,13 +218,14 @@ test.describe('Phase 2B-2 Multi-Viewport Layout Audit, Search, Pricing & Privacy
       // Content-page global search popover (rew/req/gurgoan + flex rows) + clean mobile drawer
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto('/about/', { waitUntil: 'networkidle' });
-      await page.locator('#mobile-nav-toggle').click();
+      await page.locator('#mobile-nav-toggle:visible, #more-open:visible').click();
       await expect(page.locator('#mobile-nav-drawer')).toBeVisible();
       await expect(page.locator('#mobile-nav-drawer input[type="search"]')).toHaveCount(0);
       await expect(page.locator('#mobile-nav-drawer')).not.toContainText('5-Step Hydrotesting');
       await page.locator('#mobile-nav-close').click();
 
-      await page.locator('#mobile-header-search-trigger').click();
+      await page.locator('#more-open').click();
+      await page.locator('#more-search').click();
       const hdrInput = page.locator('#header-search-input');
       await expect(hdrInput).toBeVisible();
 

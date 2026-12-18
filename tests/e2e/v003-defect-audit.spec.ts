@@ -58,7 +58,7 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/cng/');
 
-    const toggle = page.locator('#mobile-nav-toggle');
+    const toggle = page.locator((page.viewportSize()?.width ?? 390) < 768 ? '#more-open' : '#mobile-nav-toggle');
     await expect(toggle).toBeVisible();
 
     const drawer = page.locator('#mobile-nav-drawer');
@@ -90,7 +90,7 @@ test.describe('HSR v0.0.3 Browser Inspection & Acceptance Suite', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/cng/cylinder-test/');
 
-    const toggle = page.locator('#mobile-nav-toggle');
+    const toggle = page.locator((page.viewportSize()?.width ?? 390) < 768 ? '#more-open' : '#mobile-nav-toggle');
     await expect(toggle).toBeVisible();
 
     const drawer = page.locator('#mobile-nav-drawer');

@@ -1,4 +1,5 @@
 ---
+import MobileViewport from '../components/MobileViewport.astro';
 import { getCustomerSessionFromCookie } from '../lib/customer-auth';
 import { getStaffContext } from '../lib/auth';
 import { getRuntimeEnv } from '../lib/runtime-env';
@@ -461,5 +462,6 @@ const userInitials = isOwnerPreview
           });
       }
     </script>
+  <MobileViewport />
   </body>
 </html>

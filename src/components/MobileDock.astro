@@ -1,0 +1,41 @@
+---
+import { MapPin, IndianRupee, Headphones, LayoutGrid } from 'lucide-react';
+const {locale, settings} = Astro.props;
+const hi = locale === 'hi';
+const path = Astro.url.pathname.replace(/^\/hi\//,'/');
+const contact = (value?: string) => (value || '').replace(/\D/g,'');
+const phone = contact(settings.contact_phone);
+const wa = contact(settings.whatsapp_number);
+const prices = path.startsWith('/pricing/');
+const centres = path === '/' || path.startsWith('/stations/');
+---
+<nav id="hsr-dock" aria-label={hi?'मुख्य मेनू':'Primary mobile navigation'}>
+  <a href={hi?'/hi/#station-finder':'/#station-finder'} aria-current={centres?'page':undefined}><MapPin size={21}/>{hi?'केंद्र':'Centres'}</a>
+  <a href={hi?'/pricing/?lang=hi':'/pricing/'} aria-current={prices?'page':undefined}><IndianRupee size={21}/>{hi?'कीमत':'Prices'}</a>
+  <button type="button" id="desk-open" aria-haspopup="dialog"><Headphones size={21}/>{hi?'मदद':'Help'}</button>
+  <button type="button" id="more-open" aria-controls="mobile-nav-drawer" aria-haspopup="dialog"><LayoutGrid size={21}/>{hi?'अन्य':'More'}</button>
+</nav>
+<dialog id="desk-help" aria-labelledby="desk-name">
+  <form method="dialog"><button aria-label={hi?'बंद करें':'Close'}>×</button></form>
+  <h2 id="desk-name">{hi?'HSR डेस्क':'HSR Desk'}</h2>
+  {wa && <a href={'https://wa.me/'+(wa.length===10?'91':'')+wa}>WhatsApp HSR</a>}
+  {phone && <a href={'tel:+'+(phone.length===10?'91':'')+phone}>{hi?'कॉल करें':'Call'} +{phone}</a>}
+  <a href="mailto:contact@hsrcng.app">contact@hsrcng.app</a>
+</dialog>
+<script>
+ const help = document.querySelector<HTMLDialogElement>('#desk-help')!;
+ document.querySelector('#desk-open')?.addEventListener('click',()=>help.showModal());
+ document.querySelector('#more-open')?.addEventListener('click',()=>document.getElementById('mobile-nav-toggle')?.click());
+</script>
+<style>
+ #hsr-dock{display:none}
+ #desk-help{background:var(--bg-surface);color:var(--text-main);border:0;border-radius:20px 20px 0 0;margin:auto auto 0;width:min(100%,480px);padding:20px 20px calc(20px + env(safe-area-inset-bottom));max-height:90dvh}
+ #desk-help::backdrop{background:#0a112866}
+ #desk-help a,#desk-help button{display:flex;align-items:center;min-height:48px;color:inherit}
+ #desk-help button{float:right;justify-content:center;width:48px;background:none;border:0;font-size:24px}
+ @media(max-width:767px){
+ #hsr-dock{position:fixed;inset:auto 0 0;z-index:85;display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg-surface);border-top:1px solid var(--border-subtle);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+ #hsr-dock :is(a,button){background:none;border:0;color:var(--text-main);font:inherit;font-size:13px;text-decoration:none;display:grid;justify-items:center;align-content:center;gap:3px;min-height:56px;border-radius:16px}
+ #hsr-dock :is([aria-current],:active){background:var(--bg-surface-subtle);font-weight:600}
+ }
+</style>

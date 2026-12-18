@@ -1,4 +1,5 @@
 ---
+import MobileViewport from '../components/MobileViewport.astro';
 import {
   detectAdminNavKey,
   getMobileBottomTabs,
@@ -363,6 +364,7 @@ const derivedBreadcrumb = breadcrumb || (
       updatePartnerSection();
       window.addEventListener('hashchange', updatePartnerSection);
     </script>
+  <MobileViewport />
   </body>
 </html>
 
