@@ -73,7 +73,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return errorResponse('Evidence storage budget reached. Use UTR and WhatsApp fallback.', 507, 'STORAGE_GUARDRAIL');
   }
 
-  const submittedAt = nowIso();
+  const requestTime = nowIso();
   const tokenHash = sha256(statusToken);
   const digestHex = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
     .map((b) => b.toString(16).padStart(2, '0'))
@@ -89,19 +89,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
            AND payment_state = 'PENDING'
            AND partner_commitment_state != 'MANUAL_PENDING'
            AND platform_fee_inr > 0
-           AND (hold_expires_at IS NULL OR hold_expires_at > ?)`
+           AND (hold_expires_at IS NULL OR julianday(hold_expires_at) > julianday('now'))`
       )
-      .bind(bookingCode, tokenHash, submittedAt)
+      .bind(bookingCode, tokenHash)
       .first<{ id: string }>();
     if (!sb) return errorResponse('Booking not found, expired, or no longer accepting evidence', 404);
 
-    const key = `evidence/${submittedAt.slice(0, 10)}/${crypto.randomUUID()}-${bookingCode}`;
+    const key = `evidence/${requestTime.slice(0, 10)}/${crypto.randomUUID()}-${bookingCode}`;
     await env.EVIDENCE_BUCKET.put(key, bytes, {
       httpMetadata: { contentType: detectedMime },
       customMetadata: { bookingCode },
     });
 
     try {
+      const submittedAt = nowIso();
       const results = await db.batch([
         db
           .prepare(
@@ -114,9 +115,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
                AND payment_state = 'PENDING'
                AND partner_commitment_state != 'MANUAL_PENDING'
                AND platform_fee_inr > 0
-               AND (hold_expires_at IS NULL OR hold_expires_at > ?)`
+               AND (hold_expires_at IS NULL OR julianday(hold_expires_at) > julianday('now'))`
           )
-          .bind(submittedAt, submittedAt, sb.id, tokenHash, submittedAt),
+          .bind(submittedAt, submittedAt, sb.id, tokenHash),
         db
           .prepare(
             `INSERT INTO station_payment_evidence(booking_id, object_key, mime_type, byte_size, sha256, uploaded_at)
@@ -156,17 +157,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
        AND status_token_hash = ?
        AND reservation_state = 'HELD'
        AND payment_state = 'ADVANCE_PENDING'
-       AND hold_expires_at > ?`
-  ).bind(bookingCode, tokenHash, submittedAt).first<{ id: number }>();
+       AND julianday(hold_expires_at) > julianday('now')`
+  ).bind(bookingCode, tokenHash).first<{ id: number }>();
   if (!booking) return errorResponse('Booking not found, expired, or no longer accepting evidence', 404);
 
-  const key = `evidence/${submittedAt.slice(0, 10)}/${crypto.randomUUID()}-${bookingCode}`;
+  const key = `evidence/${requestTime.slice(0, 10)}/${crypto.randomUUID()}-${bookingCode}`;
   await env.EVIDENCE_BUCKET.put(key, bytes, {
     httpMetadata: { contentType: detectedMime },
     customMetadata: { bookingCode },
   });
 
   try {
+    const submittedAt = nowIso();
     const results = await db.batch([
       db.prepare(
         `UPDATE bookings
@@ -178,8 +180,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
            AND status_token_hash = ?
            AND reservation_state = 'HELD'
            AND payment_state = 'ADVANCE_PENDING'
-           AND hold_expires_at > ?`
-      ).bind(submittedAt, submittedAt, booking.id, sha256(statusToken), submittedAt),
+           AND julianday(hold_expires_at) > julianday('now')`
+      ).bind(submittedAt, submittedAt, booking.id, sha256(statusToken)),
       db.prepare(
         `INSERT INTO payment_evidence(booking_id, object_key, mime_type, byte_size, sha256, uploaded_at)
          SELECT ?, ?, ?, ?, ?, ?

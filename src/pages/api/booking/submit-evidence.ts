@@ -43,9 +43,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
                AND payment_state = 'PENDING'
                AND partner_commitment_state != 'MANUAL_PENDING'
                AND platform_fee_inr > 0
-               AND (hold_expires_at IS NULL OR hold_expires_at > ?)`
+               AND (hold_expires_at IS NULL OR julianday(hold_expires_at) > julianday('now'))`
           )
-          .bind(normalizedUtr, submittedAt, submittedAt, parsed.data.bookingCode, tokenHash, submittedAt),
+          .bind(normalizedUtr, submittedAt, submittedAt, parsed.data.bookingCode, tokenHash),
         db
           .prepare(
             `UPDATE booking_platform_fees

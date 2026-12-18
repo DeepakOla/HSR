@@ -23,52 +23,32 @@ export async function expirePendingStationSlots(db: D1Database): Promise<number>
     return 0;
   }
 
-  const staleSlots = await db
-    .prepare(
-      `SELECT id
-       FROM station_bookings
-       WHERE status = 'PENDING'
-         AND payment_submitted_at IS NULL
-         AND (
-           (hold_expires_at IS NOT NULL AND datetime(hold_expires_at) <= datetime('now'))
-           OR (
-             hold_expires_at IS NULL
-             AND partner_commitment_state != 'MANUAL_PENDING'
-             AND datetime(created_at) <= datetime('now', '-' || ? || ' minutes')
-           )
-         )`
-    )
-    .bind(expiryMinutes)
-    .all<{ id: string }>()
-    .catch(() => ({ results: [] as any[] }));
-
-  const rows = staleSlots.results || [];
-  if (rows.length === 0) return 0;
+  // Recheck the current deadline inside the write. A partner can extend a
+  // manual hold or a customer can submit evidence after the candidate read.
+  const due = `status = 'PENDING' AND payment_submitted_at IS NULL AND (
+    julianday(hold_expires_at) <= julianday('now')
+    OR (hold_expires_at IS NULL AND partner_commitment_state != 'MANUAL_PENDING'
+        AND julianday(created_at, '+' || ? || ' minutes') <= julianday('now'))
+  )`;
+  const staleSlots = await db.prepare(`SELECT id FROM station_bookings WHERE ${due}`)
+    .bind(expiryMinutes).all<{ id: string }>();
 
   let expiredCount = 0;
-  for (const row of rows) {
-    const transition = await db
-      .prepare(
-        `UPDATE station_bookings
-         SET status = 'EXPIRED',
-             payment_state = CASE WHEN payment_state = 'PENDING' THEN 'FAILED' ELSE payment_state END,
-             updated_at = datetime('now')
-         WHERE id = ? AND status = 'PENDING' AND payment_submitted_at IS NULL`
-      )
-      .bind(row.id)
-      .run();
-
-    if ((transition.meta?.changes ?? 0) >= 1) {
-      await db
-        .prepare(
-          `UPDATE booking_platform_fees
-           SET payment_status = 'FAILED', updated_at = datetime('now')
-           WHERE booking_id = ? AND payment_status = 'PENDING'`
-        )
-        .bind(row.id)
-        .run();
-      expiredCount++;
-    }
+  for (const { id } of staleSlots.results) {
+    const [transition] = await db.batch([
+      db.prepare(
+        `UPDATE station_bookings SET status = 'EXPIRED',
+           payment_state = CASE WHEN payment_state = 'PENDING' THEN 'FAILED' ELSE payment_state END,
+           updated_at = datetime('now')
+         WHERE id = ? AND ${due}`
+      ).bind(id, expiryMinutes),
+      db.prepare(
+        `UPDATE booking_platform_fees SET payment_status = 'FAILED', updated_at = datetime('now')
+         WHERE booking_id = ? AND payment_status = 'PENDING'
+           AND EXISTS (SELECT 1 FROM station_bookings WHERE id = ? AND status = 'EXPIRED')`
+      ).bind(id, id),
+    ]);
+    if ((transition.meta?.changes ?? 0) >= 1) expiredCount++;
   }
 
   return expiredCount;

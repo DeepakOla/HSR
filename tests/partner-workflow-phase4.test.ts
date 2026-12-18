@@ -2830,6 +2830,82 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
     expect(stationsUiSrc).not.toContain('setAsDefaultStation:');
   });
 
+  async function pendingPayment() {
+    const res = await postPublicReservation(env, {
+      stationId: 'stn-alpha', slotDate: futureWeekdayIso(2), slotCode: 'AM_1100_CAR',
+      vehicleClass: 'CAR', bookedCylinderCount: 1, vehicleRegistration: 'HR26AT0100',
+      customerName: 'Deadline Test', customerMobile: '9876500901',
+      bookingSource: 'DIRECT_WEB', acceptedDisclosures: true,
+    }, '10.22.5.1');
+    expect(res.status).toBe(201);
+    const { bookingId: bookingCode, statusToken } = (await res.json() as any).data;
+    const deadline = (value: string) => db.prepare(
+      'UPDATE station_bookings SET hold_expires_at = ? WHERE id = ?'
+    ).bind(value, bookingCode).run();
+    const r2 = makeMockR2Bucket();
+    const submit = async (upload: boolean) => {
+      const form = new FormData();
+      form.append('bookingCode', bookingCode);
+      form.append('statusToken', statusToken);
+      form.append('file', new File([new Uint8Array([137,80,78,71,13,10,26,10,0,0])], 'proof.png', {type:'image/png'}));
+      const endpoint = upload ? uploadEvidencePost : submitEvidencePost;
+      return endpoint({
+        request: new Request('https://hsr.example/api/booking/' + (upload ? 'upload' : 'submit') + '-evidence/', {
+          method: 'POST', headers: { origin: 'https://hsr.example', 'cf-connecting-ip': '10.22.5.2' },
+          body: upload ? form : JSON.stringify({ bookingCode, statusToken, utr: '432198765432', source: 'WEB' }),
+        }),
+        locals: { runtime: { env: makeEnv(db, { EVIDENCE_BUCKET: r2 }) } },
+      } as any);
+    };
+    return { bookingCode, deadline, submit, r2 };
+  }
+
+  for (const upload of [false, true]) {
+    it.each([
+      ['2030-06-01 12:01:00', '2030-06-01T12:00:59.999Z', true],
+      ['2030-06-01 12:01:00', '2030-06-01T12:01:00.000Z', false],
+      ['2030-06-01T12:01:00.000Z', '2030-06-01T12:01:00.001Z', false],
+      ['2030-06-02 00:00:00', '2030-06-01T23:59:59.999Z', true],
+    ] as const)((upload ? 'receipt' : 'UTR') + ' deadline %s at %s', async (end, now, valid) => {
+      const {deadline, submit, r2} = await pendingPayment();
+      await deadline(end);
+      // Freeze SQLite's clock, leaving the production comparison and triggers intact.
+      const prepare = db.prepare.bind(db);
+      vi.spyOn(db, 'prepare').mockImplementation(sql => prepare(sql.replaceAll("'now'", "'" + now + "'")));
+      const response = await submit(upload);
+      if (valid) expect(response.status).toBe(200);
+      else expect([404,409]).toContain(response.status);
+      expect(r2.store.size).toBe(upload && valid ? 1 : 0);
+      expect(await expirePendingStationSlots(db)).toBe(valid ? 0 : 1);
+    });
+  }
+
+  it('deletes staged evidence when cron expires the hold during R2 upload', async () => {
+    const {deadline, submit, r2} = await pendingPayment();
+    const put = r2.put.bind(r2);
+    vi.spyOn(r2,'put').mockImplementation(async (...args) => {
+      const staged = await put(...args);
+      await deadline('2020-01-01 00:00:00');
+      expect(await expirePendingStationSlots(db)).toBe(1);
+      return staged;
+    });
+    expect((await submit(true)).status).toBe(409);
+    expect(r2.store.size).toBe(0);
+    expect(await expirePendingStationSlots(db)).toBe(0);
+  });
+
+  it('respects a partner extension made between cron selection and expiry', async () => {
+    const {deadline, bookingCode} = await pendingPayment();
+    await deadline('2020-01-01 00:00:00');
+    const batch = db.batch.bind(db);
+    vi.spyOn(db,'batch').mockImplementationOnce(async stmts => {
+      await deadline('2099-01-01T00:00:00.000Z');
+      return batch(stmts);
+    });
+    expect(await expirePendingStationSlots(db)).toBe(0);
+    expect(await db.prepare('SELECT status FROM station_bookings WHERE id=?').bind(bookingCode).first('status')).toBe('PENDING');
+  });
+
   it('supports station_bookings statusToken, UTR evidence, R2 upload, cron immunity, and zero-PII /api/status lookup', async () => {
     const slotDate = futureWeekdayIso(2);
     const dow = new Date(`${slotDate}T00:00:00Z`).getUTCDay();

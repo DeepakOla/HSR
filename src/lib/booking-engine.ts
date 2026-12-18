@@ -633,8 +633,8 @@ export async function submitPaymentEvidence(
          AND status_token_hash = ?
          AND reservation_state = 'HELD'
          AND payment_state = 'ADVANCE_PENDING'
-         AND hold_expires_at > ?`
-    ).bind(normalizedUtr, submittedAt, submittedAt, bookingCode, sha256(statusToken), submittedAt),
+         AND julianday(hold_expires_at) > julianday('now')`
+    ).bind(normalizedUtr, submittedAt, submittedAt, bookingCode, sha256(statusToken)),
     db.prepare(
       `INSERT INTO booking_audit_events(booking_id, event_type, actor_type, actor_id, event_payload_json)
        SELECT id, 'PAYMENT_EVIDENCE_SUBMITTED', 'CUSTOMER', ?, ?
@@ -761,9 +761,9 @@ export async function expireDueHolds(db: D1Database) {
        WHERE reservation_state = 'HELD'
          AND payment_state = 'ADVANCE_PENDING'
          AND hold_expires_at IS NOT NULL
-         AND hold_expires_at <= ?`
+         AND julianday(hold_expires_at) <= julianday('now')`
     )
-    .bind(nowIso(), nowIso())
+    .bind(nowIso())
     .run();
 
   return result.meta.changes ?? 0;
