@@ -18,7 +18,7 @@ if (env?.DB && token) {
     booking = resolved.booking;
     stationBooking = resolved.stationBooking;
   } catch (err) {
-    console.error('[booking-status] token lookup failed:', err);
+    console.error('[booking-status] token lookup failed');
   }
 }
 
@@ -124,7 +124,7 @@ const sbBadgeStyle = sbTerminal
           <p style="font-size: 0.82rem; color: #374151; margin: 0 0 1rem;">
             Open your dedicated HSR Customer Workspace with a 1-tap WhatsApp code.
           </p>
-          <a href="/login/?role=customer&next=/user/" style="display: inline-block; background: #166534; color: #fff; padding: 0.55rem 1.25rem; border-radius: 6px; font-weight: 700; font-size: 0.85rem; text-decoration: none;">
+          <a href="/login/?role=customer&redirect=/user/" style="display: inline-block; background: #166534; color: #fff; padding: 0.55rem 1.25rem; border-radius: 6px; font-weight: 700; font-size: 0.85rem; text-decoration: none;">
             Open Customer Workspace (/user)
           </a>
         </div>

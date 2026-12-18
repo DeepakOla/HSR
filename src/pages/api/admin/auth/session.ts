@@ -3,6 +3,7 @@ import { getDb } from '../../../../lib/db';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
 import {
   createStaffSessionToken,
+  denyStaffLogin,
   getSessionSecret,
   sessionConfigurationError,
   getStaffContext,
@@ -10,6 +11,7 @@ import {
   isStaffAccountLocked,
   recordFailedStaffLogin,
   resetStaffLoginLockout,
+  revokeStaffSession,
   SESSION_COOKIE_NAME,
   verifyAccessJwt,
   verifyStaffPassword,
@@ -67,6 +69,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     id: number;
     email: string;
     role: StaffRole;
+    account_scope?: string;
     staff_role?: string | null;
     password_hash?: string | null;
     locked_until?: string | null;
@@ -75,22 +78,22 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   try {
     staffUser = await db
-      .prepare('SELECT id, email, role, staff_role, password_hash, locked_until, COALESCE(token_version, 1) AS token_version FROM staff_users WHERE lower(email) = ? AND is_active = 1')
+      .prepare('SELECT id, email, role, staff_role, account_scope, password_hash, locked_until, COALESCE(token_version, 1) AS token_version FROM staff_users WHERE lower(email) = ? AND is_active = 1')
       .bind(email)
       .first();
-  } catch (err) {
-    console.error('[admin/auth/session] Failed to load staff lockout state:', err);
+  } catch {
+    console.error('[admin/auth/session] Failed to load staff lockout state');
     return errorResponse('Unable to verify account security state', 500, 'LOCKOUT_STATE_ERROR');
   }
 
   if (!staffUser) {
-    return errorResponse('Invalid credentials', 401, 'INVALID_CREDENTIALS');
+    return denyStaffLogin();
   }
 
   const accessVerified = Boolean(accessEmail && accessEmail === staffUser.email.toLowerCase());
   if (!accessVerified) {
     if (isStaffAccountLocked(staffUser.locked_until)) {
-      return errorResponse('Invalid credentials', 401, 'INVALID_CREDENTIALS');
+      return denyStaffLogin();
     }
     const credential =
       typeof body?.password === 'string' && body.password.length > 0
@@ -102,8 +105,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (!passwordVerified) {
       try {
         await recordFailedStaffLogin(db, staffUser.id);
-      } catch (err) {
-        console.error('[admin/auth/session] Failed to record failed staff attempt:', err);
+      } catch {
+        console.error('[admin/auth/session] Failed to record failed staff attempt');
         return errorResponse('Unable to persist account lockout state', 500, 'LOCKOUT_UPDATE_ERROR');
       }
       return errorResponse('Invalid credentials', 401, 'INVALID_CREDENTIALS');
@@ -112,8 +115,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   try {
     await resetStaffLoginLockout(db, staffUser.id);
-  } catch (err) {
-    console.error('[admin/auth/session] Failed to reset staff lockout state:', err);
+  } catch {
+    console.error('[admin/auth/session] Failed to reset staff lockout state');
     return errorResponse('Unable to reset account lockout state', 500, 'LOCKOUT_RESET_ERROR');
   }
 
@@ -128,7 +131,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const effectiveRole = staffUser.staff_role || (staffUser.role === 'OWNER' ? 'ADMIN_OWNER' : 'RECEPTIONIST');
   let workspaces: Array<{ label: string; url: string; role: string }> = [];
-  if (staffUser.role === 'OWNER' || effectiveRole === 'ADMIN_OWNER') {
+  const partner = staffUser.account_scope === 'PARTNER';
+  if (!partner && staffUser.role === 'OWNER') {
     workspaces = [
       { label: 'HSR Owner Executive Console', url: '/admin/owner/', role: 'OWNER' },
       { label: 'Partner Station Portal', url: '/partner/', role: 'STATION_OWNER' },
@@ -156,21 +160,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
     } catch {
       // Partial test schemas may not include station_staff_access
     }
-    if (effectiveRole === 'TECHNICIAN') {
+    if (partner) {
+      if (!workspaces.length) return errorResponse('No assigned station', 403, 'NO_STATION');
+    } else if (effectiveRole === 'TECHNICIAN') {
       workspaces.push({ label: '300-Bar Testing Workbench', url: '/staff/testing/', role: 'TECHNICIAN' });
     } else {
       workspaces.push({ label: 'Reception Desk', url: '/admin/reception/', role: 'RECEPTIONIST' });
     }
   }
 
-  const redirect =
-    staffUser.role === 'OWNER' || effectiveRole === 'ADMIN_OWNER'
-      ? '/admin/owner/'
-      : effectiveRole === 'TECHNICIAN'
-        ? '/staff/testing/'
-        : workspaces.some((w) => w.url.startsWith('/partner/'))
-          ? workspaces.find((w) => w.url.startsWith('/partner/'))!.url
-          : '/admin/reception/';
+  const redirect = partner ? workspaces[0].url
+    : staffUser.role === 'OWNER' ? '/admin/owner/'
+    : effectiveRole === 'TECHNICIAN' ? '/staff/testing/' : '/admin/reception/';
 
   return new Response(
     JSON.stringify({
@@ -183,6 +184,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         email: staffUser.email,
         role: staffUser.role,
         staffRole: effectiveRole,
+        accountScope: partner ? 'PARTNER' : 'INTERNAL',
       },
     }),
     {
@@ -196,11 +198,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
   );
 };
 
-export const DELETE: APIRoute = async ({ request }) => {
+export const DELETE: APIRoute = async ({ request, locals }) => {
   const originErr = validateOrigin(request);
   if (originErr) return originErr;
 
   const secureFlag = isHttpsRequest(request) ? '; Secure' : '';
+  try {
+    await revokeStaffSession(request, getRuntimeEnv(locals));
+  } catch {
+    return errorResponse('Sign out unavailable. Please retry.', 503, 'LOGOUT_FAILED');
+  }
   const clearCookie = `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secureFlag}`;
   return new Response(
     JSON.stringify({

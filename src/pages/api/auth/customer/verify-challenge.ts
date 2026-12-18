@@ -17,10 +17,8 @@ import type {
 } from '../../../../types/hsr-contracts';
 
 export const POST: APIRoute = async ({ request, locals }) => {
-  if (request.headers.has('origin')) {
-    const originErr = validateOrigin(request);
-    if (originErr) return originErr;
-  }
+  const originErr = validateOrigin(request);
+  if (originErr) return originErr;
 
   if (!checkRateLimit(limitKey(request, 'customer-otp-verify'), 20, 60_000)) {
     return errorResponse('Too many verification attempts. Please wait and try again.', 429, 'RATE_LIMITED');
@@ -53,10 +51,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const challenge = await env.DB.prepare(
       isMagicTokenLookup
         ? `SELECT * FROM auth_challenges
-           WHERE magic_token_hash = ? AND consumed_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+           WHERE magic_token_hash = ? AND consumed_at IS NULL AND julianday(expires_at) > julianday('now')
            ORDER BY created_at DESC LIMIT 1`
         : `SELECT * FROM auth_challenges
-           WHERE id = ? AND consumed_at IS NULL AND expires_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`
+           WHERE id = ? AND consumed_at IS NULL AND julianday(expires_at) > julianday('now')`
     )
       .bind(isMagicTokenLookup ? inputHash : challengeId)
       .first<{
@@ -228,7 +226,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
        WHERE id = ?
          AND consumed_at IS NULL
          AND attempts < max_attempts
-         AND expires_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`
+         AND julianday(expires_at) > julianday('now')`
     )
       .bind(challenge.id)
       .run();
@@ -292,7 +290,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         'Cache-Control': 'no-store',
       },
     });
-  } catch (err: any) {
-    return errorResponse(err?.message || 'Failed to verify authentication code', 500, 'SERVER_ERROR');
+  } catch {
+    return errorResponse('Failed to verify authentication code', 500, 'SERVER_ERROR');
   }
 };

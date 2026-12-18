@@ -1,7 +1,5 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
-import { getDb } from '../../../lib/db';
-import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
 import { validateOrigin } from '../../../lib/security';
 import { errorResponse, jsonResponse } from '../../../lib/utils';
@@ -12,7 +10,7 @@ const identifySchema = z.object({
   identifier: z.string().trim().min(3).max(160),
 });
 
-export const POST: APIRoute = async ({ request, locals }) => {
+export const POST: APIRoute = async ({ request }) => {
   const originErr = validateOrigin(request);
   if (originErr) return originErr;
 
@@ -48,22 +46,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return errorResponse('Please enter a valid email address.', 400, 'INVALID_EMAIL');
   }
 
-  const env = getRuntimeEnv(locals);
-  if (env?.DB) {
-    try {
-      const db = getDb({ locals } as any);
-      const staff = await db
-        .prepare('SELECT id FROM staff_users WHERE lower(email) = ? AND is_active = 1 LIMIT 1')
-        .bind(email)
-        .first<{ id: number }>();
-      if (staff) {
-        // Return only the auth method hint — never disclose role, permissions, or station affiliation pre-auth.
-        return jsonResponse({ kind: 'STAFF_OR_PARTNER' });
-      }
-    } catch {
-      // Safe fallback to OTP flow if table is temporarily unreachable
-    }
-  }
-
+  // Staff use the dedicated sign-in tab. Never query account membership here.
   return jsonResponse({ kind: 'EMAIL_CUSTOMER' });
 };

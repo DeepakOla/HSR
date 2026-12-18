@@ -66,7 +66,7 @@ export function getSessionSecret(env: Env): string {
   const metaEnv = (import.meta as unknown as { env?: { DEV?: boolean; PROD?: boolean } }).env;
   const isVitest = typeof process !== 'undefined' && Boolean(process.env?.VITEST);
   const isViteDev = Boolean(metaEnv?.DEV) && !metaEnv?.PROD && !isVitest;
-  const allowDevOrE2e = (isIsolatedTestMode(env) || isViteDev) && env?.HSR_ENVIRONMENT !== 'preview';
+  const allowDevOrE2e = (isViteDev && isIsolatedTestMode(env)) && env?.HSR_ENVIRONMENT !== 'preview';
   if ((!env?.HSR_ENVIRONMENT || allowDevOrE2e) && isNonProdDevOrTest()) {
     return 'hsr_dev_test_ephemeral_session_secret_2026';
   }
@@ -212,6 +212,13 @@ export async function hashStaffPassword(plain: string): Promise<string> {
     256
   );
   return `pbkdf2_sha256$${iterations}$${toBase64Url(salt)}$${toBase64Url(new Uint8Array(derived))}`;
+}
+
+// Keep the expensive password step on negative paths as well. Never use the
+// generated value for authentication or write it to the database.
+export async function denyStaffLogin() {
+  await hashStaffPassword('invalid-credential');
+  return errorResponse('Invalid credentials', 401, 'INVALID_CREDENTIALS');
 }
 
 export async function verifyStaffPassword(plain: string, storedHash: string | null | undefined): Promise<boolean> {
@@ -414,6 +421,15 @@ export async function verifyStaffSessionToken(
   }
 }
 
+// Staff credentials share a version. Signing out ends all sessions for this account.
+export async function revokeStaffSession(request: Request, env: Env): Promise<void> {
+  const session = await getStaffSessionFromCookie(request, env);
+  if (!session) return;
+  await env.DB.prepare(
+    'UPDATE staff_users SET token_version = COALESCE(token_version,1)+1 WHERE lower(email) = ? AND COALESCE(token_version,1) = ?'
+  ).bind(session.email.toLowerCase(), session.tokenVersion).run();
+}
+
 export async function getStaffSessionFromCookie(
   request: Request,
   env: Env
@@ -464,20 +480,13 @@ export async function getStaffContext(request: Request, env: Env): Promise<Staff
       `SELECT id, email, username_or_email, phone_e164, role, staff_role, account_scope,
               default_station_id, can_access_all_stations, COALESCE(token_version, 1) AS token_version
        FROM staff_users
-       WHERE (lower(email) = ? OR lower(COALESCE(username_or_email, '')) = ?) AND is_active = 1`
+       WHERE lower(email) = ? AND is_active = 1`
     )
-      .bind(email, email)
+      .bind(email)
       .first<StaffUserRow>();
   } catch {
-    try {
-      staff = await env.DB.prepare(
-        'SELECT id, email, role FROM staff_users WHERE lower(email) = ? AND is_active = 1'
-      )
-        .bind(email)
-        .first<StaffUserRow>();
-    } catch {
-      return null;
-    }
+    // Missing scope or token-version data must never grant a legacy session.
+    return null;
   }
 
   if (!staff || (staff.role !== 'OWNER' && staff.role !== 'RECEPTIONIST')) return null;
@@ -527,7 +536,7 @@ export async function getStaffContext(request: Request, env: Env): Promise<Staff
         }
       }
     } catch {
-      // Schema fallback for partial/unmigrated mock DBs lacking station_staff_access
+      return null;
     }
   }
 
@@ -567,6 +576,13 @@ export async function getStaffContext(request: Request, env: Env): Promise<Staff
     allowedStationIds,
     stationRoles,
   };
+}
+
+export async function requireInternalStaff(request: Request, env: Env) {
+  const staff = await getStaffContext(request, env);
+  if (!staff) return errorResponse('Staff authentication required', 401, 'UNAUTHORIZED');
+  if (staff.accountScope === 'PARTNER') return errorResponse('Internal staff only', 403, 'FORBIDDEN');
+  return staff;
 }
 
 export function assertStationAccess(staff: StaffContext, stationId: string): boolean {

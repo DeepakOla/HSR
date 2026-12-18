@@ -42,3 +42,23 @@ export function sanitizeInternalRedirect(raw?: string | null): string {
     return '';
   }
 }
+
+type Workspace = 'customer' | 'partner' | 'owner' | 'technician' | 'reception';
+
+// Navigation is a convenience only. APIs and middleware must still authorize each request.
+export function loginTarget(raw: string | null, workspace: Workspace, stations: string[] = []): string {
+  const target = sanitizeInternalRedirect(raw);
+  if (!target) return '';
+  const { pathname, searchParams } = new URL(target, 'https://hsrcng.app');
+  if (pathname.includes('%') || pathname.includes('//')) return '';
+  if (workspace === 'customer') return /^\/user(?:\/|$)/.test(pathname) ? target : '';
+  if (workspace === 'owner') return /^\/(admin|staff|partner)(?:\/|$)/.test(pathname) ? target : '';
+  if (workspace === 'partner') {
+    if (!/^\/partner\/?$/.test(pathname)) return '';
+    const ids = searchParams.getAll('stationId');
+    if (ids.length > 1 || (ids.length && !stations.includes(ids[0]))) return '';
+    return ids.length ? '/partner/?stationId=' + encodeURIComponent(ids[0]) : '/partner/';
+  }
+  if (workspace === 'technician') return /^\/staff\/testing\/?$/.test(pathname) ? target : '';
+  return /^\/(admin\/(reception|enquiries|fleet-intake)|staff\/reception)\/?$/.test(pathname) ? target : '';
+}

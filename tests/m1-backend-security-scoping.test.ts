@@ -349,7 +349,7 @@ describe('Milestone M1-A: Migration 0018, Auth Hardening & Station Scoping', () 
   });
 
   describe('3. Unified getStaffContext() & Station Scoping across /api/staff/* & /api/admin/*', () => {
-    it('resolves StaffContext station access accurately and supports unassigned + revoked + unmigrated fallback', async () => {
+    it('resolves StaffContext station access accurately and supports unassigned + revoked and rejects incomplete auth schemas', async () => {
       await db
         .prepare(
           `INSERT INTO stations (id, name, district, city_or_hub, address_line, onboarding_status)
@@ -406,7 +406,7 @@ describe('Milestone M1-A: Migration 0018, Auth Hardening & Station Scoping', () 
       expect(unCtx!.defaultStationId).toBe('');
       expect(assertStationAccess(unCtx!, 'hsr-primary')).toBe(false);
 
-      // Unmigrated mock DB fallback without station_staff_access
+      // Incomplete auth data must never grant owner access
       const bareDb = createMockD1({ applyMigrations: false });
       await bareDb.exec(`
         CREATE TABLE staff_users (
@@ -425,8 +425,8 @@ describe('Milestone M1-A: Migration 0018, Auth Hardening & Station Scoping', () 
         }),
         bareEnv
       );
-      expect(bareCtx?.canAccessAllStations).toBe(true);
-      expect(bareCtx?.allowedStationIds).toEqual(['*']);
+      expect(bareCtx).toBeNull();
+      bareDb.close();
     });
 
     it('enforces station scoping across /api/staff/{search,testing/readings,certificates/upload,payments} with R2 + SQLite safety', async () => {
@@ -1068,7 +1068,7 @@ describe('Milestone M1-A: Migration 0018, Auth Hardening & Station Scoping', () 
 
       // Direct helper + ASCII compatibility + non-ASCII staff token round-trip
       const asciiTok = await createCustomerSessionToken(
-        { partyId: 'pty_1', fullName: 'Deepak Ola', phoneE164: '+919876543211' },
+        { partyId: verifyJson.session.partyId, fullName: 'Deepak Ola', phoneE164: '+919876543211' },
         env
       );
       expect((await verifyCustomerSessionToken(asciiTok, env))?.fullName).toBe('Deepak Ola');

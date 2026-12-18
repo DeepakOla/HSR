@@ -106,7 +106,7 @@ describe('v0.0.3: Customer Journey Simplification, 2-Path Due Date, Email Auth &
     it('creates auth challenge for email and generates verification code', async () => {
       const req = new Request('http://localhost:4321/api/auth/customer/request-challenge/', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { origin: 'http://localhost:4321', 'Content-Type': 'application/json' },
         body: JSON.stringify({ identifier: 'fleetowner@example.com' }),
       });
       const res = await requestChallengePost({
@@ -132,7 +132,7 @@ describe('v0.0.3: Customer Journey Simplification, 2-Path Due Date, Email Auth &
       // 1. Request challenge
       const req1 = new Request('http://localhost:4321/api/auth/customer/request-challenge/', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { origin: 'http://localhost:4321', 'Content-Type': 'application/json' },
         body: JSON.stringify({ identifier: 'testuser@example.com' }),
       });
       const res1 = await requestChallengePost({
@@ -144,7 +144,7 @@ describe('v0.0.3: Customer Journey Simplification, 2-Path Due Date, Email Auth &
       // 2. Verify with code 123456
       const req2 = new Request('http://localhost:4321/api/auth/customer/verify-challenge/', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { origin: 'http://localhost:4321', 'Content-Type': 'application/json' },
         body: JSON.stringify({
           challengeId: data1.challengeId,
           codeOrToken: '123456',
@@ -507,7 +507,7 @@ describe('v0.0.3: Customer Journey Simplification, 2-Path Due Date, Email Auth &
       // 1. User Alice signs in
       const reqA1 = new Request('http://localhost:4321/api/auth/customer/request-challenge/', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { origin: 'http://localhost:4321', 'Content-Type': 'application/json' },
         body: JSON.stringify({ identifier: 'alice@domain.test' }),
       });
       const resA1 = await requestChallengePost({
@@ -518,7 +518,7 @@ describe('v0.0.3: Customer Journey Simplification, 2-Path Due Date, Email Auth &
 
       const reqA2 = new Request('http://localhost:4321/api/auth/customer/verify-challenge/', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { origin: 'http://localhost:4321', 'Content-Type': 'application/json' },
         body: JSON.stringify({ challengeId: chalA, codeOrToken: '123456' }),
       });
       const resA2 = await verifyChallengePost({
@@ -530,7 +530,7 @@ describe('v0.0.3: Customer Journey Simplification, 2-Path Due Date, Email Auth &
       // 2. User Bob signs in
       const reqB1 = new Request('http://localhost:4321/api/auth/customer/request-challenge/', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { origin: 'http://localhost:4321', 'Content-Type': 'application/json' },
         body: JSON.stringify({ identifier: 'bob@domain.test' }),
       });
       const resB1 = await requestChallengePost({
@@ -541,7 +541,7 @@ describe('v0.0.3: Customer Journey Simplification, 2-Path Due Date, Email Auth &
 
       const reqB2 = new Request('http://localhost:4321/api/auth/customer/verify-challenge/', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { origin: 'http://localhost:4321', 'Content-Type': 'application/json' },
         body: JSON.stringify({ challengeId: chalB, codeOrToken: '123456' }),
       });
       const resB2 = await verifyChallengePost({

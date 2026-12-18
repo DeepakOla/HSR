@@ -34,7 +34,7 @@ export async function createCustomerSessionToken(
 ): Promise<string> {
   const secret = getSessionSecret(env);
   const exp = Math.floor(Date.now() / 1000) + 30 * 24 * 3600; // 30 days
-  const sessionData: CustomerSessionPayload = { ...payload, exp };
+  const sessionData = { ...payload, exp, nonce: crypto.randomUUID() };
   const payloadStr = JSON.stringify(sessionData);
   const encoder = new TextEncoder();
   const payloadB64 = toBase64Url(encoder.encode(payloadStr));
@@ -48,7 +48,16 @@ export async function createCustomerSessionToken(
   );
   const sigBuf = await crypto.subtle.sign('HMAC', key, encoder.encode(payloadB64));
   const sigB64 = toBase64Url(new Uint8Array(sigBuf));
-  return `${payloadB64}.${sigB64}`;
+  const token = `${payloadB64}.${sigB64}`;
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM auth_sessions WHERE id IN (
+      SELECT id FROM auth_sessions WHERE actor_type='CUSTOMER' AND expires_at <= ? LIMIT 100
+    )`).bind(new Date().toISOString()),
+    env.DB.prepare(`INSERT INTO auth_sessions(session_token_hash, party_id, actor_type, role_scope, expires_at)
+      VALUES (?, ?, 'CUSTOMER', 'CUSTOMER', ?)`)
+      .bind(await hashSha256(token), payload.partyId, new Date(exp * 1000).toISOString()),
+  ]);
+  return token;
 }
 
 export async function verifyCustomerSessionToken(
@@ -79,7 +88,11 @@ export async function verifyCustomerSessionToken(
     if (!payload.exp || payload.exp <= now || !payload.partyId || !payload.phoneE164) {
       return null;
     }
-    return payload;
+    const active = await env.DB.prepare(
+      `SELECT 1 FROM auth_sessions WHERE session_token_hash = ? AND party_id = ?
+       AND actor_type='CUSTOMER' AND role_scope='CUSTOMER' AND revoked_at IS NULL AND unixepoch(expires_at) > ?`
+    ).bind(await hashSha256(token), payload.partyId, now).first();
+    return active ? payload : null;
   } catch {
     return null;
   }
@@ -89,11 +102,15 @@ export async function getCustomerSessionFromCookie(
   request: Request,
   env: Env
 ): Promise<CustomerSessionPayload | null> {
+  const token = customerCookie(request);
+  return token ? verifyCustomerSessionToken(token, env) : null;
+}
+
+export function customerCookie(request: Request): string | null {
   const cookieHeader = request.headers.get('cookie') || '';
   const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${CUSTOMER_SESSION_COOKIE_NAME}=([^;]+)`));
   if (!match) return null;
-  const token = match[1].trim();
-  return verifyCustomerSessionToken(token, env);
+  return match[1].trim();
 }
 
 export async function hashSha256(raw: string): Promise<string> {

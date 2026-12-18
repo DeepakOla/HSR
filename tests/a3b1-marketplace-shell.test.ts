@@ -93,7 +93,9 @@ describe('Milestone A3-B1: Brand SVG Logos, Fuse Search Header, Login Guard, Cle
     expect(login).toContain('Station Partner / Staff');
     expect(login).toContain('+91');
     expect(login).toContain('resend-otp-btn');
-    expect(login).toContain('sanitizeInternalRedirect');
+    expect(login).toContain("loginTarget(rawRedirect, 'customer')");
+    expect(login).toContain('loginTarget(rawRedirect, workspace, stations)');
+    expect(await fs.readFile('src/lib/security.ts','utf-8')).toContain('const target = sanitizeInternalRedirect(raw)');
     expect(login).toContain('Need help? Call HSR');
   });
 
