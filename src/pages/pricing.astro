@@ -1,6 +1,7 @@
 ---
 import { PricingContact } from '../components/stations/StationContact';
-import { workshopDirections, isListedContact } from '../lib/stations-shared';
+import {ONLINE_MAX,ASSISTED_MAX} from '../lib/booking-policy';
+import { contactRates,workshopDirections, isListedContact } from '../lib/stations-shared';
 import { checkoutPrice } from '../lib/stations-shared';
 import { stationRank } from '../lib/stations-shared';
 import BaseLayout from '../layouts/BaseLayout.astro';
@@ -132,7 +133,7 @@ const projectedRows = visibleStations.map((row) => {
     carSort: resolveNumericSortRate(s.classes.CAR, isPrivate),
     truckSort: resolveNumericSortRate(s.classes.TRUCK, isPrivate),
     busSort: resolveNumericSortRate(s.classes.BUS, isPrivate),
-    listed,
+    rates:contactRates(p), listed,
     mapsHref,
     searchBlob: `${row.name} ${cityGroup.name} ${areaDistrict} ${row.peso_license_no || ''}`.toLowerCase(),
   };
@@ -232,8 +233,15 @@ const extraSchemas = [
 
         <label class="pricing-control-col">
           <span class="control-label">{hi ? 'सिलेंडर' : 'Cylinders'}</span>
-          <select id="pricing-count" class="pricing-select">
-            {Array.from({length:12},(_,i)=><option value={i+1}>{i+1}</option>)}
+          <select data-max={ONLINE_MAX} data-limit={ASSISTED_MAX} id="pricing-count" class="pricing-select">
+            {Array.from({length:ONLINE_MAX},(_,i)=><option value={i+1}>{i+1}</option>)}
+            <option value="more">{hi?'8+ (9 या अधिक)':'8+ (9 or more)'}</option>
+          </select>
+        </label>
+        <label class="pricing-control-col" id="pricing-exact" hidden>
+          <span class="control-label">{hi?'सही संख्या':'Exact count'}</span>
+          <select class="pricing-select"><option value="">{hi?'चुनें':'Choose'}</option>
+          {Array.from({length:ASSISTED_MAX-ONLINE_MAX},(_,i)=><option value={ONLINE_MAX+i+1}>{ONLINE_MAX+i+1}</option>)}
           </select>
         </label>
         <label class="pricing-control-col">
@@ -323,7 +331,7 @@ const extraSchemas = [
                         data-st-id={st.id}
                         data-st-name={st.name}
                         data-st-area={st.areaDistrict}
-                        data-listed={String(st.listed)}
+                        data-listed={String(st.listed)} data-rates={JSON.stringify(st.rates)}
                         data-maps-href={st.mapsHref}
                         data-ref-code={waRefCode}
                       >
@@ -343,7 +351,7 @@ const extraSchemas = [
                             data-st-id={st.id}
                             data-st-name={st.name}
                             data-st-area={st.areaDistrict}
-                        data-listed={String(st.listed)}
+                        data-listed={String(st.listed)} data-rates={JSON.stringify(st.rates)}
                         data-maps-href={st.mapsHref}
                             data-ref-code={waRefCode}
                           >
@@ -365,30 +373,7 @@ const extraSchemas = [
     </div>
   </section>
 
-  <!-- Accessible Contact Station Sheet -->
-  <div id="pricing-contact-backdrop" class="pricing-modal-backdrop" hidden>
-    <div
-      id="pricing-contact-dialog"
-      class="pricing-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="pc-title"
-    >
-      <div class="pc-head">
-        <div>
-          <h2 id="pc-title" class="pc-title">Station Contact</h2>
-          <p id="pc-area" class="pc-sub"></p>
-        </div>
-        <button type="button" id="pc-close" class="pc-close" aria-label="Close contact dialog">✕</button>
-      </div>
-      <PricingContact client:load desk={deskWa} hi={hi} siteKey={getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY} />
-      <div class="pc-actions">
-        <a id="pc-maps-link" href="#" target="_blank" rel="noreferrer" class="pc-btn is-outline" hidden>Google Maps Directions</a>
-        <a id="pc-report" class="pc-btn is-outline" href="/contact/">Update / Report Station Info</a>
-        <a id="pc-profile-link" href="#" class="pc-btn is-outline">View Full Station Details</a>
-      </div>
-    </div>
-  </div>
+  <PricingContact client:load desk={deskWa} hi={hi} siteKey={getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY} />
 
   <script is:inline>
     (function () {
@@ -400,10 +385,18 @@ const extraSchemas = [
 
       var params = new URLSearchParams(window.location.search);
       var countInput = document.getElementById('pricing-count');
-      var initCount = Number(params.get('cylinders'));
-      if(Number.isInteger(initCount) && initCount>=1 && initCount<=12) countInput.value=String(initCount);
-      function syncCheckout() {
+      var exactLabel=document.getElementById('pricing-exact');
+      var exact=exactLabel.querySelector('select');
+      var initCount=Number(params.get('cylinders'));
+      if(params.has('cylinders')){
+        if(Number.isInteger(initCount)&&initCount>=1&&initCount<=Number(countInput.dataset.max))countInput.value=String(initCount);
+        else {countInput.value='more';exact.value=String(initCount);}
+      }
+      function quantity(){return countInput.value==='more'?Number(exact.value):Number(countInput.value)}
+      function syncCheckout(){
+        exactLabel.hidden=countInput.value!=='more';
         document.querySelectorAll('.pricing-station-row .pricing-book-btn').forEach(function(link){
+          link.hidden=!exactLabel.hidden;
           var target = new URL(link.href);
           target.searchParams.set('vehicle',vehSelect.value==='ALL'?'CAR':vehSelect.value);
           target.searchParams.set('cylinders',countInput.value);
@@ -412,6 +405,7 @@ const extraSchemas = [
         });
       }
       countInput.addEventListener('change',syncCheckout);
+      exact.addEventListener('change',syncCheckout);
       vehSelect.addEventListener('change',syncCheckout);
       var initVeh = (params.get('vehicle') || '').toUpperCase();
       var initTown = params.get('town') || params.get('q') || '';
@@ -550,12 +544,6 @@ const extraSchemas = [
 
       // Contact dialog + sendBeacon outbound click tracking
       syncCheckout();
-      var backdrop = document.getElementById('pricing-contact-backdrop');
-      var closeBtn = document.getElementById('pc-close');
-      var titleEl = document.getElementById('pc-title');
-      var areaEl = document.getElementById('pc-area');
-      var mapsLink = document.getElementById('pc-maps-link');
-      var profileLink = document.getElementById('pc-profile-link');
       var activeStationId = '';
       var activeRefCode = '';
       var lastTrigger = null;
@@ -583,62 +571,18 @@ const extraSchemas = [
         } catch (e) {}
       }
 
-      function closeModal() {
-        if (!backdrop) return;
-        backdrop.hidden = true;
-        window.dispatchEvent(new CustomEvent('hsr:overlay-change', { detail: { open: false } }));
-        if (lastTrigger && typeof lastTrigger.focus === 'function') lastTrigger.focus();
-      }
-
-      document.addEventListener('click', function (ev) {
-        var btn = ev.target && ev.target.closest ? ev.target.closest('.pricing-contact-btn') : null;
-        if (!btn || !backdrop) return;
-        lastTrigger = btn;
-        activeStationId = btn.getAttribute('data-st-id') || '';
-        activeRefCode = btn.getAttribute('data-ref-code') || 'HSR-PRC-001';
-        if (titleEl) titleEl.textContent = btn.getAttribute('data-st-name') || 'Station Contact';
-        if (areaEl) areaEl.textContent = btn.getAttribute('data-st-area') || '';
-
-        var vehicle = vehSelect.value;
-        backdrop.dataset.station = activeStationId;
-        backdrop.dataset.name = titleEl.textContent;
-        backdrop.dataset.listed = btn.dataset.listed;
-        backdrop.dataset.vehicle = vehicle === 'ALL' ? 'CAR' : vehicle;
-        backdrop.dataset.count = document.getElementById('pricing-count').value;
-        backdrop.dataset.ref = activeRefCode;
-        var mapsHref = btn.getAttribute('data-maps-href') || '';
-
-        if (mapsLink) {
-          if (mapsHref) {
-            mapsLink.href = mapsHref;
-            mapsLink.hidden = false;
-          } else {
-            mapsLink.hidden = true;
-          }
-        }
-        var report = document.getElementById('pc-report');
-        if (report) report.href = 'mailto:contact@hsrcng.app?subject=' + encodeURIComponent('Station information update - ' + activeStationId);
-        if (profileLink) {
-          profileLink.href = '/stations/' + encodeURIComponent(activeStationId) + '/?vehicle='+backdrop.dataset.vehicle+'&cylinders='+backdrop.dataset.count+(document.documentElement.lang==='hi'?'&lang=hi':'');
-        }
-
-        backdrop.hidden = false;
-        window.dispatchEvent(new CustomEvent('hsr:overlay-change', { detail: { open: true } }));
-        if (closeBtn) closeBtn.focus();
+      document.addEventListener('click',function(event){
+        var btn=event.target.closest('.pricing-contact-btn');
+        if(!btn)return;
+        activeStationId=btn.dataset.stId;
+        activeRefCode=btn.dataset.refCode;
+        window.dispatchEvent(new CustomEvent('hsr:open-contact',{detail:{trigger:btn,context:{
+          id:activeStationId,name:btn.dataset.stName,refCode:activeRefCode,listed:btn.dataset.listed==='true',
+          vehicle:vehSelect.value==='ALL'?'CAR':vehSelect.value,count:quantity(),
+          directions:btn.dataset.mapsHref,rates:JSON.parse(btn.dataset.rates)
+        }}}));
       });
-
       window.addEventListener('hsr:pricing-contact',function(e){trackBeacon(activeStationId,e.detail.channel,e.detail.ref)});
-      if (mapsLink) mapsLink.addEventListener('click', function () { trackBeacon(activeStationId, 'DIRECTIONS', activeRefCode); });
-
-      if (closeBtn) closeBtn.addEventListener('click', closeModal);
-      if (backdrop) {
-        backdrop.addEventListener('click', function (ev) {
-          if (ev.target === backdrop) closeModal();
-        });
-      }
-      window.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Escape' && backdrop && !backdrop.hidden) closeModal();
-      });
     })();
   </script>
 
@@ -893,64 +837,8 @@ const extraSchemas = [
       border-radius: 12px;
       text-align: center;
     }
-    .pricing-modal-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 1200;
-      background: rgba(15, 23, 42, 0.55);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 1rem;
-    }
-    .pricing-modal-backdrop[hidden] {
-      display: none;
-    }
-    .pricing-modal {
-      width: min(420px, 100%);
-      background: var(--bg-surface);
-      border-radius: 14px;
-      padding: 1.25rem;
-      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.25);
-    }
-    .pc-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 0.75rem;
-      margin-bottom: 1rem;
-    }
-    .pc-title { margin: 0 0 0.2rem; font-size: 1.1rem; color: var(--text-main); }
-    .pc-sub { margin: 0; font-size: 0.84rem; color: var(--text-muted); }
-    .pc-close {
-      min-width: 38px;
-      min-height: 38px;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      background: var(--bg-surface-subtle);
-      color: var(--text-main);
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .pc-actions {
-      display: grid;
-      gap: 0.55rem;
-    }
-    .pc-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 44px;
-      padding: 0.55rem 0.9rem;
-      border-radius: 8px;
-      font-size: 0.88rem;
-      font-weight: 700;
-      text-decoration: none;
-    }
-    .pc-btn[hidden] { display: none; }
-    .pc-btn.is-primary { background: var(--color-action); color: #ffffff; }
-    .pc-btn.is-wa { background: var(--bg-surface-subtle); color: var(--text-main); }
-    .pc-btn.is-outline { background: var(--bg-surface-subtle); color: var(--text-main); border: 1px solid #cbd5e1; }
+    .pricing-controls [hidden],.pricing-book-btn[hidden] {display:none!important}
+    .pricing-controls:has(#pricing-exact:not([hidden])) {grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
 
     @media (max-width: 767px) {
       .pricing-controls {
@@ -963,7 +851,6 @@ const extraSchemas = [
 
     :global(html.dark) .pricing-hero-band,
     :global(html.dark) .pricing-table-wrap,
-    :global(html.dark) .pricing-modal,
     :global(html.dark) .pricing-search-input,
     :global(html.dark) .pricing-select {
       background: #1e293b;
@@ -977,8 +864,7 @@ const extraSchemas = [
     :global(html.dark) .city-banner-row th,
     :global(html.dark) .pricing-coverage-pill,
     :global(html.dark) .city-jump-chip,
-    :global(html.dark) .pricing-contact-btn,
-    :global(html.dark) .pc-btn.is-outline {
+    :global(html.dark) .pricing-contact-btn {
       background: #334155;
       color: #f8fafc;
       border-color: rgba(148, 163, 184, 0.2);
@@ -986,16 +872,14 @@ const extraSchemas = [
     :global(html.dark) .pricing-title,
     :global(html.dark) .st-name-link,
     :global(html.dark) .rate-val,
-    :global(html.dark) .pricing-coverage-pill strong,
-    :global(html.dark) .pc-title {
+    :global(html.dark) .pricing-coverage-pill strong {
       color: #f8fafc;
     }
     :global(html.dark) .pricing-lead,
     :global(html.dark) .rate-sub,
     :global(html.dark) .st-sub-meta,
     :global(html.dark) .pricing-coverage-pill span,
-    :global(html.dark) .pricing-legend,
-    :global(html.dark) .pc-sub {
+    :global(html.dark) .pricing-legend {
       color: #cbd5e1;
     }
     @media(max-width:767px) {
@@ -1017,8 +901,5 @@ const extraSchemas = [
       .pricing-search-input,.pricing-select {font-size:1rem;min-width:0}
       .leg-report-link {margin-left:0}
     }
-    .pricing-modal { max-inline-size:100%; box-sizing:border-box; overflow-wrap:anywhere; max-height:90dvh; overflow:auto; }
-    .pc-actions > * { min-width:0; white-space:normal; }
-    @media(max-width:480px) { .pc-actions {grid-template-columns:minmax(0,1fr)} }
   </style>
 </BaseLayout>

@@ -1,6 +1,7 @@
 ---
 import { StationContact } from '../../components/stations/StationContact';
-import { isListedContact } from '../../lib/stations-shared';
+import {onlineCount,readCount} from '../../lib/booking-policy';
+import { contactRates,isListedContact } from '../../lib/stations-shared';
 import StationDetailsView from '../../components/stations/StationDetailsView';
 import { projectStation } from '../../lib/stations-public';
 import BaseLayout from '../../layouts/BaseLayout.astro';
@@ -66,8 +67,7 @@ const publicPricing = projectPublicStationPricing(station, hi);
 const listed = isListedContact(item.id,item.onboardingStatus,item.bookingConsent);
 const vehicleParam = Astro.url.searchParams.get('vehicle');
 const vehicle = vehicleParam==='TRUCK'||vehicleParam==='BUS'?vehicleParam:item.supportsCars?'CAR':'TRUCK';
-const countParam=Number(Astro.url.searchParams.get('cylinders'));
-const count = Number.isInteger(countParam)&&countParam>=1&&countParam<=12?countParam:1;
+const count=readCount(Astro.url.searchParams.get('cylinders'),vehicle==='CAR'?1:4);
 const desk = String(settings.whatsapp_number || '').replace(/\D/g,'') || '919910055355';
 const mapsHref = item.directionsUrl;
 const waRefCode = generateEnquiryRefCode();
@@ -113,8 +113,8 @@ const extraSchemas = buildStationSchemas({
 
       <StationDetailsView station={item} hi={hi} page vehicle={vehicle} count={count} refCode={waRefCode}>
         <div class="station-actions">
-          {item.canBookOnline && count<=6 && <a class="btn btn-primary" href={`/book/${station.id}/?vehicle=${vehicle}&cylinders=${count}${hi?'&lang=hi':''}`}>{hi ? 'स्लॉट बुक करें' : 'Book Slot'}</a>}
-          <StationContact client:load id={item.id} name={item.name} listed={listed} vehicle={vehicle} count={count}
+          {item.canBookOnline && onlineCount(count) && <a class="btn btn-primary" href={`/book/${station.id}/?vehicle=${vehicle}&cylinders=${count}${hi?'&lang=hi':''}`}>{hi ? 'स्लॉट बुक करें' : 'Book Slot'}</a>}
+          <StationContact client:load id={item.id} name={item.name} listed={listed} rates={contactRates(item)} directions={item.directionsUrl} vehicle={vehicle} count={count}
             desk={desk} hi={hi} refCode={waRefCode} siteKey={getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY}/>
         </div>
       </StationDetailsView>

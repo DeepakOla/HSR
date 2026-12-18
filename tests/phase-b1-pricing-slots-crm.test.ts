@@ -768,7 +768,7 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
     expect(noConsentRes.status).toBe(400);
 
     // Valid callback saves enquiries + consent_records + fires redacted email alert
-    const demandRes = await stationDemandPost({
+    const sendContact = () => stationDemandPost({
       request: new Request('https://hsrcng.app/api/public/station-demand/', {
         method: 'POST',
         headers: { 'content-type': 'application/json', origin: 'https://hsrcng.app' },
@@ -777,7 +777,7 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
           stationId: 'stn-crm-1',
           source: 'WEB_CALLBACK',
           sourcePath: '/stations/',
-          contactRequest:true, customerName:'Test Driver', preferredDate:'2099-06-10', cylinderCount:4,
+          requestKey:'d2c9c578-03ce-4eae-a995-4dcc2ff341c7', contactRequest:true, customerName:'Test Driver', preferredDate:'2099-06-10', cylinderCount:4,
           vehicleType: 'TRUCK',
           whatsappMobile: '9811776655',
           consentGiven: true,
@@ -785,7 +785,11 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
       }),
       locals: { runtime: { env: envNoTurnstile } },
     } as any);
+    const demandRes=await sendContact();
     expect(demandRes.status).toBe(201);
+    const replay=await sendContact();
+    expect(replay.status).toBe(201);
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM enquiries WHERE customer_name='Test Driver'").first<{n:number}>())?.n).toBe(1);
     const lead = await db.prepare("SELECT * FROM enquiries WHERE station_id='stn-crm-1' AND customer_name='Test Driver'").first();
     expect(lead).toMatchObject({vehicle_class:'TRUCK',cylinder_count:4,notes:expect.stringContaining('2099-06-10')});
     const demandJson: any = await demandRes.json();

@@ -1,3 +1,6 @@
+import {StationContact} from '../stations/StationContact';
+import {generateEnquiryRefCode} from '../../lib/crm-refs';
+import {contactRates} from '../../lib/stations-shared';
 import {onlineCount} from '../../lib/booking-policy';
 import {CylinderPicker} from '../booking/CylinderPicker';
 import { validateVehicleRegistration } from '../../lib/vehicle-registration';
@@ -16,6 +19,7 @@ interface Props {
   initialVehicleClass?: Vehicle;
   initialCylinders?: number;
   locale: 'en' | 'hi';
+  deskWhatsapp?:string|null;
   stationPhone?: string;
 }
 
@@ -37,8 +41,9 @@ export default function InlineBooking({
   initialVehicleClass = 'CAR',
   initialCylinders,
   locale,
-  stationPhone,
+  stationPhone,deskWhatsapp,
 }: Props) {
+  const [refCode]=useState(()=>generateEnquiryRefCode());
   const hi = locale === 'hi';
   const desk = stationPhone && stationPhone !== 'SETUP_REQUIRED' ? stationPhone : '+919910055355';
   const [vehicleClass, setVehicleClass] = useState<Vehicle>(initialVehicleClass);
@@ -486,10 +491,13 @@ export default function InlineBooking({
         </div>
         <CylinderPicker value={cylinders} hi={hi} onChange={n=>{setPickedCount(true);setCylinders(n)}}/>
         {assisted ? (
-          <p role="status">
-            {cylinders || ''} {hi?'सिलेंडर · एक वाहन के लिए HSR से सहायता लें। 12 से अधिक के लिए कॉल करें।':'cylinders · Single vehicle assistance. For more than 12, call HSR Desk.'}{' '}
-            <a href={'tel:' + desk}>Call HSR Desk · {desk}</a>
-          </p>
+          <>
+          <p role="status">{cylinders ? cylinders+(hi?' सिलेंडर · एक वाहन के लिए सहायता':' cylinders · Single vehicle assistance') : hi?'सही संख्या चुनें':'Choose the exact quantity'}</p>
+          {station && cylinders>0 && <StationContact key={station.id+vehicleClass+cylinders} id={station.id} name={station.name}
+            listed={false} vehicle={vehicleClass} count={cylinders} hi={hi} refCode={refCode} rates={contactRates(station)}
+            desk={deskWhatsapp?.replace(/\D/g,'')||'919910055355'} />}
+          <p>{hi?'12 से अधिक या बिना केंद्र चुने':'Over 12 or no station selected'} · <a href={'tel:' + desk}>{hi?'HSR डेस्क को कॉल करें':'Call HSR Desk'} · {desk}</a></p>
+          </>
         ) : (
           <label>
             {hi ? 'वाहन नंबर' : 'Vehicle registration'}

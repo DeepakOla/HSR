@@ -1,3 +1,4 @@
+import { ONLINE_MAX } from '../../../lib/booking-policy';
 import { isValidIsoDate, todayInIndia } from '../../../lib/expiry';
 import type { APIRoute } from 'astro';
 import {
@@ -46,6 +47,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     customerName?: string;
     preferredDate?: string;
     contactRequest?: boolean;
+    requestKey?: string;
     stationId?: string;
     cylinderCount?: number;
     source?: string;
@@ -156,9 +158,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (stationIdRaw) {
       const st = await db
         .prepare(
-          body.contactRequest
-            ? "SELECT id FROM stations WHERE id = ? AND id != 'hsr-primary' AND onboarding_status='LISTED_UNCLAIMED' AND booking_consent='LISTED_ONLY'"
-            : 'SELECT id FROM stations WHERE id = ?',
+          body.contactRequest && cylinderCount && cylinderCount > ONLINE_MAX
+            ? "SELECT id FROM stations WHERE id=? AND id!='hsr-primary' AND onboarding_status IN ('LISTED_UNCLAIMED','PARTNER_ACTIVE')"
+            : body.contactRequest
+              ? "SELECT id FROM stations WHERE id = ? AND id != 'hsr-primary' AND onboarding_status='LISTED_UNCLAIMED' AND booking_consent='LISTED_ONLY'"
+              : 'SELECT id FROM stations WHERE id = ?',
         )
         .bind(stationIdRaw)
         .first<{ id: string }>()
@@ -167,18 +171,33 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     if (body.contactRequest && !validStationId) return errorResponse('Invalid station', 400);
-    const enquiryId = `enq_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
-    const consentId = `cns_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    const retryKey =
+      body.contactRequest && typeof body.requestKey === 'string' && /^[a-f0-9-]{36}$/i.test(body.requestKey)
+        ? sha256(
+            JSON.stringify([
+              body.requestKey,
+              validStationId,
+              cleanPhone,
+              customerName,
+              date,
+              vehicleClass,
+              cylinderCount,
+            ]),
+          ).slice(0, 32)
+        : null;
+    const key = retryKey || crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+    const enquiryId = 'enq_' + key;
+    const consentId = 'cns_' + key;
     const refCode = generateEnquiryRefCode();
     const mobileHash = await hashMobileSha256(cleanPhone);
 
-    await db.batch([
+    const writes = await db.batch([
       db
         .prepare(
           `INSERT INTO enquiries (
             id, ref_code, source, station_id, area_town, customer_name, customer_mobile,
             vehicle_class, cylinder_count, status, notes
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?) ON CONFLICT(id) DO NOTHING`,
         )
         .bind(
           enquiryId,
@@ -196,11 +215,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
         .prepare(
           `INSERT INTO consent_records (
             id, subject_mobile_hash, enquiry_id, purpose_code, consent_version, consent_text, source_path, ip_hash
-          ) VALUES (?, ?, ?, 'CALLBACK_STATION_AVAILABILITY', 'v1.0', ?, ?, ?)`,
+          ) VALUES (?, ?, ?, 'CALLBACK_STATION_AVAILABILITY', 'v1.0', ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
         )
         .bind(consentId, mobileHash, enquiryId, consentText, sourcePath, sha256(ip)),
     ]);
 
+    if (retryKey && writes[0].meta.changes === 0) {
+      const existing = await db
+        .prepare('SELECT ref_code FROM enquiries WHERE id=?')
+        .bind(enquiryId)
+        .first<{ ref_code: string }>();
+      return jsonResponse({ saved: true, enquiryId, refCode: existing?.ref_code }, 201);
+    }
     try {
       const alertEmail = env?.ADMIN_ALERT_EMAIL?.trim() || 'contact@hsrcng.app';
       const siteBase = (env?.PUBLIC_SITE_URL || env?.APP_BASE_URL || 'https://hsrcng.app').replace(/\/$/, '');

@@ -210,3 +210,8 @@ export function licenceLabel(
         : 'Verify renewal',
   };
 }
+
+// Only confirmed public totals may cross the contact island boundary.
+export function contactRates(st:{priceVisibility:string; pricingSummary:{classes:Record<'CAR'|'BUS'|'TRUCK',{exactTotalInr:number|null}>}}){
+ return Object.fromEntries((['CAR','TRUCK','BUS'] as const).map(k=>[k,st.priceVisibility==='CONFIRMED'?st.pricingSummary.classes[k].exactTotalInr:null]));
+}

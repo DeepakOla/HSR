@@ -1,8 +1,8 @@
-import {onlineCount,readCount} from '../../lib/booking-policy';
-import {CylinderPicker} from '../booking/CylinderPicker';
+import { onlineCount, readCount } from '../../lib/booking-policy';
+import { CylinderPicker } from '../booking/CylinderPicker';
 import { locationKey, matchesLocation, ncrTowns } from '../../lib/station-location';
 import { StationContact } from './StationContact';
-import { licenceLabel, isListedContact, stationRank } from '../../lib/stations-shared';
+import { contactRates, licenceLabel, isListedContact, stationRank } from '../../lib/stations-shared';
 import StationDetailsView, { stationRate } from './StationDetailsView';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -195,7 +195,7 @@ export default function StationFinder({
   const [selectedArea, setSelectedArea] = useState<string>(initialArea);
   const [selectedCorridor, setSelectedCorridor] = useState<string>('');
   const [selectedVehicle, setSelectedVehicle] = useState<StationVehicleFilter>(initialVehicle);
-  const [pickedCount,setPickedCount]=useState(false);
+  const [pickedCount, setPickedCount] = useState(false);
   const [selectedCylinders, setSelectedCylinders] = useState<number>(1);
   const [moreFiltersOpen, setMoreFiltersOpen] = useState<boolean>(false);
   const [showAllCards, setShowAllCards] = useState<boolean>(false);
@@ -307,7 +307,7 @@ export default function StationFinder({
 
     setSelectedCylinders(
       params.has('cylinders')
-        ? readCount(params.get('cylinders'),1)
+        ? readCount(params.get('cylinders'), 1)
         : mappedV === 'TRUCK' || mappedV === 'BUS'
           ? 4
           : 1,
@@ -434,7 +434,7 @@ export default function StationFinder({
     if (!openId || !isDesktopViewport || bookingStation) return;
     drawerCloseBtnRef.current?.focus();
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeDetailDrawer();
+      if (event.key === 'Escape' && !document.querySelector('.contact-dialog[open]')) closeDetailDrawer();
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
@@ -454,7 +454,8 @@ export default function StationFinder({
   const resetFilters = () => {
     setBookableOnly(false);
     setPriceSort('recommended');
-    setPickedCount(false);setSelectedCylinders(1);
+    setPickedCount(false);
+    setSelectedCylinders(1);
     setGpsCoords(null);
     setGpsStatus('idle');
     setGpsNotice('');
@@ -694,6 +695,8 @@ export default function StationFinder({
                 id={st.id}
                 name={st.name}
                 listed={listed}
+                rates={contactRates(st)}
+                directions={st.directionsUrl}
                 vehicle={kindFor(st)}
                 count={selectedCylinders}
                 desk={waDeskDigits}
@@ -705,7 +708,9 @@ export default function StationFinder({
             </div>
           </StationDetailsView>
           {st.reviewCount >= 3 && st.avgRating != null && (
-            <p className="review-line">★ {st.avgRating.toFixed(1)} · {st.reviewCount} {hi ? 'समीक्षाएँ' : 'reviews'}</p>
+            <p className="review-line">
+              ★ {st.avgRating.toFixed(1)} · {st.reviewCount} {hi ? 'समीक्षाएँ' : 'reviews'}
+            </p>
           )}
           <div className="hsr-drawer-actions">
             <button
@@ -788,7 +793,7 @@ export default function StationFinder({
           initialStationId={bookingStation.id}
           locale={locale}
           initialVehicleClass={kindFor(bookingStation)}
-          stationPhone={helplinePhone}
+          stationPhone={helplinePhone} deskWhatsapp={waDeskDigits}
           initialCylinders={selectedCylinders}
           onClose={() => setBookingStation(null)}
         />
@@ -836,7 +841,7 @@ export default function StationFinder({
               value={selectedVehicle}
               onChange={(e) => {
                 const kind = e.target.value as StationVehicleFilter;
-                if(!pickedCount) setSelectedCylinders(kind === 'BUS' || kind === 'TRUCK' ? 4 : 1);
+                if (!pickedCount) setSelectedCylinders(kind === 'BUS' || kind === 'TRUCK' ? 4 : 1);
                 applyFilters(searchQuery, selectedState, selectedDistrict, selectedArea, kind);
               }}
             >
@@ -846,7 +851,14 @@ export default function StationFinder({
               <option value="BUS">{hi ? 'बस' : 'Bus'}</option>
             </select>
           </label>
-          <CylinderPicker hi={hi} value={selectedCylinders} onChange={n=>{setSelectedCylinders(n);setPickedCount(true)}}/>
+          <CylinderPicker
+            hi={hi}
+            value={selectedCylinders}
+            onChange={(n) => {
+              setSelectedCylinders(n);
+              setPickedCount(true);
+            }}
+          />
           <button className="hsr-btn-book" type="submit">
             {hi ? 'केंद्र खोजें' : 'Find centres'}
           </button>
@@ -1003,7 +1015,11 @@ export default function StationFinder({
                 const kind = kindFor(st);
                 const priced =
                   st.priceVisibility === 'CONFIRMED' && st.pricingSummary.classes[kind].exactTotalInr != null;
-                const rate = selectedCylinders ? stationRate(st, kind, selectedCylinders, hi) : hi?'संख्या चुनें':'Choose count';
+                const rate = selectedCylinders
+                  ? stationRate(st, kind, selectedCylinders, hi)
+                  : hi
+                    ? 'संख्या चुनें'
+                    : 'Choose count';
                 const full = licenceLabel(st, hi);
                 const short = licenceLabel(st, hi, true);
                 return (
@@ -1040,7 +1056,7 @@ export default function StationFinder({
                       {tileConfig.showPrice && (
                         <>
                           <strong>{rate}</strong>
-                          {priced && selectedCylinders>0 && (
+                          {priced && selectedCylinders > 0 && (
                             <small>
                               {
                                 (hi

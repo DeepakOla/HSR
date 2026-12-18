@@ -18,7 +18,7 @@ if (!station) return new Response('Station unavailable', { status: 404 });
   canonicalPath={`/book/${station.id}/`} businessName={settings.business_name_en}>
   <div class="container" style="padding-block:2rem;">
     <h1 style="text-align:center">{station.name}</h1>
-    <InlineBooking {...bookingContext(Astro.url.searchParams)} client:load locale={locale} stations={stations} stationPhone={settings.contact_phone}
+    <InlineBooking {...bookingContext(Astro.url.searchParams)} client:load locale={locale} stations={stations} stationPhone={settings.contact_phone} deskWhatsapp={settings.whatsapp_number}
       initialStationId={station.id}/>
   </div>
 </BaseLayout>

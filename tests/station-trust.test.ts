@@ -78,9 +78,13 @@ it('offers a voluntary lead without revealing direct numbers and keeps partner a
     refCode: 'test',
   };
   const listed = renderToStaticMarkup(createElement(StationContact, { ...props, listed: true }));
-  expect(listed).toContain('Skip &amp; show number');
-  expect(listed).toContain('Truck · 3 cylinders');
-  expect(listed).not.toMatch(/tel:|wa.me|checked=/);
+  expect(listed).toContain('Call Station');
+  expect(decodeURIComponent(listed)).toContain('Truck (3 cylinders)');
+  expect(listed).not.toMatch(/tel:|<form|checked=/);
+  const modal=readFileSync('src/components/stations/StationContact.tsx','utf8');
+  expect(modal).toContain('Skip & show number');
+  expect(modal.indexOf('sheet?.close()')).toBeLessThan(modal.indexOf('node.showModal()'));
+  expect(modal).toContain('trigger?.focus');
   const partner = renderToStaticMarkup(createElement(StationContact, { ...props, listed: false }));
   expect(decodeURIComponent(partner)).toContain('Truck (3 cylinders)');
   expect(partner).not.toMatch(/<form|tel:/);
