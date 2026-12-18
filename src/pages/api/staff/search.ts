@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { assertStationAccess, getStaffContext } from '../../../lib/auth';
+import { assertStationAccess, requireInternalStaff } from '../../../lib/auth';
 import { jsonResponse, errorResponse } from '../../../lib/utils';
 import { normalizeVehicleRegistration } from '../../../lib/vehicle-registration';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
@@ -13,8 +13,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
   const env = getRuntimeEnv(locals);
   if (!env?.DB) return errorResponse('DB unavailable', 500, 'DB_UNAVAILABLE');
 
-  const staff = await getStaffContext(request, env);
-  if (!staff) return errorResponse('Staff authentication required', 401, 'UNAUTHORIZED');
+  const staff = await requireInternalStaff(request, env);
+  if (staff instanceof Response) return staff;
 
   const url = new URL(request.url);
   const requestedStationId = (url.searchParams.get('stationId') || '').trim();
@@ -163,7 +163,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
       },
       200
     );
-  } catch (err: any) {
-    return errorResponse(err?.message || 'Search failed', 500, 'SERVER_ERROR');
+  } catch {
+    return errorResponse('Search failed', 500, 'SERVER_ERROR');
   }
 };

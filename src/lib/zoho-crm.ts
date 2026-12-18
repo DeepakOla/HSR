@@ -292,8 +292,8 @@ export async function syncToZohoCrm(
     }
 
     return { success: true, zohoLeadId };
-  } catch (err) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
+  } catch {
+    const errorMsg = 'CRM delivery failed';
 
     // Fault tolerance: queue for background retry, never fail the caller's D1 write
     await queueForRetry(env, entityType, entityId, payload, errorMsg);

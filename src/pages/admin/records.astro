@@ -52,7 +52,7 @@ if (env?.DB) {
     `).all<any>();
     documents = dRows.results || [];
   } catch (e) {
-    console.error('Failed to query master records:', e);
+    console.error('Failed to query master records');
   }
 }
 ---

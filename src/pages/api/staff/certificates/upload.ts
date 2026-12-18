@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import type { D1PreparedStatement } from '@cloudflare/workers-types';
 import { extractAuditIp, prepareAuditLogStatement } from '../../../../lib/audit';
-import { assertStationAccess, getStaffContext } from '../../../../lib/auth';
+import { assertStationAccess, requireInternalStaff } from '../../../../lib/auth';
 import { queryAll } from '../../../../lib/db';
 import { calculateNextRetestDate, isValidIsoDate } from '../../../../lib/expiry';
 import { jsonResponse, errorResponse, normalizeVehicleRegistration } from '../../../../lib/utils';
@@ -117,8 +117,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const env = getRuntimeEnv(locals);
   if (!env?.DB) return errorResponse('DB unavailable', 500, 'DB_UNAVAILABLE');
 
-  const staff = await getStaffContext(request, env);
-  if (!staff) return errorResponse('Staff authentication required', 401, 'UNAUTHORIZED');
+  const staff = await requireInternalStaff(request, env);
+  if (staff instanceof Response) return staff;
 
   let r2Uploaded = false;
   let uploadedR2Key = '';
@@ -756,10 +756,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       },
       200
     );
-  } catch (err: any) {
+  } catch {
     if (r2Uploaded && env.EVIDENCE_BUCKET && uploadedR2Key) {
       await env.EVIDENCE_BUCKET.delete(uploadedR2Key).catch(() => {});
     }
-    return errorResponse(err?.message || 'Failed to upload certificate', 500, 'SERVER_ERROR');
+    return errorResponse('Failed to upload certificate', 500, 'SERVER_ERROR');
   }
 };

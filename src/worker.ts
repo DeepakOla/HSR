@@ -1,7 +1,6 @@
 import { handle } from '@astrojs/cloudflare/handler';
 import { extendFutureSnapshots } from './lib/booking-engine';
 import { handleMultiplexedCron } from './lib/cron-multiplexer';
-import { parseBankAlertEmail, recordAndAutoReconcileUpiCredit } from './lib/zero-cost-upi';
 
 export default {
   fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -9,7 +8,7 @@ export default {
   },
 
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
-    if (env.HSR_ENVIRONMENT === 'preview') return;
+    if (env.HSR_ENVIRONMENT !== 'production') return;
     if (controller.cron === '35 18 * * *') {
       const createdCount = await extendFutureSnapshots(env.DB);
       console.log(`HSR availability horizon extended; new daily slot snapshots: ${createdCount}`);
@@ -21,16 +20,10 @@ export default {
     );
   },
 
-  async email(message: any, env: Env): Promise<void> {
-    if (env.HSR_ENVIRONMENT === 'preview') return;
-    try {
-      const parsedAlert = await parseBankAlertEmail(message.raw);
-      if (parsedAlert && env.DB) {
-        const result = await recordAndAutoReconcileUpiCredit(env.DB, parsedAlert);
-        console.log(`Bank alert parsed: UTR ${parsedAlert.utrNumber}, Reconciled: ${result.reconciled}`);
-      }
-    } catch (err) {
-      console.error('Inbound bank email parse failed:', err);
-    }
+  async email(message: { setReject: (reason: string) => void }, env: Env): Promise<void> {
+    if (env.HSR_ENVIRONMENT !== 'production') return;
+    // Email text alone is not proof of settlement. Use verified staff reconciliation
+    // until a bank-authenticated, replay-protected source is provisioned.
+    message.setReject('Automated payment verification by email is unavailable.');
   }
 } satisfies ExportedHandler<Env>;

@@ -2880,6 +2880,15 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
     });
   }
 
+  it.each([true,false])('rejects legacy holds past the fallback deadline before cron (upload=%s)', async upload => {
+    const {bookingCode,submit,r2}=await pendingPayment();
+    await db.prepare("UPDATE station_bookings SET hold_expires_at=NULL,created_at=datetime('now','-2 days') WHERE id=?").bind(bookingCode).run();
+    expect((await submit(upload)).status).toBe(404);
+    expect(r2.store.size).toBe(0);
+    const counts=await Promise.all([expirePendingStationSlots(db),expirePendingStationSlots(db)]);
+    expect(counts[0]+counts[1]).toBe(1);
+  });
+
   it('deletes staged evidence when cron expires the hold during R2 upload', async () => {
     const {deadline, submit, r2} = await pendingPayment();
     const put = r2.put.bind(r2);

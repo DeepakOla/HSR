@@ -58,8 +58,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
       .all<any>();
 
     return jsonResponse(vehicles.results || [], 200);
-  } catch (err: any) {
-    return errorResponse(err?.message || 'Failed to list vehicles', 500, 'SERVER_ERROR');
+  } catch {
+    return errorResponse('Failed to list vehicles', 500, 'SERVER_ERROR');
   }
 };
 
@@ -177,7 +177,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       .run();
 
     return jsonResponse({ success: true, vehicleId, displayRegNo: display }, 201);
-  } catch (err: any) {
-    return errorResponse(err?.message || 'Failed to add vehicle', 500, 'SERVER_ERROR');
+  } catch {
+    return errorResponse('Failed to add vehicle', 500, 'SERVER_ERROR');
   }
 };

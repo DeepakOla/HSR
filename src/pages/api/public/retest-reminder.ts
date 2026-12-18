@@ -99,7 +99,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       dueDate,
       reminderChannel: channel,
     }, 201);
-  } catch (err) {
-    return errorResponse(err instanceof Error ? err.message : 'Could not save retest reminder', 500);
+  } catch {
+    return errorResponse('Could not save retest reminder', 500);
   }
 };

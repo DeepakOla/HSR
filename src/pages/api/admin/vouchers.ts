@@ -73,8 +73,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
     };
 
     return jsonResponse({ vouchers, stats });
-  } catch (err: any) {
-    console.error('Failed to query vouchers:', err);
+  } catch {
+    console.error('Failed to query vouchers');
     return errorResponse('Failed to retrieve vouchers and assistance requests', 500);
   }
 };
@@ -121,8 +121,8 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
     }
 
     return jsonResponse({ success: true, id, status });
-  } catch (err: any) {
-    console.error('Failed to update voucher status:', err);
+  } catch {
+    console.error('Failed to update voucher status');
     return errorResponse('Failed to update voucher status', 500);
   }
 };

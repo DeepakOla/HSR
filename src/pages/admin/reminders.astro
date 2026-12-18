@@ -40,7 +40,7 @@ if (env?.DB) {
     `).all<any>();
     reminders = rows.results || [];
   } catch (e) {
-    console.error('Failed to query reminders:', e);
+    console.error('Failed to query reminders');
   }
 }
 ---

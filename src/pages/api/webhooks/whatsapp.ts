@@ -116,11 +116,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
     await db
       .prepare("DELETE FROM whatsapp_webhook_dedup WHERE created_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days')")
       .run();
-  } catch (err) {
+  } catch {
     console.error(
       JSON.stringify({
         event: 'whatsapp_dedup_cleanup_failed',
-        error: err instanceof Error ? err.message : String(err),
       })
     );
     return textResponse('Service temporarily unavailable', 503);
@@ -143,12 +142,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       if ((dedupRes.meta?.changes ?? 0) === 0) {
         continue;
       }
-    } catch (err) {
+    } catch {
       console.error(
         JSON.stringify({
           event: 'whatsapp_dedup_failed',
-          messageId,
-          error: err instanceof Error ? err.message : String(err),
         })
       );
       return textResponse('Service temporarily unavailable', 503);
@@ -220,13 +217,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
         console.warn(
           JSON.stringify({
             event: 'whatsapp_reply_dispatch_failed',
-            messageId,
-            bookingId: sb.id,
           })
         );
       }
-    } catch (err) {
-      console.warn('WhatsApp webhook booking lookup error:', err);
+    } catch {
+      console.warn('WhatsApp webhook booking lookup error');
     }
   }
 

@@ -80,8 +80,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       voucherCode,
       corridor
     ).run();
-  } catch (err) {
-    console.warn('Waitlist lead insert non-fatal:', err);
+  } catch {
+    console.warn('Waitlist lead insert non-fatal');
   }
 
   // Generate WhatsApp reminder link

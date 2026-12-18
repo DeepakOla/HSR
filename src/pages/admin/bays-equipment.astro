@@ -20,7 +20,7 @@ if (env?.DB) {
     `).all<any>();
     resources = rows.results || [];
   } catch (e) {
-    console.error('Failed to query station resources:', e);
+    console.error('Failed to query station resources');
   }
 }
 ---

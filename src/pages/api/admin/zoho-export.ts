@@ -86,7 +86,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
         'Cache-Control': 'no-store'
       }
     });
-  } catch (err) {
-    return errorResponse(err instanceof Error ? err.message : 'Failed to export Zoho Books CSV', 500);
+  } catch {
+    return errorResponse('Failed to export Zoho Books CSV', 500);
   }
 };

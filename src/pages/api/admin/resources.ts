@@ -22,8 +22,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
     `).all();
 
     return jsonResponse(resources.results || [], 200);
-  } catch (err: any) {
-    return errorResponse(err?.message || 'Failed to list resources', 500, 'SERVER_ERROR');
+  } catch {
+    return errorResponse('Failed to list resources', 500, 'SERVER_ERROR');
   }
 };
 
@@ -96,7 +96,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     return errorResponse('Unrecognized action', 400, 'INVALID_ACTION');
-  } catch (err: any) {
-    return errorResponse(err?.message || 'Failed to update resource', 500, 'SERVER_ERROR');
+  } catch {
+    return errorResponse('Failed to update resource', 500, 'SERVER_ERROR');
   }
 };

@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { assertStationAccess, getStaffContext } from '../../../../lib/auth';
+import { assertStationAccess, requireInternalStaff } from '../../../../lib/auth';
 import { calculateNextRetestDate, todayInIndia } from '../../../../lib/expiry';
 import { evaluatePesoTestOutcome } from '../../../../types/hsr-contracts';
 import { jsonResponse, errorResponse } from '../../../../lib/utils';
@@ -63,10 +63,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const env = getRuntimeEnv(locals);
   if (!env?.DB) return errorResponse('DB unavailable', 500, 'DB_UNAVAILABLE');
 
-  const staff = await getStaffContext(request, env);
-  if (!staff) {
-    return errorResponse('Staff authentication required', 401, 'UNAUTHORIZED');
-  }
+  const staff = await requireInternalStaff(request, env);
+  if (staff instanceof Response) return staff;
 
   try {
     const contentType = (request.headers.get('content-type') || '').toLowerCase();
@@ -349,7 +347,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       },
       200
     );
-  } catch (err: any) {
-    return errorResponse(err?.message || 'Failed to record cylinder test readings', 500, 'SERVER_ERROR');
+  } catch {
+    return errorResponse('Failed to record cylinder test readings', 500, 'SERVER_ERROR');
   }
 };

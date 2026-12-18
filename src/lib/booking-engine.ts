@@ -603,9 +603,9 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
         bookingCode
       ),
     ]);
-  } catch (err) {
+  } catch {
     // Non-blocking sync error logging so legacy booking always succeeds
-    console.warn('[UnifiedSync] Non-blocking synchronization notice:', err);
+    console.warn('[UnifiedSync] Non-blocking synchronization notice');
   }
 
   return { ...responseSnapshot, bookingId: row.id };
@@ -676,8 +676,8 @@ export async function submitPaymentEvidence(
         ON CONFLICT(utr_or_reference) DO NOTHING
       `).bind(payId, normalizedUtr, submittedAt, bookingCode)
     ]);
-  } catch (err) {
-    console.warn('[UnifiedPaymentSync] Non-blocking payment sync notice:', err);
+  } catch {
+    console.warn('[UnifiedPaymentSync] Non-blocking payment sync notice');
   }
 
   return { paymentState: 'EVIDENCE_SUBMITTED', reservationState: 'PENDING_VERIFICATION' };

@@ -411,7 +411,7 @@ export const SAFE_PUBLIC_STATION_COLUMNS = `
   id, name, legal_entity_name, peso_license_no, peso_doc_no, peso_valid_until,
   peso_registry_vintage, gstin, msme_udyam_no, state, district, city_or_hub,
   address_line, display_address, maps_embed_url, pincode, latitude, longitude, plus_code, geocode_status,
-  contact_phone_e164, whatsapp_phone_e164, phone_secondary, website_url,
+  website_url,
   supports_cars, supports_heavy_trucks_buses, max_cylinder_length_mm,
   daily_peso_cap_cylinders, daily_peso_cap_confirmed,
   car_station_tariff_inr, truck_station_tariff_per_cyl_inr, pricing_display_mode,

@@ -117,7 +117,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         ? 'एचएसआर रेवाड़ी स्टेशन पर सीएनजी सिलेंडर हाइड्रो टेस्ट पर ₹200 की विशेष छूट।'
         : 'Flat ₹200 discount voucher redeemable on certified CNG cylinder hydro testing at HSR Rewari plant.',
     }, 201);
-  } catch (err) {
-    return errorResponse(err instanceof Error ? err.message : 'Could not process assistance request', 500);
+  } catch {
+    return errorResponse('Could not process assistance request', 500);
   }
 };
