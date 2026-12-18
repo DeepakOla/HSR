@@ -1,4 +1,5 @@
 ---
+import NetworkTrend from '../../components/admin/NetworkTrend.astro';
 import { requireRole } from '../../lib/auth';
 import { getRuntimeEnv } from '../../lib/runtime-env';
 import { resolveAdminWorkspace } from '../../lib/admin-workspaces';
@@ -240,6 +241,7 @@ if (env?.DB) {
                 <td>{row.pending ? <a href={`/partner/?stationId=${encodeURIComponent(row.stationId)}&queue=pending#partner-bookings-section`}>{row.pending} pending</a> : '0'}</td></tr>)}</tbody>
             </table></div>}
         </section>
+        {env.DB && <NetworkTrend db={env.DB} />}
         <details class="network-secondary">
           <summary>Network totals and platform fees</summary>
         <div class="admin-metrics">

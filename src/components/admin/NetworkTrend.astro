@@ -1,0 +1,28 @@
+---
+import { todayInIndia } from '../../lib/expiry';
+const {db} = Astro.props as {db:D1Database};
+const trend = await db.prepare(`WITH RECURSIVE days(day) AS (
+ SELECT date(?1,'-6 days') UNION ALL SELECT date(day,'+1 day') FROM days WHERE day < ?1
+)
+SELECT day,COUNT(b.id) AS vehicles, COALESCE(SUM(b.booked_cylinder_count),0) AS cylinders
+FROM days LEFT JOIN station_bookings b ON b.slot_date=day AND b.station_id!='hsr-primary'
+ AND lower(b.station_id) NOT LIKE 'e2e-%' AND b.status NOT IN ('CANCELLED','EXPIRED','NO_SHOW')
+GROUP BY day ORDER BY day`).bind(todayInIndia()).all<{day:string;vehicles:number;cylinders:number}>().catch(()=>null);
+const rows=trend?.results ?? [];
+const max=Math.max(1,...rows.map(row=>row.vehicles));
+---
+<details>
+ <summary>Scheduled vehicles · Last 7 days including today (IST)</summary>
+ {!trend ? <p role="status">Trend unavailable. <a href={Astro.url.href}>Retry</a></p> :
+ rows.map(row=><a href={'/admin/bookings/?date='+row.day}>
+  <time datetime={row.day}>{row.day.slice(5)}</time>
+  <span aria-hidden="true" style={'width:'+row.vehicles/max*100+'%'}></span>
+  <strong>{row.vehicles} vehicles · {row.cylinders} cylinders</strong>
+ </a>)}
+</details>
+<style>
+summary,a{min-height:48px;cursor:pointer;padding:12px 0}
+a{display:grid;align-items:center;grid-template-columns:auto 1fr auto;gap:10px;color:var(--text-main);font-size:14px;font-variant-numeric:tabular-nums}
+span{height:8px;border-radius:4px;background:var(--focus-ring)}
+strong{font-weight:500}
+</style>
