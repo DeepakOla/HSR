@@ -660,6 +660,27 @@ export default function StationFinder({
       </button>
     );
   };
+  const renderContact = (st: PublicStationItem, row = false) => {
+    const listed = isListedContact(st.id, st.onboardingStatus, st.bookingConsent);
+    return (
+      <StationContact row={row}
+        key={st.id + ':' + kindFor(st) + ':' + selectedCylinders}
+        id={st.id}
+        name={st.name}
+        listed={listed}
+        rates={contactRates(st)}
+        directions={st.directionsUrl}
+        vehicle={kindFor(st)}
+        count={selectedCylinders}
+        desk={waDeskDigits}
+        hi={hi}
+        refCode={reference(st)}
+        siteKey={turnstileSiteKey}
+        track={(channel, ref) => trackOutboundClick(st.id, channel, ref)}
+      />
+    );
+  };
+
   const renderDetails = (st: PublicStationItem) => {
     const listed = isListedContact(st.id, st.onboardingStatus, st.bookingConsent);
     return (
@@ -692,21 +713,7 @@ export default function StationFinder({
           >
             <div className="station-contact-actions">
               {!listed && st.canBookOnline && onlineCount(selectedCylinders) && primaryAction(st)}
-              <StationContact
-                key={st.id + ':' + kindFor(st) + ':' + selectedCylinders}
-                id={st.id}
-                name={st.name}
-                listed={listed}
-                rates={contactRates(st)}
-                directions={st.directionsUrl}
-                vehicle={kindFor(st)}
-                count={selectedCylinders}
-                desk={waDeskDigits}
-                hi={hi}
-                refCode={reference(st)}
-                siteKey={turnstileSiteKey}
-                track={(channel, ref) => trackOutboundClick(st.id, channel, ref)}
-              />
+              {renderContact(st)}
             </div>
           </StationDetailsView>
           {st.reviewCount >= 3 && st.avgRating != null && (
@@ -1075,7 +1082,7 @@ export default function StationFinder({
                     </span>
                     <div className="row-action">
                       {!st.canBookOnline || !onlineCount(selectedCylinders) ? (
-                        <span>{hi ? 'संपर्क' : 'Contact'} →</span>
+                        renderContact(st, true)
                       ) : (
                         primaryAction(st)
                       )}

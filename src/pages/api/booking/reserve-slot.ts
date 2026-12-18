@@ -1,3 +1,4 @@
+import { normalizeIndianMobileDigits } from '../../../lib/crm-refs';
 import {ONLINE_MAX} from '../../../lib/booking-policy';
 import { effectiveLimits } from '../../../lib/station-quotas';
 import { knownRefundPolicy } from '../../../lib/station-pricing';
@@ -26,9 +27,7 @@ import { errorResponse, jsonResponse, normalizePhoneIndian, nowIso, sha256 } fro
 import { validateVehicleRegistration } from '../../../lib/vehicle-registration';
 
 function isValidIndianMobile(raw: string): boolean {
-  const digits = raw.replace(/\D/g, '');
-  const tenDigit = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
-  return /^[6-9]\d{9}$/.test(tenDigit);
+  return /^[6-9]\d{9}$/.test(normalizeIndianMobileDigits(raw));
 }
 
 const postSchema = z.object({
@@ -604,7 +603,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   let mobileNormalized: string | null = null;
   if (input.customerMobile && input.customerMobile.trim()) {
     try {
-      mobileNormalized = normalizePhoneIndian(input.customerMobile);
+      mobileNormalized = normalizePhoneIndian(normalizeIndianMobileDigits(input.customerMobile));
     } catch {
       return errWithCors('Please enter a valid 10-digit Indian mobile number.', 400, 'INVALID_PHONE');
     }
@@ -613,7 +612,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (!cleanCustomerName || cleanCustomerName.length < 2) {
     return errWithCors('Enter the vehicle owner name as on RC.', 400, 'OWNER_REQUIRED');
   }
-  const driverMobile = input.driverMobile ? normalizePhoneIndian(input.driverMobile) : null;
+  const driverMobile = input.driverMobile ? normalizePhoneIndian(normalizeIndianMobileDigits(input.driverMobile)) : null;
   const emptyTankConfirmedAt = input.emptyTankConfirmed !== false ? nowIso() : null;
   const capacityMode =
     station.booking_capacity_mode === 'LIVE_INVENTORY' || station.booking_capacity_mode === 'MANUAL_APPROVAL'

@@ -514,9 +514,14 @@ html:has(:is(.station-sheet, .checkout-dialog)[open]) {
 .hsr-station-card:has([aria-expanded='true']) {
   box-shadow: inset 4px 0 var(--focus-ring);
 }
-.row-action:has(> span) {
-  pointer-events: none;
+.row-action .contact-links button {
+  min-height: 44px;
   color: var(--focus-ring);
+  background: var(--bg-surface-subtle);
+  border: 0;
+  border-radius: 12px;
+  padding-inline: 12px;
+  cursor: pointer;
 }
 .pane-actions a,
 .hsr-drawer-actions button {

@@ -71,10 +71,10 @@ if (env?.DB && session) {
             </div>
           </div>
           <div style="display: flex; gap: 0.5rem; border-top: 1px solid #f1f5f9; padding-top: 1rem;">
-            <a href={`/book/?reg=${v.displayRegNo}`} style="flex: 1; text-align: center; background: #0a1128; color: #fff; padding: 0.5rem; border-radius: 6px; font-size: 0.82rem; font-weight: 700; text-decoration: none;">
+            <a href={'/book/?savedVehicle='+encodeURIComponent(v.id)} style="flex: 1; text-align: center; background: #0a1128; color: #fff; padding: 0.5rem; border-radius: 6px; font-size: 0.82rem; font-weight: 700; text-decoration: none;">
               ⚡ Book Retest
             </a>
-            <a href={`/api/public/due-date-lookup/?regNumber=${v.displayRegNo}`} target="_blank" style="padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; text-decoration: none;">
+            <a href="/#due-check" target="_blank" style="padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; text-decoration: none;">
               Check Due
             </a>
           </div>
@@ -206,11 +206,11 @@ if (env?.DB && session) {
             const actions = document.createElement('div');
             actions.style.cssText = 'display: flex; gap: 0.5rem; border-top: 1px solid #f1f5f9; padding-top: 1rem;';
             const bookLink = document.createElement('a');
-            bookLink.href = '/book/?reg=' + encodeURIComponent(displayReg);
+            bookLink.href = '/book/?savedVehicle=' + encodeURIComponent(created.vehicleId);
             bookLink.style.cssText = 'flex: 1; text-align: center; background: #0a1128; color: #fff; padding: 0.5rem; border-radius: 6px; font-size: 0.82rem; font-weight: 700; text-decoration: none;';
             bookLink.textContent = '⚡ Book Retest';
             const checkLink = document.createElement('a');
-            checkLink.href = '/api/public/due-date-lookup/?regNumber=' + encodeURIComponent(displayReg);
+            checkLink.href = '/#due-check';
             checkLink.target = '_blank';
             checkLink.style.cssText = 'padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.82rem; font-weight: 600; color: #334155; text-decoration: none;';
             checkLink.textContent = 'Check Due';

@@ -32,7 +32,10 @@ export function generateEnquiryRefCode(now = new Date()): string {
 }
 
 export function normalizeIndianMobileDigits(raw: string): string {
-  const digits = String(raw || '').replace(/\D/g, '');
+  const input = String(raw || '').trim().replace(/[०-९]/g, d => String(d.charCodeAt(0) - 2406));
+  if (!/^\+?[0-9 ()-]+$/.test(input)) return '';
+  const digits = input.replace(/\D/g, '');
+  if (input.startsWith('+') && !(digits.length === 12 && digits.startsWith('91'))) return '';
   if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
   if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
   if (digits.length === 10) return digits;
@@ -85,5 +88,5 @@ export function buildStationWhatsAppEnquiryMessage(params: {
 
 export function validLeadMobile(raw: string) {
   const digits = normalizeIndianMobileDigits(raw);
-  return /^\+?[0-9 ()-]+$/.test(raw) && /^[6-9]\d{9}$/.test(digits) && !/^(\d)\1{9}$/.test(digits);
+  return /^[6-9]\d{9}$/.test(digits) && !/^(\d)\1{9}$/.test(digits);
 }

@@ -1,3 +1,4 @@
+import MobileField from '../common/MobileField';
 import { directionsHref, pricingSelection, stationDetailsHref, type ContactStation } from '../../lib/contact-links';
 import { createPortal } from 'react-dom';
 import { CylinderPicker } from '../booking/CylinderPicker';
@@ -115,14 +116,7 @@ function LeadForm({ id, name, listed, vehicle, count, desk, hi, refCode, siteKey
         </strong>
         <label>
           {hi ? 'मोबाइल नंबर' : 'Mobile number'}
-          <input
-            type="tel"
-            autoComplete="tel"
-            required
-            maxLength={16}
-            value={mobile}
-            onChange={(e) => setMobile(e.target.value)}
-          />
+          <MobileField hi={hi} value={mobile} onChange={setMobile} required />
         </label>
         <label>
           {hi ? 'नाम' : 'Name'}
@@ -130,6 +124,7 @@ function LeadForm({ id, name, listed, vehicle, count, desk, hi, refCode, siteKey
             autoComplete="name"
             required
             maxLength={80}
+            placeholder={hi?'जैसे रमेश कुमार':'e.g. Ramesh Kumar'}
             value={person}
             onChange={(e) => setPerson(e.target.value)}
           />
@@ -388,15 +383,15 @@ function ContactDialog({
   );
 }
 
-export function StationContact(props: Props) {
+export function StationContact(props: Props & { row?: boolean }) {
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const { hi, listed, count } = props;
   return (
     <div className="contact-links">
-      <DeskLink {...props} />
-      {(listed || !onlineCount(count)) && (
+      {!props.row && <DeskLink {...props} />}
+      {(props.row || listed || !onlineCount(count)) && (
         <button type="button" aria-haspopup="dialog" onClick={(e) => setTrigger(e.currentTarget)}>
-          {listed ? (hi ? 'स्टेशन को कॉल करें' : 'Call Station') : hi ? 'HSR सहायता' : 'Ask HSR Desk'}
+          {props.row ? (hi ? 'संपर्क' : 'Contact') : listed ? (hi ? 'स्टेशन को कॉल करें' : 'Call Station') : hi ? 'HSR सहायता' : 'Ask HSR Desk'}
         </button>
       )}
       {trigger && <ContactDialog context={props} onClose={() => setTrigger(null)} trigger={trigger} />}
