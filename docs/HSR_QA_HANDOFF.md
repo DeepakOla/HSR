@@ -2,7 +2,7 @@
 
 ## Codex
 Use relevant skills, rg and parallel reads. Keep logs in .tmp/. Never run browser QA or Playwright.
-Verify origin is DeepakOla/HSR, preserve existing work and use only feat/hsr-slices-1-2.
+Verify origin is DeepakOla/HSR, preserve existing work and use only the owner-approved development branch.
 Fetch explicit development and main refs. Check ancestry and inspect divergence without rewriting history.
 Read only explicitly authorized QA reports. Never fetch deleted branches.
 Run npm run verify:quiet until migrations, lint, typecheck, vitest and build pass with zero errors.
