@@ -36,14 +36,14 @@
   --color-slate-300: #cbd5e1; /* Borders */
   --color-slate-200: #e2e8f0; /* Subtle Borders */
   --color-slate-100: #f1f5f9; /* Surface Neutral */
-  --color-slate-50: #f8fafc;  /* App Background — Ice Slate */
+  --color-slate-50: #f8fafc;  /* Supporting surface */
   --color-blue-600: #0284c7;
   --color-cyan-500: #0ea5e9;
   --color-amber-500: #f59e0b;
   --color-orange-600: #ea580c;
 
   /* Semantic Variables */
-  --bg-app: var(--color-slate-50);
+  --bg-app: #ffffff;
   --bg-surface: #ffffff;
   --bg-surface-subtle: var(--color-slate-100);
   --bg-hero: linear-gradient(145deg, #0a1128 0%, #0f172a 55%, #1e293b 100%);
