@@ -1,3 +1,4 @@
+import { readFleetCsv } from '../../../lib/csv';
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { requireRole } from '../../../lib/auth';
@@ -137,52 +138,6 @@ function parseOptionalNumber(raw: unknown): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-function parseCsvRows(csvText: string): Record<string, string>[] {
-  const lines: string[][] = [];
-  let row: string[] = [];
-  let field = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < csvText.length; i++) {
-    const ch = csvText[i];
-    if (inQuotes) {
-      if (ch === '"' && csvText[i + 1] === '"') {
-        field += '"';
-        i++;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        field += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ',') {
-      row.push(field.trim());
-      field = '';
-    } else if (ch === '\r' || ch === '\n') {
-      if (ch === '\r' && csvText[i + 1] === '\n') i++;
-      row.push(field.trim());
-      if (row.some((c) => c.length > 0)) lines.push(row);
-      row = [];
-      field = '';
-    } else {
-      field += ch;
-    }
-  }
-  row.push(field.trim());
-  if (row.some((c) => c.length > 0)) lines.push(row);
-
-  if (lines.length < 2) return [];
-  const headers = lines[0].map((h) => h.trim());
-  return lines.slice(1).map((cols) => {
-    const rec: Record<string, string> = {};
-    headers.forEach((h, idx) => {
-      if (h) rec[h] = cols[idx] ?? '';
-    });
-    return rec;
-  });
-}
-
 function pickField(row: Record<string, unknown>, candidates: string[]): unknown {
   for (const key of candidates) {
     if (row[key] !== undefined && row[key] !== null && String(row[key]).trim() !== '') {
@@ -316,8 +271,8 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       directory,
       recentVisits,
     });
-  } catch (err: any) {
-    return errorResponse(err?.message || 'Failed to load fleet intake data', 500, 'SERVER_ERROR');
+  } catch {
+    return errorResponse('Failed to load fleet intake data', 500, 'SERVER_ERROR');
   }
 };
 
@@ -383,18 +338,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
         return errorResponse('Uploaded file is required', 400, 'MISSING_FILE');
       }
       const sheetType = String(formData.get('sheetType') || 'AUTO').toUpperCase();
-      const lowerName = file.name.toLowerCase();
-
-      if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
-        return errorResponse(
-          'Binary .xlsx/.xls workbooks are parsed client-side in /admin/fleet-intake/ to keep the Worker fast. Upload from the Fleet Intake dashboard or send CSV / JSON BULK_IMPORT.',
-          400,
-          'CLIENT_SIDE_XLSX_REQUIRED'
-        );
-      } else {
-        // CSV fallback
-        const csvText = await file.text();
-        const rows = parseCsvRows(csvText);
+      {
+        let rows;
+        try {
+          rows = await readFleetCsv(file);
+        } catch {
+          return errorResponse('Invalid CSV. Check UTF-8 encoding, headers and row limits.', 400, 'INVALID_CSV');
+        }
         for (const r of rows) {
           const reg = String(
             pickField(r, ['Vehicle_Reg_No', 'Registration', 'Registration_Normalized', 'Reg_No']) ?? ''
@@ -953,7 +903,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       visitId,
       skippedRegistrations,
     });
-  } catch (err: any) {
-    return errorResponse(err?.message || 'Fleet intake import failed', 500, 'IMPORT_ERROR');
+  } catch {
+    return errorResponse('Fleet intake import failed', 500, 'IMPORT_ERROR');
   }
 };

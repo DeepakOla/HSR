@@ -72,7 +72,7 @@ if (env?.DB) {
       }
       marketFees = feeRows?.results || [];
     } catch (e) {
-      console.error('Failed to query marketplace fee ledger:', e);
+      console.error('Failed to query marketplace fee ledger');
     }
   } else {
     try {
@@ -107,7 +107,7 @@ if (env?.DB) {
       `).all<any>();
       payments = rows.results || [];
     } catch (e) {
-      console.error('Failed to query plant payments ledger:', e);
+      console.error('Failed to query plant payments ledger');
     }
   }
 }

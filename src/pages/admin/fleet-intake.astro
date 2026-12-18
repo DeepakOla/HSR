@@ -62,9 +62,9 @@ const recentVisits = await queryAll<any>(
     <header class="page-head">
       <div>
         <p class="eyebrow">PILOT CRM &amp; 3-LEVEL ASSET INTAKE</p>
-        <h1>Fleet Intake, Excel Upload &amp; Lead Tracker</h1>
+        <h1>Fleet Intake, CSV Upload &amp; Lead Tracker</h1>
         <p class="subtitle">
-          Log commercial fleets (e.g., 10 total trucks -> 5 CNG trucks -> individual 4/5/6/8/10 cylinder logs) via Excel/CSV upload or instant field visit entry. Records appear live in the homepage Due Date Checker.
+          Log commercial fleets (e.g., 10 total trucks -> 5 CNG trucks -> individual 4/5/6/8/10 cylinder logs) via CSV upload or instant field visit entry. Records appear live in the homepage Due Date Checker.
         </p>
       </div>
       <div>
@@ -83,19 +83,19 @@ const recentVisits = await queryAll<any>(
 
     <div class="two-col">
       <section class="panel">
-        <h2>Option A — Upload Excel (.xlsx) or CSV</h2>
+        <h2>Option A — Upload CSV</h2>
         <p class="hint">
-          Supports <code>HSR_CNG_Hydrotest_Master_Nov2026.xlsx</code> (reads tabs <code>05_Printable_Call_Tracker</code>, <code>08_Fleet_Vehicle_Roster</code>, <code>09_Cylinder_Asset_Log</code>) or standalone CSV sheets idempotently.
+          Export each worksheet as UTF-8 CSV. Upload one at a time (1 MB, up to 1,000 rows).
         </p>
         <form id="excel-upload-form" class="stack">
           <label class="field">
-            <span>Workbook or CSV File *</span>
-            <input type="file" id="intake-file" name="file" accept=".xlsx,.xls,.csv" required />
+            <span>CSV File *</span>
+            <input type="file" id="intake-file" name="file" accept=".csv" required />
           </label>
           <label class="field">
-            <span>CSV Sheet Role (ignored for multi-tab .xlsx)</span>
+            <span>CSV Sheet Role</span>
             <select id="sheet-type" name="sheetType" class="admin-select">
-              <option value="AUTO">Auto-detect Excel Tabs / CSV Columns</option>
+              <option value="AUTO">Auto-detect CSV Columns</option>
               <option value="VEHICLES">Vehicle Roster (08_Fleet_Vehicle_Roster)</option>
               <option value="CYLINDERS">Cylinder Asset Log (09_Cylinder_Asset_Log)</option>
             </select>
@@ -252,9 +252,9 @@ const recentVisits = await queryAll<any>(
       <div id="tab-leads" class="table-wrap">
         {leads.length === 0 ? (
           <div style="padding: 1.5rem; border: 1px dashed #cbd5e1; border-radius: 10px; text-align: center; color: #475569; font-size: 0.9rem;">
-            <strong>0 Excel / CSV Fleet Leads in this database right now.</strong>
+            <strong>0 CSV Fleet Leads in this database right now.</strong>
             <div style="margin-top: 0.35rem;">
-              Upload your <code>HSR_CNG_Hydrotest_Master_Nov2026.xlsx</code> or CSV sheet in <strong>Option A</strong> above — imported rows will immediately appear here with 1-tap Call &amp; WhatsApp buttons.
+              Upload your CSV sheet in <strong>Option A</strong> above — imported rows will immediately appear here with 1-tap Call &amp; WhatsApp buttons.
               {(assistanceLeads.length + waitlistLeads.length > 0) && (
                 <span> Meanwhile, check <strong>Area Enquiries &amp; Assistance ({assistanceLeads.length + waitlistLeads.length})</strong> next tab.</span>
               )}
@@ -384,8 +384,7 @@ const recentVisits = await queryAll<any>(
   </div>
 
   <script>
-    import * as XLSX from 'xlsx';
-    import { csvCell } from '../../lib/csv';
+    import { csvCell, readFleetCsv } from '../../lib/csv';
 
     const uploadForm = document.getElementById('excel-upload-form') as HTMLFormElement | null;
     const uploadStatus = document.getElementById('upload-status') as HTMLElement | null;
@@ -534,43 +533,13 @@ const recentVisits = await queryAll<any>(
       uploadStatus.className = 'status-msg';
 
       try {
-        const lower = file.name.toLowerCase();
         const role = sheetSelect?.value || 'AUTO';
-        let payload: any;
-
-        if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
-          const buf = await file.arrayBuffer();
-          const wb = XLSX.read(buf, { type: 'array' });
-          const sheetToRows = (name: string) =>
-            wb.Sheets[name] ? XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[name], { defval: '' }) : [];
-
-          const leadRows = sheetToRows('05_Printable_Call_Tracker');
-          const vehRows = sheetToRows('08_Fleet_Vehicle_Roster');
-          const cylRows = sheetToRows('09_Cylinder_Asset_Log');
-
-          if (!leadRows.length && !vehRows.length && !cylRows.length && wb.SheetNames.length > 0) {
-            const firstRows = sheetToRows(wb.SheetNames[0]);
-            payload = buildBulkPayloadFromRows(
-              role === 'AUTO' ? firstRows : [],
-              role === 'CYLINDERS' ? [] : firstRows,
-              role === 'VEHICLES' ? [] : firstRows
-            );
-          } else {
-            payload = buildBulkPayloadFromRows(leadRows, vehRows, cylRows);
-          }
-        } else {
-          const text = await file.text();
-          const wb = XLSX.read(text, { type: 'string', raw: true });
-          const firstSheet = wb.SheetNames[0];
-          const rows = firstSheet
-            ? XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[firstSheet], { defval: '', raw: true })
-            : [];
-          payload = buildBulkPayloadFromRows(
-            role === 'AUTO' ? rows : [],
-            role === 'CYLINDERS' ? [] : rows,
-            role === 'VEHICLES' ? [] : rows
-          );
-        }
+        const rows = await readFleetCsv(file);
+        const payload = buildBulkPayloadFromRows(
+          role === 'AUTO' ? rows : [],
+          role === 'CYLINDERS' ? [] : rows,
+          role === 'VEHICLES' ? [] : rows
+        );
 
         const res = await fetch('/api/admin/import-fleet-intake/', {
           method: 'POST',

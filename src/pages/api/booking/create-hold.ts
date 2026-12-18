@@ -213,6 +213,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return errorResponse(message, 400, 'INVALID_VEHICLE_REGISTRATION');
     }
     const status = /capacity_exceeded|no longer has enough capacity|no longer has enough consecutive|not available|closed/i.test(message) ? 409 : 400;
-    return errorResponse(message, status, status === 409 ? 'CAPACITY_CONFLICT' : 'HOLD_FAILED');
+    return errorResponse(status === 409 ? 'Booking capacity unavailable' : 'Could not create hold', status, status === 409 ? 'CAPACITY_CONFLICT' : 'HOLD_FAILED');
   }
 };

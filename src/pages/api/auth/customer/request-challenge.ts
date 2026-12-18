@@ -26,10 +26,8 @@ function generateSixDigitOtp(): string {
 }
 
 export const POST: APIRoute = async ({ request, locals }) => {
-  if (request.headers.has('origin')) {
-    const originErr = validateOrigin(request);
-    if (originErr) return originErr;
-  }
+  const originErr = validateOrigin(request);
+  if (originErr) return originErr;
 
   if (!checkRateLimit(limitKey(request, 'customer-otp'), 10, 60_000)) {
     return errorResponse('Too many OTP requests. Please wait a minute and try again.', 429, 'RATE_LIMITED');
@@ -75,30 +73,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       channel = body.preferredChannel === 'WHATSAPP_OTP' ? 'WHATSAPP_OTP' : 'SMS_OTP';
     }
 
-    const recentActive = await env.DB.prepare(
-      `SELECT id FROM auth_challenges
-       WHERE identifier = ?
-         AND consumed_at IS NULL
-         AND expires_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-         AND created_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-30 seconds')
-       LIMIT 1`
-    )
-      .bind(identifier)
-      .first<{ id: string }>();
-
-    if (recentActive) {
-      return errorResponse('Please wait 30 seconds before requesting a new verification code.', 429, 'OTP_COOLDOWN');
-    }
-
-    let isWorkersDev = false;
-    try {
-      isWorkersDev = new URL(request.url).hostname.endsWith('.workers.dev');
-    } catch {
-      isWorkersDev = false;
-    }
-
-    const allowStaticDevOtp =
-      isNonProdDevOrTest() && !isWorkersDev && env.DEV_OTP_ENABLED !== 'false';
+    const host = new URL(request.url).hostname;
+    const local = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+    const fixture = import.meta.env.MODE === 'test' && !env.HSR_ENVIRONMENT && host.endsWith('.example');
+    const allowStaticDevOtp = isNonProdDevOrTest() && env.HSR_ENVIRONMENT !== 'preview' &&
+      (local || fixture) && env.DEV_OTP_ENABLED !== 'false';
     const code = allowStaticDevOtp ? '123456' : generateSixDigitOtp();
     const codeHash = await hashSha256(code);
     const magicToken = isEmail ? `hsr_magic_${crypto.randomUUID()}` : null;
@@ -107,26 +86,28 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const challengeId = `chal_${crypto.randomUUID()}`;
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString(); // 10 minutes
 
-    await env.DB.batch([
-      env.DB.prepare(
-        `UPDATE auth_challenges
-         SET consumed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-         WHERE identifier = ? AND consumed_at IS NULL`
-      ).bind(identifier),
+    // The conditional insert and invalidation share a D1 transaction. A losing
+    // request must neither consume the winner nor dispatch a second code.
+    const [created] = await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO auth_challenges (
           id, target_channel, identifier, code_hash, magic_token_hash, vehicle_reg_context, expires_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`
-      ).bind(
-        challengeId,
-        channel,
-        identifier,
-        codeHash,
-        magicTokenHash,
+        ) SELECT ?, ?, ?, ?, ?, ?, ?
+        WHERE NOT EXISTS (SELECT 1 FROM auth_challenges
+          WHERE identifier = ? AND consumed_at IS NULL AND julianday(expires_at) > julianday('now')
+          AND julianday(created_at) > julianday('now', '-30 seconds'))`
+      ).bind(challengeId, channel, identifier, codeHash, magicTokenHash,
         body.vehicleRegContext ? body.vehicleRegContext.toUpperCase().replace(/[^A-Z0-9]/g, '') : null,
-        expiresAt
-      ),
+        expiresAt, identifier),
+      env.DB.prepare(
+        `UPDATE auth_challenges SET consumed_at = datetime('now')
+         WHERE identifier = ? AND consumed_at IS NULL AND id != ?
+           AND EXISTS (SELECT 1 FROM auth_challenges WHERE id = ?)`
+      ).bind(identifier, challengeId, challengeId),
     ]);
+    if (!created.meta.changes) {
+      return errorResponse('Please wait 30 seconds before requesting a new verification code.', 429, 'OTP_COOLDOWN');
+    }
 
     // Dispatch OTP via Resend / Cloudflare Email / SMS / WhatsApp provider (non-blocking if fallback mode)
     const dispatchResult = await dispatchOtpChallenge(env, {
@@ -155,7 +136,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     };
 
     return jsonResponse(responsePayload, 200);
-  } catch (err: any) {
-    return errorResponse(err?.message || 'Failed to request authentication code', 500, 'SERVER_ERROR');
+  } catch {
+    return errorResponse('Failed to request authentication code', 500, 'SERVER_ERROR');
   }
 };

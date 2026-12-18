@@ -883,7 +883,7 @@ test.describe('Tier 1 — F5: Staff, Partner, Reception Concierge & Admin Portal
     expect(assignRes.status()).toBe(200);
   });
 
-  test('F5-T1-07 [DEPENDS:M1+M5] Client-side CSV/XLSX Fleet Intake -> BULK_IMPORT JSON (zero server xlsx) + CSV export', async ({
+  test('F5-T1-07 [DEPENDS:M1+M5] Client-side CSV Fleet Intake -> BULK_IMPORT JSON (zero server xlsx) + CSV export', async ({
     page,
   }) => {
     await loginStaff(page, { email: OWNER_EMAIL, role: 'OWNER' });
@@ -2578,7 +2578,7 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     expect(thuBook.status()).toBe(201);
   });
 
-  test('T4-07 [DEPENDS:M1+M5] Client-Side Fleet Intake (CSV/XLSX) -> Public Due-Date Lookup (Zero PII) -> Concierge Due-Soon Queue', async ({
+  test('T4-07 [DEPENDS:M1+M5] Client-Side Fleet Intake (CSV) -> Public Due-Date Lookup (Zero PII) -> Concierge Due-Soon Queue', async ({
     page,
   }) => {
     await loginStaff(page, { email: OWNER_EMAIL, role: 'OWNER' });

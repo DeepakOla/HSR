@@ -1,3 +1,4 @@
+import { STATION_DEADLINE_SQL } from '../../../lib/payment-deadline';
 import type { APIRoute } from 'astro';
 import { getDb } from '../../../lib/db';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
@@ -89,7 +90,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
            AND payment_state = 'PENDING'
            AND partner_commitment_state != 'MANUAL_PENDING'
            AND platform_fee_inr > 0
-           AND (hold_expires_at IS NULL OR julianday(hold_expires_at) > julianday('now'))`
+           AND ${STATION_DEADLINE_SQL} > julianday('now')`
       )
       .bind(bookingCode, tokenHash)
       .first<{ id: string }>();
@@ -115,7 +116,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
                AND payment_state = 'PENDING'
                AND partner_commitment_state != 'MANUAL_PENDING'
                AND platform_fee_inr > 0
-               AND (hold_expires_at IS NULL OR julianday(hold_expires_at) > julianday('now'))`
+               AND ${STATION_DEADLINE_SQL} > julianday('now')`
           )
           .bind(submittedAt, submittedAt, sb.id, tokenHash),
         db
@@ -190,7 +191,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
            WHERE id = ? AND reservation_state = 'PENDING_VERIFICATION'
              AND payment_state = 'EVIDENCE_SUBMITTED' AND payment_submitted_at = ?
          )`
-      ).bind(booking.id, key, detectedMime, file.size, await crypto.subtle.digest('SHA-256', bytes), submittedAt, booking.id, submittedAt),
+      ).bind(booking.id, key, detectedMime, file.size, digestHex, submittedAt, booking.id, submittedAt),
       db.prepare(
         `INSERT INTO booking_audit_events(booking_id, event_type, actor_type, actor_id, event_payload_json)
          SELECT ?, 'PAYMENT_SCREENSHOT_SUBMITTED', 'CUSTOMER', 'WEB', ?

@@ -1,3 +1,4 @@
+import { STATION_DEADLINE_SQL } from '../../../lib/payment-deadline';
 import type { APIRoute } from 'astro';
 import { submitPaymentEvidence } from '../../../lib/booking-engine';
 import { getDb } from '../../../lib/db';
@@ -43,7 +44,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
                AND payment_state = 'PENDING'
                AND partner_commitment_state != 'MANUAL_PENDING'
                AND platform_fee_inr > 0
-               AND (hold_expires_at IS NULL OR julianday(hold_expires_at) > julianday('now'))`
+               AND ${STATION_DEADLINE_SQL} > julianday('now')`
           )
           .bind(normalizedUtr, submittedAt, submittedAt, parsed.data.bookingCode, tokenHash),
         db
@@ -96,6 +97,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (message.includes('UNIQUE constraint failed') && message.includes('payment_utr_normalized')) {
       return errorResponse('This UTR/reference number is already linked to another booking.', 409, 'DUPLICATE_UTR');
     }
-    return errorResponse(message, 400, 'EVIDENCE_FAILED');
+    return errorResponse('Could not submit payment evidence. Check the booking and reference.', 400, 'EVIDENCE_FAILED');
   }
 };

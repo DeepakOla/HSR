@@ -53,9 +53,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
         parsed.data.pagePath || null
       )
       .run();
-  } catch (err) {
+  } catch {
     return errorResponse(
-      err instanceof Error ? err.message : 'Unable to track outbound event',
+      'Unable to track outbound event',
       500,
       'SERVER_ERROR'
     );

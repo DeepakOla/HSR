@@ -134,11 +134,11 @@ export async function dispatchWhatsAppNotification(
         const messageId = data?.messages?.[0]?.id;
         return { success: true, mode: 'CLOUD_API', messageId };
       } else {
-        const errData = await response.text();
-        console.warn('Meta WhatsApp Cloud API failed, falling back to Standard link:', errData);
+        await response.body?.cancel();
+        console.warn('Meta WhatsApp Cloud API failed, falling back to Standard link');
       }
-    } catch (err) {
-      console.error('Meta WhatsApp Cloud API error:', err);
+    } catch {
+      console.error('Meta WhatsApp Cloud API error');
     }
   }
 

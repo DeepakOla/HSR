@@ -238,7 +238,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   let liveStations: StationRecord[] = [];
   let states: string[] = [];
   let districtsByState: Record<string, string[]> = {};
-  const includeTest = url.searchParams.get('includeTest') === '1' || isIsolatedTestMode(getRuntimeEnv(locals));
+  const includeTest = isIsolatedTestMode(getRuntimeEnv(locals));
   const e2eExclusionSql = includeTest
     ? ''
     : `AND LOWER(id) NOT LIKE 'e2e-%' AND LOWER(name) NOT LIKE 'e2e %'`;
@@ -500,10 +500,10 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (/D1 binding DB is missing/i.test(msg)) {
-      console.error('[search-cng] D1 binding unavailable:', err);
+      console.error('[search-cng] D1 binding unavailable');
       return errorResponse('Station search database unavailable', 503, 'DB_UNAVAILABLE');
     }
-    console.error('[search-cng] D1 query failed:', err);
+    console.error('[search-cng] D1 query failed');
     return errorResponse('Unable to load testing stations right now', 500, 'DB_ERROR');
   }
 

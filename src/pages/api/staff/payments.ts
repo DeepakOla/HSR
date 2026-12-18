@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
-import { assertStationAccess, getStaffContext } from '../../../lib/auth';
+import { assertStationAccess, requireInternalStaff } from '../../../lib/auth';
 import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
@@ -29,8 +29,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
   const env = getRuntimeEnv(locals);
   if (!env?.DB) return errorResponse('DB unavailable', 500, 'DB_UNAVAILABLE');
 
-  const staff = await getStaffContext(request, env);
-  if (!staff) return errorResponse('Staff authentication required', 401, 'UNAUTHORIZED');
+  const staff = await requireInternalStaff(request, env);
+  if (staff instanceof Response) return staff;
 
   const url = new URL(request.url);
   const requestedStationId = (url.searchParams.get('stationId') || '').trim();
@@ -133,8 +133,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
     }
 
     return jsonResponse({ payments: hsrPayments, stationFees }, 200);
-  } catch (err: any) {
-    return errorResponse(err?.message || 'Failed to load station payments', 500, 'SERVER_ERROR');
+  } catch {
+    return errorResponse('Failed to load station payments', 500, 'SERVER_ERROR');
   }
 };
 
@@ -149,8 +149,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const env = getRuntimeEnv(locals);
   if (!env?.DB) return errorResponse('DB unavailable', 500, 'DB_UNAVAILABLE');
 
-  const staff = await getStaffContext(request, env);
-  if (!staff) return errorResponse('Staff authentication required', 401, 'UNAUTHORIZED');
+  const staff = await requireInternalStaff(request, env);
+  if (staff instanceof Response) return staff;
 
   const rawBody = await request.json().catch(() => null);
   const parsed = paymentMutationSchema.safeParse(rawBody);
@@ -797,6 +797,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (msg.includes('UNIQUE constraint failed') && msg.includes('utr_or_reference')) {
       return errorResponse('Duplicate UTR / reference number', 409, 'DUPLICATE_UTR');
     }
-    return errorResponse(msg || 'Failed to record staff payment', 500, 'SERVER_ERROR');
+    return errorResponse('Failed to record staff payment', 500, 'SERVER_ERROR');
   }
 };

@@ -29,7 +29,8 @@ it('fails closed on missing preview signing material and prevents outbound deliv
 it('uses ephemeral session secret only in non-prod isolated E2E/dev and fails closed in production or preview', () => {
   try {
     vi.stubEnv('E2E_TEST_MODE', '1');
-    expect(getSessionSecret({ HSR_ENVIRONMENT: 'production' } as Env)).toBe('hsr_dev_test_ephemeral_session_secret_2026');
+    expect(() => getSessionSecret({ HSR_ENVIRONMENT: 'production' } as Env)).toThrow();
+    expect(getSessionSecret({} as Env)).toBe('hsr_dev_test_ephemeral_session_secret_2026');
     expect(() => getSessionSecret({ HSR_ENVIRONMENT: 'preview' } as Env)).toThrow();
 
     vi.stubEnv('NODE_ENV', 'production');

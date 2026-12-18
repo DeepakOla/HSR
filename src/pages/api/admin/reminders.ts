@@ -41,8 +41,8 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       reminders: rows.results,
       summary: countRow || { total: 0, pending: 0, sent: 0, booked: 0 },
     });
-  } catch (err) {
-    return errorResponse(err instanceof Error ? err.message : 'Could not fetch reminders', 500);
+  } catch {
+    return errorResponse('Could not fetch reminders', 500);
   }
 };
 
@@ -76,7 +76,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     return errorResponse('Unknown action', 400);
-  } catch (err) {
-    return errorResponse(err instanceof Error ? err.message : 'Could not update reminder', 500);
+  } catch {
+    return errorResponse('Could not update reminder', 500);
   }
 };

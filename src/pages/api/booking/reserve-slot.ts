@@ -421,6 +421,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const jsonWithCors = (data: unknown, status = 200) => {
     const res = jsonResponse(data, status);
+    res.headers.set('Cache-Control','private, no-store');
     for (const [k, v] of Object.entries(corsHeaders)) {
       res.headers.set(k, v);
     }
@@ -798,7 +799,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (String(err?.message || '').includes('UNIQUE constraint failed: station_bookings.idempotency_key_hash')) {
       return errWithCors('This request already created a booking.', 409, 'IDEMPOTENCY_REPLAY');
     }
-    return errWithCors(err?.message || 'Could not finalize slot reservation', 500, 'RESERVATION_FAILED');
+    return errWithCors('Could not finalize slot reservation', 500, 'RESERVATION_FAILED');
   }
 
   let upiUri: string | null = null;

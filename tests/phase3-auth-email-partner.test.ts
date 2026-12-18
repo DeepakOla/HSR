@@ -11,7 +11,7 @@ import { dispatchOtpChallenge, sendTransactionalEmail } from '../src/lib/zero-co
 import { createMockD1 } from './helpers/d1-mock';
 
 describe('Phase 3: Unified Auth Identify, Partner Team RBAC & Cloudflare Email Dispatch', () => {
-  it('identifies customer mobile, non-staff email, and registered staff/partner emails without leaking roles', async () => {
+  it('classifies the input channel without revealing staff membership', async () => {
     const db = createMockD1();
     await db
       .prepare("INSERT INTO staff_users (email, role, staff_role, is_active) VALUES ('partner-boss@station.in', 'RECEPTIONIST', 'RECEPTIONIST', 1)")
@@ -36,7 +36,7 @@ describe('Phase 3: Unified Auth Identify, Partner Team RBAC & Cloudflare Email D
     const staffRes = await identifyPost({ request: mkReq('partner-boss@station.in'), locals: { runtime: { env } } } as any);
     const staffRaw = await staffRes.text();
     expect(staffRes.status).toBe(200);
-    expect(JSON.parse(staffRaw).data.kind).toBe('STAFF_OR_PARTNER');
+    expect(JSON.parse(staffRaw).data.kind).toBe('EMAIL_CUSTOMER');
     expect(staffRaw).not.toContain('RECEPTIONIST');
     expect(staffRaw).not.toContain('STATION_OWNER');
   });

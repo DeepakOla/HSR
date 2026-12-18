@@ -1,4 +1,4 @@
-import { stationRank, workshopAddress } from '../../../lib/stations-shared';
+import { stationRank, workshopAddress, publicCopy, verifiedPin } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import { isE2eFixtureStation } from '../../../lib/city-catalog';
 import { getDb, queryAll } from '../../../lib/db';
@@ -10,13 +10,13 @@ import { errorResponse } from '../../../lib/utils';
 export const GET: APIRoute = async ({ request, locals }) => {
   const url = new URL(request.url);
   const corridor = (url.searchParams.get('corridor') || '').trim().toLowerCase();
-  const includeTest = url.searchParams.get('includeTest') === '1' || isIsolatedTestMode(getRuntimeEnv(locals));
+  const includeTest = isIsolatedTestMode(getRuntimeEnv(locals));
 
   let db: D1Database;
   try {
     db = getDb({ locals } as any);
-  } catch (err) {
-    console.error('[directory] D1 binding unavailable:', err);
+  } catch {
+    console.error('[directory] D1 binding unavailable');
     return errorResponse('Station directory database unavailable', 503, 'DB_UNAVAILABLE');
   }
 
@@ -55,8 +55,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
          GROUP BY station_id`
       ),
     ]);
-  } catch (err) {
-    console.error('[directory] D1 query failed:', err);
+  } catch {
+    console.error('[directory] D1 query failed');
     return errorResponse('Unable to load station directory right now', 500, 'DB_ERROR');
   }
 
@@ -81,6 +81,12 @@ export const GET: APIRoute = async ({ request, locals }) => {
       return {
         ...row,
         address_line: workshopAddress(row),
+        display_address: publicCopy(row.display_address),
+        registered_or_booking_office: null,
+        operating_hours_notes: publicCopy(row.operating_hours_notes),
+        highway_landmark: publicCopy(row.highway_landmark),
+        latitude: verifiedPin(row)?.lat ?? null,
+        longitude: verifiedPin(row)?.lng ?? null,
         avg_rating: avgRating,
         review_count: reviewCount,
         car_station_tariff_inr: p.carTariffInr,

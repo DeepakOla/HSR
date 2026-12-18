@@ -332,8 +332,12 @@ const derivedBreadcrumb = breadcrumb || (
 
       function hsrSignOut() {
         fetch('/api/auth/logout/', { method: 'POST', headers: { 'content-type': 'application/json' } })
-          .finally(() => {
+          .then(function (response) {
+            if (!response.ok) throw new Error();
             window.location.assign('/login/');
+          })
+          .catch(function () {
+            window.alert('Sign out failed. Please try again.');
           });
       }
 

@@ -119,7 +119,7 @@ if (env?.DB) {
       recentAvailable = !!recentSbRows;
       recentMarketplaceBookings = recentSbRows?.results || [];
     } catch (err) {
-      console.error('Failed to query network overview:', err);
+      console.error('Failed to query network overview');
     }
   } else {
     try {
@@ -189,7 +189,7 @@ if (env?.DB) {
       recentBookings = recentRows.results || [];
       plantAvailable = !!bookingStats && !!cylStats && !!hsrPrimary;
     } catch (err) {
-      console.error('Failed to query plant dashboard:', err);
+      console.error('Failed to query plant dashboard');
     }
   }
 }

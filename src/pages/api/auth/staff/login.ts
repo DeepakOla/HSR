@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import {
   createStaffSessionToken,
+  denyStaffLogin,
   getSessionSecret,
   sessionConfigurationError,
   isHttpsRequest,
@@ -70,7 +71,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       .first<StaffRow>();
 
     if (!staff) {
-      return errorResponse('Invalid credentials', 401, 'INVALID_CREDENTIALS');
+      return denyStaffLogin();
     }
 
     const accessMatches =
@@ -80,7 +81,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     if (!accessMatches) {
       if (isStaffAccountLocked(staff.locked_until)) {
-        return errorResponse('Invalid credentials', 401, 'INVALID_CREDENTIALS');
+        return denyStaffLogin();
       }
       const credential =
         typeof body.password === 'string' && body.password.length > 0
@@ -102,7 +103,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const effectiveRole = (staff.staff_role || staff.role) as StaffRole;
 
     // Check expected workspace if provided
-    if (body.expectedWorkspace === 'ADMIN' && effectiveRole !== 'ADMIN_OWNER' && effectiveRole !== 'OWNER') {
+    if (body.expectedWorkspace === 'ADMIN' && (staff.account_scope === 'PARTNER' || staff.role !== 'OWNER')) {
       return errorResponse('Admin console access requires Owner credentials', 403, 'FORBIDDEN_WORKSPACE');
     }
 
@@ -110,7 +111,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     let redirectUrl: '/partner/' | '/staff/reception/' | '/staff/testing/' | '/admin/' =
       staff.account_scope === 'PARTNER' ? '/partner/' : '/staff/reception/';
-    if (effectiveRole === 'ADMIN_OWNER' || effectiveRole === 'OWNER') {
+    if (staff.account_scope !== 'PARTNER' && staff.role === 'OWNER') {
       redirectUrl = '/admin/';
     } else if (effectiveRole === 'TECHNICIAN' && staff.account_scope !== 'PARTNER') {
       redirectUrl = '/staff/testing/';
@@ -142,8 +143,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         'Cache-Control': 'no-store',
       },
     });
-  } catch (err: any) {
-    console.error('[staff/login] Authentication error:', err);
+  } catch {
+    console.error('[staff/login] Authentication error');
     return errorResponse('Unable to complete authentication check', 500, 'AUTH_STATE_ERROR');
   }
 };

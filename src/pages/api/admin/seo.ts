@@ -45,8 +45,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
     return jsonResponse({
       audits: records.results || [],
     });
-  } catch (err: any) {
-    return errorResponse(err?.message || 'Failed to retrieve SEO audits', 500);
+  } catch {
+    return errorResponse('Failed to retrieve SEO audits', 500);
   }
 };
 
@@ -167,7 +167,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       },
       findings,
     }, 201);
-  } catch (err: any) {
-    return errorResponse(err?.message || 'Failed to save SEO audit report', 500);
+  } catch {
+    return errorResponse('Failed to save SEO audit report', 500);
   }
 };

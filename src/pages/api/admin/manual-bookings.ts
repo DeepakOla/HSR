@@ -341,7 +341,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       if (String(err?.message || '').includes('DAILY_CAPACITY_EXCEEDED')) {
         return errorResponse('The station has reached its confirmed daily cylinder capacity.', 409, 'DAILY_CAPACITY_FULL');
       }
-      return errorResponse(err?.message || 'Could not create multi-station intake booking', 500, 'BOOKING_FAILED');
+      return errorResponse('Could not create multi-station intake booking', 500, 'BOOKING_FAILED');
     }
 
     return jsonResponse(
@@ -409,6 +409,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Could not create manual booking';
     const isConflict = /capacity_exceeded|no longer has enough consecutive|already passed|not available|closed/i.test(message);
-    return errorResponse(message, isConflict ? 409 : 400, isConflict ? 'BOOKING_CONFLICT' : 'BOOKING_FAILED');
+    return errorResponse(isConflict ? 'Booking conflict' : 'Could not create manual booking', isConflict ? 409 : 400, isConflict ? 'BOOKING_CONFLICT' : 'BOOKING_FAILED');
   }
 };

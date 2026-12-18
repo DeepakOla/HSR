@@ -7,6 +7,8 @@ const ROOT = process.cwd();
 const WRANGLER_ENTRY = path.join(ROOT, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
 const DB_NAME = 'hsr_green_energy_prod';
 const REQUIRED_TRIGGERS = [
+  'hsr_primary_private_insert',
+  'hsr_primary_private_update',
   'trg_stations_governance_insert',
   'trg_stations_governance_update',
   'trg_audit_logs_prevent_update',
@@ -15,6 +17,7 @@ const REQUIRED_TRIGGERS = [
   'trg_consent_records_prevent_delete',
 ];
 const REQUIRED_B1_TABLES = [
+  'auth_sessions',
   'station_price_change_requests',
   'station_outbound_events',
   'enquiries',
@@ -118,12 +121,12 @@ function cleanupTemps() {
 
 cleanupTemps();
 try {
-  // 1) Clean migration check: 0001 -> 0038
+  // 1) Clean migration check: 0001 -> 0039
   fs.mkdirSync(cleanPersist, { recursive: true });
   runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', cleanPersist]);
-  assertInvariants('clean-0001-to-0038', cleanPersist);
+  assertInvariants('clean-0001-to-0039', cleanPersist);
 
-  // 2) Upgrade migration check: 0001..0033 -> 0038
+  // 2) Upgrade migration check: 0001..0033 -> 0039
   fs.mkdirSync(upgradePersist, { recursive: true });
   fs.mkdirSync(baselineMigDir, { recursive: true });
   const migFiles = fs
@@ -145,7 +148,7 @@ try {
 
   runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', upgradePersist, '--config', baselineConfigPath]);
   runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', upgradePersist]);
-  assertInvariants('upgrade-0033-to-0038', upgradePersist);
+  assertInvariants('upgrade-0033-to-0039', upgradePersist);
 } finally {
   cleanupTemps();
 }

@@ -108,8 +108,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
             Submitted_At: new Date().toISOString(),
           }),
         }
-      ).catch((syncErr) => {
-        console.error('Zoho CRM sync failed:', syncErr);
+      ).catch(() => {
+        console.error('Zoho CRM sync failed');
       });
 
       const waitUntil = (locals as any)?.runtime?.ctx?.waitUntil;
@@ -127,7 +127,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       vehicleCount: vehicles.length,
       contactPhone: cleanPhone,
     });
-  } catch (err: any) {
-    return errorResponse(err instanceof Error ? err.message : 'Could not process fleet enquiry', 500);
+  } catch {
+    return errorResponse('Could not process fleet enquiry', 500);
   }
 };

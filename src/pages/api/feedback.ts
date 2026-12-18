@@ -65,9 +65,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     )
       .bind(feedbackPayload)
       .run();
-  } catch (err) {
+  } catch {
     // If table write fails, log and still return success to tester
-    console.warn('Feedback audit log warning:', err);
+    console.warn('Feedback audit log warning');
   }
 
   return new Response(

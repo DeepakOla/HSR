@@ -398,7 +398,7 @@ const pageDescription = hi
         </button>
       </div>
 
-      <!-- TAB 1: VEHICLE OWNER / FLEET (OTP + WORK EMAIL AUTO-DETECT) -->
+      <!-- TAB 1: VEHICLE OWNER / FLEET (OTP) -->
       <div id="panel-customer" style={initialTab === 'customer' ? 'display: block;' : 'display: none;'}>
         <form id="customer-auth-form">
           <div id="phone-group">
@@ -449,23 +449,6 @@ const pageDescription = hi
                 {hi ? 'OTP दोबारा भेजें' : 'Resend OTP'}
               </button>
             </div>
-          </div>
-
-          <div class="form-group" id="unified-pin-group" style="display: none;">
-            <label class="form-label" for="unified-pin">
-              {hi ? '6-अंकों का सिक्योरिटी PIN *' : 'Enter 6-Digit Security PIN *'}
-            </label>
-            <input
-              id="unified-pin"
-              type="password"
-              inputmode="numeric"
-              placeholder="••••••"
-              class="form-input font-mono"
-              autocomplete="current-password"
-            />
-            <span style="font-size: 0.76rem; color: var(--color-slate-500);">
-              {hi ? 'वर्क अकाउंट: ' : 'Work account: '}<strong id="unified-pin-email"></strong>
-            </span>
           </div>
 
           <button type="submit" id="customer-submit-btn" class="btn-login-primary">
@@ -540,15 +523,16 @@ const pageDescription = hi
   <SiteFooter locale={locale} businessName={businessName} settings={settings ?? undefined} isMarketplace={true} />
 
   <script>
-    import { sanitizeInternalRedirect } from '../../lib/security';
+    import { loginTarget } from '../../lib/security';
 
     const tabCustomer = document.getElementById('tab-customer') as HTMLButtonElement;
     const tabStaff = document.getElementById('tab-staff') as HTMLButtonElement;
     const panelCustomer = document.getElementById('panel-customer') as HTMLElement;
     const panelStaff = document.getElementById('panel-staff') as HTMLElement;
 
-    const rawRedirect = new URLSearchParams(window.location.search).get('redirect') || '';
-    const safeRedirect = sanitizeInternalRedirect(rawRedirect);
+    const params = new URLSearchParams(window.location.search);
+    const rawRedirect = params.get('redirect') ?? params.get('next');
+    const customerRedirect = loginTarget(rawRedirect, 'customer') || '/user/';
     const loginHeading = document.getElementById('login-heading');
 
     const initialParamRole = new URLSearchParams(window.location.search).get('role') || 'customer';
@@ -601,18 +585,14 @@ const pageDescription = hi
       identifierInput.focus();
     });
 
-    // Customer OTP / Work Email PIN Flow + Resend Timer
+    // Customer OTP Flow + Resend Timer
     let challengeId: string | null = null;
     let lastIdentifier = '';
-    let unifiedStaffEmail: string | null = null;
     let resendInterval: number | null = null;
 
     const customerForm = document.getElementById('customer-auth-form') as HTMLFormElement;
     const phoneGroup = document.getElementById('phone-group')!;
     const otpGroup = document.getElementById('otp-group')!;
-    const unifiedPinGroup = document.getElementById('unified-pin-group')!;
-    const unifiedPinInput = document.getElementById('unified-pin') as HTMLInputElement;
-    const unifiedPinEmailEl = document.getElementById('unified-pin-email')!;
     const otpInput = document.getElementById('customer-otp') as HTMLInputElement;
     const customerBtn = document.getElementById('customer-submit-btn') as HTMLButtonElement;
     const customerAlert = document.getElementById('customer-alert')!;
@@ -652,8 +632,7 @@ const pageDescription = hi
           customerAlert.className = 'alert-box alert-success';
           customerAlert.textContent = 'Signed in! Redirecting...';
           customerAlert.style.display = 'block';
-          const apiRedirect = sanitizeInternalRedirect(data?.session?.redirectUrl || data?.redirectUrl || raw?.redirectUrl);
-          window.location.assign(safeRedirect || apiRedirect || '/user/');
+          window.location.assign(customerRedirect);
         } catch (err: any) {
           customerAlert.className = 'alert-box alert-error';
           customerAlert.textContent = err?.message || 'Sign-in link verification failed.';
@@ -716,41 +695,6 @@ const pageDescription = hi
       e.preventDefault();
       customerAlert.style.display = 'none';
 
-      if (unifiedStaffEmail) {
-        const pin = unifiedPinInput.value;
-        if (!pin) {
-          customerAlert.className = 'alert-box alert-error';
-          customerAlert.textContent = 'Please enter your 6-digit security PIN.';
-          customerAlert.style.display = 'block';
-          return;
-        }
-        customerBtn.disabled = true;
-        customerBtn.textContent = 'Signing In...';
-        try {
-          const res = await fetch('/api/admin/auth/session/', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ email: unifiedStaffEmail, pin, password: pin }),
-          });
-          const raw: any = await res.json();
-          const data: any = raw?.data ?? raw;
-          if (!res.ok) throw new Error(raw?.error?.message || data?.error?.message || 'Sign-in failed.');
-          customerAlert.className = 'alert-box alert-success';
-          customerAlert.textContent = 'Signed in! Opening dashboard...';
-          customerAlert.style.display = 'block';
-          const target = safeRedirect || sanitizeInternalRedirect(data?.redirect || data?.workspaces?.[0]?.url) || '/admin/owner/';
-          window.location.assign(target);
-        } catch (err: any) {
-          customerAlert.className = 'alert-box alert-error';
-          customerAlert.textContent = err.message || 'Authentication error.';
-          customerAlert.style.display = 'block';
-        } finally {
-          customerBtn.disabled = false;
-          customerBtn.textContent = 'Sign In with PIN';
-        }
-        return;
-      }
-
       if (!challengeId) {
         const raw = identifierInput.value.trim();
         const isEmail = raw.includes('@');
@@ -780,25 +724,6 @@ const pageDescription = hi
         customerBtn.textContent = 'Sending OTP...';
 
         try {
-          if (isEmail) {
-            const idRes = await fetch('/api/auth/identify/', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ identifier }),
-            });
-            const idRaw: any = await idRes.json().catch(() => ({}));
-            const idKind = idRaw?.data?.kind || idRaw?.kind;
-            if (idRes.ok && idKind === 'STAFF_OR_PARTNER') {
-              unifiedStaffEmail = identifier;
-              phoneGroup.style.display = 'none';
-              unifiedPinGroup.style.display = 'flex';
-              unifiedPinEmailEl.textContent = identifier;
-              customerBtn.textContent = 'Sign In with PIN';
-              unifiedPinInput.focus();
-              return;
-            }
-          }
-
           lastIdentifier = identifier;
           const data = await requestCustomerChallenge(identifier);
           phoneGroup.style.display = 'none';
@@ -841,8 +766,7 @@ const pageDescription = hi
           customerAlert.className = 'alert-box alert-success';
           customerAlert.textContent = 'Signed in! Redirecting...';
           customerAlert.style.display = 'block';
-          const apiRedirect = sanitizeInternalRedirect(data?.session?.redirectUrl || data?.redirectUrl || raw?.redirectUrl);
-          window.location.assign(safeRedirect || apiRedirect || '/user/');
+          window.location.assign(customerRedirect);
         } catch (err: any) {
           customerAlert.className = 'alert-box alert-error';
           customerAlert.textContent = err.message || 'OTP verification failed.';
@@ -881,8 +805,15 @@ const pageDescription = hi
         const data: any = raw?.data ?? raw;
         if (!res.ok) throw new Error(raw?.error?.message || data?.error?.message || 'Staff sign-in failed.');
 
-        const apiTarget = sanitizeInternalRedirect(data?.redirect || data?.workspaces?.[0]?.url);
-        window.location.assign(safeRedirect || apiTarget || '/admin/reception/');
+        const workspace = data.staff?.accountScope === 'PARTNER' ? 'partner'
+          : data.staff?.role === 'OWNER' ? 'owner'
+          : data.staff?.staffRole === 'TECHNICIAN' ? 'technician' : 'reception';
+        const stations: string[] = (data.workspaces || []).map((item: { url: string }) =>
+          new URL(item.url, window.location.origin).searchParams.get('stationId')).filter(Boolean);
+        const target = loginTarget(rawRedirect, workspace, stations) ||
+          loginTarget(data.redirect, workspace, stations);
+        if (!target) throw new Error('No permitted workspace. Contact HSR Desk.');
+        window.location.assign(target);
       } catch (err: any) {
         staffAlert.className = 'alert-box alert-error';
         staffAlert.textContent = err.message || 'Authentication error.';

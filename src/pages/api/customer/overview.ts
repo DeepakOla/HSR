@@ -136,7 +136,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
     };
 
     return jsonResponse(responsePayload, 200);
-  } catch (err: any) {
-    return errorResponse(err?.message || 'Failed to fetch customer overview', 500, 'SERVER_ERROR');
+  } catch {
+    return errorResponse('Failed to fetch customer overview', 500, 'SERVER_ERROR');
   }
 };

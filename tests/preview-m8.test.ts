@@ -1,3 +1,4 @@
+import { createStaffSessionToken, SESSION_COOKIE_NAME } from '../src/lib/auth';
 import { describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -189,7 +190,13 @@ describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', 
       }
     });
 
-    it('allows resetting test bookings and active holds in preview environment', async () => {
+    async function owner(db: ReturnType<typeof createMockD1>) {
+      await db.exec("INSERT INTO staff_users(email, role, is_active) VALUES('preview@example.test','OWNER',1)");
+      const env={DB:db,HSR_ENVIRONMENT:'preview',SESSION_SECRET:crypto.randomUUID()} as unknown as Env;
+      return { env, cookie: SESSION_COOKIE_NAME+'='+await createStaffSessionToken('preview@example.test','OWNER',env) };
+    }
+
+    it('allows only authenticated owners to reset holds in preview', async () => {
       const db = createMockD1();
       const env = {
         DB: db,
@@ -234,17 +241,21 @@ describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', 
         .all();
       expect(beforeReset.results.length).toBeGreaterThanOrEqual(1);
 
-      // Invoke reset-test-data endpoint
+      const auth = await owner(db);
       const resetReq = new Request('https://preview.hsr.example/api/admin/reset-test-data/', {
         method: 'POST',
         headers: {
-          'Origin': 'https://preview.hsr.example',
+          'Origin': 'https://preview.hsr.example', cookie: auth.cookie,
         },
       });
 
+      const production = await resetTestDataPost({
+        request: resetReq, locals:{runtime:{env:{...auth.env, HSR_ENVIRONMENT:'production'}}}
+      } as any);
+      expect(production.status).toBe(403);
       const resetRes = await resetTestDataPost({
         request: resetReq,
-        locals: { runtime: { env } },
+        locals: { runtime: { env:auth.env } },
       } as any);
 
       expect(resetRes.status).toBe(200);
@@ -260,26 +271,19 @@ describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', 
     });
 
     it('returns safe generic 500 error JSON without stack traces or internal details on DB failure', async () => {
-      const failingDb = {
-        prepare: () => ({
-          run: async () => {
-            const err = new Error('SQLITE_INTERNAL_SENSITIVE_DETAIL: D1 failure');
-            err.stack = 'Error: SQLITE_INTERNAL_SENSITIVE_DETAIL\n    at internalReset (/src/pages/api/admin/reset-test-data.ts:48:11)';
-            throw err;
-          },
-        }),
-      };
-
+      const db = createMockD1();
+      const auth=await owner(db);
+      vi.spyOn(db, 'batch').mockRejectedValueOnce(new Error('SQLITE_INTERNAL_SENSITIVE_DETAIL'));
       const resetReq = new Request('https://preview.hsr.example/api/admin/reset-test-data/', {
         method: 'POST',
         headers: {
-          Origin: 'https://preview.hsr.example',
+          Origin: 'https://preview.hsr.example', cookie: auth.cookie,
         },
       });
 
       const res = await resetTestDataPost({
         request: resetReq,
-        locals: { runtime: { env: { DB: failingDb, APP_BASE_URL: 'https://preview.hsr.example' } } },
+        locals: { runtime: { env: auth.env } },
       } as any);
 
       expect(res.status).toBe(500);
@@ -304,6 +308,9 @@ describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', 
       // Strip JSON comments safely
       const clean = content.replace(/\/\*[\s\S]*?\*\/|([^:]|^)\/\/.*$/gm, '$1');
       const parsed = JSON.parse(clean);
+
+      // Booking-status URLs contain private capabilities.
+      expect(parsed.observability.logs.invocation_logs).toBe(false);
 
       // Production D1
       expect(parsed.d1_databases[0].database_name).toBe('hsr_green_energy_prod');

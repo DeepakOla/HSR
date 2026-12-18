@@ -83,9 +83,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
         sha256(ip)
       )
       .run();
-  } catch (err) {
+  } catch {
     return errorResponse(
-      err instanceof Error ? err.message : 'Could not submit price report',
+      'Could not submit price report',
       500,
       'SERVER_ERROR'
     );

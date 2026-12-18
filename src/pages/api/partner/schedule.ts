@@ -700,7 +700,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     ) {
       return errorResponse('An active booking already exists for this vehicle and slot.', 409, 'IDEMPOTENCY_REPLAY');
     }
-    return errorResponse(msg || 'Failed to update partner booking state.', 500, 'BOOKING_UPDATE_FAILED');
+    return errorResponse('Failed to update partner booking state.', 500, 'BOOKING_UPDATE_FAILED');
   };
 
   try {

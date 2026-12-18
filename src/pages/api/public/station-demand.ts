@@ -261,7 +261,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       },
       201,
     );
-  } catch (err: any) {
-    return errorResponse(err?.message || 'Could not record station demand', 500, 'SERVER_ERROR');
+  } catch {
+    return errorResponse('Could not record station demand', 500, 'SERVER_ERROR');
   }
 };
