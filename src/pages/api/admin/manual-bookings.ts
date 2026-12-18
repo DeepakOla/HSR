@@ -1,3 +1,4 @@
+import { effectiveLimits } from '../../../lib/station-quotas';
 import { checkoutPrice } from '../../../lib/stations-shared';
 import { projectPublicStationPricing } from '../../../lib/station-pricing';
 import type { APIRoute } from 'astro';
@@ -99,7 +100,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (!station) {
       return errorResponse('Selected testing station not found.', 404, 'STATION_NOT_FOUND');
     }
-    if (station.onboarding_status !== 'PARTNER_ACTIVE') {
+    if (station.id === 'hsr-primary' || station.booking_consent !== 'BOOKING_ENABLED' || station.onboarding_status !== 'PARTNER_ACTIVE') {
       return errorResponse('This station is not currently active for bookings.', 403, 'STATION_NOT_ACTIVE');
     }
     if (!station.peso_license_no || !station.peso_valid_until || String(station.peso_valid_until) < todayIst) {
@@ -159,9 +160,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
       const specificOverride = overrides.find((o) => o.slot_code === input.slotCode);
       const allDayOverride = overrides.find((o) => o.slot_code === '__ALL__');
-      const effectiveMaxCylinders = Number(
-        specificOverride?.override_max_cylinders ?? allDayOverride?.override_max_cylinders ?? quota.max_cylinders
-      );
+      const { maxCylinders: effectiveMaxCylinders } = effectiveLimits(quota, specificOverride, allDayOverride);
 
       if (input.bookedCylinderCount > effectiveMaxCylinders) {
         return errorResponse(

@@ -1,4 +1,6 @@
-import { mapEmbed } from '../../../lib/stations-shared';
+import { quotaProblem, type WeeklyQuota } from '../../../lib/station-quotas';
+import { districts, locationKey } from '../../../lib/station-location';
+import { mapEmbed,mapsPlaceId } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { hashStaffPassword, requireRole, validateStaffCredentialPolicy } from '../../../lib/auth';
@@ -15,6 +17,16 @@ import {
   normalizePriceVisibility,
 } from '../../../lib/station-pricing';
 import { errorResponse, generateOpaqueToken, jsonResponse, sha256 } from '../../../lib/utils';
+
+async function validateSchedule(db: D1Database, id: string, changes: WeeklyQuota[]) {
+  if (!changes.length) return;
+  const existing = await queryAll<WeeklyQuota>(db,
+    `SELECT day_of_week AS dayOfWeek, slot_code AS slotCode, slot_start_time AS slotStartTime,
+      slot_end_time AS slotEndTime, vehicle_class AS vehicleClass, max_vehicles AS maxVehicles,
+      max_cylinders AS maxCylinders, is_enabled AS isEnabled FROM station_weekday_quotas WHERE station_id = ?`, [id]);
+  const problem = quotaProblem(existing, changes);
+  if (problem) return errorResponse(problem, 400, 'INVALID_SCHEDULE');
+}
 
 const quotaItemSchema = z.object({
   dayOfWeek: z.number().int().min(0).max(6),
@@ -47,11 +59,12 @@ const stationUpsertSchema = z
     pesoValidUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
     gstin: z.string().trim().max(24).nullable().optional(),
     msmeUdyamNo: z.string().trim().max(40).nullable().optional(),
-    state: z.string().trim().default('Haryana'),
+    state: z.string().trim().min(2),
     district: z.string().trim().min(2).max(80),
     cityOrHub: z.string().trim().min(2).max(80),
     addressLine: z.string().trim().min(4).max(240),
     pincode: z.string().trim().max(12).nullable().optional(),
+    verifyWorkshop: z.boolean().optional(),
     latitude: z.number().min(-90).max(90).nullable().optional(),
     longitude: z.number().min(-180).max(180).nullable().optional(),
     contactName: z.string().trim().max(120).nullable().optional(),
@@ -245,12 +258,47 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
-  const parsed = stationUpsertSchema.safeParse(rawBody);
+  const db = getDb({ locals } as any);
+  if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+    return errorResponse('Invalid station payload.', 400, 'VALIDATION_ERROR');
+  }
+  const existing = 'id' in rawBody && typeof rawBody.id === 'string' && !('createOnly' in rawBody && rawBody.createOnly)
+    ? await db.prepare('SELECT * FROM stations WHERE id = ?').bind(rawBody.id.trim()).first<Record<string, unknown>>()
+    : null;
+  // Merge before Zod applies create defaults. Required identity and location fields must still be supplied.
+  const defaults: Record<string, unknown> = {};
+  if (existing) {
+    const flags = new Set(['supportsCars', 'supportsHeavyTrucksBuses', 'pesoVerified', 'isSponsored', 'isOwnedByHsr', 'officePlantSeparated']);
+    for (const key of Object.keys(stationUpsertSchema.shape)) {
+      if (['id','name','state','district','cityOrHub','addressLine','createOnly','quotas','seedHourlyQuotas','seedDefaultWeekdayQuotas'].includes(key)) continue;
+      if (key === 'dailyPesoCapCylinders' && !existing.daily_peso_cap_confirmed) continue;
+      if (key === 'carBaseInr' && Object.hasOwn(rawBody, 'carStationTariffInr')) continue;
+      if (key === 'truckBaseInr' && Object.hasOwn(rawBody, 'truckStationTariffPerCylInr')) continue;
+      const column = key.replace(/[A-Z]/g, letter => '_' + letter.toLowerCase());
+      const value = existing[column];
+      if (value != null) defaults[key] = flags.has(key) ? Boolean(value) : value;
+    }
+  }
+  const parsed = stationUpsertSchema.safeParse(existing ? { ...defaults, ...rawBody } : rawBody);
   if (!parsed.success) {
     return errorResponse('Invalid station payload or disallowed fields present.', 400, 'VALIDATION_ERROR');
   }
 
   const s = parsed.data;
+  const pinChanged = !!existing && (existing.latitude!==(s.latitude??null) || existing.longitude!==(s.longitude??null) ||
+    (existing.google_maps_url||null)!==(s.googleMapsUrl||null) || (existing.display_address||null)!==(s.displayAddress||null));
+  let geocodeStatus = pinChanged ? 'PENDING_VERIFICATION' : existing?.geocode_status || 'PENDING_VERIFICATION';
+  if(s.verifyWorkshop){
+    if(mapsPlaceId(s.googleMapsUrl)) geocodeStatus='VERIFIED_PLACE';
+    else if(s.latitude && s.longitude && !s.googleMapsUrl?.includes('destination_place_id')) geocodeStatus='VERIFIED_STATION_GPS';
+    else return errorResponse('Supply independent coordinates or a valid Google Maps directions URL with destination and destination_place_id.',400,'INVALID_WORKSHOP_PIN');
+  }
+  const canonical = Object.hasOwn(districts, s.state)
+    ? districts[s.state].find(name => locationKey(name) === locationKey(s.district)) : undefined;
+  if (canonical) s.district = canonical;
+  else if (!existing || existing.state !== s.state || existing.district !== s.district) {
+    return errorResponse('Choose a district in the selected state or UT', 400, 'INVALID_DISTRICT');
+  }
   if (s.id === 'hsr-primary' && (s.onboardingStatus !== 'DRAFT' || s.bookingConsent === 'BOOKING_ENABLED')) {
     return errorResponse('The primary station is still in pre-launch.', 409, 'PRIMARY_DRAFT');
   }
@@ -329,7 +377,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     (resolvedPriceVisibility === 'CONFIRMED' && (carCheck.value.exactTotalInr != null || (s.carStationTariffInr ?? 0) > 0)
       ? 'FIXED'
       : 'CALL_FOR_PRICE');
-  const resolvedBookingConsent = s.bookingConsent ?? (s.onboardingStatus === 'PARTNER_ACTIVE' ? 'BOOKING_ENABLED' : 'LISTED_ONLY');
+  const resolvedBookingConsent = s.bookingConsent ?? 'LISTED_ONLY';
   if (
     resolvedBookingConsent === 'BOOKING_ENABLED' &&
     (s.onboardingStatus === 'DRAFT' || s.onboardingStatus === 'LISTED_UNCLAIMED')
@@ -349,7 +397,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const persistedTruckPerCylFee = s.defaultTruckPlatformFeePerCylInr ?? 0;
   const persistedTruckFlatFee = s.defaultTruckFlatPlatformFeeInr ?? 0;
 
-  const db = getDb({ locals } as any);
   const ipAddress = extractAuditIp(request);
   if (s.createOnly && await db.prepare('SELECT id FROM stations WHERE id = ?').bind(s.id).first()) {
     return errorResponse('Choose a new station ID or use Edit.', 409, 'STATION_EXISTS');
@@ -373,9 +420,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
         car_base_inr, car_gst_mode, car_exact_total_inr,
         truck_base_inr, truck_gst_mode, truck_exact_total_inr,
         bus_base_inr, bus_gst_mode, bus_exact_total_inr,
-        fee_refund_policy, display_address, maps_embed_url,
+        fee_refund_policy, display_address, maps_embed_url, geocode_status,
         updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
       ON CONFLICT(id) DO UPDATE SET
         peso_station_code = CASE WHEN ? THEN excluded.peso_station_code ELSE peso_station_code END,
         is_owned_by_hsr = CASE WHEN ? THEN excluded.is_owned_by_hsr ELSE is_owned_by_hsr END,
@@ -392,6 +439,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         city_or_hub = excluded.city_or_hub,
         address_line = excluded.address_line,
         pincode = excluded.pincode,
+        geocode_status = excluded.geocode_status,
         latitude = excluded.latitude,
         longitude = excluded.longitude,
         contact_name = excluded.contact_name,
@@ -512,6 +560,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       s.feeRefundPolicy ?? null,
       s.displayAddress ?? null,
       s.mapsEmbedUrl ?? null,
+      geocodeStatus,
       Number(s.pesoStationCode !== undefined),
       Number(Object.hasOwn(rawBody as object, 'isOwnedByHsr')),
       Number(Object.hasOwn(rawBody as object, 'feeModel')),
@@ -574,6 +623,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         ])
       : [];
 
+  const invalid = await validateSchedule(db, s.id, quotasToInsert);
+  if (invalid) return invalid;
   const quotaStmts = quotasToInsert.map((q) =>
     db
       .prepare(
@@ -1202,6 +1253,10 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
 
   if (p.action === 'SEED_HOURLY_QUOTAS') {
     const hourlyRows = buildHourlyQuotaSeeds(Boolean(current.supports_heavy_trucks_buses));
+    const invalid = await validateSchedule(db, p.stationId, hourlyRows.map(hr => ({
+      ...hr, vehicleClass: hr.vehicleScope === 'ALL_VEHICLES' ? 'ANY' : 'CAR', isEnabled: true
+    })));
+    if (invalid) return invalid;
     await db.batch([
       ...hourlyRows.map((hr) =>
         db
@@ -1244,6 +1299,8 @@ export const PATCH: APIRoute = async ({ request, locals }) => {
   }
 
   if (p.action === 'UPSERT_QUOTAS' && p.quotas?.length) {
+    const invalid = await validateSchedule(db, p.stationId, p.quotas);
+    if (invalid) return invalid;
     await db.batch([
       ...p.quotas.map((q) =>
         db

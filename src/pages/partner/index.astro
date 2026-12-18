@@ -20,11 +20,11 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
         <p class="admin-eyebrow">PARTNER STATION PORTAL • STATION-SCOPED WORKSPACE</p>
         <h1 id="partner-station-name">Station Operations &amp; Weekday Quota Calendar</h1>
         <p class="admin-subtitle" id="partner-station-meta">
-          Manage weekly testing quotas, maintenance blackout overrides, and live customer arrivals for your assigned station.
+          View weekly testing quotas, maintenance blackout overrides, and live customer arrivals for your assigned station.
         </p>
       </div>
       <div class="admin-actions">
-        <select id="partner-station-select" class="admin-select" style="min-width: 240px;"></select>
+        <select id="partner-station-select" class="admin-select" aria-label="Station" style="width: min(100%, 26rem); min-width: 0;"></select>
       </div>
     </header>
 
@@ -32,7 +32,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
 
     <section class="admin-card" aria-labelledby="partner-summary-heading">
       <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
-        <h2 id="partner-summary-heading" class="admin-section-title" style="margin: 0;">7-Day Arrival Summary</h2>
+        <h2 id="partner-summary-heading" class="admin-section-title" style="margin: 0;">Today &amp; the next six days · IST</h2>
         <span class="admin-note" id="partner-summary-totals">Loading 7-day forecast...</span>
       </div>
       <div id="partner-arrival-summary" class="arrival-summary-grid">
@@ -40,25 +40,43 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
       </div>
     </section>
 
+    <section id="partner-bookings-section" class="admin-card" style="margin-top: 1.5rem;">
+      <div class="booking-head">
+        <h2 class="admin-section-title">Scheduled arrivals</h2>
+        <label>Show
+          <select class="admin-select" id="arrival-filter">
+            <option value="all">All upcoming</option>
+            <option value="today">Today · IST</option>
+            <option value="pending">Needs a decision</option>
+          </select>
+        </label>
+      </div>
+      <p class="admin-note" role="status" id="arrival-count"></p>
+      <div class="admin-table-wrap booking-scroll">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Booking ID</th>
+              <th>Vehicle Reg</th>
+              <th>Date / Slot</th>
+              <th>Cylinders</th>
+              <th>Customer</th>
+              <th>Gate Tariff</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="partner-bookings-body">
+            <tr><td colspan="8" class="admin-empty">Loading station bookings...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <div id="partner-schedule-section" class="partner-grid">
       <section class="admin-card">
-        <h2 class="admin-section-title">Weekly Quotas (Mon–Fri Active)</h2>
-        <div class="admin-table-wrap">
-          <table class="admin-table">
-            <thead>
-              <tr>
-                <th>Day</th>
-                <th>Slot</th>
-                <th>Window</th>
-                <th>Class</th>
-                <th>Max Veh / Cyl</th>
-              </tr>
-            </thead>
-            <tbody id="partner-quotas-body">
-              <tr><td colspan="5" class="admin-empty">Loading schedule...</td></tr>
-            </tbody>
-          </table>
-        </div>
+        <h2 class="admin-section-title">Weekly quotas · IST</h2>
+        <div id="partner-quotas-body">Loading schedule…</div>
       </section>
 
       <section class="admin-card">
@@ -90,28 +108,6 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
       </section>
     </div>
 
-    <section id="partner-bookings-section" class="admin-card" style="margin-top: 1.5rem;">
-      <div class="admin-table-wrap">
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th>Booking ID</th>
-              <th>Vehicle Reg</th>
-              <th>Date / Slot</th>
-              <th>Cylinders</th>
-              <th>Customer</th>
-              <th>Gate Tariff</th>
-              <th>Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody id="partner-bookings-body">
-            <tr><td colspan="8" class="admin-empty">Loading station bookings...</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
     <section id="partner-pricing-section" class="admin-card" style="margin-top: 1.5rem;">
       <h2 class="admin-section-title">Request Price Update (Admin Approval Required)</h2>
       <p class="admin-subtitle" style="margin-top: 0.15rem;">
@@ -139,7 +135,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
           <div class="partner-price-box">
             <strong>Car / Auto (per cylinder)</strong>
             <input type="number" id="pp-car-base" min="1000" max="5000" placeholder="e.g. 1600" class="admin-input" />
-            <select id="pp-car-gst" class="admin-select">
+            <select id="pp-car-gst" aria-label="Car GST treatment" class="admin-select">
               <option value="EXCL_GST">+ 18% GST Extra</option>
               <option value="INCL_GST">Incl. GST (Final)</option>
               <option value="UNCONFIRMED">Unconfirmed</option>
@@ -149,7 +145,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
           <div class="partner-price-box">
             <strong>Truck (per cylinder)</strong>
             <input type="number" id="pp-truck-base" min="1000" max="5000" placeholder="e.g. 2200" class="admin-input" />
-            <select id="pp-truck-gst" class="admin-select">
+            <select id="pp-truck-gst" aria-label="Truck GST treatment" class="admin-select">
               <option value="EXCL_GST">+ 18% GST Extra</option>
               <option value="INCL_GST">Incl. GST (Final)</option>
               <option value="UNCONFIRMED">Unconfirmed</option>
@@ -159,7 +155,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
           <div class="partner-price-box">
             <strong>Bus (per cylinder)</strong>
             <input type="number" id="pp-bus-base" min="1000" max="5000" placeholder="e.g. 2600" class="admin-input" />
-            <select id="pp-bus-gst" class="admin-select">
+            <select id="pp-bus-gst" aria-label="Bus GST treatment" class="admin-select">
               <option value="EXCL_GST">+ 18% GST Extra</option>
               <option value="INCL_GST">Incl. GST (Final)</option>
               <option value="UNCONFIRMED">Unconfirmed</option>
@@ -216,6 +212,9 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
       const stationSel = document.getElementById('partner-station-select');
       const alertBox = document.getElementById('partner-alert');
       const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      if (new URLSearchParams(location.search).get('queue') === 'pending') {
+        document.getElementById('arrival-filter').value = 'pending';
+      }
       let currentStationId = initialStationId || '';
 
       function showAlert(msg, isError) {
@@ -252,17 +251,12 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
 
         const quotasBody = document.getElementById('partner-quotas-body');
         const quotas = d.quotas || [];
-        quotasBody.innerHTML = quotas.length
-          ? quotas.map((q) => `
-              <tr>
-                <td>${dayNames[q.day_of_week] || q.day_of_week}</td>
-                <td><code>${esc(q.slot_code)}</code></td>
-                <td>${esc(q.slot_start_time)}–${esc(q.slot_end_time)}</td>
-                <td>${esc(q.vehicle_class)}</td>
-                <td>${q.max_vehicles} veh / ${q.max_cylinders} cyl</td>
-              </tr>
-            `).join('')
-          : '<tr><td colspan="5" class="admin-empty">No weekday quotas configured yet.</td></tr>';
+        quotasBody.innerHTML = [1,2,3,4,5,6,0].map(day => {
+          const active = quotas.filter(q => Number(q.day_of_week) === day && Number(q.is_enabled));
+          return `<details><summary>${dayNames[day]} · ${active.length || 'Closed'} ${active.length ? 'slots' : ''}</summary>
+            ${active.map(q => `<p>${esc(q.slot_start_time)}–${esc(q.slot_end_time)} · ${esc(q.vehicle_class)} · ${q.max_vehicles} vehicles / ${q.max_cylinders} cylinders · ${esc(q.slot_code)}</p>`).join('')}
+          </details>`;
+        }).join('');
 
         const slotSel = document.getElementById('po-slot');
         if (slotSel) {
@@ -293,10 +287,10 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
         }
         if (summaryGrid) {
           summaryGrid.innerHTML = summary.length
-            ? summary.map((day) => `
+            ? summary.map((day, index) => `
                 <div class="arrival-day-card ${day.pendingPartnerCount > 0 ? 'has-pending' : ''}">
-                  <div class="arrival-day-date">${esc(day.date)}</div>
-                  <div class="arrival-day-count">${day.totalBookings} veh · ${day.totalCylinders} cyl</div>
+                  <div class="arrival-day-date">${index === 0 ? 'Today · ' : ''}${esc(day.date)}</div>
+                  <div class="arrival-day-count">${day.totalBookings} vehicles · ${day.totalCylinders} cylinders</div>
                   <div class="arrival-day-meta">
                     <span>Pending: <strong>${day.pendingPartnerCount}</strong></span>
                     <span>Accepted: <strong>${day.acceptedCount}</strong></span>
@@ -312,10 +306,10 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
         bBody.innerHTML = bookings.length
           ? bookings.map((b) => {
               const pStatus = b.partner_status || 'ACCEPTED';
-              const isPendingPartner = pStatus === 'PENDING_PARTNER' && b.status !== 'CANCELLED' && b.status !== 'COMPLETED' && b.status !== 'NO_SHOW' && b.status !== 'EXPIRED';
+              const isPendingPartner = pStatus === 'PENDING_PARTNER' && b.status !== 'CHECKED_IN' && b.status !== 'CANCELLED' && b.status !== 'COMPLETED' && b.status !== 'NO_SHOW' && b.status !== 'EXPIRED';
               const intakeBadge = b.intake_channel ? `<div class="admin-note">Source: ${esc(b.intake_channel)}</div>` : '';
               return `
-              <tr>
+              <tr data-today="${b.slot_date === summary[0]?.date}" data-pending="${isPendingPartner}">
                 <td><code>${esc(b.id)}</code>${intakeBadge}</td>
                 <td><strong>${esc(b.vehicle_registration)}</strong><div class="admin-note">${esc(b.vehicle_class)}</div></td>
                 <td>${esc(b.slot_date)}<div class="admin-note">${esc(b.reporting_slot_time || b.slot_code)}</div></td>
@@ -341,6 +335,19 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
             `;
             }).join('')
           : '<tr><td colspan="8" class="admin-empty">No bookings scheduled for this station yet.</td></tr>';
+
+        const arrivalFilter = document.getElementById('arrival-filter');
+        arrivalFilter.onchange = () => {
+          const key = arrivalFilter.value;
+          let visible = 0;
+          bBody.querySelectorAll('tr[data-today]').forEach(row => {
+            row.hidden = key !== 'all' && row.dataset[key] !== 'true';
+            if (!row.hidden) visible++;
+          });
+          document.getElementById('arrival-count').textContent = bookings.length
+            ? `Showing ${visible} of ${bookings.length} loaded bookings` : '';
+        };
+        arrivalFilter.onchange();
 
         bBody.querySelectorAll('[data-partner-act]').forEach((btn) => {
           btn.addEventListener('click', async function () {
@@ -594,18 +601,26 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
   </script>
 
   <style>
+    .booking-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:.75rem; }
+    .booking-scroll { max-height:30rem; overflow:auto; }
+    .partner-wrap :is(section,div)[id] { scroll-margin-top:5rem; }
+    .partner-wrap .admin-actions { max-width:100%; min-width:0; }
+    #partner-alert[hidden] { display:none; }
     .partner-wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.25rem; }
     .partner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 1.25rem; align-items: start; }
     .partner-price-form { display: flex; flex-direction: column; gap: 0.75rem; }
     .partner-price-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
     .partner-price-class-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; align-items: start; }
-    .partner-price-box { border: 1px solid var(--hsr-border-card, #cbd5e1); border-radius: 10px; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.45rem; }
+    .partner-price-box { border: 0; background:var(--bg-app); border-radius: var(--radius-md); padding: 0.75rem; display: flex; flex-direction: column; gap: 0.45rem; }
     .partner-team-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; align-items: center; }
-    .arrival-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; align-items: start; }
-    .arrival-day-card { border: 1px solid var(--hsr-border-card, #cbd5e1); border-radius: 10px; padding: 0.7rem 0.85rem; background: var(--hsr-surface-subtle, #f8fafc); }
-    .arrival-day-card.has-pending { border-color: var(--hsr-cta-primary, #ea580c); background: var(--hsr-status-amber-bg, #fff7ed); }
-    .arrival-day-date { font-size: 0.78rem; font-weight: 800; color: var(--hsr-brand-navy, #0f172a); }
-    .arrival-day-count { font-size: 1rem; font-weight: 800; color: var(--hsr-brand-green, #00875a); margin: 0.25rem 0; }
-    .arrival-day-meta { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.75rem; color: var(--text-muted, #475569); }
+    .arrival-summary-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.75rem; align-items: stretch; }
+    @media(max-width:1280px) { .arrival-summary-grid { grid-template-columns:repeat(auto-fit,minmax(min(10rem,100%),1fr)); } }
+    .arrival-summary-grid :global(.arrival-day-card) { border: 0; background:var(--bg-app); border-radius: var(--radius-md); padding: 0.7rem 0.85rem;  }
+    .arrival-summary-grid :global(.arrival-day-card.has-pending) { background: var(--hsr-status-amber-bg, #fff7ed); }
+    .arrival-summary-grid :global(.arrival-day-date) { font-size: 0.78rem; font-weight: 500; color: var(--text-main); }
+    .arrival-summary-grid :global(.arrival-day-count) { font-size: 1rem; font-weight: 500; color: var(--focus-ring); margin: 0.25rem 0; }
+    .arrival-summary-grid :global(.arrival-day-meta) { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.75rem; color: var(--text-muted, #475569); }
+    :global(html.dark) .txt-danger {color:#fca5a5}
+    :global(html.dark) .txt-ok {color:#86efac}
   </style>
 </AdminLayout>

@@ -1,4 +1,5 @@
 ---
+import { bookingContext } from '../../lib/booking-policy';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import InlineBooking from '../../components/booking/InlineBooking';
 import { getDb, getBusinessSettings } from '../../lib/db';
@@ -12,15 +13,12 @@ const settings = await getBusinessSettings(db);
 const stations = (await fetchPublicStations(db, settings, { includeTest: isIsolatedTestMode(getRuntimeEnv(Astro.locals)) })).filter(s => s.canBookOnline);
 const station = stations.find(s => s.id === Astro.params.station);
 if (!station) return new Response('Station unavailable', { status: 404 });
-const vehicle = Astro.url.searchParams.get('vehicle')?.toUpperCase();
-const count = Number(Astro.url.searchParams.get('cylinders'));
 ---
 <BaseLayout locale={locale} settings={settings} title={station.name} description={station.addressLine}
   canonicalPath={`/book/${station.id}/`} businessName={settings.business_name_en}>
   <div class="container" style="padding-block:2rem;">
     <h1 style="text-align:center">{station.name}</h1>
-    <InlineBooking client:load locale={locale} stations={stations} stationPhone={settings.contact_phone}
-      initialStationId={station.id} initialVehicleClass={vehicle === 'TRUCK' || vehicle === 'BUS' ? vehicle : 'CAR'}
-      initialCylinders={Number.isInteger(count) && count >= 1 && count <= 12 ? count : undefined}/>
+    <InlineBooking {...bookingContext(Astro.url.searchParams)} client:load locale={locale} stations={stations} stationPhone={settings.contact_phone} deskWhatsapp={settings.whatsapp_number}
+      initialStationId={station.id}/>
   </div>
 </BaseLayout>

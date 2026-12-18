@@ -7,20 +7,23 @@ export interface MandatoryReportingHour {
   windowLabel: string;
 }
 
-export const MANDATORY_REPORTING_HOURS: MandatoryReportingHour[] = [
-  { code: 'HR_0900', label: '09:00 AM', start24: '09:00', end24: '10:00', hour24: 9, windowLabel: '09:00 AM – 10:00 AM' },
-  { code: 'HR_1000', label: '10:00 AM', start24: '10:00', end24: '11:00', hour24: 10, windowLabel: '10:00 AM – 11:00 AM' },
-  { code: 'HR_1100', label: '11:00 AM', start24: '11:00', end24: '12:00', hour24: 11, windowLabel: '11:00 AM – 12:00 PM' },
-  { code: 'HR_1200', label: '12:00 PM', start24: '12:00', end24: '13:00', hour24: 12, windowLabel: '12:00 PM – 01:00 PM' },
-  { code: 'HR_1300', label: '01:00 PM', start24: '13:00', end24: '14:00', hour24: 13, windowLabel: '01:00 PM – 02:00 PM' },
-  { code: 'HR_1400', label: '02:00 PM', start24: '14:00', end24: '15:00', hour24: 14, windowLabel: '02:00 PM – 03:00 PM' },
-  { code: 'HR_1500', label: '03:00 PM', start24: '15:00', end24: '16:00', hour24: 15, windowLabel: '03:00 PM – 04:00 PM' },
-];
+function hourLabel(h: number) {
+  return String(h % 12 || 12).padStart(2, '0') + ':00 ' + (h < 12 ? 'AM' : 'PM');
+}
 
-export const VALID_REPORTING_TIMES = MANDATORY_REPORTING_HOURS.map((item) => item.label);
+export const REPORTING_HOURS: MandatoryReportingHour[] = Array.from({ length: 12 }, (_, i) => {
+  const hour24 = i + 6;
+  const start24 = String(hour24).padStart(2, '0') + ':00';
+  const end24 = String(hour24 + 1).padStart(2, '0') + ':00';
+  const label = hourLabel(hour24);
+  return { code: 'HR_' + start24.replace(':', ''), label, start24, end24, hour24,
+    windowLabel: label + ' – ' + hourLabel(hour24 + 1) };
+});
 
-const BY_CODE = new Map(MANDATORY_REPORTING_HOURS.map((item) => [item.code, item]));
-const BY_HOUR = new Map(MANDATORY_REPORTING_HOURS.map((item) => [item.hour24, item]));
+export const VALID_REPORTING_TIMES = REPORTING_HOURS.map((item) => item.label);
+
+const BY_CODE = new Map(REPORTING_HOURS.map((item) => [item.code, item]));
+const BY_HOUR = new Map(REPORTING_HOURS.map((item) => [item.hour24, item]));
 
 function parseHour24(raw: string): number | null {
   const cleaned = raw.trim().toUpperCase();
@@ -68,8 +71,7 @@ export function deriveDefaultReportingSlotTime(
   const timeMatch = String(slotStartTime || '').trim().match(/^(\d{1,2}):(\d{2})/);
   if (timeMatch) {
     const h = Number(timeMatch[1]);
-    if (h <= 9) return '09:00 AM';
-    if (h >= 15) return '03:00 PM';
+
     return BY_HOUR.get(h)?.label ?? '09:00 AM';
   }
   if (codeUpper.includes('1100')) return '11:00 AM';
@@ -94,7 +96,7 @@ export function getAllowedReportingHoursForQuota(
 ): string[] {
   const codeUpper = String(slotCode || '').trim().toUpperCase();
   const exactCode = BY_CODE.get(codeUpper);
-  if (exactCode) return [exactCode.label];
+  if (exactCode && !slotStartTime) return [exactCode.label];
 
   const startMin = parseMinutes(slotStartTime);
   const endMin = parseMinutes(slotEndTime);
@@ -102,22 +104,22 @@ export function getAllowedReportingHoursForQuota(
     return [deriveDefaultReportingSlotTime(slotCode, slotStartTime)];
   }
 
-  const effectiveEndMin = endMin != null && endMin > startMin ? endMin : startMin + 60;
-  const matches = MANDATORY_REPORTING_HOURS.filter((item) => {
+  const effectiveEndMin = endMin ?? startMin + 60;
+  if (effectiveEndMin <= startMin) return [];
+  const matches = REPORTING_HOURS.filter((item) => {
     const hourMin = item.hour24 * 60;
-    return hourMin >= Math.max(9 * 60, startMin) && hourMin < Math.min(16 * 60, effectiveEndMin);
+    return (!exactCode || item.code === exactCode.code) && hourMin >= startMin && hourMin < effectiveEndMin;
   }).map((item) => item.label);
 
-  if (matches.length > 0) return matches;
-  return [deriveDefaultReportingSlotTime(slotCode, slotStartTime)];
+  return matches;
 }
 
 export function formatArrivalNote(slotTime: string, hindi = false): string {
   const cleanSlot = normalizeReportingSlotTime(slotTime) || deriveDefaultReportingSlotTime(null, slotTime);
   if (hindi) {
-    return `${cleanSlot} par pahunchein (45-min grace; late hone par 3:30 PM se pehle daylight line mein number aayega).`;
+    return `${cleanSlot} पर पहुँचें। 45 मिनट की छूट है। इसके बाद सेवा स्टेशन के कार्य समय पर निर्भर करेगी।`;
   }
-  return `Report at ${cleanSlot} (45-min grace; late arrivals join the daylight queue before 3:30 PM).`;
+  return `Report at ${cleanSlot} (45-min grace; late arrivals depend on station hours).`;
 }
 
 export interface HourlyQuotaSeedRow {
@@ -134,7 +136,7 @@ export interface HourlyQuotaSeedRow {
 export function buildHourlyQuotaSeeds(supportsHeavyTrucksBuses: boolean): HourlyQuotaSeedRow[] {
   const rows: HourlyQuotaSeedRow[] = [];
   for (let dayOfWeek = 1; dayOfWeek <= 5; dayOfWeek += 1) {
-    for (const hr of MANDATORY_REPORTING_HOURS) {
+    for (const hr of REPORTING_HOURS.filter(h => h.hour24 >= 9 && h.hour24 <= 15)) {
       rows.push({
         dayOfWeek,
         slotCode: hr.code,

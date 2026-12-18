@@ -22,3 +22,6 @@ scratch/
 !migrations/
 !migrations/*.sql
 .tmp/
+codex-session-*.md
+snap-*.mjs
+s-*.png

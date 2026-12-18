@@ -755,11 +755,11 @@ describe('Challenger M3-1: Empirical Adversarial Stress Test Suite', () => {
     });
 
     describe('PUBLIC_CYLINDER_OPTIONS & Commercial Limits', () => {
-      it('strictly limits public options to 1 through 6 and "more"', () => {
+      it('strictly limits public options to 1 through 8 and "more"', () => {
         const validValues = PUBLIC_CYLINDER_OPTIONS.map((o) => o.value);
-        expect(validValues).toEqual(['1', '2', '3', '4', '5', '6', 'more']);
+        expect(validValues).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', 'more']);
 
-        // Null count for 'more' triggers fleet card region
+        // Null count for 'more' triggers assisted selection
         const moreOpt = PUBLIC_CYLINDER_OPTIONS.find((o) => o.value === 'more');
         expect(moreOpt?.count).toBeNull();
       });

@@ -1,0 +1,149 @@
+.station-view {
+  min-width: 0;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.station-view h1 {
+  margin: 0.6rem 0;
+  font-size: var(--type-title);
+  line-height: 1.15;
+}
+.station-view h3 {
+  margin: 1.25rem 0 0.35rem;
+  font-size: 1.05rem;
+}
+.station-view p {
+  margin: 0.24rem 0;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.station-view dl {
+  margin: 0;
+}
+.station-view dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding-block: 0.48rem;
+}
+.station-view dl div + div {
+  border-top: 1px solid var(--border-subtle);
+}
+.station-view dd {
+  margin: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.station-view .rate-note {
+  font-size: 0.875rem;
+}
+.station-view iframe {
+  display: block;
+  border: 0;
+  width: 100%;
+  height: clamp(10rem, 24vh, 16rem);
+  margin-top: 1rem;
+  border-radius: var(--radius-md);
+}
+.station-links {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem 1.4rem;
+  flex-wrap: wrap;
+}
+.station-links a,
+.station-view summary {
+  padding-block: 0.72rem;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--focus-ring);
+}
+.station-view .seller-details {
+  padding-block: 0.15rem 0.55rem;
+}
+@media (min-width: 900px) {
+  .st-profile .station-view:has(iframe) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 3rem;
+    align-content: start;
+  }
+  .st-profile .station-view > * {
+    grid-column: 1;
+  }
+  .st-profile .station-view iframe {
+    grid-column: 2;
+    grid-row: 1/8;
+    height: 100%;
+    min-height: 18rem;
+  }
+}
+.station-address {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.station-links.address-heading {
+  align-items: center;
+  justify-content: space-between;
+}
+.station-links.address-heading h3 {
+  margin: 0;
+}
+.address-heading a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+}
+
+.station-view .licence-line {
+  color: var(--focus-ring);
+  font-size: 0.9rem;
+}
+.station-view .station-contact-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-block: 0.6rem;
+}
+.station-view .lead-strip {
+  flex: 1 1 100%;
+  width: 100%;
+  box-sizing: border-box;
+}
+.station-view .station-actions {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.station-view .station-actions astro-island {
+  min-width: 0;
+}
+.station-view > dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.station-view > dl > div {
+  display: block;
+  border: 0;
+}
+.station-view > dl dd {
+  text-align: start;
+  font-size: 1rem;
+}
+.station-view > dl dt {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.station-view > h3 {
+  margin-block: 0.6rem 0.1rem;
+}
+.station-view .address-heading {
+  margin-top: 0.45rem;
+}

@@ -29,6 +29,11 @@ const userInitials = isOwnerPreview
 <!doctype html>
 <html lang="en">
   <head>
+    <script is:inline>
+      const savedTheme = localStorage.getItem('hsr_theme');
+      document.documentElement.classList.toggle('dark', savedTheme === 'dark' ||
+        (!savedTheme && matchMedia('(prefers-color-scheme: dark)').matches));
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex,nofollow" />
@@ -37,18 +42,6 @@ const userInitials = isOwnerPreview
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
     <style>
-      :root {
-        --color-primary: #0a1128;
-        --color-primary-dark: #050b18;
-        --color-primary-light: #f1f5f9;
-        --color-accent: #ea580c;
-        --color-steel: #0284c7;
-        --color-text-main: #0a1128;
-        --color-text-muted: #64748b;
-        --color-bg: #f8fafc;
-        --color-card: #ffffff;
-        --color-border: #e2e8f0;
-      }
       * {
         box-sizing: border-box;
       }
@@ -130,20 +123,20 @@ const userInitials = isOwnerPreview
         gap: 0.75rem;
         padding: 0.65rem 0.75rem;
         border-radius: 8px;
-        color: #475569;
+        color: var(--text-muted);
         font-weight: 600;
         font-size: 0.9rem;
         text-decoration: none;
         transition: all 0.12s ease;
       }
       .nav-link:hover {
-        background: #f1f5f9;
+        background: var(--bg-surface-subtle);
         color: var(--color-text-main);
       }
       .nav-link.active {
-        background: #f1f5f9;
-        color: #0a1128;
-        border-left: 3px solid #ea580c;
+        background: var(--bg-surface-subtle);
+        color: var(--text-main);
+        box-shadow:inset 3px 0 var(--focus-ring);
         font-weight: 700;
       }
       .nav-icon {
@@ -155,7 +148,7 @@ const userInitials = isOwnerPreview
         font-size: 1rem;
       }
       .help-card {
-        background: #f8fafc;
+        background: var(--bg-app);
         border: 1px solid var(--color-border);
         border-radius: 10px;
         padding: 1rem;
@@ -217,7 +210,7 @@ const userInitials = isOwnerPreview
         align-items: center;
         gap: 0.65rem;
         padding: 0.35rem 0.75rem;
-        background: #f8fafc;
+        background: var(--bg-app);
         border: 1px solid var(--color-border);
         border-radius: 9999px;
         font-size: 0.85rem;
@@ -225,14 +218,14 @@ const userInitials = isOwnerPreview
       .user-avatar {
         width: 28px;
         height: 28px;
-        background: #e2e8f0;
+        background: var(--bg-surface-subtle);
         border-radius: 9999px;
         display: flex;
         align-items: center;
         justify-content: center;
         font-weight: 700;
         font-size: 0.75rem;
-        color: #334155;
+        color: var(--text-main);
       }
       .user-meta {
         line-height: 1.1;
@@ -246,7 +239,7 @@ const userInitials = isOwnerPreview
         color: var(--color-text-muted);
       }
       .btn-primary-action {
-        background: var(--color-primary-dark);
+        background: var(--color-action);
         color: #ffffff;
         padding: 0.55rem 1.1rem;
         border-radius: 8px;
@@ -259,7 +252,7 @@ const userInitials = isOwnerPreview
         transition: background 0.12s ease;
       }
       .btn-primary-action:hover {
-        background: #14532d;
+        background: var(--color-action-hover);
       }
       .page-content {
         padding: 2.25rem 2rem 4rem;
@@ -343,37 +336,45 @@ const userInitials = isOwnerPreview
           display: none;
         }
       }
+      .logo-dark, :global(html.dark) .logo-light { display:none; }
+      :global(html.dark) .logo-dark { display:block; }
+      .theme-switch { width:44px; height:44px; border:0; background:transparent; font-size:1.4rem; color:var(--text-main); cursor:pointer; }
+      @media(max-width:600px) {
+        .top-navbar { height:auto; min-height:56px; flex-wrap:wrap; }
+        .crumb-prefix { display:none; }
+        .top-navbar .breadcrumbs { white-space:normal; overflow:visible; font-weight:600; }
+        .top-nav-right { flex-wrap:wrap; max-width:100%; }
+        .top-nav-right .user-pill { padding:0; border:none; background:transparent; }
+        .top-nav-right .user-pill button { min-width:36px; min-height:44px; }
+      }
     </style>
   </head>
   <body>
     <!-- Desktop Sidebar -->
     <aside class="sidebar">
-      <div class="brand-box">
-        <div class="brand-icon">H</div>
-        <div>
-          <div class="brand-title">HSR</div>
-          <div class="brand-subtitle">Technical Services</div>
-        </div>
-      </div>
+      <a class="brand-box" href="/">
+        <img class="logo-light" src="/images/hsr-logo-light.svg" alt="HSR CNG Testing" width="160" height="62"/>
+        <img class="logo-dark" src="/images/hsr-logo-dark.svg" alt="HSR CNG Testing" width="160" height="62"/>
+      </a>
 
       <div class="sidebar-group-title">Workspace</div>
       <nav class="sidebar-nav">
-        <a href="/user" class={`nav-link ${activeNav === 'overview' ? 'active' : ''}`}>
+        <a href="/user/" class={`nav-link ${activeNav === 'overview' ? 'active' : ''}`}>
           <span class="nav-icon">⌂</span> Overview
         </a>
-        <a href="/user/vehicles" class={`nav-link ${activeNav === 'vehicles' ? 'active' : ''}`}>
+        <a href="/user/vehicles/" class={`nav-link ${activeNav === 'vehicles' ? 'active' : ''}`}>
           <span class="nav-icon">🚗</span> My vehicles
         </a>
-        <a href="/user/history" class={`nav-link ${activeNav === 'history' ? 'active' : ''}`}>
+        <a href="/user/history/" class={`nav-link ${activeNav === 'history' ? 'active' : ''}`}>
           <span class="nav-icon">🕒</span> Test history
         </a>
-        <a href="/user/payments" class={`nav-link ${activeNav === 'payments' ? 'active' : ''}`}>
+        <a href="/user/payments/" class={`nav-link ${activeNav === 'payments' ? 'active' : ''}`}>
           <span class="nav-icon">💳</span> Payments
         </a>
-        <a href="/user/documents" class={`nav-link ${activeNav === 'documents' ? 'active' : ''}`}>
+        <a href="/user/documents/" class={`nav-link ${activeNav === 'documents' ? 'active' : ''}`}>
           <span class="nav-icon">📄</span> Documents
         </a>
-        <a href="/user/profile" class={`nav-link ${activeNav === 'profile' ? 'active' : ''}`}>
+        <a href="/user/profile/" class={`nav-link ${activeNav === 'profile' ? 'active' : ''}`}>
           <span class="nav-icon">⚙</span> Profile
         </a>
       </nav>
@@ -389,13 +390,24 @@ const userInitials = isOwnerPreview
     <div class="main-wrapper">
       <header class="top-navbar">
         <div class="breadcrumbs">
-          Workspace / <span class="current">{breadcrumb}</span>
+          <span class="crumb-prefix">Workspace / </span><span class="current">{breadcrumb}</span>
         </div>
         <div class="top-nav-right">
+          <button type="button" class="theme-switch" aria-label="Dark mode" id="customer-theme">◐</button>
+          <script>
+            const button = document.getElementById('customer-theme')!;
+            const root = document.documentElement;
+            button.setAttribute('aria-pressed',String(root.classList.contains('dark')));
+            button.addEventListener('click', () => {
+              const dark = root.classList.toggle('dark');
+              button.setAttribute('aria-pressed',String(dark));
+              localStorage.setItem('hsr_theme',dark ? 'dark' : 'light');
+            });
+          </script>
           {isOwnerPreview && (
             <div style="display: flex; gap: 0.4rem; align-items: center;">
               <a href="/admin/owner/" style="background: #0a1128; color: #fff; padding: 0.4rem 0.7rem; border-radius: 7px; font-size: 0.76rem; font-weight: 700; text-decoration: none; white-space: nowrap;">← Admin</a>
-              <a href="/partner/" style="border: 1px solid #cbd5e1; color: #0a1128; padding: 0.38rem 0.65rem; border-radius: 7px; font-size: 0.76rem; font-weight: 700; text-decoration: none; white-space: nowrap;">Partner</a>
+              <a href="/partner/" style="border: 1px solid #cbd5e1; color: var(--text-main); padding: 0.38rem 0.65rem; border-radius: 7px; font-size: 0.76rem; font-weight: 700; text-decoration: none; white-space: nowrap;">Partner</a>
             </div>
           )}
           <div class="user-pill">

@@ -40,10 +40,13 @@ function assertInvariants(label, persistDir) {
     persistDir,
     '--json',
     '--command',
-    "PRAGMA foreign_key_check; SELECT id, onboarding_status, booking_consent FROM stations WHERE id = 'hsr-primary'; SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name; SELECT contact_email, grievance_officer_email FROM business_settings WHERE id = 1; SELECT grievance_officer_email FROM platform_settings WHERE id = 1; SELECT COUNT(*) AS legacy_cnt FROM localized_content WHERE body LIKE '%contact@hsrgreenenergy.com%'; SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name; SELECT name FROM pragma_table_info('staff_users') WHERE name = 'token_version'; SELECT count(*) AS slots FROM station_weekday_quotas q JOIN stations s ON s.id=q.station_id WHERE s.id='axn-motors-garhi-alawalpur-dharuhera' AND onboarding_status='PARTNER_ACTIVE' AND booking_consent='BOOKING_ENABLED' AND default_car_platform_fee_inr=0 AND s.latitude=28.2322017 AND s.longitude=76.8260449 AND s.maps_embed_url IS NOT NULL AND q.is_enabled=1 AND q.slot_code LIKE 'HR_%';",
+    "PRAGMA foreign_key_check; SELECT id, onboarding_status, booking_consent FROM stations WHERE id = 'hsr-primary'; SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name; SELECT contact_email, grievance_officer_email FROM business_settings WHERE id = 1; SELECT grievance_officer_email FROM platform_settings WHERE id = 1; SELECT COUNT(*) AS legacy_cnt FROM localized_content WHERE body LIKE '%contact@hsrgreenenergy.com%'; SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name; SELECT name FROM pragma_table_info('staff_users') WHERE name = 'token_version'; SELECT count(*) AS slots FROM station_weekday_quotas q JOIN stations s ON s.id=q.station_id WHERE s.id='axn-motors-garhi-alawalpur-dharuhera' AND onboarding_status='PARTNER_ACTIVE' AND booking_consent='BOOKING_ENABLED' AND default_car_platform_fee_inr=0 AND s.latitude=28.2322017 AND s.longitude=76.8260449 AND s.maps_embed_url IS NOT NULL AND q.is_enabled=1 AND s.geocode_status='VERIFIED_STATION_GPS' AND q.slot_code LIKE 'HR_%'; SELECT COUNT(*) AS tiers FROM vehicle_categories WHERE code IN ('CYL_07','CYL_08') AND is_active=1 AND advance_paise=(SELECT flat_advance_paise FROM business_settings WHERE id=1); SELECT COUNT(*) AS stale FROM localized_content WHERE page_key='services' AND body LIKE '%1–6%';",
   ]);
   const parsed = JSON.parse(raw);
   if (parsed[8]?.results?.[0]?.slots !== 35) throw new Error(label + ' invalid AXN slots or activation');
+  if (parsed[9]?.results?.[0]?.tiers !== 2 || parsed[10]?.results?.[0]?.stale !== 0) {
+    throw new Error(label + ' invalid advance tiers or stale service policy');
+  }
   const fkRows = parsed[0]?.results ?? [];
   if (fkRows.length > 0) {
     throw new Error(`[${label}] PRAGMA foreign_key_check non-empty: ${JSON.stringify(fkRows)}`);
@@ -115,12 +118,12 @@ function cleanupTemps() {
 
 cleanupTemps();
 try {
-  // 1) Clean migration check: 0001 -> 0034
+  // 1) Clean migration check: 0001 -> 0038
   fs.mkdirSync(cleanPersist, { recursive: true });
   runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', cleanPersist]);
-  assertInvariants('clean-0001-to-0034', cleanPersist);
+  assertInvariants('clean-0001-to-0038', cleanPersist);
 
-  // 2) Upgrade migration check: 0001..0033 -> 0034
+  // 2) Upgrade migration check: 0001..0033 -> 0038
   fs.mkdirSync(upgradePersist, { recursive: true });
   fs.mkdirSync(baselineMigDir, { recursive: true });
   const migFiles = fs
@@ -142,7 +145,7 @@ try {
 
   runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', upgradePersist, '--config', baselineConfigPath]);
   runWrangler(['d1', 'migrations', 'apply', DB_NAME, '--local', '--persist-to', upgradePersist]);
-  assertInvariants('upgrade-0033-to-0034', upgradePersist);
+  assertInvariants('upgrade-0033-to-0038', upgradePersist);
 } finally {
   cleanupTemps();
 }

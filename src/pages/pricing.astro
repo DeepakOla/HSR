@@ -1,8 +1,12 @@
 ---
+import { PricingContact } from '../components/stations/StationContact';
+import {ONLINE_MAX,ASSISTED_MAX} from '../lib/booking-policy';
+import { contactRates,workshopDirections, isListedContact } from '../lib/stations-shared';
+import { checkoutPrice } from '../lib/stations-shared';
 import { stationRank } from '../lib/stations-shared';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { CITY_CATALOG, isE2eFixtureStation } from '../lib/city-catalog';
-import { buildStationWhatsAppEnquiryMessage, generateEnquiryRefCode } from '../lib/crm-refs';
+import { generateEnquiryRefCode } from '../lib/crm-refs';
 import { getBusinessSettings, getDb, queryAll } from '../lib/db';
 import { todayInIndia } from '../lib/expiry';
 import { localeHref, resolveRequestLocale } from '../lib/i18n';
@@ -37,10 +41,6 @@ const deskWa =
   settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED'
     ? String(settings.whatsapp_number).replace(/\D/g, '')
     : '919910055355';
-const deskPhone =
-  settings.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED'
-    ? String(settings.contact_phone)
-    : '';
 const waRefCode = generateEnquiryRefCode();
 
 const cityEntries = Object.entries(CITY_CATALOG);
@@ -78,6 +78,7 @@ function formatCompactPrice(
   if (visibility === 'ON_REQUEST') {
     return { main: hi ? 'कॉल पर दर' : 'On Call', sub: '' };
   }
+  if (visibility === 'CONFIRMED') return { main: checkoutPrice(cls, 1).label, sub: cls.exactTotalInr != null ? 'incl. GST' : '' };
   const total = cls.exactTotalInr ?? cls.shownInr ?? cls.baseInr;
   if (!total || total <= 0) {
     return { main: hi ? 'कॉल पर दर' : 'On Call', sub: '' };
@@ -109,22 +110,8 @@ const projectedRows = visibleStations.map((row) => {
   const cityGroup = resolveCityGroup(row);
   const areaDistrict = formatAreaDistrictLabel(row.city_or_hub, row.district, row.state);
 
-  const stationPhone = row.contact_phone_e164 ? String(row.contact_phone_e164).trim() : '';
-  const rawWa = row.whatsapp_phone_e164 ? String(row.whatsapp_phone_e164).replace(/\D/g, '') : '';
-  const waDigits = rawWa || stationPhone.replace(/\D/g, '') || deskWa;
-  const waText = buildStationWhatsAppEnquiryMessage({
-    stationName: row.name,
-    townOrArea: areaDistrict,
-    pesoLicenseNo: row.peso_license_no,
-    refCode: waRefCode,
-    hindi: hi,
-  });
-  const waHref = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(waText)}` : '';
-  const lat = row.latitude != null && !Number.isNaN(Number(row.latitude)) ? Number(row.latitude) : null;
-  const lng = row.longitude != null && !Number.isNaN(Number(row.longitude)) ? Number(row.longitude) : null;
-  const mapsHref =
-    (lat != null && lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}` : '');
-
+  const listed = isListedContact(row.id,row.onboarding_status,row.booking_consent);
+  const mapsHref = workshopDirections(row);
   return {
     id: String(row.id),
     name: String(row.name),
@@ -146,11 +133,7 @@ const projectedRows = visibleStations.map((row) => {
     carSort: resolveNumericSortRate(s.classes.CAR, isPrivate),
     truckSort: resolveNumericSortRate(s.classes.TRUCK, isPrivate),
     busSort: resolveNumericSortRate(s.classes.BUS, isPrivate),
-    stationPhone,
-    callHref: stationPhone ? `tel:${stationPhone}` : deskPhone ? `tel:${deskPhone}` : '',
-    hasOwnPhone: Boolean(stationPhone),
-    hasOwnWa: Boolean(stationPhone || rawWa),
-    waHref,
+    rates:contactRates(p), listed,
     mapsHref,
     searchBlob: `${row.name} ${cityGroup.name} ${areaDistrict} ${row.peso_license_no || ''}`.toLowerCase(),
   };
@@ -199,19 +182,16 @@ const extraSchemas = [
     <div class="container pricing-container">
       <div class="pricing-header-top">
         <div>
-          <span class="pricing-kicker">
-            {hi ? 'दिल्ली NCR व NH-48 रेट तुलना' : 'Delhi NCR & NH-48 Tariff Directory'}
-          </span>
           <h1 class="pricing-title">
             {hi ? 'CNG सिलेंडर हाइड्रोटेस्टिंग रेट चार्ट' : 'CNG Cylinder Hydrotesting Price Chart'}
           </h1>
           <p class="pricing-lead">
-            Compare testing charges per cylinder. GST-inclusive totals are shown where confirmed.
+            {hi ? 'प्रति सिलेंडर शुल्क देखें। पक्के शुल्क में GST शामिल है।' : 'Compare testing charges per cylinder. GST-inclusive totals are shown where confirmed.'}
           </p>
         </div>
         <div class="pricing-coverage-pill">
-          <strong>Prices available for {pricedCount} of {totalCount} centres</strong>
-          <span>Separate station gate tariff · Platform fee ₹0 where free</span>
+          <span>{hi ? `${totalCount} में से ${pricedCount} केंद्रों के शुल्क उपलब्ध` : `Prices available for ${pricedCount} of ${totalCount} centres`}</span>
+          <span>{hi ? 'HSR बुकिंग शुल्क अलग है।' : 'HSR booking fees are separate.'}</span>
         </div>
       </div>
 
@@ -251,6 +231,19 @@ const extraSchemas = [
           </select>
         </label>
 
+        <label class="pricing-control-col">
+          <span class="control-label">{hi ? 'सिलेंडर' : 'Cylinders'}</span>
+          <select data-max={ONLINE_MAX} data-limit={ASSISTED_MAX} id="pricing-count" class="pricing-select">
+            {Array.from({length:ONLINE_MAX},(_,i)=><option value={i+1}>{i+1}</option>)}
+            <option value="more">{hi?'8+ (9 या अधिक)':'8+ (9 or more)'}</option>
+          </select>
+        </label>
+        <label class="pricing-control-col" id="pricing-exact" hidden>
+          <span class="control-label">{hi?'सही संख्या':'Exact count'}</span>
+          <select class="pricing-select"><option value="">{hi?'चुनें':'Choose'}</option>
+          {Array.from({length:ASSISTED_MAX-ONLINE_MAX},(_,i)=><option value={ONLINE_MAX+i+1}>{ONLINE_MAX+i+1}</option>)}
+          </select>
+        </label>
         <label class="pricing-control-col">
           <span class="control-label">{hi ? 'क्रम' : 'Sort By'}</span>
           <select id="pricing-sort-select" class="pricing-select">
@@ -319,15 +312,15 @@ const extraSchemas = [
                         {st.canBook && <span class="st-tag is-partner">Online Slot</span>}
                       </div>
                     </td>
-                    <td class="col-rate num-cell" data-col-veh="CAR">
+                    <td class="col-rate num-cell" data-col-veh="CAR" data-label={hi ? 'कार / ऑटो' : 'Car / Auto'}>
                       <strong class="rate-val">{st.carCell.main}</strong>
                       {st.carCell.sub && <span class="rate-sub">{st.carCell.sub}</span>}
                     </td>
-                    <td class="col-rate num-cell" data-col-veh="TRUCK">
+                    <td class="col-rate num-cell" data-col-veh="TRUCK" data-label={hi ? 'ट्रक' : 'Truck'}>
                       <strong class="rate-val">{st.truckCell.main}</strong>
                       {st.truckCell.sub && <span class="rate-sub">{st.truckCell.sub}</span>}
                     </td>
-                    <td class="col-rate num-cell" data-col-veh="BUS">
+                    <td class="col-rate num-cell" data-col-veh="BUS" data-label={hi ? 'बस' : 'Bus'}>
                       <strong class="rate-val">{st.busCell.main}</strong>
                       {st.busCell.sub && <span class="rate-sub">{st.busCell.sub}</span>}
                     </td>
@@ -336,39 +329,23 @@ const extraSchemas = [
                         type="button"
                         class="pricing-contact-btn"
                         data-st-id={st.id}
-                        data-st-name={st.name}
-                        data-st-area={st.areaDistrict}
-                        data-call-href={st.callHref}
-                        data-call-label={st.hasOwnPhone ? `Call ${st.stationPhone}` : 'Call HSR Desk'}
-                        data-wa-href={st.waHref}
-                        data-wa-label={st.hasOwnWa ? 'WhatsApp Station' : 'WhatsApp HSR Desk'}
-                        data-maps-href={st.mapsHref}
-                        data-ref-code={waRefCode}
                       >
-                        Contact
+                        {hi ? 'संपर्क' : 'Contact'}
                       </button>
                     </td>
                     <td class="col-action">
                       {st.canBook ? (
                         <a href={`/book/${st.id}/`} class="pricing-book-btn">
-                          <span class="desktop-label">Book Slot</span>
-                          <span class="mobile-label">Book</span>
+                          <span class="desktop-label">{hi ? 'स्लॉट बुक करें' : 'Book Slot'}</span>
+                          <span class="mobile-label">{hi ? 'बुक करें' : 'Book'}</span>
                         </a>
-                      ) : <span class="desktop-only call-only-muted">Call Direct</span>}
+                      ) : <span class="desktop-only call-only-muted">{st.listed ? (hi ? 'सीधे कॉल करें' : 'Call Direct') : 'HSR Desk'}</span>}
                           <button
                             type="button"
                             class="mobile-only pricing-contact-btn is-compact"
                             data-st-id={st.id}
-                            data-st-name={st.name}
-                            data-st-area={st.areaDistrict}
-                            data-call-href={st.callHref}
-                            data-call-label={st.hasOwnPhone ? `Call ${st.stationPhone}` : 'Call HSR Desk'}
-                            data-wa-href={st.waHref}
-                            data-wa-label={st.hasOwnWa ? 'WhatsApp Station' : 'WhatsApp HSR Desk'}
-                            data-maps-href={st.mapsHref}
-                            data-ref-code={waRefCode}
                           >
-                            Contact
+                            {hi ? 'संपर्क' : 'Contact'}
                           </button>
 
                     </td>
@@ -386,31 +363,9 @@ const extraSchemas = [
     </div>
   </section>
 
-  <!-- Accessible Contact Station Sheet -->
-  <div id="pricing-contact-backdrop" class="pricing-modal-backdrop" hidden>
-    <div
-      id="pricing-contact-dialog"
-      class="pricing-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="pc-title"
-    >
-      <div class="pc-head">
-        <div>
-          <h2 id="pc-title" class="pc-title">Station Contact</h2>
-          <p id="pc-area" class="pc-sub"></p>
-        </div>
-        <button type="button" id="pc-close" class="pc-close" aria-label="Close contact dialog">✕</button>
-      </div>
-      <div class="pc-actions">
-        <a id="pc-call-link" href="#" class="pc-btn is-primary" hidden>Call Station</a>
-        <a id="pc-wa-link" href="#" target="_blank" rel="noreferrer" class="pc-btn is-wa" hidden>WhatsApp Enquiry</a>
-        <a id="pc-maps-link" href="#" target="_blank" rel="noreferrer" class="pc-btn is-outline" hidden>Google Maps Directions</a>
-        <a id="pc-report" class="pc-btn is-outline" href="/contact/">Update / Report Station Info</a>
-        <a id="pc-profile-link" href="#" class="pc-btn is-outline">View Full Station Details</a>
-      </div>
-    </div>
-  </div>
+  <PricingContact client:load refCode={waRefCode}
+    stations={projectedRows.map(({id,name,listed,rates,mapsHref}) => ({id,name,listed,rates,directions:mapsHref}))}
+    desk={deskWa} hi={hi} siteKey={getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY} />
 
   <script is:inline>
     (function () {
@@ -421,6 +376,36 @@ const extraSchemas = [
       var noMatchEl = document.getElementById('pricing-no-match');
 
       var params = new URLSearchParams(window.location.search);
+      var countInput = document.getElementById('pricing-count');
+      var exactLabel=document.getElementById('pricing-exact');
+      var exact=exactLabel.querySelector('select');
+      var initCount=Number(params.get('cylinders'));
+      if(params.has('cylinders')){
+        if(Number.isInteger(initCount)&&initCount>=1&&initCount<=Number(countInput.dataset.max))countInput.value=String(initCount);
+        else {countInput.value='more';exact.value=String(initCount);}
+      }
+      function quantity(){return countInput.value==='more'?Number(exact.value):Number(countInput.value)}
+      function syncCheckout(){
+        exactLabel.hidden=countInput.value!=='more';
+        document.querySelectorAll('.pricing-station-row .st-name-link').forEach(function(link){
+          var station=new URL(link.href);
+          station.searchParams.set('vehicle',vehSelect.value==='ALL'?'CAR':vehSelect.value);
+          station.searchParams.set('cylinders',quantity()||'more');
+          if(document.documentElement.lang==='hi') station.searchParams.set('lang','hi');
+          link.href=station.href;
+        });
+        document.querySelectorAll('.pricing-station-row .pricing-book-btn').forEach(function(link){
+          link.hidden=!exactLabel.hidden;
+          var target = new URL(link.href);
+          target.searchParams.set('vehicle',vehSelect.value==='ALL'?'CAR':vehSelect.value);
+          target.searchParams.set('cylinders',countInput.value);
+          if(document.documentElement.lang==='hi') target.searchParams.set('lang','hi');
+          link.href=target.href;
+        });
+      }
+      countInput.addEventListener('change',syncCheckout);
+      exact.addEventListener('change',syncCheckout);
+      vehSelect.addEventListener('change',syncCheckout);
       var initVeh = (params.get('vehicle') || '').toUpperCase();
       var initTown = params.get('town') || params.get('q') || '';
       if (vehSelect && (initVeh === 'CAR' || initVeh === 'TRUCK' || initVeh === 'BUS')) {
@@ -557,18 +542,7 @@ const extraSchemas = [
       applyPricingControls();
 
       // Contact dialog + sendBeacon outbound click tracking
-      var backdrop = document.getElementById('pricing-contact-backdrop');
-      var closeBtn = document.getElementById('pc-close');
-      var titleEl = document.getElementById('pc-title');
-      var areaEl = document.getElementById('pc-area');
-      var callLink = document.getElementById('pc-call-link');
-      var waLink = document.getElementById('pc-wa-link');
-      var mapsLink = document.getElementById('pc-maps-link');
-      var profileLink = document.getElementById('pc-profile-link');
-      var activeStationId = '';
-      var activeRefCode = '';
-      var lastTrigger = null;
-
+      syncCheckout();
       function trackBeacon(stationId, channel, refCode) {
         if (!stationId) return;
         try {
@@ -592,82 +566,20 @@ const extraSchemas = [
         } catch (e) {}
       }
 
-      function closeModal() {
-        if (!backdrop) return;
-        backdrop.hidden = true;
-        window.dispatchEvent(new CustomEvent('hsr:overlay-change', { detail: { open: false } }));
-        if (lastTrigger && typeof lastTrigger.focus === 'function') lastTrigger.focus();
-      }
-
-      document.addEventListener('click', function (ev) {
-        var btn = ev.target && ev.target.closest ? ev.target.closest('.pricing-contact-btn') : null;
-        if (!btn || !backdrop) return;
-        lastTrigger = btn;
-        activeStationId = btn.getAttribute('data-st-id') || '';
-        activeRefCode = btn.getAttribute('data-ref-code') || 'HSR-PRC-001';
-        if (titleEl) titleEl.textContent = btn.getAttribute('data-st-name') || 'Station Contact';
-        if (areaEl) areaEl.textContent = btn.getAttribute('data-st-area') || '';
-
-        var callHref = btn.getAttribute('data-call-href') || '';
-        var waHref = btn.getAttribute('data-wa-href') || '';
-        var mapsHref = btn.getAttribute('data-maps-href') || '';
-
-        if (callLink) {
-          if (callHref) {
-            callLink.href = callHref;
-            callLink.textContent = btn.getAttribute('data-call-label') || 'Call Station';
-            callLink.hidden = false;
-          } else {
-            callLink.hidden = true;
-          }
-        }
-        if (waLink) {
-          if (waHref) {
-            waLink.href = waHref;
-            waLink.textContent = btn.getAttribute('data-wa-label') || 'WhatsApp Enquiry';
-            waLink.hidden = false;
-          } else {
-            waLink.hidden = true;
-          }
-        }
-        if (mapsLink) {
-          if (mapsHref) {
-            mapsLink.href = mapsHref;
-            mapsLink.hidden = false;
-          } else {
-            mapsLink.hidden = true;
-          }
-        }
-        var report = document.getElementById('pc-report');
-        if (report) report.href = 'mailto:contact@hsrcng.app?subject=' + encodeURIComponent('Station information update - ' + activeStationId);
-        if (profileLink) {
-          profileLink.href = '/stations/' + encodeURIComponent(activeStationId) + '/';
-        }
-
-        backdrop.hidden = false;
-        window.dispatchEvent(new CustomEvent('hsr:overlay-change', { detail: { open: true } }));
-        if (closeBtn) closeBtn.focus();
+      document.addEventListener('click',function(event){
+        var btn=event.target.closest('.pricing-contact-btn');
+        if(!btn)return;
+        window.dispatchEvent(new CustomEvent('hsr:open-contact', {detail: {
+          trigger: btn, vehicle: vehSelect.value === 'ALL' ? 'CAR' : vehSelect.value, count: quantity()
+        }}));
       });
-
-      if (callLink) callLink.addEventListener('click', function () { trackBeacon(activeStationId, 'CALL', activeRefCode); });
-      if (waLink) waLink.addEventListener('click', function () { trackBeacon(activeStationId, 'WHATSAPP', activeRefCode); });
-      if (mapsLink) mapsLink.addEventListener('click', function () { trackBeacon(activeStationId, 'DIRECTIONS', activeRefCode); });
-
-      if (closeBtn) closeBtn.addEventListener('click', closeModal);
-      if (backdrop) {
-        backdrop.addEventListener('click', function (ev) {
-          if (ev.target === backdrop) closeModal();
-        });
-      }
-      window.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Escape' && backdrop && !backdrop.hidden) closeModal();
-      });
+      window.addEventListener('hsr:pricing-contact',function(e){trackBeacon(e.detail.stationId,e.detail.channel,e.detail.ref)});
     })();
   </script>
 
   <style>
     .pricing-hero-band {
-      background: #ffffff;
+      background: var(--bg-surface);
       border-bottom: 1px solid var(--border-subtle, #e2e8f0);
       padding: 2rem 0 1.35rem;
     }
@@ -683,18 +595,9 @@ const extraSchemas = [
       gap: 1.25rem;
       flex-wrap: wrap;
     }
-    .pricing-kicker {
-      display: inline-block;
-      font-size: 0.74rem;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--hsr-brand-green, #047857);
-      margin-bottom: 0.35rem;
-    }
     .pricing-title {
       margin: 0 0 0.35rem;
-      font-size: clamp(1.5rem, 3vw, 2.15rem);
+      font-size: var(--type-title);
       color: var(--text-main, #0f172a);
     }
     .pricing-lead {
@@ -702,24 +605,7 @@ const extraSchemas = [
       font-size: 0.96rem;
       color: var(--text-muted, #475569);
     }
-    .pricing-coverage-pill {
-      display: flex;
-      flex-direction: column;
-      gap: 0.15rem;
-      padding: 0.65rem 0.95rem;
-      border-radius: 10px;
-      background: #f4f6f8;
-      border: 1px solid rgba(15, 23, 42, 0.08);
-      font-size: 0.84rem;
-      font-variant-numeric: tabular-nums;
-    }
-    .pricing-coverage-pill strong {
-      color: #0f172a;
-    }
-    .pricing-coverage-pill span {
-      font-size: 0.76rem;
-      color: #475569;
-    }
+    .pricing-coverage-pill { display:grid; font-size:.9rem; color:var(--text-muted); }
     .pricing-city-jumps {
       display: flex;
       flex-wrap: wrap;
@@ -730,7 +616,7 @@ const extraSchemas = [
     .jump-label {
       font-size: 0.78rem;
       font-weight: 800;
-      color: #475569;
+      color: var(--text-muted);
       text-transform: uppercase;
     }
     .city-jump-chip {
@@ -738,8 +624,8 @@ const extraSchemas = [
       align-items: center;
       padding: 0.32rem 0.68rem;
       border-radius: 999px;
-      background: #eef2f6;
-      color: #0f172a;
+      background: var(--bg-surface-subtle);
+      color: var(--text-main);
       font-size: 0.8rem;
       font-weight: 700;
       text-decoration: none;
@@ -748,12 +634,12 @@ const extraSchemas = [
       background: #e2e8f0;
     }
     .pricing-main-band {
-      background: #f4f6f8;
+      background: var(--bg-surface-subtle);
       padding: 1.5rem 0 4rem;
     }
     .pricing-controls {
       display: grid;
-      grid-template-columns: minmax(220px, 1.8fr) repeat(2, minmax(150px, 1fr));
+      grid-template-columns: minmax(220px, 1.8fr) repeat(3, minmax(0, 1fr));
       gap: 0.75rem;
       align-items: end;
       margin-bottom: 0.85rem;
@@ -767,7 +653,7 @@ const extraSchemas = [
       font-size: 0.72rem;
       font-weight: 800;
       text-transform: uppercase;
-      color: #475569;
+      color: var(--text-muted);
     }
     .pricing-search-input,
     .pricing-select {
@@ -776,8 +662,8 @@ const extraSchemas = [
       padding: 0.45rem 0.75rem;
       border: 1px solid rgba(15, 23, 42, 0.14);
       border-radius: 8px;
-      background: #ffffff;
-      color: #0f172a;
+      background: var(--bg-surface);
+      color: var(--text-main);
       font-size: max(16px, 0.92rem);
     }
     .pricing-legend {
@@ -787,7 +673,7 @@ const extraSchemas = [
       gap: 0.65rem 1.1rem;
       margin-bottom: 1rem;
       font-size: 0.8rem;
-      color: #475569;
+      color: var(--text-muted);
     }
     .leg-item {
       display: inline-flex;
@@ -806,16 +692,10 @@ const extraSchemas = [
     .leg-report-link {
       margin-left: auto;
       font-weight: 700;
-      color: #047857;
+      color: var(--focus-ring);
       text-decoration: none;
     }
-    .pricing-table-wrap {
-      background: #ffffff;
-      border: 1px solid rgba(15, 23, 42, 0.08);
-      border-radius: 12px;
-      overflow-x: auto;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
-    }
+    .pricing-table-wrap { background:var(--bg-surface); overflow-x:auto; }
     .pricing-table {
       width: 100%;
       border-collapse: collapse;
@@ -823,23 +703,23 @@ const extraSchemas = [
       text-align: left;
     }
     .pricing-table thead th {
-      background: #f8fafc;
+      background: var(--bg-surface-subtle);
       border-bottom: 1px solid #e2e8f0;
       padding: 0.75rem 0.8rem;
       font-size: 0.75rem;
       font-weight: 800;
       text-transform: uppercase;
-      color: #475569;
+      color: var(--text-muted);
       white-space: nowrap;
     }
     .city-banner-row th {
-      background: #eef2f6;
+      background: var(--bg-surface-subtle);
       padding: 0.55rem 0.8rem;
       border-top: 1px solid #e2e8f0;
       border-bottom: 1px solid #e2e8f0;
       font-size: 0.88rem;
       font-weight: 800;
-      color: #0f172a;
+      color: var(--text-main);
     }
     .city-banner-inner {
       display: flex;
@@ -849,7 +729,7 @@ const extraSchemas = [
     .city-banner-count {
       font-size: 0.76rem;
       font-weight: 600;
-      color: #475569;
+      color: var(--text-muted);
     }
     .pricing-station-row td {
       padding: 0.75rem 0.8rem;
@@ -857,7 +737,7 @@ const extraSchemas = [
       vertical-align: middle;
     }
     .st-name-link {
-      color: #0f172a;
+      color: var(--text-main);
       font-weight: 800;
       font-size: 0.92rem;
       text-decoration: none;
@@ -865,7 +745,7 @@ const extraSchemas = [
       margin-bottom: 0.18rem;
     }
     .st-name-link:hover {
-      color: #047857;
+      color: var(--focus-ring);
       text-decoration: underline;
     }
     .st-sub-meta {
@@ -874,7 +754,7 @@ const extraSchemas = [
       align-items: center;
       gap: 0.35rem;
       font-size: 0.75rem;
-      color: #64748b;
+      color: var(--text-muted);
     }
     .st-tag {
       padding: 0.08rem 0.4rem;
@@ -891,26 +771,26 @@ const extraSchemas = [
       display: block;
       font-size: 0.9rem;
       font-weight: 800;
-      color: #0f172a;
+      color: var(--text-main);
     }
     .rate-sub {
       display: block;
       font-size: 0.68rem;
-      color: #64748b;
+      color: var(--text-muted);
     }
     .is-dimmed {
-      opacity: 0.38;
+      color: var(--text-muted);
     }
     .is-highlighted {
-      background: rgba(4, 120, 87, 0.05);
+      background: var(--bg-surface-subtle);
     }
     .pricing-contact-btn {
       min-height: 36px;
       padding: 0.35rem 0.7rem;
       border-radius: 8px;
       border: 1px solid #cbd5e1;
-      background: #f8fafc;
-      color: #0f172a;
+      background: var(--bg-surface-subtle);
+      color: var(--text-main);
       font-size: 0.78rem;
       font-weight: 700;
       cursor: pointer;
@@ -922,7 +802,7 @@ const extraSchemas = [
       min-height: 36px;
       padding: 0.38rem 0.78rem;
       border-radius: 8px;
-      background: #c2410c;
+      background: var(--color-action);
       color: #ffffff;
       font-size: 0.8rem;
       font-weight: 700;
@@ -931,7 +811,7 @@ const extraSchemas = [
     }
     .call-only-muted {
       font-size: 0.76rem;
-      color: #64748b;
+      color: var(--text-muted);
       font-weight: 600;
     }
     .mobile-label { display: none; }
@@ -940,143 +820,28 @@ const extraSchemas = [
       padding: 1.25rem;
       text-align: center;
       font-weight: 600;
-      color: #475569;
+      color: var(--text-muted);
     }
     .pricing-empty {
-      background: #ffffff;
+      background: var(--bg-surface);
       padding: 2rem;
       border-radius: 12px;
       text-align: center;
     }
-    .pricing-modal-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 1200;
-      background: rgba(15, 23, 42, 0.55);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 1rem;
-    }
-    .pricing-modal-backdrop[hidden] {
-      display: none;
-    }
-    .pricing-modal {
-      width: min(420px, 100%);
-      background: #ffffff;
-      border-radius: 14px;
-      padding: 1.25rem;
-      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.25);
-    }
-    .pc-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 0.75rem;
-      margin-bottom: 1rem;
-    }
-    .pc-title { margin: 0 0 0.2rem; font-size: 1.1rem; color: #0f172a; }
-    .pc-sub { margin: 0; font-size: 0.84rem; color: #64748b; }
-    .pc-close {
-      min-width: 38px;
-      min-height: 38px;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      background: #f8fafc;
-      color: #0f172a;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .pc-actions {
-      display: grid;
-      gap: 0.55rem;
-    }
-    .pc-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 44px;
-      padding: 0.55rem 0.9rem;
-      border-radius: 8px;
-      font-size: 0.88rem;
-      font-weight: 700;
-      text-decoration: none;
-    }
-    .pc-btn[hidden] { display: none; }
-    .pc-btn.is-primary { background: #c2410c; color: #ffffff; }
-    .pc-btn.is-wa { background: #047857; color: #ffffff; }
-    .pc-btn.is-outline { background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; }
+    .pricing-controls [hidden],.pricing-book-btn[hidden] {display:none!important}
+    .pricing-controls:has(#pricing-exact:not([hidden])) {grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
 
     @media (max-width: 767px) {
       .pricing-controls {
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(2,minmax(0,1fr));
       }
       .pricing-search-wrap {
         grid-column: 1 / -1;
       }
     }
 
-    /* < 480px: Strict 5-column layout fitting 360px cleanly without horizontal overflow */
-    @media (max-width: 479px) {
-      .pricing-container {
-        padding: 0 0.5rem;
-      }
-      .desktop-only,
-      .desktop-label {
-        display: none !important;
-      }
-      .mobile-label,
-      .mobile-only {
-        display: inline-flex !important;
-      }
-      .pricing-table thead th,
-      .pricing-station-row td {
-        padding: 0.5rem 0.3rem;
-        font-size: 0.72rem;
-      }
-      .col-station {
-        max-width: 112px;
-        white-space: normal;
-      }
-      .st-name-link {
-        font-size: 0.76rem;
-        line-height: 1.25;
-      }
-      .st-sub-meta {
-        font-size: 0.66rem;
-      }
-      .rate-val {
-        font-size: 0.74rem;
-      }
-      .rate-sub {
-        font-size: 0.6rem;
-      }
-      .pricing-book-btn,
-      .pricing-contact-btn.is-compact {
-        min-height: 34px;
-        padding: 0.25rem 0.45rem;
-        font-size: 0.7rem;
-      }
-      .leg-report-link {
-        margin-left: 0;
-      }
-    }
-
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
-    }
-
     :global(html.dark) .pricing-hero-band,
     :global(html.dark) .pricing-table-wrap,
-    :global(html.dark) .pricing-modal,
     :global(html.dark) .pricing-search-input,
     :global(html.dark) .pricing-select {
       background: #1e293b;
@@ -1090,8 +855,7 @@ const extraSchemas = [
     :global(html.dark) .city-banner-row th,
     :global(html.dark) .pricing-coverage-pill,
     :global(html.dark) .city-jump-chip,
-    :global(html.dark) .pricing-contact-btn,
-    :global(html.dark) .pc-btn.is-outline {
+    :global(html.dark) .pricing-contact-btn {
       background: #334155;
       color: #f8fafc;
       border-color: rgba(148, 163, 184, 0.2);
@@ -1099,30 +863,34 @@ const extraSchemas = [
     :global(html.dark) .pricing-title,
     :global(html.dark) .st-name-link,
     :global(html.dark) .rate-val,
-    :global(html.dark) .pricing-coverage-pill strong,
-    :global(html.dark) .pc-title {
+    :global(html.dark) .pricing-coverage-pill strong {
       color: #f8fafc;
     }
     :global(html.dark) .pricing-lead,
     :global(html.dark) .rate-sub,
     :global(html.dark) .st-sub-meta,
     :global(html.dark) .pricing-coverage-pill span,
-    :global(html.dark) .pricing-legend,
-    :global(html.dark) .pc-sub {
+    :global(html.dark) .pricing-legend {
       color: #cbd5e1;
     }
-    @media(max-width:479px) {
-      .pricing-table {table-layout:fixed}
-      .pricing-table .col-station {width:28%; overflow-wrap:anywhere;}
-      .pricing-table .col-rate {width:17%; padding-inline:1px; text-align:center;}
-      .pricing-table .col-action {width:21%; padding-inline:1px; text-align:center}
-      .pricing-table .rate-val {font-size:clamp(.64rem,3vw,.75rem); white-space:normal;}
-      .pricing-table .pricing-contact-btn.is-compact,.pricing-table .pricing-book-btn {padding-inline:2px; width:100%; box-sizing:border-box; min-height:44px;}
-      .pricing-table .pricing-book-btn {margin-block-end:.35rem;}
-      .pricing-table .st-tag {white-space:normal;}
+    @media(max-width:767px) {
+      .pricing-table [hidden] {display:none!important}
+      .pricing-control-col {min-width:0}
+      .pricing-container {padding-inline:.75rem}
+      .desktop-only,.desktop-label {display:none!important}
+      .mobile-label,.mobile-only {display:inline-flex!important}
+      .pricing-table,.pricing-table tbody,.city-banner-row,.city-banner-row th {display:block;width:100%;min-width:0;box-sizing:border-box}
+      .pricing-table thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+      .pricing-station-row {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-block:.75rem;border-bottom:1px solid var(--border-subtle)}
+      .pricing-table .pricing-station-row td {width:auto;min-width:0;max-width:none;white-space:normal;overflow-wrap:anywhere;padding:.5rem .25rem;border:0}
+      .col-station,.col-action {grid-column:1/-1}
+      .col-action {display:flex;gap:.5rem;flex-wrap:wrap}
+      .col-rate {text-align:center}
+      .col-rate::before {content:attr(data-label);display:block;color:var(--text-muted);font-size:.85rem}
+      .pricing-table .rate-val {font-size:.95rem;white-space:normal}
+      .pricing-table .pricing-contact-btn.is-compact,.pricing-table .pricing-book-btn {flex:1;min-height:44px;justify-content:center}
+      .pricing-search-input,.pricing-select {font-size:1rem;min-width:0}
+      .leg-report-link {margin-left:0}
     }
-    .pricing-modal { max-inline-size:100%; box-sizing:border-box; overflow-wrap:anywhere; max-height:90dvh; overflow:auto; }
-    .pc-actions > * { min-width:0; white-space:normal; }
-    @media(max-width:480px) { .rate-sub {display:none} .pc-actions {grid-template-columns:minmax(0,1fr)} }
   </style>
 </BaseLayout>

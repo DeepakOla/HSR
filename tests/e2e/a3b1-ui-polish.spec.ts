@@ -73,15 +73,18 @@ test.describe('Milestone A3-B1: Brand SVG Logo, Fuse Search, Quick Strip, Visibl
       await page.setViewportSize(vp);
       await page.goto('/');
 
-      const strip = page.locator('#quick-strip');
-      await expect(strip).toBeVisible();
-      const chips = strip.locator('.quick-strip-chip');
-      await expect(chips).toHaveCount(4);
-
-      const box = await strip.boundingBox();
-      expect(box).not.toBeNull();
-      // Must fit within 2 lines cleanly even on 390px mobile
-      expect(box!.height).toBeLessThanOrEqual(96);
+      const dock = page.locator('.search-dock');
+      await expect(dock).toBeVisible();
+      const controls = dock.locator('input,select,button[type=submit]');
+      await expect(controls).toHaveCount(4);
+      for (const control of await controls.all()) {
+        await expect(control).toBeVisible();
+        const box = (await control.boundingBox())!;
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+      }
+      expect(await dock.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 
       // Visible 5-step process (not collapsed in <details>)
       await expect(page.locator('#how-hydrotesting details')).toHaveCount(0);

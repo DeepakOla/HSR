@@ -7,7 +7,6 @@ import {
   ExternalLink,
   MessageSquare,
   RotateCcw,
-  Search,
 } from 'lucide-react';
 import type { Locale } from '../../lib/constants';
 import { localeHref } from '../../lib/i18n';
@@ -201,10 +200,6 @@ export default function DueDateChecker({
         <div className="checker-compact-box">
           <div className="checker-compact-header">
             <div className="checker-title-inline">
-              <span className="metric-chip metric-cyan">
-                <Search size={13} strokeWidth={2.2} aria-hidden="true" />
-                <span>{hindi ? 'Due Date जाँच' : 'Due Date Check'}</span>
-              </span>
               <h2 className="checker-title-compact">
                 {hindi ? 'अपना CNG Cylinder Due Date चेक करें' : 'Check CNG Cylinder Retest Due Date'}
               </h2>
@@ -219,12 +214,13 @@ export default function DueDateChecker({
               <div className="checker-input-wrapper">
                 <input
                   id="checker-query-input"
+                  aria-label={hindi ? 'गाड़ी का आरसी नंबर' : 'Vehicle registration number'}
                   type="text"
                   required
                   placeholder={
                     hindi
-                      ? 'गाड़ी का RC नंबर डालें (जैसे HR26AB1234)'
-                      : 'Enter Vehicle RC Number (e.g. HR26AB1234)'
+                      ? 'आरसी · HR26AB1234'
+                      : 'RC · HR26AB1234'
                   }
                   value={queryInput}
                   onChange={(e) => setQueryInput(e.target.value)}
@@ -309,7 +305,7 @@ export default function DueDateChecker({
                       required
                       value={ownerName}
                       onChange={(e) => setOwnerName(e.target.value)}
-                      placeholder={hindi ? 'RC के अनुसार नाम (Name as on RC)' : 'Name as on RC *'}
+                      placeholder={hindi ? 'RC के अनुसार नाम *' : 'Name as on RC *'}
                       className="wa-help-input"
                     />
                     <input
@@ -506,14 +502,14 @@ export default function DueDateChecker({
           line-height: 1.3;
         }
         .wa-photo-btn {
-          background: #15803d !important;
+          background: var(--color-action) !important;
           border-color: #15803d !important;
           color: #ffffff !important;
           border-radius: 8px;
           cursor: pointer;
         }
         .wa-photo-btn:hover {
-          background: #166534 !important;
+          background: var(--color-action-hover) !important;
           border-color: #166534 !important;
         }
         .wa-help-form {

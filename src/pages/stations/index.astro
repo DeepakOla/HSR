@@ -54,20 +54,11 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
   stations={stations}
   extraSchemas={extraSchemas}
 >
-  <section class="section" style="padding: 2.5rem 0 4rem;">
+  <section id="station-finder" class="section" style="padding: 2.5rem 0 4rem;">
     <div class="container">
       <div class="dir-head">
-        <span class="trust-badge trust-badge-amber">
-          {hi ? 'Verified स्टेशन मार्केटप्लेस व डायरेक्टरी' : 'Verified Station Marketplace & Directory'}
-        </span>
-        <h1>
-          {hi ? 'Verified PESO CNG हाइड्रोटेस्टिंग केंद्र खोजें' : 'Search Verified CNG Hydrotesting Centres'}
-        </h1>
-        <p class="dir-lead">
-          {hi
-            ? 'लोकेशन, गाड़ी के टाइप, फीस और Slot के हिसाब से Verified PESO Form GCT सेंटर देखें। ऑनलाइन Slot Booking वहीं दिखती है जहां सेंटर ने इसे चालू किया है।'
-            : 'Compare PESO Form GCT testing centres by location, vehicle suitability, confirmed tariff, and booking availability. Online slot booking appears only for stations that have enabled it.'}
-        </p>
+        <h1>{hi ? 'सीएनजी जाँच केंद्र' : 'CNG testing centres'}</h1>
+        <p class="dir-lead">{hi ? 'केंद्र चुनकर शुल्क, समय और रास्ता देखें।' : 'Select a centre for prices, hours and directions.'}</p>
       </div>
 
       {stations.length === 0 ? (
@@ -292,12 +283,12 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
   </script>
 
   <style>
-    .dir-head { max-width: 820px; margin: 0 auto 2rem; text-align: center; }
-    .dir-head h1 { font-size: clamp(1.75rem, 3.5vw, 2.35rem); color: #0a1128; margin: 0.6rem 0 0.5rem; }
-    .dir-lead { color: #475569; font-size: 1rem; margin: 0 0 1.25rem; }
+    .dir-head { max-width: 820px; margin: 0 0 1.5rem; }
+    .dir-head h1 { font-size: var(--type-title); color:var(--text-brand); margin: 0.6rem 0 0.5rem; }
+    .dir-lead { color: var(--text-muted); font-size: 1rem; margin: 0 0 1.25rem; }
     .f-input { width: 100%; min-width: 0; box-sizing: border-box; padding: 0.6rem 0.9rem; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 0.92rem; }
-    .empty-box { max-width: 680px; margin: 2rem auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 2rem; text-align: center; box-sizing: border-box; }
-    .btn-primary { flex: 1; background: #ea580c; color: #fff; text-align: center; padding: 0.65rem; border-radius: 8px; font-weight: 700; text-decoration: none; font-size: 0.88rem; border: none; cursor: pointer; }
+    .empty-box { max-width: 680px; margin: 2rem auto; background: var(--bg-surface); border: 0; border-radius: 16px; padding: 2rem; text-align: center; box-sizing: border-box; }
+    .btn-primary { flex: 1; background: var(--color-action); color: #fff; text-align: center; padding: 0.65rem; border-radius: 8px; font-weight: 700; text-decoration: none; font-size: 0.88rem; border: none; cursor: pointer; }
     .btn-outline { border: 1px solid #cbd5e1; color: #0a1128; padding: 0.55rem 0.75rem; border-radius: 8px; font-weight: 700; text-decoration: none; font-size: 0.82rem; }
     .demand-form { display: grid; gap: 0.65rem; max-width: 440px; margin: 0 auto; text-align: left; }
     .demand-msg { margin-top: 0.75rem; padding: 0.6rem 0.85rem; border-radius: 8px; font-size: 0.86rem; }

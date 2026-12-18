@@ -1,11 +1,14 @@
-import { checkoutPrice, formatDeduplicatedAddress } from '../../../lib/stations-shared';
+import {ONLINE_MAX} from '../../../lib/booking-policy';
+import { effectiveLimits } from '../../../lib/station-quotas';
+import { knownRefundPolicy } from '../../../lib/station-pricing';
+import { checkoutPrice, workshopAddress } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { assertStationAccess, getStaffContext } from '../../../lib/auth';
 import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
 import { getBusinessSettings, getDb, queryAll, querySingle } from '../../../lib/db';
-import { isValidIsoDate, todayInIndia } from '../../../lib/expiry';
+import { currentTimeInIndiaHHMM, isValidIsoDate, todayInIndia } from '../../../lib/expiry';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
 import {
   deriveDefaultReportingSlotTime,
@@ -55,6 +58,11 @@ const postSchema = z.object({
   emptyTankConfirmed: z.boolean().optional().default(true),
   bookingSource: z.enum(['DIRECT_WEB', 'EMBED_WIDGET', 'FLEET_DESK']).default('DIRECT_WEB'),
   acceptedDisclosures: z.boolean().optional(),
+  reviewedTerms: z.object({
+    stationTotal: z.number().nullable(),
+    platformFee: z.number(),
+    policy: z.enum(['NON_REFUNDABLE_NO_SHOW','FREE_12H_CANCEL']).nullable(),
+  }).optional(),
   idempotencyKey: z.string().trim().min(8).max(120).optional(),
 });
 
@@ -155,8 +163,8 @@ export const GET: APIRoute = async ({ url, locals }) => {
   let requestedCylinders = 1;
   if (rawCylParam !== null && rawCylParam.trim() !== '') {
     const parsedCyl = Number(rawCylParam);
-    if (!Number.isInteger(parsedCyl) || parsedCyl < 1 || parsedCyl > 12) {
-      return errorResponse('cylinderCount must be an integer between 1 and 12', 400, 'INVALID_CYLINDER_COUNT');
+    if (!Number.isInteger(parsedCyl) || parsedCyl < 1 || parsedCyl > ONLINE_MAX) {
+      return errorResponse('cylinderCount must be an integer between 1 and 8', 400, 'INVALID_CYLINDER_COUNT');
     }
     requestedCylinders = parsedCyl;
   }
@@ -216,6 +224,10 @@ export const GET: APIRoute = async ({ url, locals }) => {
     .first<{ booked_cylinders: number }>();
 
   const bookingConsent = station.booking_consent || 'LISTED_ONLY';
+  const requestedClass = url.searchParams.get('vehicleClass')?.toUpperCase();
+  const capacityClass = requestedClass === 'CAR' ? 'CAR' : requestedClass ? 'TRUCK_BUS' : null;
+  const unsupported = capacityClass === 'CAR' ? !station.supports_cars :
+    capacityClass === 'TRUCK_BUS' && !station.supports_heavy_trucks_buses;
   const dayClosedOverride = overrides.find((o) => o.slot_code === '__ALL__' && o.is_closed === 1);
   const allDayOverride = overrides.find((o) => o.slot_code === '__ALL__');
   const remainingDailyCylinders = station.daily_peso_cap_confirmed
@@ -224,15 +236,20 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const allocByCode = new Map(allocs.map((a) => [a.slot_code, a]));
   const overrideByCode = new Map(overrides.map((o) => [o.slot_code, o]));
 
+  const nowIst = currentTimeInIndiaHHMM();
+  const today = todayInIndia();
   const slots =
-    dayClosedOverride || bookingConsent === 'LISTED_ONLY'
+    unsupported || platform?.booking_enabled === 0 || dayClosedOverride || bookingConsent !== 'BOOKING_ENABLED' || station.id === 'hsr-primary' ||
+    station.onboarding_status !== 'PARTNER_ACTIVE' || !station.peso_license_no ||
+    !station.peso_valid_until || station.peso_valid_until < todayInIndia()
       ? []
       : quotas
+        .filter(q => dateParam > today || (dateParam === today && q.slot_start_time > nowIst))
+        .filter(q => !capacityClass || q.vehicle_class === 'ANY' || q.vehicle_class === capacityClass)
         .map((q) => {
           const ov = overrideByCode.get(q.slot_code);
           if (ov?.is_closed === 1) return null;
-          const maxVehicles = ov?.override_max_vehicles ?? allDayOverride?.override_max_vehicles ?? q.max_vehicles;
-          const maxCylinders = ov?.override_max_cylinders ?? allDayOverride?.override_max_cylinders ?? q.max_cylinders;
+          const { maxVehicles, maxCylinders } = effectiveLimits(q, ov, allDayOverride);
           const alloc = allocByCode.get(q.slot_code);
           const bookedVehicles = Number(alloc?.booked_vehicles ?? 0);
           const bookedCylinders = Number(alloc?.booked_cylinders ?? 0);
@@ -256,7 +273,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
         })
         .filter(Boolean);
 
-  const effectiveRefundPolicy = resolveEffectiveFeeRefundPolicy(
+  const effectiveRefundPolicy = knownRefundPolicy(
     station.fee_refund_policy,
     platform?.fee_refund_policy
   );
@@ -273,7 +290,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       gstin: station.gstin,
       msmeUdyamNo: station.msme_udyam_no,
       district: station.district,
-      addressLine: formatDeduplicatedAddress(station.display_address || station.address_line, station.district, station.state, station.pincode),
+      addressLine: workshopAddress(station),
       supportsCars: Boolean(station.supports_cars),
       supportsHeavyTrucksBuses: Boolean(station.supports_heavy_trucks_buses),
       maxCylinderLengthMm: station.max_cylinder_length_mm,
@@ -350,9 +367,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
       input.vehicleClass === 'TRUCK_BUS' && effectivePricingClass === 'CAR') {
     return errorResponse('Vehicle and pricing class must match.', 400, 'INVALID_VEHICLE_CLASS');
   }
-  if (input.bookingSource !== 'FLEET_DESK' && input.bookedCylinderCount > 6) {
+  if (input.bookingSource !== 'FLEET_DESK' && input.bookedCylinderCount > ONLINE_MAX) {
     return errorResponse(
-      'Public online booking is limited to 1–6 cylinders. For fleets or >6 cylinders, contact our concierge desk.',
+      'Public online booking is limited to 1–8 cylinders. For 9 or more cylinders, contact our concierge desk.',
       400,
       'PUBLIC_CYLINDER_LIMIT_EXCEEDED'
     );
@@ -444,7 +461,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
-  if ((station.booking_consent || 'LISTED_ONLY') === 'LISTED_ONLY') {
+  if (station.id === 'hsr-primary' || station.booking_consent !== 'BOOKING_ENABLED') {
     return errWithCors(
       'Station is listed only and has not enabled online bookings.',
       403,
@@ -495,6 +512,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
+  if (input.slotDate === todayInIndia() && quota.slot_start_time <= currentTimeInIndiaHHMM()) {
+    return errWithCors('This reporting window has already started.', 409, 'SLOT_ELAPSED');
+  }
+
   if (quota.vehicle_class !== 'ANY' && quota.vehicle_class !== dbVehicleClass) {
     return errWithCors(
       `Slot ${input.slotCode} is reserved for ${quota.vehicle_class} vehicles only.`,
@@ -516,9 +537,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const specificOverride = overrides.find((o) => o.slot_code === input.slotCode);
   const allDayOverride = overrides.find((o) => o.slot_code === '__ALL__');
-  const effectiveMaxCylinders = Number(
-    specificOverride?.override_max_cylinders ?? allDayOverride?.override_max_cylinders ?? quota.max_cylinders
-  );
+  const { maxCylinders: effectiveMaxCylinders } = effectiveLimits(quota, specificOverride, allDayOverride);
 
   if (input.bookedCylinderCount > effectiveMaxCylinders) {
     return errWithCors(
@@ -529,14 +548,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   // Compute server-authoritative tariffs & isolated HSR platform fee
+  const allowedHours = getAllowedReportingHoursForQuota(quota.slot_start_time, quota.slot_end_time, input.slotCode);
   const resolvedReportingSlotTime = input.reportingSlotTime
     ? normalizeReportingSlotTime(input.reportingSlotTime)
-    : deriveDefaultReportingSlotTime(input.slotCode, quota.slot_start_time);
+    : allowedHours[0];
 
-  if (!resolvedReportingSlotTime || (input.reportingSlotTime &&
-      !getAllowedReportingHoursForQuota(quota.slot_start_time, quota.slot_end_time, input.slotCode).includes(resolvedReportingSlotTime))) {
+  if (!resolvedReportingSlotTime || !allowedHours.includes(resolvedReportingSlotTime)) {
     return errWithCors(
-      'Please select a valid 1-hour reporting slot between 09:00 AM and 03:00 PM.',
+      'Please select a valid 1-hour reporting slot within the selected station schedule.',
       400,
       'INVALID_REPORTING_SLOT'
     );
@@ -567,6 +586,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const gstActive = Boolean(platform?.gst_enabled);
   const gstRateBps = gstActive ? Number(platform?.gst_rate_bps ?? 1800) : 0;
+  if (platformFeeInr > 0 && !knownRefundPolicy(station.fee_refund_policy, platform?.fee_refund_policy)) {
+    return errWithCors('Refund terms unavailable. Please retry.', 503, 'POLICY_UNAVAILABLE');
+  }
+  const reviewed = input.reviewedTerms;
+  if (reviewed && (reviewed.platformFee !== platformFeeInr || reviewed.stationTotal !== publicStationPayableInr ||
+      (platformFeeInr > 0 && reviewed.policy !== effectiveRefundPolicy))) {
+    return errWithCors('Rates or terms changed. Review the updated details and select your time again.', 409, 'TERMS_CHANGED');
+  }
   const grossFeePaise = platformFeeInr * 100;
   const taxableValuePaise =
     gstRateBps > 0 ? Math.round((grossFeePaise * 10_000) / (10_000 + gstRateBps)) : grossFeePaise;

@@ -297,7 +297,7 @@ describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', 
   });
 
   describe('Pillar 4: Cloudflare Preview Isolation Configuration', () => {
-    it('verifies wrangler.jsonc has separate preview D1 and NO R2 bucket', () => {
+    it('verifies wrangler.jsonc has isolated preview D1 and R2 bindings without email', () => {
       const wranglerPath = path.resolve(__dirname, '../wrangler.jsonc');
       const content = fs.readFileSync(wranglerPath, 'utf8');
 
@@ -322,8 +322,13 @@ describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', 
       expect(parsed.env.preview.d1_databases[0].database_name).toBe('hsr_green_energy_preview');
       expect(parsed.env.preview.d1_databases[0].database_id).toBe('3220c6e5-64ff-4874-9d5d-0e237f5af9ad');
 
-      // CRITICAL INVARIANT: Preview must NOT have r2_buckets configured
-      expect(parsed.env.preview.r2_buckets).toBeUndefined();
+      expect(parsed.vars.HSR_ENVIRONMENT).toBe('production');
+      for (const preview of [parsed.env.preview, parsed.previews]) {
+        expect(preview.vars.HSR_ENVIRONMENT).toBe('preview');
+        expect(preview.d1_databases).toEqual(parsed.env.preview.d1_databases);
+        expect(preview.r2_buckets).toEqual([{ binding: 'EVIDENCE_BUCKET', bucket_name: 'hsr-preview' }]);
+        expect(preview.send_email).toEqual([]);
+      }
     });
 
     it('verifies .nvmrc and .node-version enforce Node 22 for Cloudflare Workers Builds', () => {

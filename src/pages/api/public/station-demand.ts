@@ -1,8 +1,11 @@
+import { ONLINE_MAX } from '../../../lib/booking-policy';
+import { isValidIsoDate, todayInIndia } from '../../../lib/expiry';
 import type { APIRoute } from 'astro';
 import {
   generateEnquiryRefCode,
   hashMobileSha256,
   normalizeIndianMobileDigits,
+  validLeadMobile,
 } from '../../../lib/crm-refs';
 import { getDb } from '../../../lib/db';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
@@ -12,14 +15,14 @@ import { verifyTurnstileRequest } from '../../../lib/turnstile';
 import { errorResponse, jsonResponse, sha256 } from '../../../lib/utils';
 import { sendTransactionalEmail } from '../../../lib/zero-cost-messaging';
 
-const VALID_SOURCES = new Set([
-  'WEB_CALLBACK',
-  'PRELAUNCH_HUB',
-  'STATION_SUGGESTION',
-]);
+const VALID_SOURCES = new Set(['WEB_CALLBACK', 'PRELAUNCH_HUB', 'STATION_SUGGESTION']);
 
-function mapEnquiryVehicleClass(raw?: string | null): 'CAR' | 'TRUCK_BUS' | 'AUTO' | 'LCV' | 'TRUCK' | 'BUS' | 'FLEET' {
-  const upper = String(raw || 'CAR').trim().toUpperCase();
+function mapEnquiryVehicleClass(
+  raw?: string | null,
+): 'CAR' | 'TRUCK_BUS' | 'AUTO' | 'LCV' | 'TRUCK' | 'BUS' | 'FLEET' {
+  const upper = String(raw || 'CAR')
+    .trim()
+    .toUpperCase();
   if (upper === 'BUS') return 'BUS';
   if (upper === 'TRUCK') return 'TRUCK';
   if (upper === 'TRUCK_BUS') return 'TRUCK_BUS';
@@ -42,6 +45,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     vehicleType?: string;
     whatsappMobile?: string;
     customerName?: string;
+    preferredDate?: string;
+    contactRequest?: boolean;
+    requestKey?: string;
     stationId?: string;
     cylinderCount?: number;
     source?: string;
@@ -54,6 +60,19 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   if (!body) return errorResponse('Invalid request payload', 400);
 
+  if (
+    [
+      body.areaTown,
+      body.vehicleType,
+      body.whatsappMobile,
+      body.customerName,
+      body.stationId,
+      body.consentText,
+      body.sourcePath,
+      body.source,
+    ].some((field) => field != null && typeof field !== 'string')
+  )
+    return errorResponse('Invalid contact details', 400);
   const areaTown = (body.areaTown || '').trim().slice(0, 120);
   const rawVehicleType = (body.vehicleType || 'CAR').trim().slice(0, 40);
   const vehicleClass = mapEnquiryVehicleClass(rawVehicleType);
@@ -64,17 +83,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return errorResponse(
       hindi ? 'कृपया अपना शहर या क्षेत्र दर्ज करें।' : 'Please enter your town or area.',
       400,
-      'MISSING_AREA'
+      'MISSING_AREA',
     );
   }
 
-  if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+  if (typeof body.whatsappMobile !== 'string' || !validLeadMobile(body.whatsappMobile)) {
     return errorResponse(
       hindi
         ? 'कृपया 10-अंकों का मान्य भारतीय मोबाइल / व्हाट्सएप नंबर दर्ज करें।'
         : 'Please enter a valid 10-digit Indian mobile / WhatsApp number.',
       400,
-      'INVALID_PHONE'
+      'INVALID_PHONE',
     );
   }
 
@@ -84,7 +103,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         ? 'आगे बढ़ने के लिए कृपया DPDP संपर्क सहमति चेकबॉक्स चुनें।'
         : 'Please tick the DPDP consent checkbox before submitting.',
       400,
-      'CONSENT_REQUIRED'
+      'CONSENT_REQUIRED',
     );
   }
 
@@ -96,7 +115,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
     expectedAction: 'station_demand',
   });
   if (!turnstile.ok) {
-    return errorResponse(turnstile.error || 'Verification check failed', turnstile.status || 403, 'TURNSTILE_FAILED');
+    return errorResponse(
+      turnstile.error || 'Verification check failed',
+      turnstile.status || 403,
+      'TURNSTILE_FAILED',
+    );
   }
 
   const source =
@@ -108,10 +131,21 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const stationIdRaw = (body.stationId || '').trim();
   const cylinderCount =
-    typeof body.cylinderCount === 'number' && Number.isInteger(body.cylinderCount) && body.cylinderCount >= 1 && body.cylinderCount <= 12
+    typeof body.cylinderCount === 'number' &&
+    Number.isInteger(body.cylinderCount) &&
+    body.cylinderCount >= 1 &&
+    body.cylinderCount <= 12
       ? body.cylinderCount
       : null;
   const customerName = (body.customerName || '').trim().slice(0, 120) || null;
+  const date = body.preferredDate;
+  if (date && (typeof date !== 'string' || !isValidIsoDate(date) || date < todayInIndia()))
+    return errorResponse('Invalid preferred date', 400);
+  if (
+    body.contactRequest &&
+    (!stationIdRaw || !customerName || !cylinderCount || !['CAR', 'TRUCK', 'BUS'].includes(rawVehicleType))
+  )
+    return errorResponse('Incomplete station enquiry', 400);
   const consentText =
     (body.consentText || '').trim().slice(0, 300) ||
     'Mobile used only by HSR CNG Network to call/WhatsApp back with station availability; withdraw/erase via contact@hsrcng.app';
@@ -123,25 +157,47 @@ export const POST: APIRoute = async ({ request, locals }) => {
     let validStationId: string | null = null;
     if (stationIdRaw) {
       const st = await db
-        .prepare('SELECT id FROM stations WHERE id = ?')
+        .prepare(
+          body.contactRequest && cylinderCount && cylinderCount > ONLINE_MAX
+            ? "SELECT id FROM stations WHERE id=? AND id!='hsr-primary' AND onboarding_status IN ('LISTED_UNCLAIMED','PARTNER_ACTIVE')"
+            : body.contactRequest
+              ? "SELECT id FROM stations WHERE id = ? AND id != 'hsr-primary' AND onboarding_status='LISTED_UNCLAIMED' AND booking_consent='LISTED_ONLY'"
+              : 'SELECT id FROM stations WHERE id = ?',
+        )
         .bind(stationIdRaw)
         .first<{ id: string }>()
         .catch(() => null);
       if (st?.id) validStationId = st.id;
     }
 
-    const enquiryId = `enq_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
-    const consentId = `cns_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    if (body.contactRequest && !validStationId) return errorResponse('Invalid station', 400);
+    const retryKey =
+      body.contactRequest && typeof body.requestKey === 'string' && /^[a-f0-9-]{36}$/i.test(body.requestKey)
+        ? sha256(
+            JSON.stringify([
+              body.requestKey,
+              validStationId,
+              cleanPhone,
+              customerName,
+              date,
+              vehicleClass,
+              cylinderCount,
+            ]),
+          ).slice(0, 32)
+        : null;
+    const key = retryKey || crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+    const enquiryId = 'enq_' + key;
+    const consentId = 'cns_' + key;
     const refCode = generateEnquiryRefCode();
     const mobileHash = await hashMobileSha256(cleanPhone);
 
-    await db.batch([
+    const writes = await db.batch([
       db
         .prepare(
           `INSERT INTO enquiries (
             id, ref_code, source, station_id, area_town, customer_name, customer_mobile,
             vehicle_class, cylinder_count, status, notes
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?) ON CONFLICT(id) DO NOTHING`,
         )
         .bind(
           enquiryId,
@@ -153,17 +209,24 @@ export const POST: APIRoute = async ({ request, locals }) => {
           `+91${cleanPhone}`,
           vehicleClass,
           cylinderCount,
-          `Locale: ${hindi ? 'hi' : 'en'} | Raw vehicle: ${rawVehicleType}`
+          `Locale: ${hindi ? 'hi' : 'en'} | Raw vehicle: ${rawVehicleType}${date ? ' | Preferred date: ' + date : ''}`,
         ),
       db
         .prepare(
           `INSERT INTO consent_records (
             id, subject_mobile_hash, enquiry_id, purpose_code, consent_version, consent_text, source_path, ip_hash
-          ) VALUES (?, ?, ?, 'CALLBACK_STATION_AVAILABILITY', 'v1.0', ?, ?, ?)`
+          ) VALUES (?, ?, ?, 'CALLBACK_STATION_AVAILABILITY', 'v1.0', ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
         )
         .bind(consentId, mobileHash, enquiryId, consentText, sourcePath, sha256(ip)),
     ]);
 
+    if (retryKey && writes[0].meta.changes === 0) {
+      const existing = await db
+        .prepare('SELECT ref_code FROM enquiries WHERE id=?')
+        .bind(enquiryId)
+        .first<{ ref_code: string }>();
+      return jsonResponse({ saved: true, enquiryId, refCode: existing?.ref_code }, 201);
+    }
     try {
       const alertEmail = env?.ADMIN_ALERT_EMAIL?.trim() || 'contact@hsrcng.app';
       const siteBase = (env?.PUBLIC_SITE_URL || env?.APP_BASE_URL || 'https://hsrcng.app').replace(/\/$/, '');
@@ -196,7 +259,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           ? `धन्यवाद! Ref ${refCode} के साथ हमने ${areaTown} के लिए आपकी मांग दर्ज कर ली है। हम जल्द ही व्हाट्सएप / कॉल पर सूचित करेंगे।`
           : `Recorded (${refCode})! We have logged your request for ${areaTown} and will contact you on WhatsApp/call with station availability.`,
       },
-      201
+      201,
     );
   } catch (err: any) {
     return errorResponse(err?.message || 'Could not record station demand', 500, 'SERVER_ERROR');

@@ -51,6 +51,8 @@ export const NETWORK_NAV_ITEMS: WorkspaceNavItem[] = [
   { key: 'owner', label: 'Owner Settings', href: '/admin/owner/', icon: '⚙️' },
 ];
 
+const OPERATIONS_NAV = NETWORK_NAV_ITEMS.filter(item => item.key === 'enquiries' || item.key === 'fleet-intake');
+
 export const PLANT_NAV_ITEMS: WorkspaceNavItem[] = [
   { key: 'overview', label: 'Plant Setup Status', href: '/admin/?workspace=plant', icon: '🏗️', badge: 'DRAFT' },
   { key: 'reception', label: 'Reception Desk', href: '/admin/reception/', icon: '📋' },
@@ -112,6 +114,7 @@ export function resolveAdminWorkspace(
   }
 
   const normalizedPath = pathname.toLowerCase();
+  if (/^\/admin\/(?:enquiries|fleet-intake)(?:\/|$)/.test(normalizedPath)) return 'network';
   if (PLANT_ONLY_PREFIXES.some((prefix) => normalizedPath.startsWith(prefix))) {
     return 'plant';
   }
@@ -143,6 +146,7 @@ export function getSidebarNavForRole(
   if (workspace === 'network' && isOwner) {
     return NETWORK_NAV_ITEMS;
   }
+  if (workspace === 'network') return OPERATIONS_NAV;
   // Owner in Plant workspace sees all 11 Plant links; non-owner internal staff also operate Plant routes cleanly
   return PLANT_NAV_ITEMS;
 }
@@ -156,12 +160,13 @@ export function getMobileBottomTabs(
     return [
       { key: 'partner-today', label: 'Today', icon: '📊', href: '/partner/#partner-summary-heading' },
       { key: 'partner-bookings', label: 'Bookings', icon: '📅', href: '/partner/#partner-bookings-section' },
-      { key: 'partner-checkin', label: 'Check-In', icon: '✓', href: '/partner/#partner-bookings-section' },
+      { key: 'partner-pricing', label: 'Rates', icon: '₹', href: '/partner/#partner-pricing-section' },
       { key: 'partner-schedule', label: 'Schedule', icon: '🗓️', href: '/partner/#partner-schedule-section' },
       { key: 'more', label: 'More', icon: '☰', action: 'drawer' },
     ];
   }
 
+  if (workspace === 'network' && !isOwner) return OPERATIONS_NAV;
   if (workspace === 'network' && isOwner) {
     return [
       { key: 'overview', label: 'Overview', icon: '🌐', href: '/admin/' },

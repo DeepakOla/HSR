@@ -54,6 +54,7 @@
     ]
   },
   "vars": {
+    "HSR_ENVIRONMENT": "production",
     "APP_BASE_URL": "https://hsrcng.app",
     "PUBLIC_SITE_URL": "https://hsrcng.app",
     "EMAIL_FROM": "HSR CNG Network <noreply@hsrcng.app>",
@@ -70,12 +71,9 @@
         "migrations_dir": "migrations"
       }
     ],
-    "send_email": [
-      {
-        "name": "EMAIL"
-      }
-    ],
+    "send_email": [],
     "vars": {
+      "HSR_ENVIRONMENT": "preview",
       "APP_BASE_URL": "https://copilot-build-cng-cylinder-hydro-testing-website-hsr.kumardeepakola.workers.dev",
       "PUBLIC_SITE_URL": "https://hsrcng.app",
       "EMAIL_FROM": "HSR CNG Network <noreply@hsrcng.app>",
@@ -100,12 +98,10 @@
           "migrations_dir": "migrations"
         }
       ],
-      "send_email": [
-        {
-          "name": "EMAIL"
-        }
-      ],
+      "r2_buckets": [{ "binding": "EVIDENCE_BUCKET", "bucket_name": "hsr-preview" }],
+      "send_email": [],
       "vars": {
+        "HSR_ENVIRONMENT": "preview",
         "APP_BASE_URL": "https://copilot-build-cng-cylinder-hydro-testing-website-hsr.kumardeepakola.workers.dev",
         "PUBLIC_SITE_URL": "https://hsrcng.app",
         "EMAIL_FROM": "HSR CNG Network <noreply@hsrcng.app>",

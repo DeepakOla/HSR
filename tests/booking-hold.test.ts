@@ -223,7 +223,7 @@ describe('Booking Hold Creation & Pre-Write Payment Gate (M2)', () => {
       [4, 1], // category 4 = 1 cylinder
       [5, 2], // category 5 = 2 cylinders
       [7, 4], // category 7 = 4 cylinders
-      [9, 6], // category 9 = 6 cylinders
+      [9, 6], [10, 7], [11, 8],
     ])('accepts public online booking for category %i (%i cylinder(s))', async (categoryId, _cyls) => {
       const payload = {
         locale: 'en',
@@ -243,17 +243,17 @@ describe('Booking Hold Creation & Pre-Write Payment Gate (M2)', () => {
       expect(json.success).toBe(true);
     });
 
-    it('rejects public tampering with 7 cylinders (category 10) with HTTP 400', async () => {
+    it('rejects public tampering with 9 cylinders (category 12) with HTTP 400', async () => {
       const payload = {
         locale: 'en',
         slotSnapshotId: 185,
-        categoryId: 10, // 7 cylinders
+        categoryId: 12, // 9 cylinders
         vehicleType: 'Heavy Truck',
         customerName: 'Tamper Tester',
         mobile: '9876543212',
         vehicleRegistration: 'HR26DQ5553',
         source: 'WEB',
-        idempotencyKey: 'idemp-tamper-7cyl',
+        idempotencyKey: 'idemp-tamper-9cyl',
       };
 
       const res = await invokeCreateHold(db, payload);
@@ -262,7 +262,7 @@ describe('Booking Hold Creation & Pre-Write Payment Gate (M2)', () => {
       const json = (await res.json()) as any;
       expect(json.success).toBe(false);
       expect(json.error.code).toBe('PUBLIC_CYLINDER_LIMIT_EXCEEDED');
-      expect(json.error.message).toContain('Online self-service booking is limited to a maximum of 6 cylinders');
+      expect(json.error.message).toContain('Online self-service booking is limited to a maximum of 8 cylinders');
       expect(json.contact.phone).toBe('+919910055355');
 
       // Assert zero database writes for tampered booking
@@ -270,8 +270,8 @@ describe('Booking Hold Creation & Pre-Write Payment Gate (M2)', () => {
       expect(bookings?.c).toBe(0);
     });
 
-    it.each([11, 12, 13, 14, 15])(
-      'rejects public tampering for category %i (8–12 cylinders)',
+    it.each([12, 13, 14, 15])(
+      'rejects public tampering for category %i (9–12 cylinders)',
       async (categoryId) => {
         const payload = {
           locale: 'en',
@@ -405,6 +405,8 @@ describe('Booking Hold Creation & Pre-Write Payment Gate (M2)', () => {
       [5, 2, 500000, 90000, 590000, 50000, 540000],
       [7, 4, 1000000, 180000, 1180000, 50000, 1130000],
       [9, 6, 1500000, 270000, 1770000, 50000, 1720000],
+      [10, 7, 1750000, 315000, 2065000, 50000, 2015000],
+      [11, 8, 2000000, 360000, 2360000, 50000, 2310000],
     ])(
       'creates booking for category %i (%i cyl) with flat ₹500 advance and snapshot integrity',
       async (categoryId, _cyls, base, gst, total, advance, balance) => {

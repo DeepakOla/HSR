@@ -1,9 +1,15 @@
-import { formatDeduplicatedAddress, stationRank } from '../../../lib/stations-shared';
+import {verifiedPin} from '../../../lib/stations-shared';
+import {onlineCount} from '../../../lib/booking-policy';
+import {workshopDirections, publicCopy} from '../../../lib/stations-shared';
+import { effectiveLimits, supportsQuotaClass } from '../../../lib/station-quotas';
+import { matchesLocation, stationSearchText } from '../../../lib/station-location';
+import { knownRefundPolicy } from '../../../lib/station-pricing';
+import { workshopAddress, stationRank } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import { addDays } from '../../../lib/booking-wizard-helpers';
 import { isE2eFixtureStation } from '../../../lib/city-catalog';
 import { getDb, queryAll } from '../../../lib/db';
-import { todayInIndia } from '../../../lib/expiry';
+import { currentTimeInIndiaHHMM, todayInIndia } from '../../../lib/expiry';
 import { getRuntimeEnv, isIsolatedTestMode } from '../../../lib/runtime-env';
 import {
   projectPublicStationPricing,
@@ -126,17 +132,6 @@ interface AllocationItem {
   booked_cylinders: number;
 }
 
-function currentTimeInIndiaHHMM(): string {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kolkata',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(new Date());
-  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
-  return `${map.hour}:${map.minute}`;
-}
-
 function resolveNextAvailability(
   stationId: string,
   quotas: QuotaItem[] | undefined,
@@ -144,7 +139,7 @@ function resolveNextAvailability(
   allocMap: Map<string, AllocationItem>,
   todayIst: string,
   nowTime: string,
-  vehicleFilter: string
+  vehicleFilter: string, count:number
 ): { nextAvailableDate: string | null; nextSlotLabel: string | null } {
   if (!quotas || quotas.length === 0) {
     return { nextAvailableDate: null, nextSlotLabel: null };
@@ -171,12 +166,11 @@ function resolveNextAvailability(
     for (const q of matchingQuotas) {
       const ov = overrideMap.get(`${stationId}|${dateStr}|${q.slot_code}`);
       if (ov && Number(ov.is_closed) === 1) continue;
-      const maxVehicles = Number(ov?.override_max_vehicles ?? q.max_vehicles);
-      const maxCylinders = Number(ov?.override_max_cylinders ?? q.max_cylinders);
+      const { maxVehicles, maxCylinders } = effectiveLimits(q, ov, dayClosed);
       const alloc = allocMap.get(`${stationId}|${dateStr}|${q.slot_code}`);
       const remVehicles = maxVehicles - Number(alloc?.booked_vehicles ?? 0);
       const remCylinders = maxCylinders - Number(alloc?.booked_cylinders ?? 0);
-      if (remVehicles > 0 && remCylinders > 0) {
+      if (remVehicles > 0 && onlineCount(count) && remCylinders >= count) {
         const prefix = offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : SHORT_DAYS[dow];
         return {
           nextAvailableDate: dateStr,
@@ -256,51 +250,13 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     if (!includeTest) {
       whereClauses.push(`LOWER(id) NOT LIKE 'e2e-%' AND LOWER(name) NOT LIKE 'e2e %'`);
     }
-    const bindParams: unknown[] = [];
-
-    if (stateParam) {
-      whereClauses.push(`LOWER(state) = LOWER(?)`);
-      bindParams.push(stateParam);
-    }
-    if (districtParam) {
-      whereClauses.push(
-        `(LOWER(district) = LOWER(?) OR LOWER(city_or_hub) LIKE LOWER(?) OR LOWER(address_line) LIKE LOWER(?))`
-      );
-      bindParams.push(districtParam, `%${districtParam}%`, `%${districtParam}%`);
-    }
+    const settings = await db.prepare('SELECT fee_refund_policy FROM platform_settings WHERE id = 1')
+      .first<{ fee_refund_policy: string }>().catch(() => null);
     if (vehicleFilter === 'EECO' || vehicleFilter === 'CAR') {
       whereClauses.push(`supports_cars = 1`);
     } else if (vehicleFilter === 'TRUCK_BUS') {
       whereClauses.push(`supports_heavy_trucks_buses = 1`);
     }
-    if (areaParam && areaParam !== 'all' && areaParam !== 'ncr') {
-      const areaLike = `%${areaParam}%`;
-      whereClauses.push(
-        `(LOWER(city_or_hub) LIKE ? OR LOWER(district) LIKE ? OR LOWER(state) LIKE ? OR LOWER(address_line) LIKE ? OR LOWER(COALESCE(corridor_zone, '')) LIKE ? OR LOWER(COALESCE(trade_aliases, '')) LIKE ?)`
-      );
-      bindParams.push(areaLike, areaLike, areaLike, areaLike, areaLike, areaLike);
-    }
-    if (qParam) {
-      const tokens = qParam.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
-      for (const token of tokens) {
-        const likeTerm = `%${token}%`;
-        whereClauses.push(
-          `(LOWER(name) LIKE ? OR LOWER(city_or_hub) LIKE ? OR LOWER(district) LIKE ? OR LOWER(state) LIKE ? OR LOWER(address_line) LIKE ? OR LOWER(COALESCE(trade_aliases, '')) LIKE ? OR LOWER(COALESCE(corridor_zone, '')) LIKE ? OR LOWER(COALESCE(peso_license_no, '')) LIKE ? OR LOWER(COALESCE(peso_doc_no, '')) LIKE ?)`
-        );
-        bindParams.push(
-          likeTerm,
-          likeTerm,
-          likeTerm,
-          likeTerm,
-          likeTerm,
-          likeTerm,
-          likeTerm,
-          likeTerm,
-          likeTerm
-        );
-      }
-    }
-
     const [facetRows, dbRows, quotaRows, overrideRows, allocRows, approvedReportRows, reviewAggRows] = await Promise.all([
       queryAll<{ state: string | null; district: string | null }>(
         db,
@@ -318,8 +274,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
          ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END ASC,
                   is_sponsored DESC,
                   avg_rating DESC,
-                  name ASC`,
-        bindParams
+                  name ASC`
       ),
       safeQueryAll<QuotaItem>(
         db,
@@ -417,6 +372,11 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     }
 
     liveStations = dbRows
+      .filter(row => matchesLocation({
+        state: row.state, district: row.district, cityOrHub: row.city_or_hub,
+        addressLine: workshopAddress(row),
+        searchText: stationSearchText(row),
+      }, { state: stateParam, district: districtParam, area: areaParam, query: qParam }))
       .filter((row) => includeTest || !isE2eFixtureStation(row))
       .map((row) => {
       const pesoValid = Boolean(row.peso_license_no && row.peso_valid_until && String(row.peso_valid_until) >= todayIst);
@@ -424,19 +384,18 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       const canBookOnline =
         row.onboarding_status === 'PARTNER_ACTIVE' &&
         pesoValid &&
-        bookingConsent !== 'LISTED_ONLY';
+        row.id !== 'hsr-primary' && bookingConsent === 'BOOKING_ENABLED';
 
+      const policy = knownRefundPolicy(row.fee_refund_policy, settings?.fee_refund_policy);
       const projectedPricing = projectPublicStationPricing(row);
       const pricingSummary = projectedPricing.pricingSummary;
       const pricingMode = projectedPricing.legacyPricingDisplayMode;
       const carPrice = projectedPricing.carTariffInr;
       const truckPrice = projectedPricing.truckTariffPerCylInr;
       const busPrice = projectedPricing.busTariffPerCylInr;
-      const lat = row.latitude != null && !Number.isNaN(Number(row.latitude)) ? Number(row.latitude) : null;
-      const lng = row.longitude != null && !Number.isNaN(Number(row.longitude)) ? Number(row.longitude) : null;
-      const directionsUrl =
-        lat != null && lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}` : null;
-
+      const pin=verifiedPin(row);
+  const lat=pin?.lat??null, lng=pin?.lng??null;
+      const directionsUrl = workshopDirections(row);
       const carPlatformFeeInr = row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_car_platform_fee_inr ?? 0);
       const truckPlatformFeeInr = row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_truck_flat_platform_fee_inr ?? 0);
       const platformFeeInr = vehicleFilter === 'TRUCK_BUS' ? truckPlatformFeeInr : carPlatformFeeInr;
@@ -444,12 +403,12 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       const availability = canBookOnline
         ? resolveNextAvailability(
             row.id,
-            quotasByStation.get(row.id),
+            quotasByStation.get(row.id)?.filter(q => supportsQuotaClass(row, q.vehicle_class)),
             overrideMap,
             allocMap,
             todayIst,
             nowTime,
-            vehicleFilter
+            vehicleFilter, Number(url.searchParams.get('cylinders') ?? url.searchParams.get('cylinderCount') ?? 1)
           )
         : { nextAvailableDate: null, nextSlotLabel: null };
 
@@ -473,16 +432,16 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         state: row.state || 'Haryana',
         district: row.district,
         city_or_hub: row.city_or_hub,
-        address_line: formatDeduplicatedAddress(row.display_address || row.address_line, row.district, row.state, row.pincode),
-        landmark: row.highway_landmark || `${row.city_or_hub}, ${row.district}`,
-        highway_landmark: row.highway_landmark || null,
+        address_line: workshopAddress(row),
+        landmark: publicCopy(row.highway_landmark) || `${row.city_or_hub}, ${row.district}`,
+        highway_landmark: publicCopy(row.highway_landmark) || null,
         corridor_zone: row.corridor_zone || null,
         trade_aliases: row.trade_aliases || null,
         verification_badge: row.verification_badge || null,
         partner_booking_mode: row.partner_booking_mode || null,
         office_plant_separated: Number(row.office_plant_separated ?? 0) === 1,
-        registered_or_booking_office: row.registered_or_booking_office || null,
-        operational_alert: row.operational_alert || null,
+        registered_or_booking_office: null,
+        operational_alert: null,
         car_price_inr_min: projectedPricing.carPriceInrMin,
         car_price_inr_max: projectedPricing.carPriceInrMax,
         last_verified_date: row.last_verified_date || null,
@@ -510,10 +469,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         bus_gst_mode: projectedPricing.busGstMode,
         bus_exact_total_inr: projectedPricing.busExactTotalInr,
         pricing_summary: pricingSummary,
-        fee_refund_policy:
-          row.fee_refund_policy === 'NON_REFUNDABLE_NO_SHOW' || row.fee_refund_policy === 'FREE_12H_CANCEL'
-            ? row.fee_refund_policy
-            : null,
+        fee_refund_policy: policy,
         directions_url: directionsUrl,
         area_district_label: formatAreaDistrictLabel(row.city_or_hub, row.district, row.state),
         pricing_label: pricingSummary.classes.CAR.primaryLabel,
@@ -529,14 +485,14 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         can_book_online: canBookOnline,
         next_available_date: availability.nextAvailableDate,
         next_slot_label: availability.nextSlotLabel,
-        contact_phone_e164: row.contact_phone_e164 || null,
-        whatsapp_phone_e164: row.whatsapp_phone_e164 || null,
-        google_maps_url: row.google_maps_url || null,
-        operating_hours_notes: row.operating_hours_notes || null,
+        contact_phone_e164: null,
+        whatsapp_phone_e164: null,
+        google_maps_url: directionsUrl,
+        operating_hours_notes: publicCopy(row.operating_hours_notes),
         avg_rating: avgRating,
         review_count: reviewCount,
-        booking_mode_summary: canBookOnline ? 'Online slot booking enabled' : 'Verified station · Call or WhatsApp',
-        refund_policy_summary: '12-hour free cancellation; full refund if station cancels',
+        booking_mode_summary: canBookOnline ? 'Online slot booking enabled' : 'Listed station · Call or WhatsApp',
+        refund_policy_summary: policy === 'FREE_12H_CANCEL' ? 'Cancel at least 12 hours before arrival for a full refund' : policy === 'NON_REFUNDABLE_NO_SHOW' ? 'Late cancellations and no-shows are non-refundable' : 'Policy unavailable',
         deduplication_and_audit_note: row.peso_valid_until ? `PESO License Valid Until ${row.peso_valid_until}` : 'PESO verification in progress',
         license_verification_badge: row.onboarding_status,
       };

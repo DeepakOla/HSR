@@ -79,6 +79,19 @@ describe('Milestone A3-B2: Directory, Search, Admin 0023, Moderation & Tile Togg
     const searchJson = (await searchRes.json()) as any;
     expect(searchJson.data.stations.some((s: any) => s.id === 'new-tech-manesar-test')).toBe(true);
 
+    for (const district of ['Gurgaon', 'गुरुग्राम', 'गुड़गांव']) {
+      const url = new URL('https://hsrcng.app/api/public/search-cng/?vehicle=CAR&state=Haryana');
+      url.searchParams.set('district', district);
+      const search = async () => {
+        const response = await searchCngGet({ url, request: new Request(url), locals: {runtime:{env:{DB:db}}} } as any);
+        expect(response.status).toBe(200);
+        return ((await response.json()) as any).data.stations.map((st: any) => st.id);
+      };
+      expect(await search()).toContain('new-tech-manesar-test');
+      url.searchParams.set('bookableOnly','1');
+      expect(await search()).not.toContain('new-tech-manesar-test');
+    }
+
     const dirRes = await directoryGet({
       request: new Request('https://hsrcng.app/api/public/directory/'),
       locals: { runtime: { env: { DB: db } } },
@@ -100,6 +113,18 @@ describe('Milestone A3-B2: Directory, Search, Admin 0023, Moderation & Tile Togg
     const ownerToken = await createStaffSessionToken('owner@hsr.test', 'OWNER', locals.runtime.env as any);
     const ownerCookie = `${SESSION_COOKIE_NAME}=${ownerToken}`;
 
+    for (const state of [undefined, '', 'Delhi', 'Rajasthan']) {
+      const invalid = await adminStationsPost({
+        request: new Request('https://hsrcng.app/api/admin/stations/', {
+          method: 'POST', headers: { 'content-type':'application/json', origin:'https://hsrcng.app', cookie:ownerCookie },
+          body: JSON.stringify({id:'bad-pair', name:'Invalid pairing', district:'Rewari', state,
+            cityOrHub:'Dharuhera', addressLine:'Sector 1', onboardingStatus:'DRAFT'}),
+        }), locals,
+      } as any);
+      expect(invalid.status).toBe(400);
+      if (state) expect((await invalid.json() as any).error.code).toBe('INVALID_DISTRICT');
+    }
+
     // 1. Save station with 0023 fields
     const saveRes = await adminStationsPost({
       request: new Request('https://hsrcng.app/api/admin/stations/', {
@@ -114,6 +139,7 @@ describe('Milestone A3-B2: Directory, Search, Admin 0023, Moderation & Tile Togg
           name: 'A3B2 Test Station',
           pesoLicenseNo: 'A/G/NC/HN/GCT/888',
           pesoValidUntil: '2028-12-31',
+          state: 'Haryana',
           district: 'Rewari',
           cityOrHub: 'Dharuhera',
           addressLine: 'NH-48 Near Hero Chowk',
@@ -208,4 +234,106 @@ describe('Milestone A3-B2: Directory, Search, Admin 0023, Moderation & Tile Togg
       showLandmark: true,
     });
   });
+});
+
+it('canonicalizes Gurgaon and preserves active pricing on partial edits and legacy district saves', async () => {
+  const db = createMockD1();
+  const locals = makeOwnerLocals(db);
+  await db
+    .prepare(
+      "INSERT OR IGNORE INTO staff_users (email, full_name, role, is_active) VALUES ('owner@hsr.test','Test Owner','OWNER',1)",
+    )
+    .run();
+  const token = await createStaffSessionToken('owner@hsr.test', 'OWNER', locals.runtime.env as any);
+  const station = {
+    id: 'town-site',
+    name: 'Town Site',
+    state: 'Haryana',
+    district: 'Gurgaon',
+    cityOrHub: 'Manesar',
+    addressLine: 'Test Road',
+  };
+  const save = (extra: Record<string, unknown>) =>
+    adminStationsPost({
+      locals,
+      request: new Request('https://hsrcng.app/api/admin/stations/', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: 'https://hsrcng.app',
+          cookie: SESSION_COOKIE_NAME + '=' + token,
+        },
+        body: JSON.stringify({ ...station, ...extra }),
+      }),
+    } as any);
+  const created = await save({
+    onboardingStatus: 'PARTNER_ACTIVE',
+    bookingConsent: 'BOOKING_ENABLED',
+    pesoLicenseNo: 'TEST/01',
+    pesoValidUntil: '2099-12-31',
+    carBaseInr: 2500,
+    carGstMode: 'EXCL_GST',
+    priceVisibility: 'CONFIRMED',
+    defaultCarPlatformFeeInr: 99,
+    supportsCars: true,
+  });
+  expect(created.ok, await created.text()).toBe(true);
+  const edit = await save({ name: 'Updated Site' });
+  expect(edit.ok, await edit.text()).toBe(true);
+  expect(await db.prepare("SELECT * FROM stations WHERE id='town-site'").first()).toMatchObject({
+    district: 'Gurugram',
+    name: 'Updated Site',
+    onboarding_status: 'PARTNER_ACTIVE',
+    booking_consent: 'BOOKING_ENABLED',
+    car_base_inr: 2500,
+    car_gst_mode: 'EXCL_GST',
+    price_visibility: 'CONFIRMED',
+    default_car_platform_fee_inr: 99,
+  });
+  await db.prepare("UPDATE stations SET district='Old District' WHERE id='town-site'").run();
+  expect((await save({ district: 'Old District' })).ok).toBe(true);
+  expect((await save({ district: 'Old District', id: 'new-site' })).status).toBe(400);
+});
+
+it('matches town filters and multilingual queries identically without highway-only hits', async () => {
+  const { matchesLocation } = await import('../src/lib/station-location');
+  const db = createMockD1();
+  for (const [town, district] of [
+    ['Manesar', 'Gurugram'],
+    ['Dharuhera', 'Rewari'],
+    ['Palwal', 'Palwal'],
+  ]) {
+    await db
+      .prepare(
+        `INSERT INTO stations (id,name,state,district,city_or_hub,address_line,highway_landmark,onboarding_status,booking_consent)
+      VALUES (?, 'Town Site','Haryana',?,?,'Test Road','Delhi Highway','LISTED_UNCLAIMED','LISTED_ONLY')`,
+      )
+      .bind(town, district, town)
+      .run();
+  }
+  const stations = await fetchPublicStations(db);
+  for (const [district, query, expected] of [
+    ['Manesar', '', 'Manesar'],
+    ['Dharuhera', '', 'Dharuhera'],
+    ['', 'Gurgaon', 'Manesar'],
+    ['', 'गुरुग्राम', 'Manesar'],
+    ['', 'Delhi', ''],
+  ]) {
+    const url = new URL('https://hsrcng.app/api/public/search-cng/');
+    url.search = new URLSearchParams({ district, q: query, limit: '100' }).toString();
+    const response = await searchCngGet({
+      url,
+      request: new Request(url),
+      locals: makeOwnerLocals(db),
+    } as any);
+    const ids = ((await response.json()) as any).data.stations.map((s: any) => s.id).sort();
+    expect(ids).toEqual(
+      stations
+        .filter((s) => matchesLocation(s, { district, query, state: '', area: '' }))
+        .map((s) => s.id)
+        .sort(),
+    );
+    if (expected) expect(ids).toContain(expected);
+    else expect(ids).not.toContain('Palwal');
+  }
 });

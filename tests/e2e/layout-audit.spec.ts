@@ -103,14 +103,14 @@ test.describe('Phase 2B-2 Multi-Viewport Layout Audit, Search, Pricing & Privacy
     await expect(page.locator('.hsr-finder-wrap[data-hydrated="true"]')).toBeVisible({ timeout: 15_000 });
 
     const hero = page.locator('#hero');
-    await expect(hero.locator('h1')).toContainText('CNG Cylinder Hydrotesting in Delhi NCR');
-    await expect(hero.locator('a[href="/book/"]')).toHaveText('Book Now');
-    await expect(hero.locator('a[href="#station-finder"]')).toHaveText('Find Testing Centre');
-    await expect(hero.locator('a[href="/pricing/"]')).toContainText('Compare Testing Prices');
+    await expect(hero.locator('h1')).toHaveText('CNG Cylinder Hydrotesting');
+    await expect(page.locator('.search-dock button[type=submit]')).toHaveText('Find centres');
+    await expect(page.locator('.hsr-station-card button.hsr-btn-book').first()).toHaveText('Book Slot');
+    await expect(page.locator('a[href="/pricing/"]:visible').first()).toBeVisible();
     await expect(hero.locator('a[href^="tel:"]')).toHaveCount(0);
     await expect(hero.locator('a[href*="wa.me"]')).toHaveCount(0);
     await expect(page.locator('.mobile-topbar-search-row')).toHaveCount(0);
-    await expect(page.locator('.hsr-bookable-toggle')).toHaveCount(1);
+    await expect(page.locator('.finder-count input[type=checkbox]')).toHaveCount(1);
 
     // Equal desktop card row height check (<= 2px variance within same row)
     const rowDiffs = await page.evaluate(() => {
@@ -281,7 +281,7 @@ test.describe('Phase 2B-2 Multi-Viewport Layout Audit, Search, Pricing & Privacy
 
     const crmGeometry = await page.evaluate(() => {
       const form = document.querySelector('#manual-enq-form');
-      const leaderboard = document.querySelector('#leaderboard-body, table');
+      const leaderboard = document.querySelector('.leaderboard-table');
       const formRect = form?.getBoundingClientRect();
       const lbRect = leaderboard?.getBoundingClientRect();
       const inputWidths = Array.from(
@@ -289,14 +289,16 @@ test.describe('Phase 2B-2 Multi-Viewport Layout Audit, Search, Pricing & Privacy
       ).map((el) => el.getBoundingClientRect().width);
       return {
         minInputWidth: inputWidths.length ? Math.min(...inputWidths) : 0,
-        formBottom: formRect?.bottom ?? 0,
+        followBottom: document.querySelector('#follow-ups')!.getBoundingClientRect().bottom,
+        formTop: formRect!.top,
+        formBottom: formRect!.bottom,
         lbTop: lbRect?.top ?? 0,
       };
     });
     expect(crmGeometry.minInputWidth).toBeGreaterThanOrEqual(120);
-    if (crmGeometry.lbTop > 0) {
-      expect(crmGeometry.formBottom).toBeLessThanOrEqual(crmGeometry.lbTop + 8);
-    }
+    expect(crmGeometry.followBottom).toBeGreaterThan(0);
+    expect(crmGeometry.followBottom).toBeLessThanOrEqual(crmGeometry.formTop);
+    expect(crmGeometry.formBottom).toBeLessThanOrEqual(crmGeometry.lbTop + 8);
 
     // Sidebar collapse persistence via localStorage
     await page.evaluate(() => localStorage.removeItem('hsr_admin_sidebar_collapsed'));

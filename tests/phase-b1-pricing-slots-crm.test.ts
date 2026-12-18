@@ -122,9 +122,9 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
       truckExactTotalInr: 2200,
     });
     expect(summaryExcl.classes.CAR.exactTotalInr).toBe(1888);
-    expect(summaryExcl.classes.CAR.shownInr).toBe(1900);
-    expect(summaryExcl.classes.CAR.detailLabel).toBe('~₹1,900/cyl (₹1,600 + 18% GST)');
-    expect(summaryExcl.classes.TRUCK.detailLabel).toBe('~₹2,200/cyl (incl. GST)');
+    expect(summaryExcl.classes.CAR.shownInr).toBe(1888);
+    expect(summaryExcl.classes.CAR.detailLabel).toBe('₹1,888/cyl (₹1,600 + 18% GST)');
+    expect(summaryExcl.classes.TRUCK.detailLabel).toBe('₹2,200/cyl (incl. GST)');
 
     const summaryExact = resolveStationPricingSummary({
       priceVisibility: 'CONFIRMED',
@@ -271,7 +271,7 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
     } as any);
     expect(searchRes.status).toBe(200);
     const searchJson: any = await searchRes.json();
-    expect(searchJson.data.stations[0].pricing_summary.classes.CAR.detailLabel).toBe('~₹1,900/cyl (₹1,600 + 18% GST)');
+    expect(searchJson.data.stations[0].pricing_summary.classes.CAR.detailLabel).toBe('₹1,888/cyl (₹1,600 + 18% GST)');
 
     // Second moderation fails cleanly with 409
     const replayRes = await adminStationsPatch({
@@ -345,7 +345,7 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
     expect(availJson.data.slots[0].reportingHours).toEqual(['09:00 AM']);
 
     // Invalid reporting time rejected with 400
-    expect(normalizeReportingSlotTime('04:00 PM')).toBeNull();
+    expect(normalizeReportingSlotTime('04:00 PM')).toBe('04:00 PM');
     const badSlotRes = await reservePost({
       request: new Request('https://hsrcng.app/api/booking/reserve-slot/', {
         method: 'POST',
@@ -448,6 +448,21 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
       .prepare('UPDATE stations SET default_car_platform_fee_inr = 99 WHERE id = ?')
       .bind('stn-b1-slots')
       .run();
+
+    const staleTerms = await reservePost({
+      request: new Request('https://hsrcng.app/api/booking/reserve-slot/', {
+        method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://hsrcng.app' },
+        body: JSON.stringify({
+          stationId: 'stn-b1-slots', slotDate: weekday, slotCode: 'HR_1200',
+          vehicleRegistration: 'HR26EA0002', vehicleClass: 'CAR', bookedCylinderCount: 1,
+          customerName: 'Suresh', customerMobile: '9811223355', acceptedDisclosures: true,
+          reviewedTerms: { stationTotal: 1800, platformFee: 99, policy: 'FREE_12H_CANCEL' },
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(staleTerms.status).toBe(409);
+    expect((await staleTerms.json() as any).error.code).toBe('TERMS_CHANGED');
 
     // Booking 2 (non-refundable customer cancel keeps PAID)
     const paidRes = await reservePost({
@@ -691,6 +706,8 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
     });
 
     const envNoTurnstile = makeEnv(db, {
+      HSR_ENVIRONMENT: 'production',
+      SESSION_SECRET: 'synthetic-signing-key-for-mocked-delivery',
       RESEND_API_KEY: 're_test_key',
       ADMIN_ALERT_EMAIL: 'alerts@hsrcng.app',
     });
@@ -753,7 +770,7 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
     expect(noConsentRes.status).toBe(400);
 
     // Valid callback saves enquiries + consent_records + fires redacted email alert
-    const demandRes = await stationDemandPost({
+    const sendContact = () => stationDemandPost({
       request: new Request('https://hsrcng.app/api/public/station-demand/', {
         method: 'POST',
         headers: { 'content-type': 'application/json', origin: 'https://hsrcng.app' },
@@ -762,6 +779,7 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
           stationId: 'stn-crm-1',
           source: 'WEB_CALLBACK',
           sourcePath: '/stations/',
+          requestKey:'d2c9c578-03ce-4eae-a995-4dcc2ff341c7', contactRequest:true, customerName:'Test Driver', preferredDate:'2099-06-10', cylinderCount:4,
           vehicleType: 'TRUCK',
           whatsappMobile: '9811776655',
           consentGiven: true,
@@ -769,7 +787,13 @@ describe('Phase B1: Structured Pricing, 1-Hr Slots, Evidence, Refund Policy & CR
       }),
       locals: { runtime: { env: envNoTurnstile } },
     } as any);
+    const demandRes=await sendContact();
     expect(demandRes.status).toBe(201);
+    const replay=await sendContact();
+    expect(replay.status).toBe(201);
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM enquiries WHERE customer_name='Test Driver'").first<{n:number}>())?.n).toBe(1);
+    const lead = await db.prepare("SELECT * FROM enquiries WHERE station_id='stn-crm-1' AND customer_name='Test Driver'").first();
+    expect(lead).toMatchObject({vehicle_class:'TRUCK',cylinder_count:4,notes:expect.stringContaining('2099-06-10')});
     const demandJson: any = await demandRes.json();
     expect(demandJson.data.refCode).toMatch(/^HSR-\d{2}[A-Z][a-z]{2}-[2-9A-HJ-NP-Z]{3}$/);
     expect(sentEmails).toHaveLength(1);

@@ -61,11 +61,11 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
 
     const drawer = page.locator('.station-split.has-pane .station-pane');
     await expect(drawer).toBeVisible();
-    await expect(drawer).toHaveAttribute('role', 'region');
+    await expect(drawer).toHaveRole('complementary');
     await expect(drawer.locator('#hsr-drawer-title')).toHaveText(
-      await cards.first().locator('.hsr-station-name a').innerText()
+      await firstTrigger.innerText()
     );
-    await expect(cards.nth(0).locator('.hsr-station-panel')).toBeHidden();
+    await expect(page.locator('dialog.station-sheet')).toBeHidden();
 
     const card1After = await cards.nth(0).boundingBox();
     const card2After = await cards.nth(1).boundingBox();
@@ -102,12 +102,34 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
     await expect(page.locator('.hsr-finder-wrap[data-hydrated="true"]')).toBeVisible({ timeout: 15_000 });
 
     // Mobile shows only four cards initially. Sugam is listed without a direct phone or WhatsApp.
-    await page.getByPlaceholder('Station name, town, or Form GCT...').fill('Sugam');
+    await page.locator('#hsr-search-input').fill('Sugam');
     const deskCard = page.locator('.hsr-station-card[data-station-id="sugam-technical-services-llp-rewari-pataudi"]');
     await expect(deskCard).toBeVisible();
     await expect(deskCard.locator('.hsr-btn-book, a[href^="tel:"]')).toHaveCount(0);
-    await expect(deskCard.locator('.hsr-card-row3')).toContainText('WhatsApp HSR Desk');
-    const row3Buttons = deskCard.locator('.hsr-card-row3 a, .hsr-card-row3 button');
+    const deskTrigger = deskCard.locator('.hsr-station-trigger');
+    await deskTrigger.click();
+    await expect(deskTrigger).toHaveAttribute('aria-expanded', 'true');
+    const sheet = page.locator('dialog.station-sheet[open]');
+    await expect(sheet).toBeVisible();
+    await expect(page.locator('.station-split.has-pane .station-pane')).toHaveCount(0);
+    const call=sheet.getByRole('button',{name:'Call Station'});
+    await call.click();
+    const modal=page.locator('dialog.contact-dialog[open]');
+    await expect(page.locator('dialog[open]')).toHaveCount(1);
+    await expect(sheet).toBeHidden();
+    const consentBox = modal.locator('.lead-consent input[type="checkbox"]');
+    await expect(consentBox).not.toBeChecked();
+    await expect(consentBox).toHaveAttribute('required','');
+    await expect(modal.locator('.lead-consent')).toContainText('contact@hsrcng.app');
+    await modal.getByRole('button',{name:'Skip & show number'}).click();
+    await expect(modal.locator('.lead-strip')).toHaveCount(0);
+    await expect(modal.locator('a[href^="tel:"]')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeVisible();
+    await expect(call).toBeFocused();
+    await expect(sheet.locator('.contact-links')).toContainText('WhatsApp HSR Desk');
+    await expect(sheet.locator('.hsr-btn-book, a[href^="tel:"]')).toHaveCount(0);
+    const row3Buttons = sheet.locator('.contact-links a, .hsr-drawer-actions button');
     const btnCount = await row3Buttons.count();
     expect(btnCount).toBeGreaterThanOrEqual(2);
     for (let i = 0; i < btnCount; i++) {
@@ -116,19 +138,6 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
       expect(box!.height, `Mobile action button #${i} height below 44px`).toBeGreaterThanOrEqual(44);
     }
 
-    const deskTrigger = deskCard.locator('.hsr-station-trigger');
-    await deskTrigger.click();
-    await expect(deskTrigger).toHaveAttribute('aria-expanded', 'true');
-    await expect(deskCard.locator('.hsr-station-panel')).toBeVisible();
-    await expect(page.locator('.station-split.has-pane .station-pane')).toHaveCount(0);
-
-    // Ask HSR Desk callback form enforces unchecked DPDP consent checkbox before submission
-    const askBtn = deskCard.locator('.hsr-station-panel button', { hasText: 'Ask HSR Desk' });
-    await expect(askBtn).toBeVisible();
-    await askBtn.click();
-    const consentBox = deskCard.locator('.hsr-station-panel .hsr-dpdp-consent input[type="checkbox"]');
-    await expect(consentBox).not.toBeChecked();
-    await expect(deskCard.locator('.hsr-station-panel .hsr-dpdp-consent')).toContainText('contact@hsrcng.app');
     guard.assertClean();
   });
 
@@ -200,8 +209,10 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/stations/', { waitUntil: 'networkidle' });
     await page.locator('#hsr-search-input').fill('New Tech');
+    await page.locator('#hsr-more-filters-btn').click();
     await page.locator('#hsr-district-select').selectOption('Manesar');
-    await expect(page.locator('.hsr-match-count')).toContainText('PESO-listed station');
+    await expect(page.locator('.finder-count [role=status]')).toHaveText(/^[1-9]\d* centres?$/);
+    await expect(page.locator('.hsr-station-card').first()).toContainText(/New Tech/i);
     guard.assertClean();
   });
 

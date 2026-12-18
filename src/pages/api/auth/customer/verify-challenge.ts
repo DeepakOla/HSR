@@ -4,7 +4,7 @@ import {
   createCustomerSessionToken,
   CUSTOMER_SESSION_COOKIE_NAME,
 } from '../../../../lib/customer-auth';
-import { isHttpsRequest } from '../../../../lib/auth';
+import { getSessionSecret, isHttpsRequest, sessionConfigurationError } from '../../../../lib/auth';
 import { jsonResponse, errorResponse } from '../../../../lib/utils';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
 import { validateOrigin } from '../../../../lib/security';
@@ -29,6 +29,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const env = getRuntimeEnv(locals);
   if (!env?.DB) {
     return errorResponse('Database connection unavailable', 500, 'DB_UNAVAILABLE');
+  }
+
+  try {
+    getSessionSecret(env);
+  } catch {
+    return sessionConfigurationError(request, env);
   }
 
   try {

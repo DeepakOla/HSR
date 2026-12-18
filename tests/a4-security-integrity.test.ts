@@ -133,7 +133,11 @@ describe('Milestone A4: Pre-Launch Security, Integrity, Governance & WhatsApp Ha
         locals: { runtime: { env: envNoSecret } },
       } as any);
       expect(loginRes.status).toBe(500);
-      expect(((await loginRes.json()) as any).error?.code).toBe('AUTH_CONFIG_ERROR');
+      const failure = (await loginRes.json() as any).error;
+      expect(failure.code).toBe('AUTH_CONFIG_ERROR');
+      expect(failure.message).toMatch(/reference [a-f0-9-]{36}$/);
+      expect(failure.message).not.toMatch(/SESSION_SECRET|sec-owner|OwnerPass/);
+      expect(loginRes.headers.get('set-cookie')).toBeNull();
 
       const sessionRes = await adminSessionPost({
         request: new Request('https://hsrcng.app/api/admin/auth/session/', {
@@ -951,6 +955,7 @@ describe('Milestone A4: Pre-Launch Security, Integrity, Governance & WhatsApp Ha
             body: JSON.stringify({
               id: `gov-${badStatus.toLowerCase().replace(/_/g, '-')}`,
               name: 'Gov Test Station',
+              state: 'Haryana',
               district: 'Rewari',
               cityOrHub: 'Rewari',
               addressLine: 'NH-48 Rewari Sector 1',
@@ -1108,6 +1113,8 @@ describe('Milestone A4: Pre-Launch Security, Integrity, Governance & WhatsApp Ha
       const env = makeEnv(db, {
         WHATSAPP_VERIFY_TOKEN: verifyToken,
         WHATSAPP_APP_SECRET: appSecret,
+        HSR_ENVIRONMENT: 'production',
+        SESSION_SECRET: 'synthetic-signing-key-for-mocked-delivery',
         WHATSAPP_ACCESS_TOKEN: 'wa_secret_token_only',
         WHATSAPP_PHONE_NUMBER_ID: '10987654321',
       });
@@ -1293,6 +1300,8 @@ describe('Milestone A4: Pre-Launch Security, Integrity, Governance & WhatsApp Ha
           runtime: {
             env: makeEnv(dedupFailDb, {
               WHATSAPP_APP_SECRET: appSecret,
+              HSR_ENVIRONMENT: 'production',
+              SESSION_SECRET: 'synthetic-signing-key-for-mocked-delivery',
               WHATSAPP_ACCESS_TOKEN: 'wa_canon_token',
               WHATSAPP_PHONE_NUMBER_ID: '10987654321',
             }),

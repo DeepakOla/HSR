@@ -1,3 +1,4 @@
+import {ONLINE_MAX} from './booking-policy';
 import type { Locale } from './constants';
 import { buildSnapshotScheduleRanges, type SnapshotScheduleVersion } from './schedule-ranges';
 import { getBusinessSettings, queryAll, querySingle } from './db';
@@ -276,8 +277,8 @@ export async function createHold(db: D1Database, input: CreateHoldInput) {
     [input.categoryId]
   );
 
-  if (input.source === 'WEB' && categoryRow.cylinderCount > 6) {
-    throw new Error('PUBLIC_CYLINDER_LIMIT_EXCEEDED: Online self-service booking is limited to a maximum of 6 cylinders.');
+  if (input.source === 'WEB' && categoryRow.cylinderCount > ONLINE_MAX) {
+    throw new Error('PUBLIC_CYLINDER_LIMIT_EXCEEDED: Online self-service booking is limited to a maximum of 8 cylinders.');
   }
 
   if (input.source === 'WEB' && (categoryRow.advancePaise === null || categoryRow.advancePaise === undefined)) {
@@ -632,8 +633,8 @@ export async function submitPaymentEvidence(
          AND status_token_hash = ?
          AND reservation_state = 'HELD'
          AND payment_state = 'ADVANCE_PENDING'
-         AND hold_expires_at > ?`
-    ).bind(normalizedUtr, submittedAt, submittedAt, bookingCode, sha256(statusToken), submittedAt),
+         AND julianday(hold_expires_at) > julianday('now')`
+    ).bind(normalizedUtr, submittedAt, submittedAt, bookingCode, sha256(statusToken)),
     db.prepare(
       `INSERT INTO booking_audit_events(booking_id, event_type, actor_type, actor_id, event_payload_json)
        SELECT id, 'PAYMENT_EVIDENCE_SUBMITTED', 'CUSTOMER', ?, ?
@@ -760,9 +761,9 @@ export async function expireDueHolds(db: D1Database) {
        WHERE reservation_state = 'HELD'
          AND payment_state = 'ADVANCE_PENDING'
          AND hold_expires_at IS NOT NULL
-         AND hold_expires_at <= ?`
+         AND julianday(hold_expires_at) <= julianday('now')`
     )
-    .bind(nowIso(), nowIso())
+    .bind(nowIso())
     .run();
 
   return result.meta.changes ?? 0;

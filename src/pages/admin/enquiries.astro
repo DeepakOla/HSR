@@ -16,11 +16,14 @@ const isOwner = auth.staff.role === 'OWNER';
   <div class="crm-wrap">
     <header class="crm-head">
       <div>
-        <p class="eyebrow">HSR NETWORK • CORE CRM &amp; OUTBOUND DEMAND ANALYTICS</p>
-        <h1>Customer Enquiries, Call / WhatsApp Log &amp; Station Demand</h1>
-        <p class="sub">
-          Track website callbacks (Ref <code>HSR-DDMon-XXX</code>), log telephone / WhatsApp enquiries in 10 seconds, monitor real station demand, and process DPDP erasure requests.
-        </p>
+        <p class="eyebrow">HSR NETWORK · RECEPTION</p>
+        <h1>Enquiries &amp; callbacks</h1>
+        <nav class="pipeline-filters" aria-label="Reception tasks">
+          <a class="admin-button" href="#quick-intake">Log an enquiry</a>
+          <a class="admin-button secondary" href="?status=NEW#follow-ups">New callbacks</a>
+          <a class="admin-button secondary" href="?status=CONTACTED#follow-ups">Follow up contacted leads</a>
+          <a href="#follow-ups">View queue</a>
+        </nav>
       </div>
     </header>
 
@@ -48,8 +51,43 @@ const isOwner = auth.staff.role === 'OWNER';
 
     <!-- Full-width Vertical Stack (No Side-by-Side Split) -->
     <div class="crm-stacked">
-      <!-- 2. Full-Width Quick Intake Form -->
-      <section class="card">
+
+      <section class="card" id="follow-ups">
+        <div class="pipeline-head">
+          <h2>Enquiries &amp; follow-ups</h2>
+          <div class="pipeline-filters">
+            <input id="filter-q" type="search" aria-label="Search enquiries" placeholder="Search Ref, mobile, area…" class="input" style="max-width: 240px;" />
+            <select id="filter-status" aria-label="Filter enquiries by status" class="input" style="max-width: 170px;">
+              <option value="">All Statuses</option>
+              <option value="NEW">NEW</option>
+              <option value="CONTACTED">CONTACTED</option>
+              <option value="BOOKED">BOOKED</option>
+              <option value="LOST">LOST</option>
+            </select>
+            <button type="button" id="refresh-crm-btn" class="btn-outline">Refresh</button>
+          </div>
+        </div>
+
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Enquiries and follow-ups table">
+          <table class="crm-table">
+            <thead>
+              <tr>
+                <th>Ref &amp; Source</th>
+                <th>Customer &amp; Mobile</th>
+                <th>Vehicle / Area</th>
+                <th>Station</th>
+                <th>Status &amp; Notes</th>
+                <th>Update</th>
+              </tr>
+            </thead>
+            <tbody id="enquiries-body">
+              <tr><td colspan="6" class="sub">Loading enquiries…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="quick-intake">
         <div class="section-head-row">
           <div>
             <h2>+ Log Call / WhatsApp Enquiry (10s Manual Intake)</h2>
@@ -126,7 +164,7 @@ const isOwner = auth.staff.role === 'OWNER';
             <input id="leaderboard-search" type="search" aria-label="Search station demand leaderboard" placeholder="Filter station, city, district…" class="input" style="min-width: 220px;" />
           </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Station demand leaderboard table">
           <table class="crm-table leaderboard-table">
             <thead>
               <tr>
@@ -141,42 +179,6 @@ const isOwner = auth.staff.role === 'OWNER';
             </thead>
             <tbody id="leaderboard-body">
               <tr><td colspan="7" class="sub">Loading station demand…</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- 4. Full-Width Enquiries Pipeline -->
-      <section class="card">
-        <div class="pipeline-head">
-          <h2>Enquiries Pipeline</h2>
-          <div class="pipeline-filters">
-            <input id="filter-q" type="search" aria-label="Search enquiries" placeholder="Search Ref, mobile, area…" class="input" style="max-width: 240px;" />
-            <select id="filter-status" aria-label="Filter enquiries by status" class="input" style="max-width: 170px;">
-              <option value="">All Statuses</option>
-              <option value="NEW">NEW</option>
-              <option value="CONTACTED">CONTACTED</option>
-              <option value="BOOKED">BOOKED</option>
-              <option value="LOST">LOST</option>
-            </select>
-            <button type="button" id="refresh-crm-btn" class="btn-outline">Refresh</button>
-          </div>
-        </div>
-
-        <div class="table-wrap">
-          <table class="crm-table">
-            <thead>
-              <tr>
-                <th>Ref &amp; Source</th>
-                <th>Customer &amp; Mobile</th>
-                <th>Vehicle / Area</th>
-                <th>Station</th>
-                <th>Status &amp; Notes</th>
-                <th>Update</th>
-              </tr>
-            </thead>
-            <tbody id="enquiries-body">
-              <tr><td colspan="6" class="sub">Loading enquiries…</td></tr>
             </tbody>
           </table>
         </div>
@@ -257,11 +259,11 @@ const isOwner = auth.staff.role === 'OWNER';
         const counts = d.counts || {};
         const kpiEl = document.getElementById('crm-kpis');
         if (kpiEl) {
-          kpiEl.innerHTML =
-            '<div class="kpi-card"><span class="kpi-label">Enquiries</span><strong class="kpi-val tabular">' + Number(counts.total || 0) + '</strong></div>' +
-            '<div class="kpi-card kpi-card-new"><span class="kpi-label">New</span><strong class="kpi-val tabular">' + Number(counts.newCount || 0) + '</strong></div>' +
-            '<div class="kpi-card"><span class="kpi-label">Contacted</span><strong class="kpi-val tabular">' + Number(counts.contactedCount || 0) + '</strong></div>' +
-            '<div class="kpi-card kpi-card-booked"><span class="kpi-label">Booked / Arrived</span><strong class="kpi-val tabular">' + Number(counts.bookedCount || 0) + ' / ' + Number(counts.arrivedCheckinsTotal || 0) + '</strong></div>';
+          const values = [counts.total, counts.newCount, counts.contactedCount,
+            [counts.bookedCount, counts.arrivedCheckinsTotal].map(n => n ?? '—').join(' / ')];
+          kpiEl.querySelectorAll('.kpi-val').forEach((node, index) => {
+            node.textContent = String(values[index] ?? '—');
+          });
         }
 
         const stSelect = document.getElementById('enq-station');
@@ -374,6 +376,8 @@ const isOwner = auth.staff.role === 'OWNER';
 
       document.getElementById('leaderboard-search')?.addEventListener('input', renderLeaderboard);
       document.getElementById('refresh-crm-btn')?.addEventListener('click', loadCrm);
+      const initialStatus = new URLSearchParams(location.search).get('status');
+      if (['NEW', 'CONTACTED'].includes(initialStatus)) document.getElementById('filter-status').value = initialStatus;
       document.getElementById('filter-status')?.addEventListener('change', loadCrm);
       document.getElementById('filter-q')?.addEventListener('keydown', function (ev) {
         if (ev.key === 'Enter') loadCrm();
@@ -386,9 +390,9 @@ const isOwner = auth.staff.role === 'OWNER';
   <style>
     .crm-wrap { max-width: 1280px; margin: 0 auto; width: 100%; }
     .crm-head { margin-bottom: 0.9rem; }
-    .eyebrow { font-size: 0.72rem; font-weight: 800; color: #0369a1; margin: 0 0 0.25rem; letter-spacing: 0.04em; }
+    .eyebrow { font-size: 0.72rem; font-weight: 800; color: var(--focus-ring); margin: 0 0 0.25rem; letter-spacing: 0.04em; }
     .crm-head h1 { margin: 0; font-size: 1.55rem; color: var(--hsr-brand-navy, #0f172a); }
-    .sub { color: #475569; font-size: 0.84rem; margin: 0.2rem 0 0; }
+    .sub { color: var(--text-muted); font-size: 0.84rem; margin: 0.2rem 0 0; }
 
     .enquiries-kpi-grid {
       display: grid;
@@ -398,20 +402,20 @@ const isOwner = auth.staff.role === 'OWNER';
     }
     .kpi-card {
       background: var(--hsr-surface-card, #fff);
-      border: 1px solid var(--hsr-border-card, #cbd5e1);
+      border: 0;
       border-radius: 12px;
       padding: 0.75rem 1rem;
       display: flex;
       flex-direction: column;
       gap: 0.2rem;
     }
-    .kpi-card-new { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
-    .kpi-card-booked { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+    .kpi-card-new { background:var(--bg-surface); color:var(--text-main); }
+    .kpi-card-booked { background:var(--bg-surface); color:var(--text-main); }
     .kpi-label { font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.85; }
     .kpi-val { font-size: 1.35rem; font-weight: 800; line-height: 1.15; }
 
     .crm-stacked { display: flex; flex-direction: column; gap: 1.15rem; width: 100%; }
-    .card { width: 100%; background: var(--hsr-surface-card, #fff); border: 1px solid var(--hsr-border-card, #cbd5e1); border-radius: 12px; padding: 1.2rem; box-sizing: border-box; }
+    .card { width: 100%; background: var(--hsr-surface-card, #fff); border: 0; border-radius: 12px; padding: 1.2rem; box-sizing: border-box; }
     .card h2 { margin: 0 0 0.35rem; font-size: 1.08rem; }
     .section-head-row { margin-bottom: 0.85rem; }
 
@@ -434,9 +438,9 @@ const isOwner = auth.staff.role === 'OWNER';
     }
 
     .field { display: flex; flex-direction: column; gap: 0.28rem; font-size: 0.78rem; font-weight: 600; min-width: 120px; }
-    .input { width: 100%; min-width: 120px; box-sizing: border-box; padding: 0.52rem 0.68rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; background: #fff; color: #0f172a; }
-    .btn-primary { background: #c2410c; color: #fff; border: none; border-radius: 8px; padding: 0.65rem 1.1rem; font-weight: 700; cursor: pointer; min-height: 44px; }
-    .btn-outline { border: 1px solid #0f172a; background: transparent; color: #0f172a; padding: 0.45rem 0.85rem; border-radius: 8px; font-weight: 700; cursor: pointer; min-height: 40px; }
+    .input { width: 100%; min-width: 120px; box-sizing: border-box; padding: 0.52rem 0.68rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; background: var(--bg-surface); color: var(--text-main); }
+    .btn-primary { background: var(--color-action); color: #fff; border: none; border-radius: 8px; padding: 0.65rem 1.1rem; font-weight: 700; cursor: pointer; min-height: 44px; }
+    .btn-outline { border: 1px solid #0f172a; background: transparent; color: var(--text-main); padding: 0.45rem 0.85rem; border-radius: 8px; font-weight: 700; cursor: pointer; min-height: 40px; }
     .btn-danger { background: #dc2626; color: #fff; border: none; border-radius: 8px; padding: 0.55rem 0.9rem; font-weight: 700; cursor: pointer; min-height: 44px; }
 
     .pipeline-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem; }
@@ -446,14 +450,18 @@ const isOwner = auth.staff.role === 'OWNER';
     .table-wrap { overflow-x: auto; width: 100%; }
     .crm-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
     .crm-table th, .crm-table td { text-align: left; padding: 0.6rem 0.65rem; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
-    .crm-table th { background: #f8fafc; font-weight: 700; white-space: nowrap; }
+    .crm-table th { background: var(--bg-surface-subtle); font-weight: 700; white-space: nowrap; }
     .num-th, .num-td { text-align: right !important; }
     .tabular { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
     .station-single-line { display: block; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
-    .station-loc-cell { white-space: nowrap; color: #475569; }
+    .station-loc-cell { white-space: nowrap; color: var(--text-muted); }
     .msg { padding: 0.6rem 0.85rem; border-radius: 8px; margin-bottom: 0.85rem; font-weight: 600; font-size: 0.86rem; }
     .msg.ok { background: #dcfce7; color: #166534; }
     .msg.err { background: #fee2e2; color: #991b1b; }
     .mono { font-family: monospace; }
+    :global(html.dark) .btn-outline { border-color: #475569; color: #e2e8f0; }
+    :global(html.dark) .pipeline-filters a:not(.admin-button) { color: #93c5fd; }
+    :global(html.dark) .txt-danger {color:#fca5a5}
+    :global(html.dark) .txt-ok {color:#86efac}
   </style>
 </AdminLayout>

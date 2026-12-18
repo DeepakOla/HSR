@@ -78,7 +78,7 @@ export async function dispatchWhatsAppNotification(
   env?: Partial<Env>
 ): Promise<{ success: boolean; mode: 'STANDARD' | 'CLOUD_API'; link?: string; messageId?: string; error?: string }> {
   const cleanTo = payload.toPhoneE164.replace(/[^0-9]/g, '');
-  const accessToken = resolveWhatsAppAccessToken(env);
+  const accessToken = env?.HSR_ENVIRONMENT === 'production' ? resolveWhatsAppAccessToken(env) : '';
   const phoneNumberId = (
     env?.WHATSAPP_PHONE_NUMBER_ID ||
     env?.META_WA_PHONE_NUMBER_ID ||
@@ -169,6 +169,7 @@ export function buildWhatsAppDeepLinks(params: {
 }
 
 export async function sendMetaFreeServiceReply(env: Partial<Env> | undefined, toDigits: string, text: string): Promise<boolean> {
+  if (env?.HSR_ENVIRONMENT !== 'production') return false;
   const token = resolveWhatsAppAccessToken(env);
   const phoneId = (env?.WHATSAPP_PHONE_NUMBER_ID || env?.META_WA_PHONE_NUMBER_ID || '').trim();
   if (!token || !phoneId) return false;
@@ -229,6 +230,7 @@ export async function sendTransactionalEmail(
   env: Partial<Env> | undefined,
   options: { to: string; subject: string; text: string; html?: string; idempotencyKey?: string }
 ): Promise<{ dispatched: boolean; provider: 'CLOUDFLARE_EMAIL' | 'RESEND' | 'SMS_GATEWAY' | 'NONE' }> {
+  if (env?.HSR_ENVIRONMENT !== 'production') return { dispatched: false, provider: 'NONE' };
   const sender = parseEmailSender(env?.EMAIL_FROM);
 
   // 1. Primary: Resend REST API whenever RESEND_API_KEY secret is configured (avoids CF Workers Free E_RECIPIENT_PLAN_RESTRICTED)
@@ -300,6 +302,7 @@ export async function dispatchOtpChallenge(
   env: Partial<Env> | undefined,
   options: OtpDispatchOptions
 ): Promise<OtpDispatchResult> {
+  if (env?.HSR_ENVIRONMENT !== 'production') return { dispatched: false, provider: 'NONE' };
   const { identifier, channel, code, magicToken, idempotencyKey } = options;
 
   if (channel === 'EMAIL_MAGIC_LINK') {

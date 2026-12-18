@@ -284,7 +284,7 @@ describe('Prompt 2B-1: Workspaces, Stacked CRM, Pricing Privacy & Booking Flow',
         truck_gst_mode: 'INCL_GST',
       });
       expect(exclProj.carExactTotalInr).toBe(1888);
-      expect(exclProj.pricingSummary.classes.CAR.detailLabel).toBe('~₹1,900/cyl (₹1,600 + 18% GST)');
+      expect(exclProj.pricingSummary.classes.CAR.detailLabel).toBe('₹1,888/cyl (₹1,600 + 18% GST)');
       expect(exclProj.truckExactTotalInr).toBe(2200);
 
       // 3. End-to-end API zero-leak verification against D1 fixture with secret internal tariff = 1675
@@ -401,16 +401,16 @@ describe('Prompt 2B-1: Workspaces, Stacked CRM, Pricing Privacy & Booking Flow',
   });
 
   describe('Step 5 — Marketplace Booking Step Order, Car/Truck/Bus Separation & sb_... Isolation', () => {
-    it('enforces sb_...-only path in InlineBooking, contact before date and station, 1-hr reporting slot, and Truck=4 default', async () => {
+    it('enforces sb_...-only path in InlineBooking, contact before date and station, 1-hr reporting slot, and Truck and Bus default to 4 cylinders', async () => {
       const inlineSrc = await fs.readFile(path.resolve(process.cwd(), 'src/components/booking/InlineBooking.tsx'), 'utf8');
 
       // Never fall back to legacy create-hold / 20-minute bookings on /book/
       expect(inlineSrc).not.toContain('/api/booking/create-hold/');
       expect(inlineSrc).not.toContain('/api/public/availability/');
 
-      expect(inlineSrc).toContain("kind === 'TRUCK' ? 4 : 1");
+      expect(inlineSrc).toContain("kind === 'CAR' ? 1 : 4");
       expect(inlineSrc).toContain('reportingSlotTime');
-      expect(inlineSrc).toContain('cylinders > 6');
+      expect(inlineSrc).toContain('!onlineCount(cylinders)');
       expect(inlineSrc).not.toContain('type="email"');
       const formStartIdx = inlineSrc.indexOf('className="hsr-checkout"');
       const step1Idx = inlineSrc.indexOf('Vehicle & Cylinders', formStartIdx);

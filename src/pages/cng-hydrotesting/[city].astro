@@ -118,7 +118,7 @@ const extraSchemas = [
           <div class="grid-cards">
             {displayStations.map((s) => {
               const pesoOk = Boolean(s.peso_license_no && s.peso_valid_until && String(s.peso_valid_until) >= todayIst);
-              const bookable = s.onboarding_status === 'PARTNER_ACTIVE' && pesoOk && s.booking_consent !== 'LISTED_ONLY';
+              const bookable = s.onboarding_status === 'PARTNER_ACTIVE' && pesoOk && s.booking_consent === 'BOOKING_ENABLED';
               const pricing = projectPublicStationPricing(s, hi);
               const locText = formatAreaDistrictLabel(s.city_or_hub, s.district, s.state);
               return (

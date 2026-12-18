@@ -31,7 +31,9 @@ export const PUBLIC_CYLINDER_OPTIONS: readonly CylinderOption[] = [
   { value: '4', count: 4, labelEn: '4 cylinders', labelHi: '4 सिलेंडर' },
   { value: '5', count: 5, labelEn: '5 cylinders', labelHi: '5 सिलेंडर' },
   { value: '6', count: 6, labelEn: '6 cylinders', labelHi: '6 सिलेंडर' },
-  { value: 'more', count: null, labelEn: 'More than 6 cylinders (Contact Centre)', labelHi: '6 से अधिक सिलेंडर (केंद्र से संपर्क करें)' },
+  { value: '7', count: 7, labelEn: '7 cylinders', labelHi: '7 सिलेंडर' },
+  { value: '8', count: 8, labelEn: '8 cylinders', labelHi: '8 सिलेंडर' },
+  { value: 'more', count: null, labelEn: '8+ (9 or more)', labelHi: '8+ (9 या अधिक)' },
 ] as const;
 
 export const DEFAULT_CONTACT_PHONE = '+919910055355';

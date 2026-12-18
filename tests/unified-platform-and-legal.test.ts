@@ -245,6 +245,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
         body: JSON.stringify({
           id: 'test-floor',
           name: 'Test Station',
+          state: 'Haryana',
           district: 'Rewari',
           cityOrHub: 'Dharuhera',
           addressLine: 'NH-48',
@@ -264,10 +265,12 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
         body: JSON.stringify({
           id: 'no-peso-station',
           name: 'Unverified Station',
+          state: 'Haryana',
           district: 'Rewari',
           cityOrHub: 'Bawal',
           addressLine: 'IMT Bawal',
           carStationTariffInr: 1800,
+          bookingConsent: 'BOOKING_ENABLED',
           onboardingStatus: 'PARTNER_ACTIVE',
         }),
       }),
@@ -286,6 +289,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
           legalEntityName: 'VSM Energy Systems Pvt Ltd',
           pesoLicenseNo: 'A/G/NC/HN/GCT/99',
           pesoValidUntil: '2029-12-31',
+          state: 'Haryana',
           district: 'Gurugram',
           cityOrHub: 'Bilaspur Chowk',
           addressLine: 'NH-48 Bilaspur',
@@ -296,6 +300,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
           truckStationTariffPerCylInr: 1400,
           defaultCarPlatformFeeInr: 199,
           defaultTruckFlatPlatformFeeInr: 499,
+          bookingConsent: 'BOOKING_ENABLED',
           onboardingStatus: 'PARTNER_ACTIVE',
           quotas: [1, 2, 3, 4, 5].map((dow) => ({
             dayOfWeek: dow,
@@ -575,6 +580,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
         body: JSON.stringify({
           id: 'field-visit-listed',
           name: 'Field Visit Station',
+          state: 'Haryana',
           district: 'Rewari',
           cityOrHub: 'Bawal',
           addressLine: 'NH-48 Bawal Service Lane',

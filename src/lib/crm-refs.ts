@@ -1,4 +1,17 @@
-const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+const MONTHS_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
 const REF_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 function randomSuffix(length = 3): string {
@@ -36,29 +49,41 @@ export async function hashMobileSha256(mobile: string): Promise<string> {
 
 export function buildStationWhatsAppEnquiryMessage(params: {
   stationName: string;
-  townOrArea: string;
+  townOrArea?: string;
   pesoLicenseNo?: string | null;
   vehicleLabel?: string | null;
+  cylinderCount?: number;
+  customerName?: string;
+  preferredDate?: string;
   refCode: string;
   hindi?: boolean;
 }): string {
-  const pesoPart = params.pesoLicenseNo ? `, Form GCT ${params.pesoLicenseNo}` : '';
-  const vehiclePart = params.vehicleLabel ? ` for ${params.vehicleLabel}` : '';
-  const vehiclePartHi = params.vehicleLabel ? ` (${params.vehicleLabel} ke liye)` : '';
-
-  if (params.hindi) {
-    return [
-      `Namaste, maine ${params.stationName} (${params.townOrArea}${pesoPart}) HSR CNG Network par dekha.`,
-      `Kripya aaj ki slot availability aur CNG hydrotesting rate${vehiclePartHi} batayein.`,
-      `— Ref: ${params.refCode}`,
-      'HSR CNG Testing Network',
-    ].join('\n');
-  }
-
+  const { hindi: hi, stationName, vehicleLabel, cylinderCount = 1, customerName, preferredDate } = params;
+  const vehicle =
+    vehicleLabel === 'TRUCK'
+      ? hi
+        ? 'ट्रक'
+        : 'Truck'
+      : vehicleLabel === 'BUS'
+        ? hi
+          ? 'बस'
+          : 'Bus'
+        : hi
+          ? 'कार'
+          : 'Car';
+  const count = cylinderCount + (hi ? ' सिलेंडर' : cylinderCount === 1 ? ' cylinder' : ' cylinders');
+  const who = customerName ? (hi ? ' मेरा नाम ' : ' My name is ') + customerName + '.' : '';
+  const when = preferredDate ? (hi ? ' पसंदीदा तारीख: ' : ' Preferred date: ') + preferredDate + '.' : '';
   return [
-    `Hi, I found ${params.stationName} (${params.townOrArea}${pesoPart}) on HSR CNG Network.`,
-    `Please share today's slot availability and CNG hydrotesting rate${vehiclePart}.`,
+    hi
+      ? `नमस्ते, HSR पर ${stationName} देखा।${who} ${vehicle} (${count}) की सीएनजी जाँच करानी है।${when} कृपया आज का शुल्क और उपलब्ध समय बताएँ।`
+      : `Hi, I found ${stationName} on HSR.${who} Need CNG hydrotesting for ${vehicle} (${count}).${when} Please share today's rate and available time.`,
     `— Ref: ${params.refCode}`,
     'HSR CNG Testing Network',
   ].join('\n');
+}
+
+export function validLeadMobile(raw: string) {
+  const digits = normalizeIndianMobileDigits(raw);
+  return /^\+?[0-9 ()-]+$/.test(raw) && /^[6-9]\d{9}$/.test(digits) && !/^(\d)\1{9}$/.test(digits);
 }

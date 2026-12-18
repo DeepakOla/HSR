@@ -1,7 +1,14 @@
-import { resolveEffectiveFeeRefundPolicy, type FeeRefundPolicy } from '../../lib/station-pricing';
+import type { StationPricingSummary } from '../../lib/station-pricing';
+import { knownRefundPolicy, type FeeRefundPolicy } from '../../lib/station-pricing';
 
 export interface AvailabilityData<T> {
   slots: T[];
+  station?: {
+    pricingSummary: StationPricingSummary;
+    feeModel: string;
+    defaultCarPlatformFeeInr: number | null;
+    defaultTruckFlatPlatformFeeInr: number | null;
+  };
   platform: { feeRefundPolicy: FeeRefundPolicy | null };
 }
 
@@ -13,7 +20,8 @@ export function checkoutTerms(
 ) {
   if (fee <= 0) return '';
   if (!availability?.platform) return null;
-  const policy = resolveEffectiveFeeRefundPolicy(stationPolicy, availability.platform.feeRefundPolicy);
+  const policy = knownRefundPolicy(stationPolicy, availability.platform.feeRefundPolicy);
+  if (!policy) return null;
   if (policy === 'NON_REFUNDABLE_NO_SHOW') {
     return hi
       ? 'देर से रद्द करने या न आने पर स्लॉट पास का रिफंड नहीं मिलेगा। स्टेशन की गलती पर पूरा रिफंड मिलेगा।'

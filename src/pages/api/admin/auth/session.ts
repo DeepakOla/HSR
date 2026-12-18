@@ -4,6 +4,7 @@ import { getRuntimeEnv } from '../../../../lib/runtime-env';
 import {
   createStaffSessionToken,
   getSessionSecret,
+  sessionConfigurationError,
   getStaffContext,
   isHttpsRequest,
   isStaffAccountLocked,
@@ -41,7 +42,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   try {
     getSessionSecret(env);
   } catch {
-    return errorResponse('Server authentication configuration error', 500, 'AUTH_CONFIG_ERROR');
+    return sessionConfigurationError(request, env);
   }
 
   const db = getDb({ locals });

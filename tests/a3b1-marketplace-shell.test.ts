@@ -71,13 +71,13 @@ describe('Milestone A3-B1: Brand SVG Logos, Fuse Search Header, Login Guard, Cle
     expect(feedback).toContain('Share Feedback');
   });
 
-  it('verifies HomePage has no DueDateChecker in Hero, renders 2-line quick strip, uncollapsed 5-step process & 4 blog cards', async () => {
+  it('verifies HomePage has no DueDateChecker in Hero, removes duplicate quick strip, uncollapsed 5-step process & 4 blog cards', async () => {
     const home = await fs.readFile('src/components/HomePage.astro', 'utf-8');
-    const heroSlice = home.slice(home.indexOf('id="hero"'), home.indexOf('id="quick-strip"'));
+    const heroSlice = home.slice(home.indexOf('id="hero"'), home.indexOf('id="station-finder"'));
     expect(heroSlice).not.toContain('DueDateChecker');
     expect(heroSlice).not.toContain('#open-compliance-notice-btn');
 
-    expect(home).toContain('id="quick-strip"');
+    expect(home).not.toContain('id="quick-strip"');
     expect(home).toContain('id="due-check"');
     expect(home).toContain('id="how-hydrotesting"');
     expect(home).toContain('id="why-3-years"');

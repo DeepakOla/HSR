@@ -714,8 +714,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
                  payment_state = CASE WHEN platform_fee_inr > 0 THEN 'PENDING' ELSE 'NOT_REQUIRED' END,
                  status = CASE WHEN platform_fee_inr > 0 THEN 'PENDING' ELSE 'CONFIRMED' END,
                  hold_expires_at = CASE
-                   WHEN platform_fee_inr > 0 THEN datetime(
-                     'now',
+                   WHEN platform_fee_inr > 0 THEN strftime(
+                     '%Y-%m-%dT%H:%M:%fZ', 'now',
                      '+' || (SELECT pending_slot_expiry_minutes FROM platform_settings WHERE id = 1) || ' minutes'
                    )
                    ELSE NULL

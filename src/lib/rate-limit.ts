@@ -1,3 +1,5 @@
+import { isIsolatedTestMode } from './runtime-env';
+
 const bucket = new Map<string, { count: number; resetAt: number }>();
 
 function pruneExpiredBuckets(now: number): void {
@@ -9,8 +11,23 @@ function pruneExpiredBuckets(now: number): void {
   }
 }
 
+function isLoopbackRequest(request: Request | undefined | null): boolean {
+  if (!request?.url) return false;
+  try {
+    const hostname = new URL(request.url).hostname.toLowerCase();
+    return hostname === '127.0.0.1' || hostname === 'localhost';
+  } catch {
+    return false;
+  }
+}
+
 export function limitKey(request: Request | undefined | null, suffix: string) {
-  const ip = request?.headers?.get('cf-connecting-ip') ?? 'local';
+  const e2eClient =
+    !import.meta.env?.PROD &&
+    isIsolatedTestMode() &&
+    isLoopbackRequest(request) &&
+    request?.headers?.get('x-hsr-e2e-client')?.trim();
+  const ip = e2eClient || request?.headers?.get('cf-connecting-ip') || 'local';
   return `${suffix}:${ip}`;
 }
 

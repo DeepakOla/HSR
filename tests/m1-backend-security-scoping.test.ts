@@ -160,6 +160,8 @@ describe('Milestone M1-A: Migration 0018, Auth Hardening & Station Scoping', () 
 
       const env = makeEnv(db, {
         DEV_OTP_ENABLED: 'false',
+        HSR_ENVIRONMENT: 'production',
+        SESSION_SECRET: 'synthetic-signing-key-for-mocked-delivery',
         SMS_GATEWAY_URL: 'https://sms.hsr.test/send',
         SMS_API_KEY: 'sms_key_123',
       });

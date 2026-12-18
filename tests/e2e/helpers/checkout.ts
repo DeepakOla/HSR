@@ -5,7 +5,7 @@ export function checkout(page: Page) {
   const vehicle = form.locator('fieldset').first();
   return {
     form,
-    count: vehicle.locator('select'),
+    count: vehicle.locator('.cylinder-picker select').first(),
     registration: vehicle.locator('input'),
     truck: vehicle.getByRole('button', { name: 'Truck', exact: true }),
     owner: form.locator('input[autocomplete="name"]'),
@@ -30,21 +30,31 @@ export async function assertFourSteps(page: Page) {
     '3 · Date & Time', '4 · Choose Testing Station & Confirm',
   ]);
   await expect(form.locator('input[type=email]')).toHaveCount(0);
+  const { station, time } = checkout(page);
+  if (await station.inputValue() === '') {
+    await expect(consent).toHaveCount(0);
+    await expect(time).toBeDisabled();
+    await expect(form.getByRole('status')).toContainText('Please choose a testing station');
+    return;
+  }
   await expect(consent).not.toBeChecked();
   await expect(consent).toHaveAttribute('required', '');
 }
 
 export async function assertFleet(page: Page) {
   const { form, count, submit } = checkout(page);
-  await expect(count.locator('option')).toHaveCount(12);
-  for (let n = 1; n <= 12; n++) {
+  await expect(count.locator('option')).toHaveCount(9);
+  for (let n = 1; n <= 8; n++) {
     await count.selectOption(String(n));
-    if (n <= 6) {
-      await expect(submit).toBeVisible();
-    } else {
-      await expect(submit).toHaveCount(0);
-      await expect(form.getByRole('link', { name: /Call HSR Desk/ })).toHaveAttribute('href', /^tel:\+?\d+/);
-    }
+    await expect(submit).toBeVisible();
+  }
+  await count.selectOption('more');
+  const exact=form.getByLabel('Exact count',{exact:false});
+  await expect(exact).toHaveValue('');
+  for (let n=9;n<=12;n++) {
+    await exact.selectOption(String(n));
+    await expect(submit).toHaveCount(0);
+    await expect(form.getByRole('link', { name: /Call HSR Desk/ })).toHaveAttribute('href', /^tel:\+?\d+/);
   }
   await count.selectOption('1');
   await expect(submit).toBeVisible();

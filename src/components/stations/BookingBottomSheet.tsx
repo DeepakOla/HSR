@@ -11,8 +11,17 @@ export default function BookingBottomSheet({ onClose, ...props }: Props) {
     return () => node?.close();
   }, []);
   return (
-    <dialog ref={dialog} className="checkout-dialog" aria-label="Book a testing slot" onCancel={onClose}>
-      <button type="button" className="checkout-close" onClick={onClose} aria-label="Close">
+    <dialog
+      ref={dialog}
+      className="checkout-dialog"
+      aria-label={props.locale === 'hi' ? 'स्लॉट बुक करें' : 'Book a testing slot'}
+      onCancel={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        onClose();
+      }}
+    >
+      <button type="button" className="checkout-close" onClick={onClose} aria-label={props.locale==='hi'?'बंद करें':'Close'}>
         ×
       </button>
       <InlineBooking {...props} />

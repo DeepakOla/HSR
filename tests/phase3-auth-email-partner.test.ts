@@ -148,7 +148,7 @@ describe('Phase 3: Unified Auth Identify, Partner Team RBAC & Cloudflare Email D
     try {
       const resendResult = await dispatchOtpChallenge(
         {
-          RESEND_API_KEY: 're_test_key',
+          HSR_ENVIRONMENT: 'production', RESEND_API_KEY: 're_test_key',
           EMAIL: { send: sendMock } as any,
           EMAIL_FROM: 'HSR CNG Network <noreply@hsrcng.app>',
           PUBLIC_SITE_URL: 'https://hsrcng.app',
@@ -163,7 +163,7 @@ describe('Phase 3: Unified Auth Identify, Partner Team RBAC & Cloudflare Email D
 
       // When RESEND_API_KEY is unset, falls back to Cloudflare EMAIL binding
       const cfResult = await dispatchOtpChallenge(
-        { EMAIL: { send: sendMock } as any, EMAIL_FROM: 'HSR CNG Network <noreply@hsrcng.app>', PUBLIC_SITE_URL: 'https://hsrcng.app' },
+        { HSR_ENVIRONMENT: 'production', EMAIL: { send: sendMock } as any, EMAIL_FROM: 'HSR CNG Network <noreply@hsrcng.app>', PUBLIC_SITE_URL: 'https://hsrcng.app' },
         { identifier: 'driver@hsrcng.app', channel: 'EMAIL_MAGIC_LINK', code: '654321', magicToken: 'tok-123' }
       );
       expect(cfResult).toEqual({ dispatched: true, provider: 'CLOUDFLARE_EMAIL' });

@@ -1,4 +1,4 @@
-import { formatDeduplicatedAddress } from './stations-shared';
+import { workshopAddress } from './stations-shared';
 import { sha256 } from './utils';
 
 export interface BookingStatusLookupResult {
@@ -63,7 +63,7 @@ export async function lookupBookingStatusByToken(
               sb.platform_fee_label_snapshot as feeLabel,
               s.name as stationName,
               s.district as stationDistrict,
-              COALESCE(s.display_address, s.address_line) as stationAddress,
+              s.display_address,s.address_line,s.city_or_hub,s.highway_landmark,s.registered_or_booking_office,
               s.peso_license_no as pesoLicense,
               COALESCE(sb.reporting_slot_time, q.slot_start_time, sb.slot_code) as slotWindow,
               f.payment_status as feeStatus
@@ -80,7 +80,8 @@ export async function lookupBookingStatusByToken(
     .first<any>();
 
   if (stationBooking) {
-    stationBooking.stationAddress = formatDeduplicatedAddress(stationBooking.stationAddress, stationBooking.stationDistrict);
+    stationBooking.stationAddress = workshopAddress({...stationBooking,district:stationBooking.stationDistrict});
+    for (const key of ['display_address','address_line','city_or_hub','highway_landmark','registered_or_booking_office']) delete stationBooking[key];
     stationBooking.slotWindow = stationBooking.slotWindow?.replace(/^0/, '');
   }
   return { booking: null, stationBooking: stationBooking ?? null };
