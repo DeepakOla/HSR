@@ -1,3 +1,4 @@
+import {verifiedPin} from './stations-shared';
 import {workshopAddress,workshopDirections,publicCopy} from './stations-shared';
 import { stationSearchText } from './station-location';
 import { effectiveLimits, supportsQuotaClass } from './station-quotas';
@@ -489,8 +490,8 @@ export function projectStation(
   const carTariffInr = projectedPricing.carTariffInr;
   const truckTariffPerCylInr = projectedPricing.truckTariffPerCylInr;
 
-  const lat = row.latitude != null && !Number.isNaN(Number(row.latitude)) ? Number(row.latitude) : null;
-  const lng = row.longitude != null && !Number.isNaN(Number(row.longitude)) ? Number(row.longitude) : null;
+  const pin=verifiedPin(row);
+  const lat=pin?.lat??null, lng=pin?.lng??null;
   const directionsUrl = workshopDirections(row);
   const googleMapsUrl = directionsUrl;
 

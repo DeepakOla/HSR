@@ -47,7 +47,9 @@ export default function StationDetailsView({
   const coords = st.latitude != null && st.longitude != null ? st.latitude + ',' + st.longitude : null;
   const map =
     mapEmbed(st.mapsEmbedUrl) ||
-    (coords ? 'https://www.google.com/maps?q=' + coords + '&output=embed' : null);
+    (coords || address
+      ? 'https://www.google.com/maps?q=' + encodeURIComponent(coords || address) + '&output=embed'
+      : null);
   const directions = st.directionsUrl || (st.googleMapsUrl?.startsWith('https://') ? st.googleMapsUrl : null);
   const hours = st.operatingHoursNotes?.trim();
   const note = hours?.match(/\s+\(([^()]*?(?:PESO|Justdial|verify live)[^()]*)\)\.?$/i);
@@ -86,13 +88,25 @@ export default function StationDetailsView({
             href={directions}
             onClick={onDirections}
           >
-            <MapPin size={17} aria-hidden="true" /> {hi ? 'रास्ता देखें' : 'Directions'} ↗
+            <MapPin size={17} aria-hidden="true" /> {hi ? 'रास्ता देखें' : 'Get Directions'} ↗
           </a>
         )}
       </div>
       <p className="station-address">{address}</p>
+      {!coords && st.geocodeStatus !== 'VERIFIED_PLACE' && (
+        <p className="rate-note">
+          {hi
+            ? 'अनुमानित स्थान · आने से पहले जाँच स्थल की पुष्टि करें।'
+            : 'Approximate location · Confirm the testing entrance before travel.'}
+        </p>
+      )}
       <p>
-        {hi ? 'समय' : 'Hours'} · {schedule || (hi ? 'समय पूछें' : 'Ask station')}
+        {hi ? 'समय' : 'Hours'} ·{' '}
+        {schedule === 'Temporary closure reported. Call before travel.'
+          ? hi
+            ? 'अस्थायी बंद की सूचना · पहले कॉल करें'
+            : 'Temporary closure reported · call before travel'
+          : schedule || (hi ? 'समय पूछें' : 'Ask station')}
       </p>
       {map && (
         <iframe

@@ -150,8 +150,11 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
               <input id="st-lng" type="number" step="any" placeholder="e.g. 76.7946" class="input mono" />
             </label>
             <label class="field">
-              <span>Google Maps Pin URL</span>
+              <span>Google Maps directions URL (optional Place ID)</span>
               <input id="st-maps-url" type="url" placeholder="https://maps.google.com/..." class="input" />
+            </label>
+            <label class="check"><input id="st-verify-workshop" type="checkbox" />
+              I verified the testing entrance using station-supplied GPS, independent GPS or a confirmed Maps Place ID. Do not copy coordinates from Google.
             </label>
             <label class="field">Customer workshop address · include landmark and road for Directions
               <input id="st-display-address" maxlength="300" class="input" />
@@ -785,6 +788,7 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
         setVal('st-hub', s.city_or_hub);
         setVal('st-pincode', s.pincode);
         setVal('st-addr', s.address_line);
+        (document.getElementById('st-verify-workshop') as HTMLInputElement).checked=false;
         setVal('st-lat', s.latitude);
         setVal('st-lng', s.longitude);
         setVal('st-display-address', s.display_address);
@@ -880,6 +884,7 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
         cityOrHub: val('st-hub'),
         pincode: val('st-pincode') || null,
         addressLine: val('st-addr'),
+        verifyWorkshop:(document.getElementById('st-verify-workshop') as HTMLInputElement).checked,
         latitude: numOrNull('st-lat'),
         longitude: numOrNull('st-lng'),
         displayAddress: val('st-display-address') || null,

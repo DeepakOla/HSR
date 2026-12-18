@@ -21,7 +21,18 @@ it('keeps internal research and plot numbers off workshop directions', () => {
   const url = new URL(workshopDirections(row)!);
   expect(url.searchParams.has('origin')).toBe(false);
   expect(url.searchParams.get('destination')).toBe(workshopAddress(row));
-  expect(workshopDirections({ ...row, latitude: 28.2, longitude: 76.6 })).toMatch(/destination=28.2,76.6$/);
+  expect(
+    workshopDirections({ ...row, latitude: 28.2, longitude: 76.6, geocode_status: 'PENDING_VERIFICATION' }),
+  ).not.toContain('28.2');
+  const place =
+    'https://www.google.com/maps/dir/?api=1&destination=Workshop&destination_place_id=ChIJexample1234&origin=private';
+  expect(workshopDirections({ ...row, google_maps_url: place })).not.toContain('place_id');
+  const directions = workshopDirections({ ...row, google_maps_url: place, geocode_status: 'VERIFIED_PLACE' });
+  expect(directions).toContain('&destination_place_id=ChIJexample1234');
+  expect(directions).not.toContain('origin');
+  expect(
+    workshopDirections({ ...row, geocode_status: 'VERIFIED_IGL_GPS', latitude: 28.2, longitude: 76.6 }),
+  ).toMatch(/destination=28.2,76.6$/);
   expect(workshopAddress({ ...row, display_address: 'Gate 3' })).toBe('Gate 3, Rewari, Haryana');
 });
 it('rejects fake leads before persistence on both sides', async () => {
@@ -81,7 +92,7 @@ it('offers a voluntary lead without revealing direct numbers and keeps partner a
   expect(listed).toContain('Call Station');
   expect(decodeURIComponent(listed)).toContain('Truck (3 cylinders)');
   expect(listed).not.toMatch(/tel:|<form|checked=/);
-  const modal=readFileSync('src/components/stations/StationContact.tsx','utf8');
+  const modal = readFileSync('src/components/stations/StationContact.tsx', 'utf8');
   expect(modal).toContain('Skip & show number');
   expect(modal.indexOf('sheet?.close()')).toBeLessThan(modal.indexOf('node.showModal()'));
   expect(modal).toContain('trigger?.focus');

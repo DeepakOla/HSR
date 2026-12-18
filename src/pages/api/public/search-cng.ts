@@ -1,3 +1,4 @@
+import {verifiedPin} from '../../../lib/stations-shared';
 import {onlineCount} from '../../../lib/booking-policy';
 import {workshopDirections, publicCopy} from '../../../lib/stations-shared';
 import { effectiveLimits, supportsQuotaClass } from '../../../lib/station-quotas';
@@ -392,8 +393,8 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       const carPrice = projectedPricing.carTariffInr;
       const truckPrice = projectedPricing.truckTariffPerCylInr;
       const busPrice = projectedPricing.busTariffPerCylInr;
-      const lat = row.latitude != null && !Number.isNaN(Number(row.latitude)) ? Number(row.latitude) : null;
-      const lng = row.longitude != null && !Number.isNaN(Number(row.longitude)) ? Number(row.longitude) : null;
+      const pin=verifiedPin(row);
+  const lat=pin?.lat??null, lng=pin?.lng??null;
       const directionsUrl = workshopDirections(row);
       const carPlatformFeeInr = row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_car_platform_fee_inr ?? 0);
       const truckPlatformFeeInr = row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_truck_flat_platform_fee_inr ?? 0);
@@ -490,7 +491,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         operating_hours_notes: publicCopy(row.operating_hours_notes),
         avg_rating: avgRating,
         review_count: reviewCount,
-        booking_mode_summary: canBookOnline ? 'Online slot booking enabled' : 'Verified station · Call or WhatsApp',
+        booking_mode_summary: canBookOnline ? 'Online slot booking enabled' : 'Listed station · Call or WhatsApp',
         refund_policy_summary: policy === 'FREE_12H_CANCEL' ? 'Cancel at least 12 hours before arrival for a full refund' : policy === 'NON_REFUNDABLE_NO_SHOW' ? 'Late cancellations and no-shows are non-refundable' : 'Policy unavailable',
         deduplication_and_audit_note: row.peso_valid_until ? `PESO License Valid Until ${row.peso_valid_until}` : 'PESO verification in progress',
         license_verification_badge: row.onboarding_status,

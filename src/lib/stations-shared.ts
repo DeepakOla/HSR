@@ -153,6 +153,8 @@ type LocationRow = Partial<
     string | null
   >
 > & {
+  geocode_status?: string | null;
+  google_maps_url?: string | null;
   latitude?: number | string | null;
   longitude?: number | string | null;
 };
@@ -169,20 +171,47 @@ export function workshopAddress(row: LocationRow) {
     clean ||
     publicCopy(row.highway_landmark) ||
     row.city_or_hub;
-  return formatDeduplicatedAddress(address, row.district, row.state, row.pincode);
+  // A registered-office PIN is not a workshop PIN.
+  return formatDeduplicatedAddress(address, row.district, row.state, address === clean ? row.pincode : null);
 }
 
-export function workshopDirections(row: LocationRow) {
+export function verifiedPin(row: LocationRow) {
+  if (!['VERIFIED_IGL_GPS', 'VERIFIED_STATION_GPS'].includes(row.geocode_status || '')) return null;
   const lat = Number(row.latitude),
     lng = Number(row.longitude);
-  const coordinates =
-    row.latitude != null &&
-    row.longitude != null &&
-    Math.abs(lat) <= 90 &&
-    Math.abs(lng) <= 180 &&
-    (lat || lng);
-  const destination = coordinates ? lat + ',' + lng : encodeURIComponent(workshopAddress(row));
-  return destination ? 'https://www.google.com/maps/dir/?api=1&destination=' + destination : null;
+  if (!lat || !lng || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
+}
+
+// Accept only a standard Google Maps directions link. Rebuild it without user origin or tracking.
+export function mapsPlaceId(value?: string | null) {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    const id = url.searchParams.get('destination_place_id');
+    return url.origin === 'https://www.google.com' &&
+      url.pathname === '/maps/dir/' &&
+      url.searchParams.get('api') === '1' &&
+      url.searchParams.get('destination') &&
+      id &&
+      /^[A-Za-z0-9_-]{10,255}$/.test(id)
+      ? id
+      : null;
+  } catch {
+    return null;
+  }
+}
+export function workshopDirections(row: LocationRow) {
+  const pin = verifiedPin(row);
+  const address = workshopAddress(row);
+  const place = row.geocode_status === 'VERIFIED_PLACE' ? mapsPlaceId(row.google_maps_url) : null;
+  const destination = pin ? pin.lat + ',' + pin.lng : encodeURIComponent(address);
+  if (!destination) return null;
+  return (
+    'https://www.google.com/maps/dir/?api=1&destination=' +
+    destination +
+    (place ? '&destination_place_id=' + place : '')
+  );
 }
 
 export function licenceLabel(
@@ -193,7 +222,12 @@ export function licenceLabel(
   const code = st.pesoLicense || (hi ? 'लाइसेंस उपलब्ध नहीं' : 'Licence unavailable');
   const expiry = st.pesoValidUntil?.slice(0, 10);
   const date = new Date((expiry || '') + 'T00:00:00Z');
-  const valid = st.pesoValid && st.pesoLicense && expiry && Number.isFinite(date.getTime());
+  const valid =
+    st.pesoValid &&
+    st.pesoLicense &&
+    !/pending|unverified/i.test(code) &&
+    expiry &&
+    Number.isFinite(date.getTime());
   return {
     code: compact ? code.split('/').slice(-2).join('/') : code,
     status: valid
@@ -212,6 +246,14 @@ export function licenceLabel(
 }
 
 // Only confirmed public totals may cross the contact island boundary.
-export function contactRates(st:{priceVisibility:string; pricingSummary:{classes:Record<'CAR'|'BUS'|'TRUCK',{exactTotalInr:number|null}>}}){
- return Object.fromEntries((['CAR','TRUCK','BUS'] as const).map(k=>[k,st.priceVisibility==='CONFIRMED'?st.pricingSummary.classes[k].exactTotalInr:null]));
+export function contactRates(st: {
+  priceVisibility: string;
+  pricingSummary: { classes: Record<'CAR' | 'BUS' | 'TRUCK', { exactTotalInr: number | null }> };
+}) {
+  return Object.fromEntries(
+    (['CAR', 'TRUCK', 'BUS'] as const).map((k) => [
+      k,
+      st.priceVisibility === 'CONFIRMED' ? st.pricingSummary.classes[k].exactTotalInr : null,
+    ]),
+  );
 }

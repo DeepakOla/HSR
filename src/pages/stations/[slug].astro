@@ -82,7 +82,7 @@ const extraSchemas = buildStationSchemas({
     addressLine: item.addressLine,
     district: station.district,
     state: item.state,
-    pincode: station.pincode || null,
+    pincode: item.addressLine.match(/\b[1-9]\d{5}\b/)?.[0] || null,
     latitude: item.latitude,
     longitude: item.longitude,
     contactPhone: null,
@@ -100,7 +100,7 @@ const extraSchemas = buildStationSchemas({
   description={
     hi
       ? `${station.district} में ${station.name} की PESO Form GCT डिटेल, ${publicPricing.seoTariffPhrase} और Slot टाइम देखें।`
-      : `Verified details, PESO Form GCT license ${station.peso_license_no || 'pending'}, ${publicPricing.seoTariffPhrase}, and customer reviews for ${station.name} in ${station.district}.`
+      : `Station listing, PESO Form GCT licence ${station.peso_license_no || 'pending'}, ${publicPricing.seoTariffPhrase}, and customer reviews for ${station.name} in ${station.district}.`
   }
   canonicalPath={`/stations/${station.id}/`}
   businessName={hi ? settings.business_name_hi : settings.business_name_en}

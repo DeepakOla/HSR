@@ -1,6 +1,6 @@
 import { quotaProblem, type WeeklyQuota } from '../../../lib/station-quotas';
 import { districts, locationKey } from '../../../lib/station-location';
-import { mapEmbed } from '../../../lib/stations-shared';
+import { mapEmbed,mapsPlaceId } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { hashStaffPassword, requireRole, validateStaffCredentialPolicy } from '../../../lib/auth';
@@ -64,6 +64,7 @@ const stationUpsertSchema = z
     cityOrHub: z.string().trim().min(2).max(80),
     addressLine: z.string().trim().min(4).max(240),
     pincode: z.string().trim().max(12).nullable().optional(),
+    verifyWorkshop: z.boolean().optional(),
     latitude: z.number().min(-90).max(90).nullable().optional(),
     longitude: z.number().min(-180).max(180).nullable().optional(),
     contactName: z.string().trim().max(120).nullable().optional(),
@@ -284,6 +285,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   const s = parsed.data;
+  const pinChanged = !!existing && (existing.latitude!==(s.latitude??null) || existing.longitude!==(s.longitude??null) ||
+    (existing.google_maps_url||null)!==(s.googleMapsUrl||null) || (existing.display_address||null)!==(s.displayAddress||null));
+  let geocodeStatus = pinChanged ? 'PENDING_VERIFICATION' : existing?.geocode_status || 'PENDING_VERIFICATION';
+  if(s.verifyWorkshop){
+    if(mapsPlaceId(s.googleMapsUrl)) geocodeStatus='VERIFIED_PLACE';
+    else if(s.latitude && s.longitude && !s.googleMapsUrl?.includes('destination_place_id')) geocodeStatus='VERIFIED_STATION_GPS';
+    else return errorResponse('Supply independent coordinates or a valid Google Maps directions URL with destination and destination_place_id.',400,'INVALID_WORKSHOP_PIN');
+  }
   const canonical = Object.hasOwn(districts, s.state)
     ? districts[s.state].find(name => locationKey(name) === locationKey(s.district)) : undefined;
   if (canonical) s.district = canonical;
@@ -411,9 +420,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
         car_base_inr, car_gst_mode, car_exact_total_inr,
         truck_base_inr, truck_gst_mode, truck_exact_total_inr,
         bus_base_inr, bus_gst_mode, bus_exact_total_inr,
-        fee_refund_policy, display_address, maps_embed_url,
+        fee_refund_policy, display_address, maps_embed_url, geocode_status,
         updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
       ON CONFLICT(id) DO UPDATE SET
         peso_station_code = CASE WHEN ? THEN excluded.peso_station_code ELSE peso_station_code END,
         is_owned_by_hsr = CASE WHEN ? THEN excluded.is_owned_by_hsr ELSE is_owned_by_hsr END,
@@ -430,6 +439,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         city_or_hub = excluded.city_or_hub,
         address_line = excluded.address_line,
         pincode = excluded.pincode,
+        geocode_status = excluded.geocode_status,
         latitude = excluded.latitude,
         longitude = excluded.longitude,
         contact_name = excluded.contact_name,
@@ -550,6 +560,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       s.feeRefundPolicy ?? null,
       s.displayAddress ?? null,
       s.mapsEmbedUrl ?? null,
+      geocodeStatus,
       Number(s.pesoStationCode !== undefined),
       Number(Object.hasOwn(rawBody as object, 'isOwnedByHsr')),
       Number(Object.hasOwn(rawBody as object, 'feeModel')),

@@ -395,6 +395,13 @@ const extraSchemas = [
       function quantity(){return countInput.value==='more'?Number(exact.value):Number(countInput.value)}
       function syncCheckout(){
         exactLabel.hidden=countInput.value!=='more';
+        document.querySelectorAll('.pricing-station-row .st-name-link').forEach(function(link){
+          var station=new URL(link.href);
+          station.searchParams.set('vehicle',vehSelect.value==='ALL'?'CAR':vehSelect.value);
+          station.searchParams.set('cylinders',quantity()||'more');
+          if(document.documentElement.lang==='hi') station.searchParams.set('lang','hi');
+          link.href=station.href;
+        });
         document.querySelectorAll('.pricing-station-row .pricing-book-btn').forEach(function(link){
           link.hidden=!exactLabel.hidden;
           var target = new URL(link.href);
