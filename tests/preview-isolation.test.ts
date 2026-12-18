@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { getSessionSecret } from '../src/lib/auth';
+import { limitKey } from '../src/lib/rate-limit';
 import { dispatchOtpChallenge, sendMetaFreeServiceReply, sendTransactionalEmail } from '../src/lib/zero-cost-messaging';
 import { syncToZohoCrm } from '../src/lib/zoho-crm';
 
@@ -22,5 +23,37 @@ it('fails closed on missing preview signing material and prevents outbound deliv
     expect(network).not.toHaveBeenCalled();
   } finally {
     network.mockRestore();
+  }
+});
+
+it('uses ephemeral session secret only in non-prod isolated E2E/dev and fails closed in production or preview', () => {
+  try {
+    vi.stubEnv('E2E_TEST_MODE', '1');
+    expect(getSessionSecret({ HSR_ENVIRONMENT: 'production' } as Env)).toBe('hsr_dev_test_ephemeral_session_secret_2026');
+    expect(() => getSessionSecret({ HSR_ENVIRONMENT: 'preview' } as Env)).toThrow();
+
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(() => getSessionSecret({ HSR_ENVIRONMENT: 'production' } as Env)).toThrow();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it('scopes E2E rate-limit keys only on loopback when E2E_TEST_MODE=1 and ignores spoofed headers otherwise', () => {
+  const prodReq = new Request('https://hsrcng.app/api/admin/auth/session/', {
+    headers: { 'cf-connecting-ip': '203.0.113.5', 'x-hsr-e2e-client': 'spoof-e2e' },
+  });
+  const localReq = new Request('http://127.0.0.1:4321/api/admin/auth/session/', {
+    headers: { 'cf-connecting-ip': '127.0.0.1', 'x-hsr-e2e-client': 'worker-e2e-1' },
+  });
+  try {
+    expect(limitKey(prodReq, 'staff-session')).toBe('staff-session:203.0.113.5');
+    expect(limitKey(localReq, 'staff-session')).toBe('staff-session:127.0.0.1');
+
+    vi.stubEnv('E2E_TEST_MODE', '1');
+    expect(limitKey(prodReq, 'staff-session')).toBe('staff-session:203.0.113.5');
+    expect(limitKey(localReq, 'staff-session')).toBe('staff-session:worker-e2e-1');
+  } finally {
+    vi.unstubAllEnvs();
   }
 });

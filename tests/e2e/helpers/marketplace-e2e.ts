@@ -808,9 +808,11 @@ export async function loginCustomer(
   identifier: string,
   otp: string = DEV_OTP
 ): Promise<{ challengeId: string; partyId?: string }> {
+  const e2eClientId = `cust-${crypto.randomUUID()}`;
   const headers: Record<string, string> = {
     Origin: BASE_URL,
     'Content-Type': 'application/json',
+    'x-hsr-e2e-client': e2eClientId,
   };
   const clientIp = nextLocalE2EClientIp();
   if (clientIp) headers['cf-connecting-ip'] = clientIp;
@@ -827,7 +829,7 @@ export async function loginCustomer(
   if (!challengeId) throw new Error('Missing challengeId in request-challenge response');
 
   const verRes = await page.request.post(`${BASE_URL}/api/auth/customer/verify-challenge/`, {
-    headers: { Origin: BASE_URL, 'Content-Type': 'application/json' },
+    headers: { Origin: BASE_URL, 'Content-Type': 'application/json', 'x-hsr-e2e-client': e2eClientId },
     data: { challengeId, codeOrToken: otp },
   });
   if (!verRes.ok()) {
@@ -846,14 +848,16 @@ export async function loginCustomerViaUi(
   otp: string = DEV_OTP
 ): Promise<void> {
   const clientIp = nextLocalE2EClientIp();
-  const challengeUrl = `${BASE_URL}/api/auth/customer/request-challenge/`;
-  if (clientIp) {
-    await page.route(challengeUrl, async (route) => {
-      await route.continue({
-        headers: { ...route.request().headers(), 'cf-connecting-ip': clientIp },
-      });
-    });
-  }
+  const e2eClientId = `cust-ui-${crypto.randomUUID()}`;
+  const authApiGlob = `${BASE_URL}/api/auth/customer/*`;
+  await page.route(authApiGlob, async (route) => {
+    const nextHeaders: Record<string, string> = {
+      ...route.request().headers(),
+      'x-hsr-e2e-client': e2eClientId,
+    };
+    if (clientIp) nextHeaders['cf-connecting-ip'] = clientIp;
+    await route.continue({ headers: nextHeaders });
+  });
 
   try {
     await page.goto('/login/?role=customer');
@@ -864,7 +868,7 @@ export async function loginCustomerViaUi(
     await page.locator('#customer-submit-btn').click();
     await page.waitForURL(/\/user\//, { timeout: 15_000 });
   } finally {
-    if (clientIp) await page.unroute(challengeUrl);
+    await page.unroute(authApiGlob);
   }
 }
 
@@ -881,6 +885,7 @@ export async function loginStaff(
       Origin: BASE_URL,
       'Content-Type': 'application/json',
       'cf-connecting-ip': `10.99.1.${ipOctet}`,
+      'x-hsr-e2e-client': `staff-${crypto.randomUUID()}`,
     },
     data: { email, pin, password: pin },
   });

@@ -310,6 +310,7 @@ function ContactDialog({
       aria-labelledby="pc-title"
       ref={dialog}
       onCancel={(e) => {
+        e.stopPropagation();
         e.preventDefault();
         onClose();
       }}

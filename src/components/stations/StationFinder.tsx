@@ -66,6 +66,7 @@ function MobileDetails({ children, onClose }: { children: React.ReactNode; onClo
       className="station-sheet"
       aria-labelledby="hsr-drawer-title"
       onCancel={(e) => {
+        e.stopPropagation();
         e.preventDefault();
         onClose();
       }}

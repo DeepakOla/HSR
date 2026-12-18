@@ -1,4 +1,5 @@
 import { errorResponse } from './utils';
+import { isIsolatedTestMode } from './runtime-env';
 
 export type StaffRole = 'OWNER' | 'RECEPTIONIST';
 export type UnifiedStaffRole = 'ADMIN_OWNER' | 'RECEPTIONIST' | 'TECHNICIAN';
@@ -62,7 +63,11 @@ export const STAFF_LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
 
 export function getSessionSecret(env: Env): string {
   if (isConfiguredSecret(env?.SESSION_SECRET)) return env.SESSION_SECRET.trim();
-  if (!env?.HSR_ENVIRONMENT && isNonProdDevOrTest()) {
+  const metaEnv = (import.meta as unknown as { env?: { DEV?: boolean; PROD?: boolean } }).env;
+  const isVitest = typeof process !== 'undefined' && Boolean(process.env?.VITEST);
+  const isViteDev = Boolean(metaEnv?.DEV) && !metaEnv?.PROD && !isVitest;
+  const allowDevOrE2e = (isIsolatedTestMode(env) || isViteDev) && env?.HSR_ENVIRONMENT !== 'preview';
+  if ((!env?.HSR_ENVIRONMENT || allowDevOrE2e) && isNonProdDevOrTest()) {
     return 'hsr_dev_test_ephemeral_session_secret_2026';
   }
   throw new Error('SESSION_SECRET must be configured in production');
