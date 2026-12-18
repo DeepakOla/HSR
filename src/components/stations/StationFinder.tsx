@@ -618,7 +618,9 @@ export default function StationFinder({
   if (selectedVehicle === 'CAR' || selectedVehicle === 'TRUCK' || selectedVehicle === 'BUS') {
     contextFilterParams.set('vehicle', selectedVehicle);
   }
-  if (selectedCylinders > 1) contextFilterParams.set('cylinders', String(selectedCylinders));
+  if (pickedCount || selectedCylinders !== 1) {
+    contextFilterParams.set('cylinders', selectedCylinders ? String(selectedCylinders) : 'more');
+  }
   const contextTown = selectedArea || selectedDistrict;
   if (contextTown) contextFilterParams.set('town', contextTown);
   const pricingContextQs = contextFilterParams.toString();
