@@ -1,3 +1,4 @@
+import { directionsHref, pricingSelection, stationDetailsHref, type ContactStation } from '../../lib/contact-links';
 import { createPortal } from 'react-dom';
 import { CylinderPicker } from '../booking/CylinderPicker';
 import { exactCount, onlineCount } from '../../lib/booking-policy';
@@ -277,6 +278,8 @@ function ContactDialog({
   const dialog = React.useRef<HTMLDialogElement>(null);
   const { hi, name, id, rates, listed } = context;
   const rate = rates?.[vehicle];
+  const details = stationDetailsHref(id, vehicle, count, hi);
+  const directions = directionsHref(context.directions);
   const props = { ...context, vehicle, count };
   React.useLayoutEffect(() => {
     const node = dialog.current!;
@@ -361,9 +364,9 @@ function ContactDialog({
       <p>{hi ? 'पूछताछ से स्लॉट बुक नहीं होता।' : 'An enquiry does not reserve a slot.'}</p>
       {exactCount(count) && (listed || !onlineCount(count)) && <LeadForm key={vehicle + count} {...props} />}
       <div className="contact-links">
-        {context.directions && (
+        {directions && (
           <a
-            href={context.directions}
+            href={directions}
             target="_blank"
             rel="noreferrer"
             onClick={() => context.track?.('DIRECTIONS', context.refCode)}
@@ -371,10 +374,8 @@ function ContactDialog({
             {hi ? 'रास्ता देखें' : 'Get Directions'}
           </a>
         )}
-        {exactCount(count) && (
-          <a
-            href={'/stations/' + id + '/?vehicle=' + vehicle + '&cylinders=' + count + (hi ? '&lang=hi' : '')}
-          >
+        {details && (
+          <a href={details}>
             {hi ? 'केंद्र विवरण' : 'Station details'}
           </a>
         )}
@@ -403,25 +404,33 @@ export function StationContact(props: Props) {
   );
 }
 
-export function PricingContact({ desk, hi, siteKey }: Pick<Props, 'desk' | 'hi' | 'siteKey'>) {
+type PricingProps = Pick<Props, 'desk' | 'hi' | 'siteKey' | 'refCode'> & { stations: ContactStation[] };
+type ContactEvent = { trigger: unknown; vehicle: unknown; count: unknown };
+
+export function PricingContact({ desk, hi, siteKey, stations, refCode }: PricingProps) {
   const [active, setActive] = useState<{ context: Props; trigger: HTMLElement } | null>(null);
   useEffect(() => {
     function open(e: Event) {
-      const { trigger, context } = (e as CustomEvent).detail;
+      const detail = (e as CustomEvent<ContactEvent>).detail;
+      const trigger = detail?.trigger;
+      if (!(trigger instanceof HTMLButtonElement) || !trigger.matches('.pricing-contact-btn')) return;
+      const context = pricingSelection(stations, trigger.dataset.stId, detail.vehicle, detail.count);
+      if (!context) return;
       setActive({
         trigger,
         context: {
           ...context,
+          refCode,
           hi,
           desk,
           siteKey,
           track: (channel: string, ref: string) =>
-            window.dispatchEvent(new CustomEvent('hsr:pricing-contact', { detail: { channel, ref } })),
+            window.dispatchEvent(new CustomEvent('hsr:pricing-contact', { detail: { stationId: context.id, channel, ref } })),
         },
       });
     }
     window.addEventListener('hsr:open-contact', open);
     return () => window.removeEventListener('hsr:open-contact', open);
-  }, [desk, hi, siteKey]);
+  }, [desk, hi, siteKey, stations, refCode]);
   return active ? <ContactDialog {...active} onClose={() => setActive(null)} /> : null;
 }

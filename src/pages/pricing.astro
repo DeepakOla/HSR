@@ -329,11 +329,6 @@ const extraSchemas = [
                         type="button"
                         class="pricing-contact-btn"
                         data-st-id={st.id}
-                        data-st-name={st.name}
-                        data-st-area={st.areaDistrict}
-                        data-listed={String(st.listed)} data-rates={JSON.stringify(st.rates)}
-                        data-maps-href={st.mapsHref}
-                        data-ref-code={waRefCode}
                       >
                         {hi ? 'संपर्क' : 'Contact'}
                       </button>
@@ -349,11 +344,6 @@ const extraSchemas = [
                             type="button"
                             class="mobile-only pricing-contact-btn is-compact"
                             data-st-id={st.id}
-                            data-st-name={st.name}
-                            data-st-area={st.areaDistrict}
-                        data-listed={String(st.listed)} data-rates={JSON.stringify(st.rates)}
-                        data-maps-href={st.mapsHref}
-                            data-ref-code={waRefCode}
                           >
                             {hi ? 'संपर्क' : 'Contact'}
                           </button>
@@ -373,7 +363,9 @@ const extraSchemas = [
     </div>
   </section>
 
-  <PricingContact client:load desk={deskWa} hi={hi} siteKey={getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY} />
+  <PricingContact client:load refCode={waRefCode}
+    stations={projectedRows.map(({id,name,listed,rates,mapsHref}) => ({id,name,listed,rates,directions:mapsHref}))}
+    desk={deskWa} hi={hi} siteKey={getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY} />
 
   <script is:inline>
     (function () {
@@ -551,10 +543,6 @@ const extraSchemas = [
 
       // Contact dialog + sendBeacon outbound click tracking
       syncCheckout();
-      var activeStationId = '';
-      var activeRefCode = '';
-      var lastTrigger = null;
-
       function trackBeacon(stationId, channel, refCode) {
         if (!stationId) return;
         try {
@@ -581,15 +569,11 @@ const extraSchemas = [
       document.addEventListener('click',function(event){
         var btn=event.target.closest('.pricing-contact-btn');
         if(!btn)return;
-        activeStationId=btn.dataset.stId;
-        activeRefCode=btn.dataset.refCode;
-        window.dispatchEvent(new CustomEvent('hsr:open-contact',{detail:{trigger:btn,context:{
-          id:activeStationId,name:btn.dataset.stName,refCode:activeRefCode,listed:btn.dataset.listed==='true',
-          vehicle:vehSelect.value==='ALL'?'CAR':vehSelect.value,count:quantity(),
-          directions:btn.dataset.mapsHref,rates:JSON.parse(btn.dataset.rates)
-        }}}));
+        window.dispatchEvent(new CustomEvent('hsr:open-contact', {detail: {
+          trigger: btn, vehicle: vehSelect.value === 'ALL' ? 'CAR' : vehSelect.value, count: quantity()
+        }}));
       });
-      window.addEventListener('hsr:pricing-contact',function(e){trackBeacon(activeStationId,e.detail.channel,e.detail.ref)});
+      window.addEventListener('hsr:pricing-contact',function(e){trackBeacon(e.detail.stationId,e.detail.channel,e.detail.ref)});
     })();
   </script>
 
