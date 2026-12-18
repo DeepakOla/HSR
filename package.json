@@ -3,30 +3,34 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "description": "HSR Green Energy bilingual CNG cylinder hydro testing and booking platform",
   "scripts": {
     "verify:quiet": "node scripts/verify-quiet.mjs",
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "deploy": "npm run build && npx wrangler deploy",
-    "cf:dev": "npm run build && npx wrangler dev",
-    "db:migrate:local": "npx wrangler d1 migrations apply hsr_green_energy_prod --local",
-    "db:migrate:remote": "npx wrangler d1 migrations apply hsr_green_energy_prod --remote",
-    "typecheck": "astro check",
+    "deploy": "npm run build && cf deploy --prebuilt",
+    "cf:dev": "cf dev",
+    "db:migrate:local": "cf d1 migrations apply 2167157a-4c00-4063-b183-c0a5bd12ed5d --local",
+    "db:migrate:remote": "cf d1 migrations apply 2167157a-4c00-4063-b183-c0a5bd12ed5d",
+    "typecheck": "cf workers types && astro check",
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "format": "prettier --check .",
     "format:write": "prettier --write .",
-    "db:migrate:preview": "npx wrangler d1 migrations apply PREVIEW_DB --remote --config wrangler.preview-migrations.jsonc"
+    "db:migrate:preview": "cf d1 migrations apply 3220c6e5-64ff-4874-9d5d-0e237f5af9ad",
+    "generate-types": "cf workers types"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^14.4.7",
+    "@astrojs/cloudflare": "^15.0.0",
     "@astrojs/react": "^7.1.8",
     "@astrojs/rss": "^4.0.19",
-    "astro": "^7.4.11",
+    "astro": "^7.5.2",
     "fuse.js": "^7.5.0",
     "lucide-react": "^1.73.0",
     "pdf-lib": "^1.17.1",
@@ -40,6 +44,7 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@axe-core/playwright": "^4.14.1",
+    "@cloudflare/vite-plugin": "^2.0.0",
     "@cloudflare/workers-types": "^5.20261112.1",
     "@playwright/test": "^1.56.1",
     "@types/node": "^24.10.1",
@@ -49,13 +54,13 @@
     "@typescript-eslint/eslint-plugin": "^8.47.0",
     "@typescript-eslint/parser": "^8.47.0",
     "@vitest/coverage-v8": "^4.0.8",
+    "cf": "^1.2.0",
     "eslint": "^9.39.1",
     "playwright": "^1.56.1",
     "prettier": "^3.6.2",
     "prettier-plugin-astro": "^0.14.1",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.72.2",
-    "vitest": "^4.0.8",
-    "wrangler": "^4.160.0"
+    "vitest": "^4.0.8"
   }
 }

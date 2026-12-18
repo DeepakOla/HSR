@@ -7,9 +7,6 @@ export default defineConfig({
   site: 'https://hsrcng.app',
   adapter: cloudflare({
     imageService: 'compile',
-    platformProxy: {
-      enabled: true,
-    },
   }),
   session: false,
   output: 'server',

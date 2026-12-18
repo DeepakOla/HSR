@@ -25,3 +25,9 @@ scratch/
 codex-session-*.md
 snap-*.mjs
 s-*.png
+
+worker-configuration.d.ts
+
+!.dev.vars.example
+.cloudflare/
+*.cpuprofile
