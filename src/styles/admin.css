@@ -949,6 +949,13 @@ html.dark .admin-heading { border-color: #1e293b; }
 html.dark .admin-heading h1 { color: #f8fafc; }
 html.dark .admin-eyebrow { color: #94a3b8; }
 html.dark .admin-subtitle { color: #cbd5e1; }
+html.dark .admin-note { color: #94a3b8; }
+html.dark .admin-loading,
+html.dark .admin-empty {
+  background: #0f172a;
+  border-color: #334155;
+  color: #cbd5e1;
+}
 html.dark .admin-card,
 html.dark .card,
 html.dark .panel,

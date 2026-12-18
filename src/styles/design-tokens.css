@@ -1033,6 +1033,7 @@ a:hover {
 
 /* Public Dark Mode Overrides (when toggled via SiteHeader button) */
 html.dark {
+  background: #0b1120;
   --hsr-brand-green: #5ce6a0;
   --hsr-brand-green-soft: rgba(92, 230, 160, 0.14);
   --hsr-brand-green-border: rgba(92, 230, 160, 0.35);
@@ -1079,6 +1080,82 @@ html.dark .theme-pill {
   background: #1e293b !important;
   border-color: #334155 !important;
   color: #f8fafc !important;
+}
+html.dark .btn-outline {
+  color: #e2e8f0 !important;
+  border-color: #475569;
+}
+html.dark .btn-outline:hover {
+  background-color: #1e293b;
+}
+html.dark .hamburger-bar {
+  background-color: #f8fafc;
+}
+html.dark .mobile-nav-toggle {
+  border-color: #334155;
+}
+html.dark .mobile-nav-panel {
+  background: #0f172a;
+  color: #f1f5f9;
+}
+html.dark .mobile-nav-header,
+html.dark .mobile-nav-footer {
+  background: #131b2e;
+  border-color: #1e293b;
+}
+html.dark .mobile-brand-title,
+html.dark .mobile-nav-item {
+  color: #f8fafc;
+}
+html.dark .mobile-brand-sub,
+html.dark .mobile-nav-close,
+html.dark .mobile-staff-link {
+  color: #cbd5e1;
+}
+html.dark .mobile-nav-item:hover,
+html.dark .mobile-nav-close:hover {
+  background-color: #1e293b;
+  color: #f8fafc;
+}
+html.dark .mobile-lang-pill {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
+}
+html.dark .app-footer {
+  background: #0f172a;
+  border-color: #1e293b;
+  color: #e2e8f0;
+}
+html.dark .footer-bottom {
+  border-color: #1e293b;
+}
+html.dark .footer-brand-title,
+html.dark .footer-heading {
+  color: #f8fafc;
+}
+html.dark .footer-badge-tag {
+  color: #fb923c;
+}
+html.dark .footer-brand-desc,
+html.dark .footer-nav-list a,
+html.dark .footer-contact-item,
+html.dark .footer-disclaimer,
+html.dark .footer-staff-login a {
+  color: #cbd5e1;
+}
+html.dark .footer-nav-list a:hover,
+html.dark .footer-contact-item a {
+  color: #93c5fd;
+}
+html.dark .feedback-floating-btn {
+  background-color: #1e293b;
+  color: #f8fafc;
+  border-color: #334155;
+}
+html.dark .feedback-floating-btn:hover {
+  background-color: #26334d;
+  border-color: #475569;
 }
 
 /* ==========================================================================

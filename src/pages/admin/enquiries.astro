@@ -68,7 +68,7 @@ const isOwner = auth.staff.role === 'OWNER';
           </div>
         </div>
 
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Enquiries and follow-ups table">
           <table class="crm-table">
             <thead>
               <tr>
@@ -164,7 +164,7 @@ const isOwner = auth.staff.role === 'OWNER';
             <input id="leaderboard-search" type="search" aria-label="Search station demand leaderboard" placeholder="Filter station, city, district…" class="input" style="min-width: 220px;" />
           </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Station demand leaderboard table">
           <table class="crm-table leaderboard-table">
             <thead>
               <tr>
@@ -459,6 +459,8 @@ const isOwner = auth.staff.role === 'OWNER';
     .msg.ok { background: #dcfce7; color: #166534; }
     .msg.err { background: #fee2e2; color: #991b1b; }
     .mono { font-family: monospace; }
+    :global(html.dark) .btn-outline { border-color: #475569; color: #e2e8f0; }
+    :global(html.dark) .pipeline-filters a:not(.admin-button) { color: #93c5fd; }
     :global(html.dark) .txt-danger {color:#fca5a5}
     :global(html.dark) .txt-ok {color:#86efac}
   </style>
