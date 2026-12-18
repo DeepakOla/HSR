@@ -438,7 +438,7 @@ html:has(:is(.station-sheet, .checkout-dialog)[open]) {
   }
   .search-dock :is(input, select) {
     background: transparent;
-    min-height: 40px;
+    min-height: 44px;
   }
   .search-dock select option {
     background: var(--bg-surface);
