@@ -1,6 +1,6 @@
 import { onlineCount, readCount } from '../../lib/booking-policy';
 import { CylinderPicker } from '../booking/CylinderPicker';
-import { locationKey, matchesLocation, ncrTowns } from '../../lib/station-location';
+import { locationKey, matchesLocation, ncrTowns, quickCities } from '../../lib/station-location';
 import { StationContact } from './StationContact';
 import { contactRates, licenceLabel, isListedContact, stationRank } from '../../lib/stations-shared';
 import StationDetailsView, { stationRate } from './StationDetailsView';
@@ -293,7 +293,7 @@ export default function StationFinder({
     const corridor = params.get('corridor');
     if (corridor && HIGHWAY_CORRIDORS.some((item) => item.id === corridor)) setSelectedCorridor(corridor);
     const qUrl = params.get('q') || '';
-    const areaUrl = params.get('area') || params.get('town') || '';
+    const areaUrl = params.get('area') || params.get('town') || params.get('city') || '';
     const stateUrl = params.get('state') || '';
     const distUrl = params.get('district') || '';
     const vUrl = (params.get('vehicle') || '').toUpperCase();
@@ -622,13 +622,17 @@ export default function StationFinder({
   if (pickedCount || selectedCylinders !== 1) {
     contextFilterParams.set('cylinders', selectedCylinders ? String(selectedCylinders) : 'more');
   }
-  const contextTown = selectedArea || selectedDistrict;
-  if (contextTown) contextFilterParams.set('town', contextTown);
+  if (searchQuery) contextFilterParams.set('q', searchQuery);
+  if (selectedArea) contextFilterParams.set('town', selectedArea);
+  if (selectedState) contextFilterParams.set('state', selectedState);
+  if (selectedDistrict) contextFilterParams.set('district', selectedDistrict);
+  if (bookableOnly) contextFilterParams.set('bookableOnly', '1');
+  if (hi) contextFilterParams.set('lang', 'hi');
   const pricingContextQs = contextFilterParams.toString();
   const bookContextParams = new URLSearchParams(contextFilterParams);
   if (hi) bookContextParams.set('lang', 'hi');
   const bookContextQs = bookContextParams.toString();
-  const extraSsrRows = allRows;
+  const extraSsrRows = allRows.slice(visibleRows.length);
 
   const kindFor = (st: PublicStationItem) =>
     selectedVehicle === 'BUS'
@@ -839,6 +843,7 @@ export default function StationFinder({
             <label>
               {hi ? 'स्थान' : 'Location'}
               <input
+                aria-label={hi ? 'शहर, केंद्र, पिन कोड या GCT नंबर' : 'Town, station, PIN or GCT number'}
                 type="search"
                 id={enableFilterIds ? 'hsr-search-input' : undefined}
                 placeholder={
@@ -897,6 +902,17 @@ export default function StationFinder({
         </form>
       )}
       <div className="finder-tools">
+        {searchQuery && <button type="button" className="clear-query"
+          onClick={() => applyFilters('', selectedState, selectedDistrict, selectedArea, selectedVehicle)}>
+          {hi ? 'हटाएँ' : 'Clear'} ×
+        </button>}
+        {quickCities.map(city => {
+          const active = locationKey(searchQuery) === locationKey(city.en);
+          return <button type="button" key={city.en} aria-pressed={active}
+            onClick={() => applyFilters(active ? '' : city.en, selectedState, selectedDistrict, selectedArea, selectedVehicle)}>
+            {hi ? city.hi : city.en}
+          </button>;
+        })}
         <button
           type="button"
           id="hsr-more-filters-btn"
@@ -988,7 +1004,7 @@ export default function StationFinder({
           {gpsCoords && (hi ? ' · दूरी के अनुसार' : ' · nearest first')}
         </span>
         <label>
-          <input type="checkbox" checked={bookableOnly} onChange={(e) => setBookableOnly(e.target.checked)} />
+          <input type="checkbox" checked={bookableOnly} onChange={(e) => { setOpenId(null); setBookableOnly(e.target.checked); }} />
           {hi ? 'ऑनलाइन बुकिंग' : 'Book online only'}
         </label>
       </div>
@@ -1080,6 +1096,7 @@ export default function StationFinder({
                       <button
                         className="hsr-station-trigger"
                         type="button"
+                        aria-label={hi ? st.name + ' का विवरण' : 'Show details for ' + st.name}
                         aria-expanded={open}
                         aria-controls={open ? 'hsr-station-detail-drawer' : undefined}
                         onClick={(e) => {
@@ -1087,7 +1104,7 @@ export default function StationFinder({
                           setOpenId(open ? null : st.id);
                         }}
                       >
-                        <span className="sr-only">{st.name}</span>
+
                         <ChevronRight size={17} aria-hidden="true" />
                       </button>
                     </h3>
@@ -1097,11 +1114,12 @@ export default function StationFinder({
                       {st.isSponsored && (hi ? ' · प्रायोजित' : ' · Sponsored')}
                     </span>
                     <span className="row-licence">
-                      <span className="full-licence">
+                      <span className="sr-only">{'PESO ' + full.code + ' · ' + full.status}</span>
+                      <span className="full-licence" aria-hidden="true">
                         PESO · {full.code}
                         <small>{full.status}</small>
                       </span>
-                      <span className="compact-licence" title={full.code + ' · ' + full.status}>
+                      <span className="compact-licence" aria-hidden="true" title={full.code + ' · ' + full.status}>
                         {short.code} · {short.status}
                       </span>
                     </span>
@@ -1158,7 +1176,7 @@ export default function StationFinder({
               {hi ? 'रेट चार्ट तुलना करें →' : 'Compare Testing Prices →'}
             </a>
             {directoryHref && (
-              <a href={hi ? `${directoryHref}?lang=hi` : directoryHref} className="hsr-dir-link">
+              <a href={pricingContextQs ? `${directoryHref}?${pricingContextQs}` : directoryHref} className="hsr-dir-link">
                 <ExternalLink size={14} aria-hidden="true" />
                 {hi ? 'पूरी स्टेशन डायरेक्टरी देखें' : 'Open Full Stations Directory'}
               </a>
