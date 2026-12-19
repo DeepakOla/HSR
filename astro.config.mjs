@@ -34,7 +34,7 @@ export default defineConfig({
     '/HSR/CNG/CylinderTest': { status: 301, destination: '/cng/cylinder-test/' },
     '/hsr/cng/cylinder-test': { status: 301, destination: '/cng/cylinder-test/' },
     '/HSR/CNG/Cylinder-Test': { status: 301, destination: '/cng/cylinder-test/' },
-    '/admin/login': { status: 301, destination: '/login/?role=staff' },
+    '/admin/login': { status: 301, destination: '/login/?role=admin' },
     '/customer': { status: 301, destination: '/user/' },
     '/portal': { status: 301, destination: '/login/' },
   },

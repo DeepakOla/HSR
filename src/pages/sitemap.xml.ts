@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
 import { CITY_CATALOG, filterStationsForCity, isE2eFixtureStation } from '../lib/city-catalog';
 import { getDb, queryAll } from '../lib/db';
-import { getRuntimeEnv } from '../lib/runtime-env';
+import { getRuntimeEnv, isIsolatedTestMode } from '../lib/runtime-env';
 
 const STATIC_ENTRY_LASTMOD = '2026-12-14';
 
@@ -48,10 +48,10 @@ function toIsoDate(val?: string | Date | null): string {
   return dt.toISOString().slice(0, 10);
 }
 
-export const GET: APIRoute = async ({ url, locals, site }) => {
+export const GET: APIRoute = async ({ locals, site }) => {
   const siteOrigin = site ?? new URL('https://hsrcng.app');
   const env = getRuntimeEnv(locals) as unknown as Record<string, unknown> | undefined;
-  const includeE2e = env?.TEST_MODE === '1' || url.searchParams.get('includeTest') === '1';
+  const includeE2e = isIsolatedTestMode(env);
 
   const entries = new Map<string, SitemapEntry>();
   const addEntry = (path: string, lastmod: string, priority: string) => {
@@ -94,7 +94,7 @@ export const GET: APIRoute = async ({ url, locals, site }) => {
       db,
       `SELECT id, name, district, city_or_hub, address_line, corridor_zone, highway_landmark, updated_at, created_at
        FROM stations
-       WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+       WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED') AND id <> 'hsr-primary'
        ORDER BY name ASC`
     );
 
