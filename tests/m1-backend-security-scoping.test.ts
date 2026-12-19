@@ -260,7 +260,7 @@ describe('Milestone M1-A: Migration 0018, Auth Hardening & Station Scoping', () 
       expect(validSessRes.status).toBe(200);
       expect(validSessRes.headers.get('set-cookie')).toContain('; Secure');
       const sessJson = (await validSessRes.json()) as any;
-      expect(sessJson.redirect).toBe('/admin/owner/');
+      expect(sessJson.redirect).toBe('/admin/');
 
       // /api/auth/staff/login with wrong password -> 401, with valid Access JWT -> 200
       const staffWrong = await staffLoginPost({

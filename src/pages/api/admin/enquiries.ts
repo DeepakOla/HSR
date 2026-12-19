@@ -4,7 +4,8 @@ import { requireRole } from '../../../lib/auth';
 import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
 import { generateEnquiryRefCode, hashMobileSha256, normalizeIndianMobileDigits } from '../../../lib/crm-refs';
 import { getDb, queryAll } from '../../../lib/db';
-import { getRuntimeEnv } from '../../../lib/runtime-env';
+import { enquiryScope } from '../../../lib/operations-scope';
+import { getRuntimeEnv, isIsolatedTestMode } from '../../../lib/runtime-env';
 import { validateOrigin } from '../../../lib/security';
 import { errorResponse, jsonResponse, normalizePhoneIndian } from '../../../lib/utils';
 
@@ -51,11 +52,13 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   const statusFilter = (url.searchParams.get('status') || '').trim().toUpperCase();
   const stationFilter = (url.searchParams.get('stationId') || '').trim();
   const qFilter = (url.searchParams.get('q') || '').trim();
-  const runtimeEnv = env as unknown as Record<string, string | undefined> | null;
-  const includeTest =
-    url.searchParams.get('includeTest') === '1' ||
-    runtimeEnv?.TEST_MODE === '1' ||
-    runtimeEnv?.E2E_TEST_MODE === '1';
+  const plant = url.searchParams.get('workspace') === 'plant';
+  if (plant && auth.staff.role !== 'OWNER') return errorResponse('Forbidden', 403, 'FORBIDDEN');
+  const includeTest = isIsolatedTestMode(env);
+  const date = url.searchParams.get('date');
+  if (date && !z.iso.date().safeParse(date).success) return errorResponse('Invalid date', 400);
+  const page = Number(url.searchParams.get('page') || 1);
+  if (!Number.isSafeInteger(page) || page < 1 || page > 100000) return errorResponse('Invalid page', 400);
   const testStationExclusion = includeTest
     ? ''
     : "AND LOWER(id) NOT LIKE 'e2e-%' AND LOWER(name) NOT LIKE 'e2e %'";
@@ -63,8 +66,12 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     ? ''
     : "AND LOWER(s.id) NOT LIKE 'e2e-%' AND LOWER(s.name) NOT LIKE 'e2e %'";
 
-  const where: string[] = [];
+  const where = [enquiryScope(plant, includeTest)];
   const binds: unknown[] = [];
+  if (date) {
+    where.push("date(e.created_at, '+330 minutes') = ?");
+    binds.push(date);
+  }
   if (statusFilter && ['NEW', 'CONTACTED', 'BOOKED', 'LOST'].includes(statusFilter)) {
     where.push('e.status = ?');
     binds.push(statusFilter);
@@ -80,7 +87,12 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   }
   const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
 
-  const [enquiries, stations, leaderboardRows] = await Promise.all([
+  const result = await Promise.all([
+    db.prepare(`SELECT count(*) total, count(CASE WHEN e.status='NEW' THEN 1 END) newCount,
+        count(CASE WHEN e.status='CONTACTED' THEN 1 END) contactedCount,
+        count(CASE WHEN e.status='BOOKED' THEN 1 END) bookedCount,
+        count(CASE WHEN e.status='LOST' THEN 1 END) lostCount
+      FROM enquiries e ${whereSql}`).bind(...binds).first(),
     queryAll<any>(
       db,
       `SELECT e.*, s.name AS station_name, s.city_or_hub AS station_city
@@ -88,19 +100,19 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
        LEFT JOIN stations s ON s.id = e.station_id
        ${whereSql}
        ORDER BY CASE e.status WHEN 'NEW' THEN 0 WHEN 'CONTACTED' THEN 1 WHEN 'BOOKED' THEN 2 ELSE 3 END,
-                e.created_at DESC
-       LIMIT 200`,
-      binds
-    ).catch(() => []),
-    queryAll<any>(
+                e.created_at DESC, e.id
+       LIMIT 200 OFFSET ?`,
+      [...binds, (page - 1) * 200]
+    ),
+    plant ? [] : queryAll<any>(
       db,
       `SELECT id, name, city_or_hub, district, onboarding_status
        FROM stations
        WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
          ${testStationExclusion}
        ORDER BY CASE WHEN onboarding_status = 'PARTNER_ACTIVE' THEN 0 ELSE 1 END, name ASC`
-    ).catch(() => []),
-    queryAll<any>(
+    ),
+    plant ? [] : queryAll<any>(
       db,
       `SELECT s.id AS station_id,
               s.name AS station_name,
@@ -110,29 +122,22 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
               COALESCE((SELECT COUNT(*) FROM station_outbound_events soe WHERE soe.station_id = s.id AND soe.channel = 'WHATSAPP'), 0) AS whatsapp_clicks,
               COALESCE((SELECT COUNT(*) FROM station_outbound_events soe WHERE soe.station_id = s.id AND soe.channel = 'CALL'), 0) AS call_clicks,
               COALESCE((SELECT COUNT(*) FROM station_outbound_events soe WHERE soe.station_id = s.id AND soe.channel = 'DIRECTIONS'), 0) AS directions_clicks,
-              COALESCE((SELECT COUNT(*) FROM enquiries e WHERE e.station_id = s.id AND e.customer_mobile != 'ERASED'), 0) AS enquiries_count,
+              COALESCE((SELECT COUNT(*) FROM enquiries e WHERE e.station_id = s.id AND ${enquiryScope(false, includeTest)}), 0) AS enquiries_count,
               COALESCE((SELECT COUNT(*) FROM station_bookings sb WHERE sb.station_id = s.id AND sb.status IN ('CHECKED_IN', 'COMPLETED')), 0) AS arrived_checkins
        FROM stations s
        WHERE s.onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
          ${testLeaderboardExclusion}
        ORDER BY (
          COALESCE((SELECT COUNT(*) FROM station_outbound_events soe WHERE soe.station_id = s.id), 0) +
-         COALESCE((SELECT COUNT(*) FROM enquiries e WHERE e.station_id = s.id AND e.customer_mobile != 'ERASED'), 0) * 2 +
+         COALESCE((SELECT COUNT(*) FROM enquiries e WHERE e.station_id = s.id AND ${enquiryScope(false, includeTest)}), 0) * 2 +
          COALESCE((SELECT COUNT(*) FROM station_bookings sb WHERE sb.station_id = s.id AND sb.status IN ('CHECKED_IN', 'COMPLETED')), 0) * 3
        ) DESC, s.name ASC
        LIMIT 50`
-    ).catch(() => []),
-  ]);
-
-  const arrivedCheckinsTotal = leaderboardRows.reduce((sum, r) => sum + Number(r.arrived_checkins || 0), 0);
-  const counts = {
-    total: enquiries.length,
-    newCount: enquiries.filter((r) => r.status === 'NEW').length,
-    contactedCount: enquiries.filter((r) => r.status === 'CONTACTED').length,
-    bookedCount: enquiries.filter((r) => r.status === 'BOOKED').length,
-    lostCount: enquiries.filter((r) => r.status === 'LOST').length,
-    arrivedCheckinsTotal,
-  };
+    ),
+  ]).catch(() => null);
+  if (!result?.[0]) return errorResponse('Enquiries unavailable', 503, 'CRM_UNAVAILABLE');
+  const [summary, enquiries, stations, leaderboardRows] = result;
+  const counts = { ...summary, arrivedCheckinsTotal: leaderboardRows.reduce((sum, r) => sum + Number(r.arrived_checkins || 0), 0) };
 
   return jsonResponse({ enquiries, stations, leaderboard: leaderboardRows, counts });
 };
@@ -157,7 +162,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const ipAddress = extractAuditIp(request);
   const d = parsed.data;
 
+  const plant = new URL(request.url).searchParams.get('workspace') === 'plant';
+  if (plant && auth.staff.role !== 'OWNER') return errorResponse('Forbidden', 403, 'FORBIDDEN');
+  if (d.action !== 'ERASE_MOBILE' && (d.stationId === 'hsr-primary' || (plant && d.stationId))) {
+    return errorResponse('Station outside workspace', 403, 'FORBIDDEN');
+  }
   if (d.action === 'CREATE_MANUAL') {
+    if (plant || d.source === 'PRELAUNCH_HUB') return errorResponse('Use the prelaunch form', 400);
     let mobileE164: string;
     try {
       mobileE164 = normalizePhoneIndian(d.customerMobile);
@@ -224,7 +235,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   if (d.action === 'UPDATE_STATUS') {
-    const existing = await db.prepare('SELECT * FROM enquiries WHERE id = ?').bind(d.id).first<any>();
+    const existing = await db.prepare(`SELECT * FROM enquiries e WHERE id = ? AND ${enquiryScope(plant, isIsolatedTestMode(env))}`).bind(d.id).first<any>();
     if (!existing) {
       return errorResponse('Enquiry not found', 404, 'NOT_FOUND');
     }
@@ -232,14 +243,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
     await db.batch([
       db
         .prepare(
-          `UPDATE enquiries
+          `UPDATE enquiries AS e
            SET status = ?,
                station_id = COALESCE(?, station_id),
                assigned_to = COALESCE(?, assigned_to),
                follow_up_at = COALESCE(?, follow_up_at),
                notes = COALESCE(?, notes),
                updated_at = datetime('now')
-           WHERE id = ?`
+           WHERE id = ? AND ${enquiryScope(plant, isIsolatedTestMode(env))}`
         )
         .bind(
           d.status,

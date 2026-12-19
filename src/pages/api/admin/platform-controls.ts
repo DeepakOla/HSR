@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
+import { marketplaceFee } from '../../../lib/operations-scope';
 import { requireRole } from '../../../lib/auth';
 import { csvCell } from '../../../lib/csv';
 import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
@@ -58,6 +59,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
               f.created_at, f.paid_at, f.refunded_at
        FROM booking_platform_fees f
        LEFT JOIN stations s ON s.id = f.station_id
+       WHERE ${marketplaceFee}
        ORDER BY f.created_at DESC
        LIMIT 1000`
     );
@@ -99,13 +101,15 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       `SELECT f.*, s.name AS station_name
        FROM booking_platform_fees f
        LEFT JOIN stations s ON s.id = f.station_id
+       WHERE ${marketplaceFee}
        ORDER BY f.created_at DESC LIMIT 50`
     ),
     queryAll(
       db,
-      `SELECT sb.*, s.name AS station_name
+      `SELECT sb.id, sb.station_id, sb.slot_date, sb.slot_code, sb.status, sb.booked_cylinder_count, sb.payment_state, s.name AS station_name
        FROM station_bookings sb
        LEFT JOIN stations s ON s.id = sb.station_id
+       WHERE sb.station_id <> 'hsr-primary' AND lower(sb.station_id) NOT LIKE 'e2e-%'
        ORDER BY sb.created_at DESC LIMIT 50`
     ),
   ]);

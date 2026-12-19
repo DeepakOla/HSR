@@ -240,7 +240,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           `Vehicle Class: ${vehicleClass}`,
           ...(validStationId ? [`Station ID: ${validStationId}`] : []),
           `Mobile Suffix: ****${cleanPhone.slice(-4)}`,
-          `Review in CRM: ${siteBase}/admin/enquiries/`,
+          `Review in CRM: ${siteBase}/admin/enquiries/${source === 'PRELAUNCH_HUB' ? '?workspace=plant' : ''}`,
         ].join('\n'),
         idempotencyKey: `crm-alert-${enquiryId}`,
       });

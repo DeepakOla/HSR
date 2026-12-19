@@ -1,3 +1,4 @@
+import { plantOperationBlocked } from '../../../../lib/operations-scope';
 import type { APIRoute } from 'astro';
 import type { D1PreparedStatement } from '@cloudflare/workers-types';
 import { extractAuditIp, prepareAuditLogStatement } from '../../../../lib/audit';
@@ -235,6 +236,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const stationId = hsrBooking ? hsrBooking.station_id : stationBooking!.station_id;
     if (!assertStationAccess(staff, stationId)) {
       return errorResponse('Forbidden: staff account does not have access to this station', 403, 'STATION_FORBIDDEN');
+    }
+    if (plantOperationBlocked(stationId, env)) {
+      return errorResponse('HSR Plant is in setup. Live testing and certification are unavailable.', 403, 'PLANT_DRAFT');
     }
 
     if (stationBooking && !['CONFIRMED', 'CHECKED_IN', 'COMPLETED'].includes(stationBooking.status)) {

@@ -58,7 +58,7 @@ const workspaceBadgeLabel =
     ? 'Partner Portal'
     : activeWorkspace === 'plant'
       ? 'HSR Plant · DRAFT'
-      : 'HSR Network';
+      : 'HSR CNG Network';
 
 const derivedBreadcrumb = breadcrumb || (
   currentNav === 'overview'
@@ -222,7 +222,7 @@ const derivedBreadcrumb = breadcrumb || (
               onchange="if (this.value) { if (this.value.includes('workspace=plant')) try{localStorage.setItem('hsr_admin_workspace','plant')}catch(e){} else if (this.value === '/admin/') try{localStorage.setItem('hsr_admin_workspace','network')}catch(e){} window.location.assign(this.value); }"
             >
               <option value="">Workspace...</option>
-              <option value="/admin/" selected={activeWorkspace === 'network'}>HSR Network</option>
+              <option value="/admin/" selected={activeWorkspace === 'network'}>HSR CNG Network</option>
               <option value="/admin/?workspace=plant" selected={activeWorkspace === 'plant'}>HSR Plant (DRAFT)</option>
               <option value="/user/">Customer View</option>
             </select>

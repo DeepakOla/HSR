@@ -1,4 +1,5 @@
 ---
+import { enquiryScope, marketplaceFee, scheduledBooking } from '../../lib/operations-scope';
 import NetworkTrend from '../../components/admin/NetworkTrend.astro';
 import { requireRole } from '../../lib/auth';
 import { getRuntimeEnv } from '../../lib/runtime-env';
@@ -13,7 +14,7 @@ if (auth.staff.accountScope === 'PARTNER') {
 }
 
 const isOwner = auth.staff.role === 'OWNER';
-if (!isOwner && !Astro.url.searchParams.has('workspace')) return Astro.redirect('/admin/enquiries/');
+if (!isOwner) return Astro.redirect('/admin/enquiries/');
 const workspace = resolveAdminWorkspace(
   Astro.url.pathname,
   Astro.url.searchParams,
@@ -45,22 +46,8 @@ let stationLoad: LoadRow[] | null = null;
 let recentMarketplaceBookings: any[] = [];
 
 // Strictly isolated HSR Plant (own-plant Setup / Draft legacy) metrics
-let metrics = {
-  todayBookings: 0,
-  webBookings: 0,
-  walkinBookings: 0,
-  inProgress: 0,
-  completed: 0,
-  passedCylinders: 0,
-  condemnedCylinders: 0,
-  totalRevenuePaise: 0,
-  pendingRevenuePaise: 0,
-};
-let plantStatus = 'DRAFT';
-let plantConsent = 'LISTED_ONLY';
-let resources: any[] = [];
-let recentBookings: any[] = [];
-
+let plantLeads = 0;
+let plantHistory: {code: string; day: string; status: string}[] = [];
 if (env?.DB) {
   if (workspace === 'network') {
     try {
@@ -73,17 +60,17 @@ if (env?.DB) {
         `).first<any>().catch(() => null),
         env.DB.prepare(`
           SELECT COUNT(*) AS todayCount
-          FROM station_bookings
-          WHERE slot_date = ? AND status NOT IN ('CANCELLED', 'EXPIRED', 'NO_SHOW') AND station_id != 'hsr-primary' AND LOWER(station_id) NOT LIKE 'e2e-%'
+          FROM station_bookings b
+          WHERE b.slot_date = ? AND ${scheduledBooking}
         `).bind(today).first<any>().catch(() => null),
         env.DB.prepare(`
           SELECT COUNT(*) AS newEnq
-          FROM enquiries
-          WHERE status = 'NEW' AND customer_mobile != 'ERASED'
+          FROM enquiries e
+          WHERE status = 'NEW' AND ${enquiryScope()}
         `).first<any>().catch(() => null),
         env.DB.prepare(`
           SELECT SUM(CASE WHEN payment_status = 'PAID' THEN gross_fee_inr ELSE 0 END) AS paidInr
-          FROM booking_platform_fees
+          FROM booking_platform_fees f WHERE ${marketplaceFee}
         `).first<any>().catch(() => null),
         env.DB.prepare(`
           SELECT sb.id, sb.vehicle_registration AS regNo, sb.slot_date AS slotDate,
@@ -101,8 +88,7 @@ if (env?.DB) {
             SUM(b.booked_cylinder_count) AS cylinders,
             SUM(CASE WHEN b.partner_status = 'PENDING_PARTNER' AND b.status NOT IN ('COMPLETED','CHECKED_IN') THEN 1 ELSE 0 END) AS pending
           FROM station_bookings b LEFT JOIN stations s ON s.id = b.station_id
-          WHERE b.slot_date = ? AND b.status NOT IN ('CANCELLED','EXPIRED','NO_SHOW')
-            AND b.station_id != 'hsr-primary' AND LOWER(b.station_id) NOT LIKE 'e2e-%'
+          WHERE b.slot_date = ? AND ${scheduledBooking}
           GROUP BY b.station_id ORDER BY pending DESC, cylinders DESC, name
         `).bind(today).all<LoadRow>().catch(() => null),
       ]);
@@ -115,7 +101,7 @@ if (env?.DB) {
       networkMetrics.platformFeesPaidInr = feeStats ? Number(feeStats.paidInr ?? 0) : 'Unavailable';
 
       const priceReq = await env.DB.prepare(
-        `SELECT COUNT(*) AS cnt FROM station_price_change_requests WHERE status = 'PENDING'`
+        `SELECT COUNT(*) AS cnt FROM station_price_change_requests WHERE status = 'PENDING' AND station_id <> 'hsr-primary' AND lower(station_id) NOT LIKE 'e2e-%'`
       ).first<any>().catch(() => null);
       networkMetrics.pendingPriceRequests = priceReq ? Number(priceReq.cnt ?? 0) : 'Unavailable';
       recentAvailable = !!recentSbRows;
@@ -128,68 +114,15 @@ if (env?.DB) {
       const hsrPrimary = await env.DB.prepare(
         `SELECT onboarding_status, booking_consent FROM stations WHERE id = 'hsr-primary'`
       ).first<any>().catch(() => null);
-      if (hsrPrimary?.onboarding_status) plantStatus = hsrPrimary.onboarding_status;
-      if (hsrPrimary?.booking_consent) plantConsent = hsrPrimary.booking_consent;
-
-      const bookingStats = await env.DB.prepare(`
-        SELECT 
-          COUNT(*) as total,
-          SUM(CASE WHEN source = 'WEB' THEN 1 ELSE 0 END) as webCount,
-          SUM(CASE WHEN source != 'WEB' THEN 1 ELSE 0 END) as walkinCount,
-          SUM(CASE WHEN reservation_state IN ('CHECKED_IN', 'IN_PROGRESS') OR testing_status IN ('IN_BAY_INTAKE', 'HYDRO_TESTING') THEN 1 ELSE 0 END) as inProgressCount,
-          SUM(CASE WHEN reservation_state = 'CONFIRMED' AND (testing_status = 'RELEASED' OR booking_status = 'COMPLETED') THEN 1 ELSE 0 END) as completedCount,
-          SUM(COALESCE(amount_paid_paise, 0)) as totalRevenue,
-          SUM(COALESCE(balance_paise_snapshot, 0)) as pendingRevenue
-        FROM bookings
-        WHERE service_date = ? OR slot_date = ?
-      `).bind(today, today).first<any>();
-
-      if (bookingStats) {
-        metrics.todayBookings = bookingStats.total || 0;
-        metrics.webBookings = bookingStats.webCount || 0;
-        metrics.walkinBookings = bookingStats.walkinCount || 0;
-        metrics.inProgress = bookingStats.inProgressCount || 0;
-        metrics.completed = bookingStats.completedCount || 0;
-        metrics.totalRevenuePaise = bookingStats.totalRevenue || 0;
-        metrics.pendingRevenuePaise = bookingStats.pendingRevenue || 0;
-      }
-
-      const cylStats = await env.DB.prepare(`
-        SELECT 
-          SUM(CASE WHEN current_status = 'ACTIVE' THEN 1 ELSE 0 END) as passedCount,
-          SUM(CASE WHEN current_status = 'CONDEMNED' THEN 1 ELSE 0 END) as condemnedCount
-        FROM cylinders
-        WHERE date(created_at) = date('now')
-      `).first<any>();
-
-      if (cylStats) {
-        metrics.passedCylinders = cylStats.passedCount || 0;
-        metrics.condemnedCylinders = cylStats.condemnedCount || 0;
-      }
-
-      const resRows = await env.DB.prepare(`
-        SELECT resource_code as resourceCode, resource_name as resourceName,
-               resource_type as resourceType, status
-        FROM station_resources
-        ORDER BY resource_code ASC LIMIT 10
-      `).all<any>();
-      resources = resRows.results || [];
-
-      const recentRows = await env.DB.prepare(`
-        SELECT 
-          b.booking_code as bookingCode,
-          COALESCE(v.display_reg_no, v.registration_display, 'HR-26') as regNo,
-          COALESCE(b.slot_start_time, b.slot_start_snapshot, '09:00') as slotTime,
-          COALESCE(b.cylinder_count_snapshot, b.booked_cylinder_count, 1) as cylinderCount,
-          COALESCE(b.total_price_paise_snapshot, b.line_total_paise, 0) as totalPricePaise,
-          b.reservation_state as reservationState,
-          COALESCE(b.testing_status, 'SCHEDULED') as testingStatus
-        FROM bookings b
-        LEFT JOIN vehicles v ON v.id = b.vehicle_id
-        ORDER BY b.created_at DESC LIMIT 6
-      `).all<any>();
-      recentBookings = recentRows.results || [];
-      plantAvailable = !!bookingStats && !!cylStats && !!hsrPrimary;
+      const leads = await env.DB.prepare(`SELECT count(*) AS count FROM enquiries e WHERE ${enquiryScope(true)} AND status='NEW'`).first<{count:number}>();
+      const history = await env.DB.prepare(`
+        SELECT booking_code AS code, service_date AS day, testing_status AS status
+        FROM bookings WHERE station_id='hsr-primary'
+        ORDER BY created_at DESC LIMIT 20
+      `).all<{code:string; day:string; status:string}>();
+      plantHistory = history.results;
+      plantLeads = leads?.count ?? 0;
+      plantAvailable = !!leads && hsrPrimary?.onboarding_status === 'DRAFT' && hsrPrimary.booking_consent === 'LISTED_ONLY';
     } catch (err) {
       console.error('Failed to query plant dashboard');
     }
@@ -337,124 +270,23 @@ if (env?.DB) {
       </>
     ) : (
       <>
-        <div class="admin-heading">
+        <header class="admin-heading">
           <div>
-            <p class="admin-eyebrow">HSR PLANT — SETUP / DRAFT (OWN PLANT WORKSPACE)</p>
-            <h1>Plant Setup Status &amp; Desk Overview</h1>
-            <p class="admin-subtitle">
-              Status: <strong>{plantStatus}</strong> ({plantConsent}) • Isolated own-plant operations &amp; compliance • Date: <strong>{today}</strong>
-            </p>
+            <p class="admin-eyebrow">HSR PLANT · REWARI</p>
+            <h1>Plant setup · DRAFT</h1>
+            <p class="admin-subtitle">LISTED_ONLY · Public booking, live testing and certificate issuance are off until licensing.</p>
           </div>
-
-          <div class="admin-actions">
-            <a href="/admin/reception/" class="admin-button">
-              📋 Reception Desk →
-            </a>
-            {isOwner && (
-              <a href="/admin/" class="admin-button secondary">
-                🌐 Switch to HSR Network
-              </a>
-            )}
-          </div>
-        </div>
-
-        <div class="admin-metrics">
-          <div class="admin-card">
-            <div class="admin-metric-label">Plant Setup Status</div>
-            <div class="admin-metric-value">{plantStatus}</div>
-            <div class="admin-metric-note">Consent mode: {plantConsent} (isolated from live marketplace)</div>
-          </div>
-
-          <div class="admin-card">
-            <div class="admin-metric-label">Today's Plant Appointments</div>
-            <div class="admin-metric-value">{metrics.todayBookings}</div>
-            <div class="admin-metric-note">🌐 Web: {metrics.webBookings} • 🚶 Desk: {metrics.walkinBookings}</div>
-          </div>
-
-          <div class="admin-card">
-            <div class="admin-metric-label">Active / Completed Tests</div>
-            <div class="admin-metric-value text-pass">{metrics.completed}</div>
-            <div class="admin-metric-note">In progress: {metrics.inProgress} • Passed: {metrics.passedCylinders}{metrics.condemnedCylinders > 0 ? ` • Condemned: ${metrics.condemnedCylinders}` : ''}</div>
-          </div>
-
-          <div class="admin-card">
-            <div class="admin-metric-label">Plant Revenue Collected</div>
-            <div class="admin-metric-value">₹{(metrics.totalRevenuePaise / 100).toLocaleString('en-IN')}</div>
-            <div class="admin-metric-note">Pending counter: ₹{(metrics.pendingRevenuePaise / 100).toLocaleString('en-IN')}</div>
-          </div>
-        </div>
-
-        <div class="overview-grid">
-          <section class="admin-card">
-            <div class="overview-card-head">
-              <h2 class="admin-section-title">Recent Plant Testing Appointments</h2>
-              <a href="/admin/reception/" class="quick-link">View Full Desk →</a>
-            </div>
-
-            <div class="admin-table-wrap">
-              <table class="admin-table">
-                <thead>
-                  <tr>
-                    <th>Vehicle Reg</th>
-                    <th>Time Slot</th>
-                    <th>Cylinders</th>
-                    <th>Amount</th>
-                    <th>Booking Status</th>
-                    <th>Testing Progress</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentBookings.length === 0 ? (
-                    <tr>
-                      <td colspan="6" class="table-empty-cell">
-                        No plant bookings recorded yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    recentBookings.map((b) => (
-                      <tr>
-                        <td><span class="reg-pill">{b.regNo}</span></td>
-                        <td class="font-mono-col">{b.slotTime}</td>
-                        <td>{b.cylinderCount} Cyl</td>
-                        <td class="font-mono-col font-bold">₹{(b.totalPricePaise / 100).toLocaleString('en-IN')}</td>
-                        <td>
-                          <span class={`admin-status ${b.reservationState === 'CONFIRMED' ? '' : 'pending'}`}>
-                            {b.reservationState}
-                          </span>
-                        </td>
-                        <td><span class="telemetry-chip">{b.testingStatus}</span></td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section class="admin-card">
-            <div class="overview-card-head">
-              <h2 class="admin-section-title">Bays &amp; Equipment</h2>
-              {isOwner && <a href="/admin/bays-equipment/" class="quick-link">Manage →</a>}
-            </div>
-            <div class="equipment-list">
-              {resources.length === 0 ? (
-                <p class="text-muted-col">No resources configured.</p>
-              ) : (
-                resources.map((res) => (
-                  <div class="equipment-row">
-                    <div>
-                      <strong class="equipment-name">{res.resourceName}</strong>
-                      <span class="equipment-code">Code: <code>{res.resourceCode}</code> • {res.resourceType}</span>
-                    </div>
-                    <span class={`admin-status ${res.status === 'ONLINE' ? '' : res.status === 'OCCUPIED' ? 'pending' : 'error'}`}>
-                      {res.status}
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
-          </section>
-        </div>
+        </header>
+        <nav class="work-queue" aria-label="Plant readiness">
+          <a href="/admin/enquiries/?workspace=plant">New prelaunch enquiries <strong>{plantLeads}</strong></a>
+          <a href="/admin/bays-equipment/">Equipment setup →</a>
+          <a href="/admin/finance/?workspace=plant">Plant ledger →</a>
+        </nav>
+        <section class="admin-card">
+          <h2 class="admin-section-title">Plant history · latest 20 records</h2>
+          {plantHistory.length === 0 ? <p>No recorded plant appointments.</p> :
+            <ul>{plantHistory.map(row => <li>{row.day} · {row.code} · {row.status}</li>)}</ul>}
+        </section>
       </>
     )}
   </div>

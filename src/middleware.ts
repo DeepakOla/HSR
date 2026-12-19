@@ -245,7 +245,7 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
       normalizedHost === '127.0.0.1' ||
       Boolean(env?.APP_BASE_URL && env.APP_BASE_URL.includes('example')));
 
-  if (isWorkersDev || isPreview) {
+  if (isPreview) {
     headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
   }
 

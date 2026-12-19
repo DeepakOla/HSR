@@ -6,7 +6,7 @@ vi.mock('cloudflare:workers',()=>({env:{}}));
 vi.mock('astro:content',()=>({getCollection:async()=>[]}));
 const run=(path:string,origin='https://hsrcng.app')=>onRequest({
   url:new URL(path,origin),request:new Request(origin+path),cookies:{set:vi.fn()},
-  locals:{runtime:{env:{APP_BASE_URL:origin}}},redirect:(location:string,status:number)=>Response.redirect(new URL(location,origin),status)
+  locals:{runtime:{env:{APP_BASE_URL:'https://hsrcng.app'}}},redirect:(location:string,status:number)=>Response.redirect(new URL(location,origin),status)
 } as any,async()=>new Response('html',{headers:{'content-type':'text/html'}})) as Promise<Response>;
 it('routes legacy admin and Hindi pricing in one hop, preserving selection',async()=>{
   expect((await run('/admin/login/')).headers.get('location')).toBe('https://hsrcng.app/login/?role=admin');
