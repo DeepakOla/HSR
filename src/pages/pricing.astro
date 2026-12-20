@@ -370,13 +370,16 @@ const extraSchemas = [
 
     function wirePrices(table: HTMLTableElement) {
       const search = document.querySelector<HTMLInputElement>('#pricing-search')!;
-      const vehicle = document.getElementById('pricing-vehicle-filter')!;
-      const count = document.getElementById('pricing-count')!;
+      function select(id: string) {
+        const control = document.getElementById(id);
+        return control instanceof HTMLSelectElement ? control : null;
+      }
+      const vehicle = select('pricing-vehicle-filter');
+      const count = select('pricing-count');
       const exactLabel = document.getElementById('pricing-exact')!;
       const exact = exactLabel.querySelector('select')!;
-      const sort = document.getElementById('pricing-sort-select')!;
-      if (!(count instanceof HTMLSelectElement) || !(vehicle instanceof HTMLSelectElement) ||
-          !(sort instanceof HTMLSelectElement)) return;
+      const sort = select('pricing-sort-select');
+      if (!count || !vehicle || !sort) return;
       const online = document.querySelector<HTMLInputElement>('#online-only')!;
       const clear = document.getElementById('pricing-clear')!;
       const quick = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-quick-city]'));
@@ -399,7 +402,7 @@ const extraSchemas = [
       count.value = onlineCount(initial) ? String(initial) : 'more';
       if (initial && !onlineCount(initial)) exact.value = String(initial);
       const quantity = () => Number(count.value === 'more' ? exact.value : count.value);
-      function syncCheckout() {
+      const syncCheckout = () => {
         exactLabel.hidden = count.value !== 'more';
         for (const link of table.querySelectorAll<HTMLAnchorElement>('.st-name-link,.pricing-book-btn')) {
           if (link.classList.contains('pricing-book-btn')) link.hidden = !onlineCount(quantity());
@@ -410,7 +413,7 @@ const extraSchemas = [
           link.href = target.href;
         }
       }
-      function filter() {
+      const filter = () => {
         const query = search.value.trim();
         const car = vehicle.value === 'CAR';
         const matches = {query, area, state, district};
