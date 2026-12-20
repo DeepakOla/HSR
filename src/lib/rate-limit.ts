@@ -43,3 +43,25 @@ export function checkRateLimit(key: string, limit: number, windowMs: number): bo
   current.count += 1;
   return true;
 }
+
+/**
+ * Cross-isolate D1-backed OTP throttling using the existing `auth_challenges` table
+ * (zero extra schema migration required). Returns true if allowed, false if over limit.
+ */
+export async function checkOtpD1RateLimit(
+  db: D1Database,
+  identifier: string,
+  maxRequests = 5,
+  windowMinutes = 15
+): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) AS cnt
+       FROM auth_challenges
+       WHERE identifier = ?
+         AND julianday(created_at) > julianday('now', ?)`
+    )
+    .bind(identifier, `-${Math.max(1, Math.trunc(windowMinutes))} minutes`)
+    .first<{ cnt: number }>();
+  return Number(row?.cnt ?? 0) < maxRequests;
+}

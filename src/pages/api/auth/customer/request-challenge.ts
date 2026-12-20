@@ -6,7 +6,7 @@ import { dispatchOtpChallenge } from '../../../../lib/zero-cost-messaging';
 import { jsonResponse, errorResponse } from '../../../../lib/utils';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
 import { validateOrigin } from '../../../../lib/security';
-import { checkRateLimit, limitKey } from '../../../../lib/rate-limit';
+import { checkOtpD1RateLimit, checkRateLimit, limitKey } from '../../../../lib/rate-limit';
 import type {
   RequestCustomerChallengeRequest,
   RequestCustomerChallengeResponse,
@@ -71,6 +71,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       const cleanTenDigit = validWithCountryCode ? digits.slice(2) : digits;
       identifier = `+91${cleanTenDigit}`;
       channel = body.preferredChannel === 'WHATSAPP_OTP' ? 'WHATSAPP_OTP' : 'SMS_OTP';
+    }
+
+    const allowedByD1 = await checkOtpD1RateLimit(env.DB, identifier, 5, 15);
+    if (!allowedByD1) {
+      return errorResponse('Too many verification requests for this contact. Please wait 15 minutes and try again.', 429, 'RATE_LIMITED');
     }
 
     const host = new URL(request.url).hostname;

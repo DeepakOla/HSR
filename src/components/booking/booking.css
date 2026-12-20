@@ -144,6 +144,36 @@ html.dark :is(.hsr-checkout, .hsr-booking-confirmation, .checkout-dialog) {
 .hsr-checkout .totals {
   background: var(--bg-surface-subtle);
 }
+.seller-summary-inline {
+  font-size: 0.86rem;
+  color: var(--text-main);
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.5rem;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+}
+.seller-summary-inline code {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.82rem;
+}
+.fee-gst-note {
+  margin: -0.35rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.upi-method-note {
+  margin: -0.25rem 0 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  border-top: 1px dashed var(--border-default);
+  padding-top: 0.45rem;
+}
+.checkout-disabled-hint {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  text-align: center;
+}
 @media (max-width: 600px) {
   .checkout-dialog {
     margin: auto 0 0;

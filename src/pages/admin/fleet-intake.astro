@@ -216,7 +216,10 @@ const recentVisits = await queryAll<any>(
         <button type="button" class="tab-btn" aria-pressed="false" data-tab="visits">Recent visits ({recentVisits.length})</button>
         <a href="/admin/enquiries/">Enquiries CRM →</a>
       </div>
-      <label>Search loaded leads <input id="crm-search" type="search" placeholder="Company, phone or cluster" /></label>
+      <div class="crm-search-row">
+        <label class="crm-search-label" for="crm-search">Search loaded leads</label>
+        <input id="crm-search" type="search" class="admin-input crm-search-input" placeholder="Company, phone or cluster" />
+      </div>
       <div id="tab-leads" class="table-wrap">
         {leads.length === 0 ? (
           <div style="padding: 1.5rem; border: 1px dashed #cbd5e1; border-radius: 10px; text-align: center; color: #475569; font-size: 0.9rem;">
@@ -533,17 +536,27 @@ const recentVisits = await queryAll<any>(
     const regInput = document.getElementById('fv-reg') as HTMLInputElement | null;
     const serialInput = document.getElementById('fv-serial') as HTMLInputElement | null;
 
+    function syncVisitMode(mode: string) {
+      document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', (b as HTMLElement).dataset.mode === mode));
+      if (modeInput) modeInput.value = mode;
+      const isVeh = mode === 'FIELD_VISIT';
+      if (aggSection) aggSection.hidden = isVeh;
+      if (vehSection) vehSection.hidden = !isVeh;
+      if (regInput) regInput.required = isVeh;
+      if (serialInput) serialInput.required = isVeh;
+      vehSection?.querySelectorAll('input, select').forEach((el) => {
+        (el as HTMLInputElement | HTMLSelectElement).disabled = !isVeh;
+      });
+      aggSection?.querySelectorAll('input, select').forEach((el) => {
+        (el as HTMLInputElement | HTMLSelectElement).disabled = isVeh;
+      });
+    }
+
+    syncVisitMode(modeInput?.value === 'FIELD_VISIT' ? 'FIELD_VISIT' : 'AGGREGATE_SURVEY');
+
     document.querySelectorAll('.mode-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const mode = (btn as HTMLElement).dataset.mode || 'AGGREGATE_SURVEY';
-        document.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        if (modeInput) modeInput.value = mode;
-        const isVeh = mode === 'FIELD_VISIT';
-        if (aggSection) aggSection.hidden = isVeh;
-        if (vehSection) vehSection.hidden = !isVeh;
-        if (regInput) regInput.required = isVeh;
-        if (serialInput) serialInput.required = isVeh;
+        syncVisitMode((btn as HTMLElement).dataset.mode || 'AGGREGATE_SURVEY');
       });
     });
 
@@ -684,6 +697,10 @@ const recentVisits = await queryAll<any>(
     .panel h2 { margin: 0 0 0.35rem; font-size: 1.1rem; color: #0a1128; }
     .hint { font-size: 0.83rem; color: #64748b; margin: 0 0 1rem; }
     .stack { display: flex; flex-direction: column; gap: 0.75rem; }
+    .stack[hidden], #aggregate-survey-fields[hidden], #vehicle-visit-fields[hidden] { display: none !important; }
+    .crm-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0 0 0.9rem; }
+    .crm-search-label { font-size: 0.82rem; font-weight: 700; color: var(--text-main); }
+    .crm-search-input { min-width: 240px; max-width: 340px; flex: 1 1 240px; background: var(--bg-surface); color: var(--text-main); }
     .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.65rem; }
     .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.65rem; }
     .field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.78rem; font-weight: 600; color: #334155; }

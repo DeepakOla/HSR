@@ -649,6 +649,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
           );
         }
 
+        if (input.markAsVerified && sb.platform_fee_inr > 0 && input.amountPaise === undefined) {
+          return errorResponse('Explicit amountPaise matching the exact HSR fee is required to verify payment.', 400, 'AMOUNT_REQUIRED');
+        }
         if (input.amountPaise !== undefined && input.amountPaise !== sb.platform_fee_inr * 100) {
           return errorResponse('Enter the exact HSR fee for this booking, excluding the station tariff.', 409, 'FEE_AMOUNT_MISMATCH');
         }

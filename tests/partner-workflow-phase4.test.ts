@@ -634,6 +634,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         },
         body: JSON.stringify({
           bookingId: b1.bookingId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -1136,6 +1137,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         },
         body: JSON.stringify({
           bookingId: result.bookingId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -1332,6 +1334,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         },
         body: JSON.stringify({
           bookingId: firstBooking.bookingId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -1457,6 +1460,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         },
         body: JSON.stringify({
           bookingId: created.bookingId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -1530,6 +1534,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         },
         body: JSON.stringify({
           bookingId: firstBooking.bookingId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -1596,6 +1601,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         },
         body: JSON.stringify({
           bookingId: pastId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -2031,6 +2037,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
             headers: ownerHeaders,
             body: JSON.stringify({
               bookingId: b3.bookingId,
+              amountPaise: 19900,
               paymentMode: 'CASH',
               markAsVerified: true,
             }),
@@ -2534,6 +2541,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
             headers: ownerHeaders,
             body: JSON.stringify({
               bookingId: paidBooking.bookingId,
+              amountPaise: 19900,
               paymentMode: 'CASH',
               markAsVerified: true,
             }),
@@ -2568,6 +2576,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         headers: ownerHeaders,
         body: JSON.stringify({
           bookingId: paidBooking.bookingId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -2586,6 +2595,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         headers: ownerHeaders,
         body: JSON.stringify({
           bookingId: paidBooking.bookingId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -2631,6 +2641,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         headers: ownerHeaders,
         body: JSON.stringify({
           bookingId: noShowId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),

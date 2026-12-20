@@ -1,6 +1,7 @@
 # HSR development
 
-- Read docs/HSR_CONTRACT.md, docs/HSR_QA_HANDOFF.md and only relevant .agents/skills/.
+- Read DESIGN.md, docs/HSR_CONTRACT.md, docs/HSR_QA_HANDOFF.md and only relevant .agents/skills/.
+- Follow DESIGN.md semantic Light/Dark tokens and src/styles/ui-primitives.css; avoid inline #ffffff backgrounds and !important overrides.
 - Verify origin, refs and clean state. Use the owner-approved development branch and preserve existing work.
 - Use rg and parallel reads. Keep verbose logs in .tmp/. Use local synthetic D1/R2 only.
 - Codex never runs Playwright or browser QA. Add regression tests and pass npm run verify:quiet before push.

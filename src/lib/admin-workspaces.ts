@@ -29,6 +29,7 @@ export interface WorkspaceNavItem {
   href: string;
   icon: string;
   badge?: string;
+  group?: string;
 }
 
 export interface MobileDockTab {
@@ -40,19 +41,19 @@ export interface MobileDockTab {
 }
 
 export const NETWORK_NAV_ITEMS: WorkspaceNavItem[] = [
-  { key: 'overview', label: 'Network Overview', href: '/admin/', icon: '🌐' },
-  { key: 'bookings', label: 'Network bookings', href: '/admin/bookings/', icon: '📅' },
-  { key: 'reception', label: 'Reception Desk', href: '/admin/reception/', icon: '📋' },
-  { key: 'payments', label: 'Network collections', href: '/staff/payments/', icon: '💳' },
-  { key: 'enquiries', label: 'Enquiries CRM', href: '/admin/enquiries/', icon: '💬' },
-  { key: 'fleet-intake', label: 'Fleet Intake', href: '/admin/fleet-intake/', icon: '🚚' },
-  { key: 'stations', label: 'Partner Stations', href: '/admin/stations/', icon: '🏭' },
-  { key: 'partner', label: 'Partner Schedule', href: '/partner/', icon: '📅' },
-  { key: 'finance', label: 'Marketplace Finance', href: '/admin/finance/', icon: '💰' },
-  { key: 'cms', label: 'CMS', href: '/admin/cms/', icon: '✍️' },
-  { key: 'seo', label: 'SEO Tracker', href: '/admin/seo/', icon: '📈' },
-  { key: 'controls', label: 'Platform Controls', href: '/admin/controls/', icon: '🛡️' },
-  { key: 'owner', label: 'Owner Settings', href: '/admin/owner/', icon: '⚙️' },
+  { key: 'overview', label: 'Network Overview', href: '/admin/', icon: '🌐', group: 'Daily Ops' },
+  { key: 'bookings', label: 'Network bookings', href: '/admin/bookings/', icon: '📅', group: 'Daily Ops' },
+  { key: 'reception', label: 'Reception Desk', href: '/admin/reception/', icon: '📋', group: 'Daily Ops' },
+  { key: 'payments', label: 'Network collections', href: '/staff/payments/', icon: '💳', group: 'Daily Ops' },
+  { key: 'enquiries', label: 'Enquiries CRM', href: '/admin/enquiries/', icon: '💬', group: 'Daily Ops' },
+  { key: 'fleet-intake', label: 'Fleet Intake', href: '/admin/fleet-intake/', icon: '🚚', group: 'Daily Ops' },
+  { key: 'stations', label: 'Partner Stations', href: '/admin/stations/', icon: '🏭', group: 'Network & Money' },
+  { key: 'partner', label: 'Partner Schedule', href: '/partner/', icon: '📅', group: 'Network & Money' },
+  { key: 'finance', label: 'Marketplace Finance', href: '/admin/finance/', icon: '💰', group: 'Network & Money' },
+  { key: 'cms', label: 'CMS', href: '/admin/cms/', icon: '✍️', group: 'System' },
+  { key: 'seo', label: 'SEO Tracker', href: '/admin/seo/', icon: '📈', group: 'System' },
+  { key: 'controls', label: 'Platform Controls', href: '/admin/controls/', icon: '🛡️', group: 'System' },
+  { key: 'owner', label: 'Owner Settings', href: '/admin/owner/', icon: '⚙️', group: 'System' },
 ];
 
 const OPERATIONS_NAV = NETWORK_NAV_ITEMS.filter(item => ['reception', 'payments', 'enquiries', 'fleet-intake'].includes(item.key));

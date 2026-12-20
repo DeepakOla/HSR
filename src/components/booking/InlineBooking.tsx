@@ -6,7 +6,8 @@ import {onlineCount} from '../../lib/booking-policy';
 import {CylinderPicker} from '../booking/CylinderPicker';
 import { validateVehicleRegistration } from '../../lib/vehicle-registration';
 import React, { useEffect, useState } from 'react';
-import { todayInIndia } from '../../lib/expiry';
+import { nextWeekdayInIndia, todayInIndia } from '../../lib/expiry';
+import { splitInclusiveGst } from '../../lib/pricing';
 import { checkoutPrice } from '../../lib/stations-shared';
 import type { PublicStationItem } from '../../lib/stations-public';
 import SellerDetails from './SellerDetails';
@@ -53,7 +54,7 @@ export default function InlineBooking({
   const [vehicleClass, setVehicleClass] = useState<Vehicle>(initialVehicleClass);
   const [pickedCount,setPickedCount]=useState(Boolean(initialRegistration));
   const [cylinders, setCylinders] = useState(initialCylinders ?? (vehicleClass === 'CAR' ? 1 : 4));
-  const [date, setDate] = useState(() => todayInIndia());
+  const [date, setDate] = useState(() => nextWeekdayInIndia());
   const [revision, setRevision] = useState(0);
   const [time, setTime] = useState('');
   const [driver, setDriver] = useState(false);
@@ -133,7 +134,12 @@ export default function InlineBooking({
       : 0
     : vehicleClass === 'CAR' ? station?.carPlatformFeeInr : station?.truckPlatformFeeInr;
   // Availability returns the effective policy, including any station override.
-  const terms = checkoutTerms(fee ?? 0, null, current?.data ?? null, hi);
+  const feeAmount = fee ?? 0;
+  const gstActive = Boolean(current?.data?.platform?.gstEnabled);
+  const gstRateBps = gstActive ? Number(current?.data?.platform?.gstRateBps ?? 1800) : 0;
+  const gstBreakdown = feeAmount > 0 && gstRateBps > 0 ? splitInclusiveGst(feeAmount * 100, gstRateBps) : null;
+  const paiseToInr = (p: number) => '₹' + (p / 100).toLocaleString('en-IN', { minimumFractionDigits: p % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 });
+  const terms = checkoutTerms(feeAmount, null, current?.data ?? null, hi);
   const money = (amount: number) => '₹' + amount.toLocaleString('en-IN');
 
   async function submit(event: React.FormEvent) {
@@ -614,18 +620,44 @@ export default function InlineBooking({
             {station ? (
               <>
                 <div>{station.addressLine}</div>
+                <div className="seller-summary-inline">
+                  <strong>{station.legalEntityName || station.name}</strong>
+                  {' · '}
+                  {hi ? 'PESO लाइसेंस' : 'PESO'}: <code>{station.pesoLicense || (hi ? 'लंबित' : 'Pending')}</code>
+                  {station.gstin ? (
+                    <>
+                      {' · '}GSTIN: <code>{station.gstin}</code>
+                    </>
+                  ) : null}
+                </div>
                 <SellerDetails station={station} hi={hi} />
                 <a href="/legal/grievance/" target="_blank" rel="noreferrer">
                   {hi ? 'शिकायत सहायता' : 'Grievance support'}
                 </a>
                 <div className="totals">
                   <div>
-                    {hi ? 'स्लॉट पास' : 'HSR Slot Pass'}: <strong>{money(fee ?? 0)}</strong>
+                    {hi ? 'स्लॉट पास' : 'HSR Slot Pass'}: <strong>{money(feeAmount)}</strong>
                   </div>
                   <div>
                     {hi ? 'स्टेशन पर दें' : 'Pay at Station'}: <strong>{quote.label}</strong>
                   </div>
                 </div>
+                {gstBreakdown ? (
+                  <p className="fee-gst-note">
+                    {hi ? '18% GST सहित' : `Includes ${gstRateBps / 100}% GST`}: {paiseToInr(gstBreakdown.taxableValuePaise)} + {paiseToInr(gstBreakdown.cgstPaise)} CGST + {paiseToInr(gstBreakdown.sgstPaise)} SGST
+                  </p>
+                ) : feeAmount > 0 ? (
+                  <p className="fee-gst-note">
+                    {hi ? 'अलग ऑनलाइन पास शुल्क (स्टेशन शुल्क से अलग)।' : 'Separate online pass fee (paid apart from station gate tariff).'}
+                  </p>
+                ) : null}
+                {feeAmount > 0 && (
+                  <p className="upi-method-note">
+                    {hi
+                      ? 'भुगतान विधि: अगले चरण में UPI QR स्कैन करें और 12-अंकों का UTR या स्क्रीनशॉट जमा करें (मैन्युअल सत्यापन)।'
+                      : 'Payment method: Scan UPI QR on the next step and submit your 12-digit UTR or screenshot (manual verification before confirmation).'}
+                  </p>
+                )}
                 {revision > 0 && !time && <p role="status">{hi ? 'दरें या शर्तें बदल गई हैं। समीक्षा करके समय फिर चुनें।' : 'Rates or terms changed. Please review and select a time again.'}</p>}
                 {!times.length && (
                   <p role="status">
@@ -675,6 +707,21 @@ export default function InlineBooking({
                 <button className="confirm" type="submit" disabled={!slot || terms === null || submitting}>
                   {submitting ? '…' : hi ? 'स्लॉट बुक करें' : 'Book Testing Slot'}
                 </button>
+                {!submitting && current && (!slot || terms === null) && (
+                  <p className="checkout-disabled-hint">
+                    {terms === null
+                      ? hi
+                        ? 'रिफंड शर्तें लोड न होने से बुकिंग रुकी है।'
+                        : 'Booking paused until refund terms load.'
+                      : !times.length
+                        ? hi
+                          ? 'आगे बढ़ने के लिए उपलब्ध सोमवार–शुक्रवार तारीख चुनें।'
+                          : 'Select an open Mon–Fri date above to continue.'
+                        : hi
+                          ? 'आगे बढ़ने के लिए रिपोर्टिंग समय चुनें।'
+                          : 'Select a reporting time above to enable booking.'}
+                  </p>
+                )}
               </>
             ) : (
               <p role="status">

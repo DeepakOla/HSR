@@ -12,6 +12,7 @@ import FloatingWhatsApp from '../components/FloatingWhatsApp.astro';
 import MobileDock from '../components/MobileDock.astro';
 import MobileViewport from '../components/MobileViewport.astro';
 import '../styles/design-tokens.css';
+import '../styles/ui-primitives.css';
 
 interface Props {
   locale: Locale;
@@ -104,6 +105,7 @@ const fontsHref =
     {shouldNoindex && <meta name="robots" content={robotsContent} />}
     <link rel="icon" type="image/svg+xml" href="/images/hsr-avatar.svg" />
     <link rel="canonical" href={canonical.toString()} />
+    <link rel="describedby" type="text/markdown" href="/llms.txt" />
     {isPaired && enAlternateHref && hiAlternateHref && (
       <>
         <link rel="alternate" hreflang="en-IN" href={enAlternateHref.toString()} />

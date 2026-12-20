@@ -1,6 +1,6 @@
 ---
 import { enquiryScope, marketplaceFee, scheduledBooking } from '../../lib/operations-scope';
-import { todayInIndia } from '../../lib/expiry';
+import { formatIndianDate, todayInIndia } from '../../lib/expiry';
 import { stationDayLoad, bookingStatusLoad } from '../../lib/network-dashboard';
 import PlantPlanning from '../../components/admin/PlantPlanning.astro';
 import NetworkTrend from '../../components/admin/NetworkTrend.astro';
@@ -140,7 +140,7 @@ const totalByStatus = (statusLoad ?? []).reduce((sum,row) => sum + row.vehicles,
             <p class="admin-eyebrow">HSR NETWORK • LIVE MARKETPLACE &amp; PARTNER OPERATIONS</p>
             <h1>Network Executive Overview</h1>
             <p class="admin-subtitle">
-              Partner network · Today in IST · <strong>{today}</strong>
+              Partner network · Today in IST · <strong>{formatIndianDate(today)}</strong>
             </p>
           </div>
           <div class="admin-actions">

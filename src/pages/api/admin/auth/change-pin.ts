@@ -1,11 +1,19 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
-import { getStaffContext, hashStaffPassword, validateStaffCredentialPolicy, verifyStaffPassword } from '../../../../lib/auth';
+import {
+  createStaffSessionToken,
+  getStaffContext,
+  hashStaffPassword,
+  isHttpsRequest,
+  SESSION_COOKIE_NAME,
+  validateStaffCredentialPolicy,
+  verifyStaffPassword,
+} from '../../../../lib/auth';
 import { getDb } from '../../../../lib/db';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
 import { validateOrigin } from '../../../../lib/security';
 import { checkRateLimit, limitKey } from '../../../../lib/rate-limit';
-import { errorResponse, jsonResponse } from '../../../../lib/utils';
+import { errorResponse } from '../../../../lib/utils';
 
 export const prerender = false;
 
@@ -69,10 +77,50 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   const nextHash = await hashStaffPassword(parsed.data.newPin);
-  await db
-    .prepare('UPDATE staff_users SET password_hash = ? WHERE id = ?')
-    .bind(nextHash, row.id)
-    .run();
+  await db.batch([
+    db
+      .prepare(
+        'UPDATE staff_users SET password_hash = ?, token_version = COALESCE(token_version, 1) + 1 WHERE id = ?'
+      )
+      .bind(nextHash, row.id),
+    db
+      .prepare(
+        `UPDATE auth_sessions
+         SET revoked_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+         WHERE staff_user_id = ? AND revoked_at IS NULL`
+      )
+      .bind(String(row.id)),
+  ]);
 
-  return jsonResponse({ updated: true, message: 'Security PIN updated successfully.' });
+  const updated = await db
+    .prepare('SELECT COALESCE(token_version, 1) AS token_version FROM staff_users WHERE id = ?')
+    .bind(row.id)
+    .first<{ token_version: number }>();
+  const newToken = await createStaffSessionToken(
+    staff.email,
+    staff.role,
+    env,
+    Number(updated?.token_version ?? 2)
+  );
+  const secureFlag = isHttpsRequest(request) ? '; Secure' : '';
+  const cookieHeader = `${SESSION_COOKIE_NAME}=${newToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 24 * 3600}${secureFlag}`;
+
+  return new Response(
+    JSON.stringify({
+      success: true,
+      data: {
+        updated: true,
+        sessionsRevoked: true,
+        message: 'Security PIN updated successfully. Other active sessions have been signed out.',
+      },
+    }),
+    {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json',
+        'Set-Cookie': cookieHeader,
+        'Cache-Control': 'no-store',
+      },
+    }
+  );
 };

@@ -908,7 +908,7 @@ export default function StationFinder({
         </button>}
         {quickCities.map(city => {
           const active = locationKey(searchQuery) === locationKey(city.en);
-          return <button type="button" key={city.en} aria-pressed={active}
+          return <button type="button" className="hsr-chip" key={city.en} aria-pressed={active}
             onClick={() => applyFilters(active ? '' : city.en, selectedState, selectedDistrict, selectedArea, selectedVehicle)}>
             {hi ? city.hi : city.en}
           </button>;
@@ -998,12 +998,12 @@ export default function StationFinder({
           </select>
         </label>
       </div>
-      <div className="finder-count" ref={results} tabIndex={-1}>
+      <div className="finder-count hsr-results-bar" ref={results} tabIndex={-1}>
         <span role="status">
           {totalCount + (hi ? ' केंद्र' : totalCount === 1 ? ' centre' : ' centres')}
           {gpsCoords && (hi ? ' · दूरी के अनुसार' : ' · nearest first')}
         </span>
-        <label>
+        <label className="hsr-online-toggle">
           <input type="checkbox" checked={bookableOnly} onChange={(e) => { setOpenId(null); setBookableOnly(e.target.checked); }} />
           {hi ? 'ऑनलाइन बुकिंग' : 'Book online only'}
         </label>

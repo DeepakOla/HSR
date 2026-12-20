@@ -220,6 +220,13 @@ const telUrl = `tel:${cleanPhone}`;
     border-color: var(--border-subtle, #334155);
   }
 
+  @media (max-width: 1023px) {
+    .hsr-floating-contact {
+      bottom: calc(82px + env(safe-area-inset-bottom));
+      right: 16px;
+    }
+  }
+
   @media (max-width: 767px) {
     .hsr-floating-contact {
       bottom: calc(18px + env(safe-area-inset-bottom));
@@ -240,7 +247,7 @@ const telUrl = `tel:${cleanPhone}`;
     container.dataset.waBound = '1';
 
     let finderVisible = false;
-    const compact = matchMedia("(max-width: 767px)");
+    const compact = matchMedia("(max-width: 1023px)");
     let footerVisible = false;
     const syncVisibility = () => {
       const mobileDrawer = document.getElementById('mobile-nav-drawer');

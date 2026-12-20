@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { plantOperationBlocked } from '../../../lib/operations-scope';
 import { assertStationAccess, requireRole } from '../../../lib/auth';
 import { createHold } from '../../../lib/booking-engine';
+import { splitInclusiveGst } from '../../../lib/pricing';
 import { getDb, queryAll } from '../../../lib/db';
 import { currentTimeInIndiaHHMM, isValidIsoDate, todayInIndia } from '../../../lib/expiry';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
@@ -207,12 +208,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     const gstActive = Boolean(platform?.gst_enabled);
     const gstRateBps = gstActive ? Number(platform?.gst_rate_bps ?? 1800) : 0;
-    const grossFeePaise = platformFeeInr * 100;
-    const taxableValuePaise =
-      gstRateBps > 0 ? Math.round((grossFeePaise * 10_000) / (10_000 + gstRateBps)) : grossFeePaise;
-    const gstTotalPaise = Math.max(0, grossFeePaise - taxableValuePaise);
-    const cgstPaise = Math.floor(gstTotalPaise / 2);
-    const sgstPaise = gstTotalPaise - cgstPaise;
+    const { taxableValuePaise, cgstPaise, sgstPaise } = splitInclusiveGst(
+      platformFeeInr * 100,
+      gstRateBps
+    );
 
     const bookingId = `sb_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
     const cancelToken = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 16);

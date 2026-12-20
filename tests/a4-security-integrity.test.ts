@@ -189,7 +189,7 @@ describe('Milestone A4: Pre-Launch Security, Integrity, Governance & WhatsApp Ha
         expect(res.status).toBe(400);
       }
 
-      // Accept 6-digit PIN on change-pin
+      // Accept 6-digit PIN on change-pin and rotate session cookie (revoking old cookie)
       const goodChangeRes = await changePinPost({
         request: new Request('https://hsrcng.app/api/admin/auth/change-pin/', {
           method: 'POST',
@@ -199,6 +199,9 @@ describe('Milestone A4: Pre-Launch Security, Integrity, Governance & WhatsApp Ha
         locals: { runtime: { env } },
       } as any);
       expect(goodChangeRes.status).toBe(200);
+      const rotatedCookie = (goodChangeRes.headers.get('set-cookie') || '').split(';')[0];
+      expect(rotatedCookie).toContain(`${SESSION_COOKIE_NAME}=`);
+      headers.cookie = rotatedCookie;
 
       // Reject 4-digit PIN & 7-char password on partner UPSERT_STAFF
       for (const badPin of ['1234', 'pass123']) {
@@ -1062,6 +1065,7 @@ describe('Milestone A4: Pre-Launch Security, Integrity, Governance & WhatsApp Ha
           headers,
           body: JSON.stringify({
             bookingId: 'sb_aud_pay_1',
+            amountPaise: 9900,
             paymentMode: 'UPI_QR',
             utrOrReference: '123456789012',
             markAsVerified: true,

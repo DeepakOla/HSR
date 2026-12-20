@@ -236,19 +236,21 @@ const extraSchemas = [
         <label class="pricing-control-col">
           <span class="control-label">{hi ? 'क्रम' : 'Sort By'}</span>
           <select id="pricing-sort-select" class="pricing-select">
-            <option value="city">{hi ? 'शहर के अनुसार' : 'City & Recommended'}</option>
-            <option value="low">{hi ? 'कम शुल्क पहले' : 'Lowest Price First'}</option>
-            <option value="high">{hi ? 'अधिक शुल्क पहले' : 'Highest Price First'}</option>
-            <option value="bookable">{hi ? 'ऑनलाइन बुकिंग पहले' : 'Online Bookable First'}</option>
+            <option value="city">{hi ? 'शहर के अनुसार' : 'Recommended'}</option>
+            <option value="low">{hi ? 'कम शुल्क पहले' : 'Lowest price'}</option>
+            <option value="high">{hi ? 'अधिक शुल्क पहले' : 'Highest price'}</option>
+            <option value="bookable">{hi ? 'ऑनलाइन बुकिंग पहले' : 'Bookable first'}</option>
           </select>
         </label>
       </div>
 
       <div class="pricing-quick">
-        {quickCities.map(city => <button type="button" data-quick-city={city.en} aria-pressed="false">{hi ? city.hi : city.en}</button>)}
-        <label><input id="online-only" type="checkbox" /> {hi ? 'ऑनलाइन बुकिंग' : 'Book online only'}</label>
-        <button id="pricing-clear" type="button" hidden>{hi ? 'हटाएँ' : 'Clear'} ×</button>
+        {quickCities.map(city => <button type="button" class="hsr-chip" data-quick-city={city.en} aria-pressed="false">{hi ? city.hi : city.en}</button>)}
+        <button id="pricing-clear" class="hsr-chip" type="button" hidden>{hi ? 'हटाएँ' : 'Clear'} ×</button>
+      </div>
+      <div class="hsr-results-bar pricing-results-bar">
         <span id="pricing-results" role="status">{totalCount} {hi ? 'केंद्र' : 'centres'}</span>
+        <label class="hsr-online-toggle"><input id="online-only" type="checkbox" /> {hi ? 'ऑनलाइन बुकिंग' : 'Book online only'}</label>
       </div>
       <div class="pricing-legend">
         <span class="leg-item"><span class="leg-dot is-confirmed"></span> {hi ? 'पक्का शुल्क' : 'Verified Station Price'}</span>
@@ -501,11 +503,10 @@ const extraSchemas = [
 
 
   <style>
-    .pricing-quick {display:flex; align-items:center; flex-wrap:wrap; gap:.25rem .5rem; margin: .4rem 0;}
-    .pricing-quick :is(button,label) {min-height:44px; display:inline-flex; align-items:center; gap:.4rem; font:inherit; border:0; background:transparent; color:var(--focus-ring); padding:0 .5rem; cursor:pointer; border-radius:var(--radius-md);}
+    .pricing-quick {display:flex; align-items:center; flex-wrap:wrap; gap:.4rem .5rem; margin: .5rem 0 .25rem;}
     .pricing-quick [hidden] {display:none;}
-    .pricing-quick button[aria-pressed=true] {background:var(--bg-surface-subtle); text-decoration:underline; text-underline-offset:.25em;}
-    #pricing-results {font-variant-numeric:tabular-nums; margin-inline-start:auto; overflow-wrap:anywhere;}
+    .pricing-results-bar { margin: 0.25rem 0 0.65rem; }
+    #pricing-results {font-variant-numeric:tabular-nums; overflow-wrap:anywhere;}
 
     .pricing-hero-band {
       background: var(--bg-surface);
@@ -740,11 +741,16 @@ const extraSchemas = [
     .pricing-controls [hidden],.pricing-book-btn[hidden] {display:none!important}
     .pricing-controls:has(#pricing-exact:not([hidden])) {grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
 
-    @media (max-width: 767px) {
+    @media (max-width: 960px) {
       .pricing-controls {
         grid-template-columns: repeat(2,minmax(0,1fr));
       }
       .pricing-search-wrap {
+        grid-column: 1 / -1;
+      }
+    }
+    @media (max-width: 420px) {
+      .pricing-control-col:has(#pricing-sort-select) {
         grid-column: 1 / -1;
       }
     }

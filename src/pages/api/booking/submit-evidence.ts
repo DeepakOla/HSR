@@ -42,6 +42,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
                AND status_token_hash = ?
                AND status = 'PENDING'
                AND payment_state = 'PENDING'
+               AND payment_submitted_at IS NULL
+               AND payment_utr_normalized IS NULL
                AND partner_commitment_state != 'MANUAL_PENDING'
                AND platform_fee_inr > 0
                AND ${STATION_DEADLINE_SQL} > julianday('now')`
@@ -55,14 +57,24 @@ export const POST: APIRoute = async ({ request, locals }) => {
                  updated_at = ?
              WHERE booking_id = ?
                AND payment_status = 'PENDING'
+               AND payment_ref IS NULL
                AND EXISTS (
                  SELECT 1 FROM station_bookings
                  WHERE id = ?
                    AND status_token_hash = ?
                    AND payment_submitted_at = ?
+                   AND payment_utr_normalized = ?
                )`
           )
-          .bind(normalizedUtr, submittedAt, parsed.data.bookingCode, parsed.data.bookingCode, tokenHash, submittedAt),
+          .bind(
+            normalizedUtr,
+            submittedAt,
+            parsed.data.bookingCode,
+            parsed.data.bookingCode,
+            tokenHash,
+            submittedAt,
+            normalizedUtr
+          ),
         db
           .prepare(
             `INSERT INTO station_booking_events (booking_id, event_type, actor_type, actor_id, event_payload_json)
@@ -70,18 +82,32 @@ export const POST: APIRoute = async ({ request, locals }) => {
              FROM station_bookings
              WHERE id = ?
                AND status_token_hash = ?
-               AND payment_submitted_at = ?`
+               AND payment_submitted_at = ?
+               AND payment_utr_normalized = ?`
           )
           .bind(
             parsed.data.source,
             JSON.stringify({ utrLast4: normalizedUtr.slice(-4) }),
             parsed.data.bookingCode,
             tokenHash,
-            submittedAt
+            submittedAt,
+            normalizedUtr
           ),
       ]);
 
       if ((results[0]?.meta.changes ?? 0) < 1) {
+        const existing = await db
+          .prepare(
+            `SELECT payment_submitted_at, payment_utr_normalized
+             FROM station_bookings
+             WHERE id = ? AND status_token_hash = ?`
+          )
+          .bind(parsed.data.bookingCode, tokenHash)
+          .first<{ payment_submitted_at: string | null; payment_utr_normalized: string | null }>()
+          .catch(() => null);
+        if (existing && (existing.payment_submitted_at || existing.payment_utr_normalized)) {
+          return errorResponse('Payment evidence has already been submitted for this booking.', 409, 'EVIDENCE_ALREADY_SUBMITTED');
+        }
         return errorResponse('Booking not found, expired, or no longer accepting payment evidence', 404, 'EVIDENCE_FAILED');
       }
       return jsonResponse({ paymentState: 'EVIDENCE_SUBMITTED', reservationState: 'PENDING_VERIFICATION' }, 200);

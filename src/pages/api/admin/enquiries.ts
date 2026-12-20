@@ -62,9 +62,10 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   const testStationExclusion = includeTest
     ? ''
     : "AND LOWER(id) NOT LIKE 'e2e-%' AND LOWER(name) NOT LIKE 'e2e %'";
-  const testLeaderboardExclusion = includeTest
-    ? ''
-    : "AND LOWER(s.id) NOT LIKE 'e2e-%' AND LOWER(s.name) NOT LIKE 'e2e %'";
+  // Unconditionally exclude synthetic E2E fixture stations from the demand leaderboard
+  // even when E2E_TEST_MODE=1 so screenshots and reports show only real stations.
+  const testLeaderboardExclusion =
+    "AND LOWER(s.id) NOT LIKE 'e2e-%' AND LOWER(s.name) NOT LIKE 'e2e %'";
 
   const where = [enquiryScope(plant, includeTest)];
   const binds: unknown[] = [];

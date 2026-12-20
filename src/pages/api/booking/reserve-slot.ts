@@ -8,6 +8,7 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import { assertStationAccess, getStaffContext } from '../../../lib/auth';
 import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
+import { splitInclusiveGst } from '../../../lib/pricing';
 import { getBusinessSettings, getDb, queryAll, querySingle } from '../../../lib/db';
 import { currentTimeInIndiaHHMM, isValidIsoDate, todayInIndia } from '../../../lib/expiry';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
@@ -604,12 +605,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       (platformFeeInr > 0 && reviewed.policy !== effectiveRefundPolicy))) {
     return errWithCors('Rates or terms changed. Review the updated details and select your time again.', 409, 'TERMS_CHANGED');
   }
-  const grossFeePaise = platformFeeInr * 100;
-  const taxableValuePaise =
-    gstRateBps > 0 ? Math.round((grossFeePaise * 10_000) / (10_000 + gstRateBps)) : grossFeePaise;
-  const gstTotalPaise = Math.max(0, grossFeePaise - taxableValuePaise);
-  const cgstPaise = Math.floor(gstTotalPaise / 2);
-  const sgstPaise = gstTotalPaise - cgstPaise;
+  const { taxableValuePaise, cgstPaise, sgstPaise } = splitInclusiveGst(
+    platformFeeInr * 100,
+    gstRateBps
+  );
 
   let mobileNormalized: string | null = null;
   if (input.customerMobile && input.customerMobile.trim()) {

@@ -230,14 +230,14 @@ describe('Prompt 2B-1: Workspaces, Stacked CRM, Pricing Privacy & Booking Flow',
       expect(prodLbIds).toContain('real-partner-stn');
       expect(prodLbIds).not.toContain('e2e-partner-active');
 
-      // Explicit TEST_MODE=1 exposes e2e test stations
+      // Unconditional E2E leaderboard exclusion keeps e2e-* stations out even in TEST_MODE=1
       const testRes = await adminEnquiriesGet({
         request: new Request('https://hsrcng.app/api/admin/enquiries/', { headers: { cookie: ownerCookie } }),
         url: new URL('https://hsrcng.app/api/admin/enquiries/'),
         locals: { runtime: { env: makeEnv(db, { TEST_MODE: '1' }) } },
       } as any);
       const testJson: any = await testRes.json();
-      expect(testJson.data.leaderboard.map((r: any) => r.station_id)).toContain('e2e-partner-active');
+      expect(testJson.data.leaderboard.map((r: any) => r.station_id)).not.toContain('e2e-partner-active');
 
       const enqSrc = await fs.readFile(path.resolve(process.cwd(), 'src/pages/admin/enquiries.astro'), 'utf8');
       expect(enqSrc).toContain('id="leaderboard-search"');

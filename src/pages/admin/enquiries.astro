@@ -197,9 +197,9 @@ if (plant && !isOwner) return new Response('Forbidden', {status:403});
             Permanently redacts mobile numbers &amp; customer names from matching CRM enquiries while adding a SHA-256 suppression hash so staff cannot re-log opted-out numbers. Consent logs remain append-only proof.
           </p>
           <form id="erasure-form" class="erasure-row" style="margin-top: 0.75rem;">
-            <input id="erase-mobile" type="tel" aria-label="10-digit mobile to erase" required placeholder="10-digit mobile to erase" class="input" style="max-width: 220px;" />
-            <input id="erase-reason" type="text" aria-label="DPDP erasure reason" value="Customer DPDP erasure request via contact@hsrcng.app" class="input" style="flex: 1; min-width: 200px;" />
-            <button type="submit" class="btn-danger">Erase PII &amp; Suppress</button>
+            <input id="erase-mobile" type="tel" aria-label="10-digit mobile to erase" required placeholder="10-digit mobile to erase" class="input erasure-mobile" />
+            <input id="erase-reason" type="text" aria-label="DPDP erasure reason" value="Customer DPDP erasure request via contact@hsrcng.app" class="input erasure-reason" />
+            <button type="submit" class="btn-danger erasure-btn">Erase PII &amp; Suppress</button>
           </form>
         </section>
       )}
@@ -479,6 +479,12 @@ if (plant && !isOwner) return new Response('Forbidden', {status:403});
     .pipeline-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem; }
     .pipeline-filters { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
     .erasure-row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    .erasure-mobile { max-width: 220px; }
+    .erasure-reason { flex: 1 1 200px; min-width: 200px; }
+    @media (max-width: 639px) {
+      .erasure-row { flex-direction: column; align-items: stretch; }
+      .erasure-mobile, .erasure-reason, .erasure-btn { flex: 0 0 auto; width: 100%; max-width: none; min-width: 0; }
+    }
 
     .table-wrap { overflow-x: auto; width: 100%; }
     .crm-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }

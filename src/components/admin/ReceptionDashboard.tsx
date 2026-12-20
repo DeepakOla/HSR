@@ -416,7 +416,7 @@ export default function ReceptionDashboard({ owner = false }: { owner?: boolean 
                     onChange={(e) => setConciergeSearch(e.target.value)}
                   />
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', maxHeight: '260px', overflowY: 'auto' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', maxHeight: '360px', overflowY: 'auto', paddingRight: '0.2rem' }}>
                   {filteredDueQueue.slice(0, 15).map((item) => (
                     <div className="staff-subbox" key={item.registration} style={{ padding: '0.55rem 0.7rem', border: '1px solid #cbd5e1', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem' }}>
                       <div>
