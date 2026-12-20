@@ -2,6 +2,7 @@
 import { enquiryScope, marketplaceFee, scheduledBooking } from '../../lib/operations-scope';
 import { todayInIndia } from '../../lib/expiry';
 import { stationDayLoad, bookingStatusLoad } from '../../lib/network-dashboard';
+import PlantPlanning from '../../components/admin/PlantPlanning.astro';
 import NetworkTrend from '../../components/admin/NetworkTrend.astro';
 import { requireRole } from '../../lib/auth';
 import { getRuntimeEnv } from '../../lib/runtime-env';
@@ -289,6 +290,7 @@ const totalByStatus = (statusLoad ?? []).reduce((sum,row) => sum + row.vehicles,
           <a href="/admin/bays-equipment/">Equipment setup →</a>
           <a href="/admin/finance/?workspace=plant">Plant ledger →</a>
         </nav>
+        <PlantPlanning db={env.DB} />
         <section class="admin-card">
           <h2 class="admin-section-title">Plant history · latest 20 records</h2>
           {plantHistory.length === 0 ? <p>No recorded plant appointments.</p> :

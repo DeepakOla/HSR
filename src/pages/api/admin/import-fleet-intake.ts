@@ -1,8 +1,9 @@
+import { fleetSummary } from '../../../lib/fleet-overview';
 import { readFleetCsv } from '../../../lib/csv';
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { requireRole } from '../../../lib/auth';
-import { getDb, queryAll, querySingle } from '../../../lib/db';
+import { getDb, queryAll } from '../../../lib/db';
 import { calculateNextRetestDate, isValidIsoDate } from '../../../lib/expiry';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { validateOrigin } from '../../../lib/security';
@@ -177,31 +178,20 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   const q = (url.searchParams.get('q') ?? '').trim();
   const tab = (url.searchParams.get('tab') ?? 'overview').trim();
 
+  if (auth.staff.accountScope !== 'INTERNAL') return errorResponse('Internal staff only', 403);
+  if (['properties', 'rules', 'competitors', 'directory'].includes(tab)) {
+    if (auth.staff.role !== 'OWNER') return errorResponse('Owner only', 403);
+    const queries: Record<string, string> = {
+      properties: 'SELECT * FROM pilot_properties ORDER BY list_type, id',
+      rules: 'SELECT * FROM pilot_land_rules ORDER BY district, id',
+      competitors: 'SELECT * FROM pilot_competitors ORDER BY id',
+      directory: 'SELECT * FROM pilot_offline_directory ORDER BY id',
+    };
+    return jsonResponse({ [tab]: await queryAll(db, queries[tab]) });
+  }
   try {
     const [counts, clusters] = await Promise.all([
-      querySingle<{
-        leadsCount: number;
-        propertiesCount: number;
-        rulesCount: number;
-        competitorsCount: number;
-        directoryCount: number;
-        visitsCount: number;
-        vehiclesCount: number;
-        cylindersCount: number;
-        jumboCylindersCount: number;
-      }>(
-        db,
-        `SELECT
-          (SELECT COUNT(*) FROM pilot_fleet_leads) AS leadsCount,
-          (SELECT COUNT(*) FROM pilot_properties) AS propertiesCount,
-          (SELECT COUNT(*) FROM pilot_land_rules) AS rulesCount,
-          (SELECT COUNT(*) FROM pilot_competitors) AS competitorsCount,
-          (SELECT COUNT(*) FROM pilot_offline_directory) AS directoryCount,
-          (SELECT COUNT(*) FROM field_fleet_visits) AS visitsCount,
-          (SELECT COUNT(*) FROM vehicles) AS vehiclesCount,
-          (SELECT COUNT(*) FROM cylinders WHERE current_status = 'ACTIVE') AS cylindersCount,
-          (SELECT COUNT(*) FROM cylinders WHERE current_status = 'ACTIVE' AND cylinder_length_mm >= 1800) AS jumboCylindersCount`
-      ),
+      fleetSummary(db),
       queryAll<{ cluster: string; leadCount: number }>(
         db,
         `SELECT cluster, COUNT(*) AS leadCount FROM pilot_fleet_leads GROUP BY cluster ORDER BY leadCount DESC`
@@ -237,38 +227,18 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       );
     }
 
-    const properties =
-      tab === 'properties'
-        ? await queryAll(db, 'SELECT * FROM pilot_properties ORDER BY list_type ASC, id ASC')
-        : [];
-    const rules =
-      tab === 'rules'
-        ? await queryAll(db, 'SELECT * FROM pilot_land_rules ORDER BY district ASC, id ASC')
-        : [];
-    const competitors =
-      tab === 'competitors'
-        ? await queryAll(db, 'SELECT * FROM pilot_competitors ORDER BY id ASC')
-        : [];
-    const directory =
-      tab === 'directory'
-        ? await queryAll(db, 'SELECT * FROM pilot_offline_directory ORDER BY id ASC')
-        : [];
     const recentVisits = await queryAll(
       db,
       `SELECT fv.*, p.full_name AS partyName
        FROM field_fleet_visits fv
        LEFT JOIN parties p ON p.id = fv.party_id
        ORDER BY fv.id DESC LIMIT 25`
-    ).catch(() => []);
+    );
 
     return jsonResponse({
       summary: counts,
       clusters,
       leads,
-      properties,
-      rules,
-      competitors,
-      directory,
       recentVisits,
     });
   } catch {
@@ -285,6 +255,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (!auth.ok) return auth.response;
 
   const db = getDb({ locals } as any);
+  if (auth.staff.accountScope !== 'INTERNAL') return errorResponse('Internal staff only', 403);
   const contentType = request.headers.get('content-type') || '';
 
   type NormalizedVehicle = z.infer<typeof vehicleInputSchema>;

@@ -1,6 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { createMockD1 } from './helpers/d1-mock';
 import { hashMobileSha256 } from '../src/lib/crm-refs';
+import { fleetSummary, openAssistance, plantPlanning } from '../src/lib/fleet-overview';
+import { GET as fleetTab } from '../src/pages/api/admin/import-fleet-intake';
+import { createStaffSessionToken, SESSION_COOKIE_NAME } from '../src/lib/auth';
 import { POST } from '../src/pages/api/public/fleet-enquiry';
 import { syncToZohoCrm } from '../src/lib/zoho-crm';
 
@@ -43,4 +46,27 @@ it('only schedules the optional CRM export in production after D1 accepts the re
   expect(syncToZohoCrm).toHaveBeenCalledOnce();
   const id = vi.mocked(syncToZohoCrm).mock.calls[0][2];
   expect(await env.DB.prepare('SELECT id FROM enquiries WHERE id=?').bind(id).first()).toEqual({ id });
+});
+
+it('reads migrated fleet tables without treating calculator users as callbacks or sharing Plant research', async () => {
+  const DB = createMockD1();
+  await DB.exec(`
+    INSERT INTO due_date_assistance_requests(vehicle_registration, display_reg_no, voucher_code, status)
+    VALUES ('HR26AA1234', 'HR26 AA 1234', 'help1', 'PENDING_ASSISTANCE'), ('HR26AA5678', 'HR26 AA 5678', 'help2', 'RESOLVED');
+    INSERT INTO prelaunch_waitlist_leads(id, vehicle_registration, display_reg_no, phone_e164, contact_phone,
+      calculated_expiry_date, days_until_expiry, voucher_code, source)
+    VALUES ('calc1', 'HR26AA0011', 'HR26 AA 0011', '+919876543210', '9876543210', '2027-12-30', 100, 'expiry1', 'EXPIRY_CALCULATOR');
+    INSERT INTO staff_users(email,role,is_active) VALUES('desk@ops.test','RECEPTIONIST',1);
+  `);
+  expect(await openAssistance(DB)).toEqual([expect.objectContaining({ registration: 'HR26 AA 1234' })]);
+  expect(await fleetSummary(DB)).toMatchObject({ assistance: 1, calculations: 1 });
+  expect(await plantPlanning(DB)).toHaveLength(3);
+  const env = { DB, SESSION_SECRET: crypto.randomUUID() } as Env;
+  const cookie = SESSION_COOKIE_NAME + '=' + await createStaffSessionToken('desk@ops.test', 'RECEPTIONIST', env);
+  for (const tab of ['overview','competitors','properties','directory','rules']) {
+    const url = new URL('https://hsr.test/api/admin/import-fleet-intake/?tab=' + tab);
+    const res = await fleetTab({ request: new Request(url, { headers: { cookie } }), url, locals: { runtime: { env } } } as any);
+    expect(res.status).toBe(tab === 'overview' ? 200 : 403);
+    expect(JSON.stringify(await res.json())).not.toMatch(/9876543210|propertiesCount|competitorsCount/);
+  }
 });
