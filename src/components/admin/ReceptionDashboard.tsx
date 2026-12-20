@@ -423,7 +423,7 @@ export default function ReceptionDashboard({ owner = false }: { owner?: boolean 
                         <strong>{item.displayRegNo}</strong> ({item.cylinderCount} cyl)
                         <div className="admin-note">{item.ownerName} • {item.mobile || 'No phone'} • Due: {item.dueDate || '—'}</div>
                       </div>
-                      <button type="button" className="admin-button secondary" onClick={() => prefillFromQueue(item)}>Book →</button>
+                      <button type="button" className="admin-button secondary" style={{ whiteSpace: 'nowrap', flexShrink: 0 }} onClick={() => prefillFromQueue(item)}>Book →</button>
                     </div>
                   ))}
                   {filteredDueQueue.length === 0 && <div className="admin-note">No vehicles due in next 45 days.</div>}

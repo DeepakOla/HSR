@@ -31,7 +31,7 @@ const postSchema = z.discriminatedUnion('action', [
     stationId: z.string().trim().min(2).max(64).optional().nullable(),
     assignedTo: z.string().trim().max(120).optional().nullable(),
     followUpAt: z.string().trim().max(40).optional().nullable(),
-    notes: z.string().trim().max(500).optional().nullable(),
+    notes: z.string().trim().max(2000).optional().nullable(),
   }),
   z.object({
     action: z.literal('ERASE_MOBILE'),

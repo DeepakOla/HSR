@@ -334,8 +334,10 @@ const totalByStatus = (statusLoad ?? []).reduce((sum,row) => sum + row.vehicles,
 
   .overview-card-head {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
+    gap: 0.5rem 0.75rem;
     margin-bottom: 1rem;
     padding-bottom: 0.5rem;
     border-bottom: 1px solid #f1f5f9;
@@ -350,6 +352,8 @@ const totalByStatus = (statusLoad ?? []).reduce((sum,row) => sum + row.vehicles,
     font-weight: 700;
     color: #0284c7;
     text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .quick-link:hover {

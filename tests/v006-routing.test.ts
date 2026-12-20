@@ -26,7 +26,7 @@ it('never publishes draft or test stations in the production sitemap',async()=>{
   const DB=createMockD1();
   try {
     await DB.exec("INSERT INTO stations(id,name,district,city_or_hub,address_line,onboarding_status) VALUES ('e2e-hidden','E2E Hidden','Rewari','Rewari','Workshop','PARTNER_ACTIVE'),('public-example','Public','Rewari','Rewari','Workshop','PARTNER_ACTIVE')");
-    const body=await (await sitemap({url:new URL('https://hsrcng.app/sitemap.xml?includeTest=1'),locals:{runtime:{env:{DB}}}} as any)).text();
+    const body=await (await sitemap({url:new URL('https://hsrcng.app/sitemap.xml?includeTest=1'),locals:{runtime:{env:{DB,E2E_TEST_MODE:'1',TEST_MODE:'1'}}}} as any)).text();
     expect(body).toContain('/stations/public-example/');
     expect(body).not.toMatch(/e2e-hidden|hsr-primary/);
   } finally {DB.close();}

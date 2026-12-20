@@ -5,6 +5,7 @@ import { fleetSummary, openAssistance, plantPlanning } from '../src/lib/fleet-ov
 import { GET as fleetTab } from '../src/pages/api/admin/import-fleet-intake';
 import { createStaffSessionToken, SESSION_COOKIE_NAME } from '../src/lib/auth';
 import { POST } from '../src/pages/api/public/fleet-enquiry';
+import { POST as adminEnquiriesPost } from '../src/pages/api/admin/enquiries';
 import { syncToZohoCrm } from '../src/lib/zoho-crm';
 
 vi.mock('cloudflare:workers', () => ({ env: {} }));
@@ -68,5 +69,57 @@ it('reads migrated fleet tables without treating calculator users as callbacks o
     const res = await fleetTab({ request: new Request(url, { headers: { cookie } }), url, locals: { runtime: { env } } } as any);
     expect(res.status).toBe(tab === 'overview' ? 200 : 403);
     expect(JSON.stringify(await res.json())).not.toMatch(/9876543210|propertiesCount|competitorsCount/);
+  }
+});
+
+it('allows CRM status updates to preserve full 6-vehicle fleet notes exceeding 500 characters', async () => {
+  const DB = createMockD1();
+  try {
+    await DB.exec("INSERT INTO staff_users(email,role,is_active) VALUES('desk@ops.test','RECEPTIONIST',1)");
+    const env = { DB, SESSION_SECRET: crypto.randomUUID(), HSR_ENVIRONMENT: 'preview' } as Env;
+    const sixVehicles = Array.from({ length: 6 }, (_, i) => ({
+      registration: `HR26AB100${i}`,
+      vehicleType: 'Heavy Truck',
+      cylinderCount: 4,
+    }));
+    const fleetLead = {
+      consentGiven: true,
+      contactName: 'Long Fleet Lead',
+      contactPhone: '9876543211',
+      fleetDate: '2026-12-28',
+      vehicles: sixVehicles,
+      locale: 'en' as const,
+    };
+    const submitRes = await post(env, fleetLead);
+    expect(submitRes.status).toBe(200);
+    const stored = await DB.prepare("SELECT id, notes FROM enquiries WHERE customer_name = 'Long Fleet Lead'").first<{
+      id: string;
+      notes: string;
+    }>();
+    expect(stored).not.toBeNull();
+    expect(stored!.notes.length).toBeGreaterThan(500);
+
+    const cookie = SESSION_COOKIE_NAME + '=' + (await createStaffSessionToken('desk@ops.test', 'RECEPTIONIST', env));
+    const updateRes = await adminEnquiriesPost({
+      request: new Request('https://hsr.test/api/admin/enquiries/', {
+        method: 'POST',
+        headers: { origin: 'https://hsr.test', 'content-type': 'application/json', cookie },
+        body: JSON.stringify({
+          action: 'UPDATE_STATUS',
+          id: stored!.id,
+          status: 'CONTACTED',
+          notes: stored!.notes,
+        }),
+      }),
+      locals: { runtime: { env } },
+    } as any);
+    expect(updateRes.status).toBe(200);
+
+    const updated = await DB.prepare('SELECT status, notes FROM enquiries WHERE id = ?')
+      .bind(stored!.id)
+      .first<{ status: string; notes: string }>();
+    expect(updated).toEqual({ status: 'CONTACTED', notes: stored!.notes });
+  } finally {
+    DB.close();
   }
 });

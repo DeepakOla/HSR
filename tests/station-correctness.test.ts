@@ -7,7 +7,7 @@ import {
 } from '../src/lib/admin-workspaces';
 
 it('matches bilingual location aliases without merging districts', () => {
-  for (const alias of ['Gurgaon', 'गुरुग्राम', 'गुड़गांव'])
+  for (const alias of ['Gurgaon', 'gurgoan', 'गुरुग्राम', 'गुड़गांव'])
     expect(locationKey(alias)).toBe('gurugram');
   expect(districts.Delhi).not.toContain('Rewari');
   expect(districts.Haryana).toContain('Rewari');

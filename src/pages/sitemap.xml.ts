@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
 import { CITY_CATALOG, filterStationsForCity, isE2eFixtureStation } from '../lib/city-catalog';
 import { getDb, queryAll } from '../lib/db';
-import { getRuntimeEnv, isIsolatedTestMode } from '../lib/runtime-env';
+import { getRuntimeEnv } from '../lib/runtime-env';
 
 const STATIC_ENTRY_LASTMOD = '2026-12-14';
 
@@ -50,8 +50,7 @@ function toIsoDate(val?: string | Date | null): string {
 
 export const GET: APIRoute = async ({ locals, site }) => {
   const siteOrigin = site ?? new URL('https://hsrcng.app');
-  const env = getRuntimeEnv(locals) as unknown as Record<string, unknown> | undefined;
-  const includeE2e = isIsolatedTestMode(env);
+  getRuntimeEnv(locals);
 
   const entries = new Map<string, SitemapEntry>();
   const addEntry = (path: string, lastmod: string, priority: string) => {
@@ -98,14 +97,14 @@ export const GET: APIRoute = async ({ locals, site }) => {
        ORDER BY name ASC`
     );
 
-    const eligibleStations = includeE2e ? rows : rows.filter((r) => !isE2eFixtureStation(r));
+    const eligibleStations = rows.filter((r) => !isE2eFixtureStation(r));
 
     if (eligibleStations.length > 0) {
       addEntry('/pricing/', STATIC_ENTRY_LASTMOD, '0.9');
     }
 
     for (const [slug, hub] of Object.entries(CITY_CATALOG)) {
-      const matching = filterStationsForCity(eligibleStations, hub, includeE2e);
+      const matching = filterStationsForCity(eligibleStations, hub, false);
       if (matching.length > 0) {
         addEntry(`/cng-hydrotesting/${slug}/`, STATIC_ENTRY_LASTMOD, '0.85');
       }

@@ -67,7 +67,7 @@ export function locationKey(value: string) {
     .normalize('NFC')
     .trim()
     .toLowerCase()
-    .replace(/gurgaon|गुड़गाँव|गुड़गांव|गुरुग्राम/gu, 'gurugram')
+    .replace(/gurgaon|gurgoan|गुड़गाँव|गुड़गांव|गुरुग्राम/gu, 'gurugram')
     .replace(/[०-९]/gu, d => String(d.charCodeAt(0) - 0x966))
     .replace(/धारूहेड़ा|धारुहेड़ा|धारूहेडा|dharuheda|dharuhera/gu, 'dharuhera')
     .replace(/रेवाड़ी|रेवाडी|rewadi/gu, 'rewari')
