@@ -83,9 +83,9 @@ if (env?.DB) {
     try {
       const stats = await env.DB.prepare(`
         SELECT 
-          SUM(amount_paise) as totalPaid,
-          SUM(CASE WHEN payment_mode = 'UPI_QR' THEN amount_paise ELSE 0 END) as upiTotal,
-          SUM(CASE WHEN payment_mode = 'CASH' THEN amount_paise ELSE 0 END) as cashTotal,
+          SUM(CASE WHEN payment_state = 'VERIFIED' THEN amount_paise ELSE 0 END) as totalPaid,
+          SUM(CASE WHEN payment_state = 'VERIFIED' AND payment_mode = 'UPI_QR' THEN amount_paise ELSE 0 END) as upiTotal,
+          SUM(CASE WHEN payment_state = 'VERIFIED' AND payment_mode = 'CASH' THEN amount_paise ELSE 0 END) as cashTotal,
           SUM(CASE WHEN payment_state = 'VERIFIED' THEN 1 ELSE 0 END) as verifiedCount,
           SUM(CASE WHEN payment_state = 'PENDING_VERIFICATION' THEN 1 ELSE 0 END) as pendingCount
         FROM payments p WHERE ${plantPayment}

@@ -1,4 +1,5 @@
 ---
+import { marketplaceFee } from '../../lib/operations-scope';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { requireRole } from '../../lib/auth';
 import { getDb, queryAll } from '../../lib/db';
@@ -14,7 +15,7 @@ const fees = await queryAll<any>(
   db,
   `SELECT f.*, s.name AS station_name
    FROM booking_platform_fees f LEFT JOIN stations s ON s.id = f.station_id
-   ORDER BY f.created_at DESC LIMIT 50`
+   WHERE ${marketplaceFee} ORDER BY f.created_at DESC LIMIT 50`
 ).catch(() => []);
 ---
 
