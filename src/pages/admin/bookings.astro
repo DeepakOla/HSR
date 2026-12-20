@@ -1,4 +1,5 @@
 ---
+import { bookingFilters, bookingPage, scheduledStatuses } from '../../lib/network-dashboard';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { requireRole } from '../../lib/auth';
 import { getRuntimeEnv } from '../../lib/runtime-env';
@@ -9,45 +10,17 @@ const auth = await requireRole(Astro.request, env, ['OWNER']);
 if (!auth.ok) return auth.response;
 if (auth.staff.accountScope !== 'INTERNAL') return new Response('Forbidden', { status: 403 });
 
-const params = Astro.url.searchParams;
-const day = params.get('date') || todayInIndia();
-const station = params.get('station') || '';
-const pending = params.get('pending') === '1';
-const cursor = params.get('after') || '';
-const query = new URLSearchParams({ date: day, station, pending: pending ? '1' : '0' });
-
-type Entry = {
-  id: string;
-  name: string;
-  vehicle_registration: string;
-  slot: string;
-  status: string;
-  booked_cylinder_count: number;
-  payment_state: string;
-  station_id: string;
-};
-
-const result = env?.DB
-  ? await env.DB.prepare(
-      `SELECT b.id, s.name, b.station_id, b.vehicle_registration,
-              COALESCE(b.reporting_slot_time, b.slot_code) AS slot, b.status, b.payment_state, b.booked_cylinder_count
-       FROM station_bookings b
-       JOIN stations s ON s.id = b.station_id
-       WHERE b.slot_date = ?
-         AND b.station_id != 'hsr-primary'
-         AND lower(b.station_id) NOT LIKE 'e2e-%'
-         AND b.status NOT IN ('CANCELLED', 'EXPIRED', 'NO_SHOW')
-         AND (? = '' OR b.station_id = ?)
-         AND (? = 0 OR (b.partner_status = 'PENDING_PARTNER' AND b.status NOT IN ('COMPLETED', 'CHECKED_IN')))
-         AND b.id > ?
-       ORDER BY b.id
-       LIMIT 21`
-    )
-      .bind(day, station, station, Number(pending), cursor)
-      .all<Entry>()
-      .catch(() => null)
-  : null;
-
+const parsed = bookingFilters(Astro.url.searchParams, todayInIndia());
+if (!parsed.success) return new Response('Invalid booking filters', {status:400});
+const {day,station,status,pending} = parsed.data;
+const query = new URLSearchParams({date:day, station, status, pending:pending ? '1' : '0'});
+const [result, stations] = await Promise.all([
+  bookingPage(env.DB, parsed.data).catch(() => null),
+  env.DB.prepare(`SELECT id,name FROM stations
+    WHERE id <> 'hsr-primary' AND lower(id) NOT LIKE 'e2e-%'
+    AND (onboarding_status = 'PARTNER_ACTIVE' OR EXISTS (SELECT 1 FROM station_bookings b WHERE b.station_id = stations.id))
+    ORDER BY name`).all<{id:string;name:string}>().catch(() => null)
+]);
 const rows = result?.results.slice(0, 20) ?? [];
 if (rows.length) query.set('after', rows[rows.length - 1].id);
 ---
@@ -60,7 +33,19 @@ if (rows.length) query.set('after', rows[rows.length - 1].id);
         Reporting day · IST
         <input name="date" type="date" value={day} required />
       </label>
-      {station && <input type="hidden" name="station" value={station} />}
+      <label>Station
+        <select name="station">
+          <option value="">All stations</option>
+          {station && !stations?.results.some(s=>s.id===station) && <option value={station} selected>{station}</option>}
+          {stations?.results.map(s=><option value={s.id} selected={station===s.id}>{s.name}</option>)}
+        </select>
+      </label>
+      <label>Status
+        <select name="status">
+          <option value="">All scheduled</option>
+          {scheduledStatuses.map(value=><option value={value} selected={status===value}>{value.replaceAll('_',' ')}</option>)}
+        </select>
+      </label>
       <label class="pending-toggle">
         <input type="checkbox" name="pending" value="1" checked={pending} />
         Awaiting partner
@@ -69,6 +54,7 @@ if (rows.length) query.set('after', rows[rows.length - 1].id);
       <a href="/admin/bookings/" class="reset-link">Reset</a>
     </form>
 
+    {!stations && <p role="alert">Station choices unavailable. <a href={Astro.url.href}>Retry</a></p>}
     {!result ? (
       <p role="alert">Bookings unavailable. <a href={Astro.url.href}>Retry</a></p>
     ) : !rows.length ? (
@@ -111,6 +97,9 @@ if (rows.length) query.set('after', rows[rows.length - 1].id);
     color: var(--text-main);
     min-height: 44px;
   }
+  .bookings-filters label {max-width:100%; flex-wrap:wrap;}
+  .bookings-filters select {max-width:min(100%,22rem); min-width:0;}
+  .bookings-filters select,
   .bookings-filters input:not([type='checkbox']) {
     min-height: 44px;
     padding: 0.45rem 0.65rem;

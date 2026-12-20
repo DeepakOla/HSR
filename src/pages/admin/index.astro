@@ -1,5 +1,7 @@
 ---
 import { enquiryScope, marketplaceFee, scheduledBooking } from '../../lib/operations-scope';
+import { todayInIndia } from '../../lib/expiry';
+import { stationDayLoad, bookingStatusLoad } from '../../lib/network-dashboard';
 import NetworkTrend from '../../components/admin/NetworkTrend.astro';
 import { requireRole } from '../../lib/auth';
 import { getRuntimeEnv } from '../../lib/runtime-env';
@@ -22,13 +24,7 @@ const workspace = resolveAdminWorkspace(
   auth.staff.accountScope
 );
 
-// Today's date in IST
-const today = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Kolkata',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-}).format(new Date());
+const today = todayInIndia();
 
 // Strictly isolated HSR Network (marketplace) metrics
 let plantAvailable = false;
@@ -43,6 +39,7 @@ let networkMetrics: Record<string, number | string> = {
 };
 type LoadRow = { stationId: string; name: string; vehicles: number; cylinders: number; pending: number };
 let stationLoad: LoadRow[] | null = null;
+let statusLoad: {status:string;vehicles:number}[] | null = null;
 let recentMarketplaceBookings: any[] = [];
 
 // Strictly isolated HSR Plant (own-plant Setup / Draft legacy) metrics
@@ -51,7 +48,7 @@ let plantHistory: {code: string; day: string; status: string}[] = [];
 if (env?.DB) {
   if (workspace === 'network') {
     try {
-      const [stnStats, sbStats, enqStats, feeStats, recentSbRows, loadRows] = await Promise.all([
+      const [stnStats, sbStats, enqStats, feeStats, recentSbRows, loadRows, statusRows] = await Promise.all([
         env.DB.prepare(`
           SELECT
             SUM(CASE WHEN onboarding_status = 'PARTNER_ACTIVE' AND LOWER(id) NOT LIKE 'e2e-%' THEN 1 ELSE 0 END) AS activePartners,
@@ -83,16 +80,10 @@ if (env?.DB) {
           ORDER BY sb.created_at DESC
           LIMIT 8
         `).all<any>().catch(() => null),
-        env.DB.prepare(`
-          SELECT b.station_id AS stationId, COALESCE(s.name, b.station_id) AS name, COUNT(*) AS vehicles,
-            SUM(b.booked_cylinder_count) AS cylinders,
-            SUM(CASE WHEN b.partner_status = 'PENDING_PARTNER' AND b.status NOT IN ('COMPLETED','CHECKED_IN') THEN 1 ELSE 0 END) AS pending
-          FROM station_bookings b LEFT JOIN stations s ON s.id = b.station_id
-          WHERE b.slot_date = ? AND ${scheduledBooking}
-          GROUP BY b.station_id ORDER BY pending DESC, cylinders DESC, name
-        `).bind(today).all<LoadRow>().catch(() => null),
+        stationDayLoad(env.DB, today).catch(() => null),
+        bookingStatusLoad(env.DB, today).catch(() => null),
       ]);
-
+      statusLoad = statusRows?.results ?? null;
       stationLoad = loadRows?.results ?? null;
       networkMetrics.activePartners = stnStats ? Number(stnStats.activePartners ?? 0) : 'Unavailable';
       networkMetrics.listedStations = stnStats ? Number(stnStats.listedStations ?? 0) : 'Unavailable';
@@ -128,6 +119,8 @@ if (env?.DB) {
     }
   }
 }
+const maxLoad = Math.max(1, ...(stationLoad ?? []).map(row => row.vehicles));
+const totalByStatus = (statusLoad ?? []).reduce((sum,row) => sum + row.vehicles, 0);
 ---
 
 <AdminLayout
@@ -160,21 +153,35 @@ if (env?.DB) {
           <div class="work-queue">
             <a href="/admin/stations/#partner-price-requests-section">Price approvals <strong>{networkMetrics.pendingPriceRequests}</strong></a>
             <a href="/admin/enquiries/?status=NEW">New enquiries <strong>{networkMetrics.newEnquiries}</strong></a>
-            <a href="#station-load">Awaiting partner today <strong>{stationLoad?.reduce((sum, row) => sum + row.pending, 0) ?? 'Unavailable'}</strong></a>
+            <a href={`/admin/bookings/?pending=1&date=${today}`}>Awaiting partner today <strong>{stationLoad?.reduce((sum, row) => sum + row.pending, 0) ?? 'Unavailable'}</strong></a>
           </div>
         </section>
-        <section id="station-load" class="admin-card">
-          <h2 class="admin-section-title">Today’s station load · IST</h2>
-          <a href="/admin/bookings/" class="quick-link">View scheduled bookings →</a>
-          {!stationLoad ? <p role="status">Station load unavailable. <a href={Astro.url.href}>Retry</a></p>
-            : !stationLoad.length ? <p>No scheduled vehicles today.</p>
-            : <div class="admin-table-wrap load-table"><table class="admin-table">
-              <thead><tr><th>Station</th><th>Vehicles</th><th>Cylinders</th><th>Awaiting partner</th></tr></thead>
-              <tbody>{stationLoad.map(row => <tr><th scope="row">{row.name}</th><td><a href={'/admin/bookings/?station='+encodeURIComponent(row.stationId)}>{row.vehicles}</a></td><td>{row.cylinders}</td>
-                <td>{row.pending ? <a href={`/partner/?stationId=${encodeURIComponent(row.stationId)}&queue=pending#partner-bookings-section`}>{row.pending} pending</a> : '0'}</td></tr>)}</tbody>
-            </table></div>}
-        </section>
-        {env?.DB && <NetworkTrend db={env.DB} />}
+        <div class="dashboard-breakdown">
+          {env?.DB && <NetworkTrend db={env.DB} today={today} />}
+          <section id="station-load" class="admin-card">
+            <h2 class="admin-section-title">Today’s bookings · IST</h2>
+            <a href={'/admin/bookings/?date=' + today} class="quick-link">View all scheduled vehicles →</a>
+            {!statusLoad ? <p role="status">Statuses unavailable. <a href={Astro.url.href}>Retry</a></p>
+              : statusLoad.map(row => (
+                <a class="bar-link" href={`/admin/bookings/?date=${today}&status=${row.status}`}>
+                  <span>{row.status.replaceAll('_',' ').toLowerCase()}</span><strong>{row.vehicles}</strong>
+                  <span aria-hidden="true" class="track"><span style={{width: (100 * row.vehicles / totalByStatus) + '%'}}></span></span>
+                </a>
+              ))}
+            <h3>By station</h3>
+            {!stationLoad ? <p role="status">Station load unavailable. <a href={Astro.url.href}>Retry</a></p>
+              : !stationLoad.length ? <p>No scheduled vehicles today.</p>
+              : stationLoad.map(row => (
+                <div class="station-line">
+                  <a class="bar-link" href={`/admin/bookings/?date=${today}&station=${encodeURIComponent(row.stationId)}`}>
+                    <span>{row.name}</span><strong>{row.vehicles} vehicles · {row.cylinders} cylinders</strong>
+                    <span aria-hidden="true" class="track"><span style={{width:(row.vehicles / maxLoad) * 100 + '%'}}></span></span>
+                  </a>
+                  {row.pending > 0 && <a class="quick-link" href={`/admin/bookings/?date=${today}&station=${encodeURIComponent(row.stationId)}&pending=1`}>{row.pending} awaiting partner →</a>}
+                </div>
+              ))}
+          </section>
+        </div>
         <details class="network-secondary">
           <summary>Network totals and platform fees</summary>
         <div class="admin-metrics">
@@ -296,7 +303,17 @@ if (env?.DB) {
   .work-queue { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr)); gap:.75rem; }
   .work-queue a { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:1rem; border:0; border-radius:var(--radius-md); color:var(--text-main); background:var(--bg-surface); }
   .work-queue strong { font-size:1.25rem; color:var(--focus-ring); }
-  .load-table { max-height:20rem; overflow:auto; }
+  .dashboard-breakdown {display:grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,23rem),1fr)); gap:1rem; align-items:start;}
+  #station-load {margin-block:1rem; min-width:0;}
+  #station-load h3 {font-size:1rem; margin-block:1rem .5rem;}
+  #station-load a {min-height:44px; display:flex; align-items:center; overflow-wrap:anywhere;}
+  #station-load .bar-link {flex-wrap:wrap; gap:.35rem .75rem; justify-content:space-between; color:var(--text-main); font-size:.9rem; padding-block:.55rem; font-variant-numeric:tabular-nums;}
+  .bar-link strong {font-weight:500;}
+  .bar-link span:first-child::first-letter {text-transform:uppercase;}
+  .bar-link:is(:hover,:focus-visible) {background:var(--bg-surface-subtle);}
+  .track {flex:0 0 100%; height:5px; border-radius:4px; background:var(--bg-surface-subtle);}
+  .track span {display:block; height:100%; background:var(--focus-ring); border-radius:inherit;}
+  .station-line .track span {background:var(--orange-action);}
   .network-secondary summary { padding-block:.75rem; cursor:pointer; font-weight:700; }
   .network-secondary .admin-metrics { grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr)); }
 
