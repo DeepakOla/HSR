@@ -649,6 +649,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
           );
         }
 
+        if (input.amountPaise !== undefined && input.amountPaise !== sb.platform_fee_inr * 100) {
+          return errorResponse('Enter the exact HSR fee for this booking, excluding the station tariff.', 409, 'FEE_AMOUNT_MISMATCH');
+        }
         const feeStatus = input.markAsVerified ? 'PAID' : 'PENDING';
         const nextPaymentState = input.markAsVerified ? 'VERIFIED' : 'PENDING';
         const mayConfirm = input.markAsVerified &&

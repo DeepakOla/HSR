@@ -30,5 +30,5 @@ it('limits internal enquiries navigation to permitted routes', () => {
   );
   expect(
     getSidebarNavForRole(workspace, 'RECEPTIONIST').map((item) => item.key),
-  ).toEqual(['enquiries', 'fleet-intake']);
+  ).toEqual(['reception', 'payments', 'enquiries', 'fleet-intake']);
 });

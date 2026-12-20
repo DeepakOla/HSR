@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { OWNER_EMAIL, cleanupMarketplaceFixtures, loginStaff, seedMarketplaceFixtures } from './helpers/marketplace-e2e';
@@ -43,14 +43,14 @@ test.describe('⚡ Visual Screenshots & Interactive Portal Verification', () => 
       await page.waitForTimeout(300);
     }
 
-    // 3. Switch to HSR Plant — Setup / Draft workspace -> Reception Desk (/admin/reception/)
-    await page.click('a.ws-pill[href="/admin/?workspace=plant"]');
-    await page.waitForURL(/\/admin\/\?workspace=plant/);
+    // Reception uses the Network workspace.
     await page.click('a.nav-item[href="/admin/reception/"]');
     await page.waitForURL(/\/admin\/reception\/?/);
     await page.waitForLoadState('networkidle');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04_reception_desktop.png'), fullPage: true, caret: 'initial' });
 
+    await page.click('a.ws-pill[href="/admin/?workspace=plant"]');
+    await page.waitForURL(/\/admin\/\?workspace=plant/);
     // 4. Cylinder Register (/admin/cylinder-register/) via Plant sidebar navigation
     await page.click('a.nav-item[href="/admin/cylinder-register/"]');
     await page.waitForURL(/\/admin\/cylinder-register\/?/);
@@ -81,24 +81,16 @@ test.describe('⚡ Visual Screenshots & Interactive Portal Verification', () => 
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '09_owner_settings_mobile.png'), fullPage: true, caret: 'initial' });
 
-    // Test Mobile Drawer Opening & switch to Plant workspace for bottom dock Verification
-    const hamburgerBtn = page.locator('#sidebar-toggle-btn');
-    if (await hamburgerBtn.count() > 0) {
-      await hamburgerBtn.click();
-      await page.waitForTimeout(400);
-      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '10_mobile_drawer_open.png'), caret: 'initial' });
-      await page.click('a.ws-pill[href="/admin/?workspace=plant"]');
-      await page.waitForURL(/\/admin\/\?workspace=plant/);
-    }
-
-    // Mobile Reception Desk via Plant bottom dock
-    const receptionTab = page.locator('a.mobile-tab[href="/admin/reception/"]');
-    if (await receptionTab.count() > 0) {
-      await receptionTab.click({ force: true });
-      await page.waitForURL(/\/admin\/reception\/?/);
-      await page.waitForLoadState('networkidle');
-      await page.screenshot({ path: path.join(SCREENSHOT_DIR, '11_reception_mobile.png'), fullPage: true, caret: 'initial' });
-    }
+    await page.locator('a.mobile-tab[href="/admin/reception/"]').click();
+    await expect(page).toHaveURL(/\/admin\/reception\//);
+    await expect(page.locator('#concierge-station-select')).toBeVisible();
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '11_reception_mobile.png'), fullPage: true, caret: 'initial' });
+    await page.locator('#sidebar-toggle-btn').click();
+    await expect(page.locator('a.ws-pill[href="/admin/?workspace=plant"]')).toBeVisible();
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '10_mobile_drawer_open.png'), caret: 'initial' });
+    await page.click('a.ws-pill[href="/admin/?workspace=plant"]');
+    await page.waitForURL(/\/admin\/\?workspace=plant/);
+    await expect(page.locator('a.mobile-tab[href="/admin/reception/"]')).toHaveCount(0);
 
     // Mobile Cylinder Register via Plant bottom dock
     const registerTab = page.locator('a.mobile-tab[href="/admin/cylinder-register/"]');

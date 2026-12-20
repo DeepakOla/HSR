@@ -94,10 +94,10 @@ describe('Prompt 2B-1: Workspaces, Stacked CRM, Pricing Privacy & Booking Flow',
       // Owner on plant routes or explicit ?workspace=plant -> plant
       expect(resolveAdminWorkspace('/admin/', '?workspace=plant', 'OWNER', 'INTERNAL')).toBe('plant');
       expect(resolveAdminWorkspace('/admin/finance/', '?workspace=plant', 'OWNER', 'INTERNAL')).toBe('plant');
-      expect(resolveAdminWorkspace('/admin/reception/', '', 'OWNER', 'INTERNAL')).toBe('plant');
+      expect(resolveAdminWorkspace('/admin/reception/', '', 'OWNER', 'INTERNAL')).toBe('network');
       expect(resolveAdminWorkspace('/staff/testing/', '', 'OWNER', 'INTERNAL')).toBe('plant');
       expect(resolveAdminWorkspace('/staff/certificates/', '', 'OWNER', 'INTERNAL')).toBe('plant');
-      expect(resolveAdminWorkspace('/staff/payments/', '', 'OWNER', 'INTERNAL')).toBe('plant');
+      expect(resolveAdminWorkspace('/staff/payments/', '', 'OWNER', 'INTERNAL')).toBe('network');
       expect(resolveAdminWorkspace('/staff/search/', '', 'OWNER', 'INTERNAL')).toBe('plant');
       expect(resolveAdminWorkspace('/admin/bays-equipment/', '', 'OWNER', 'INTERNAL')).toBe('plant');
       expect(resolveAdminWorkspace('/admin/cylinder-register/', '', 'OWNER', 'INTERNAL')).toBe('plant');
@@ -132,6 +132,8 @@ describe('Prompt 2B-1: Workspaces, Stacked CRM, Pricing Privacy & Booking Flow',
       expect(ownerNetworkHrefs).toEqual([
         '/admin/',
         '/admin/bookings/',
+        '/admin/reception/',
+        '/staff/payments/',
         '/admin/enquiries/',
         '/admin/fleet-intake/',
         '/admin/stations/',
@@ -145,16 +147,16 @@ describe('Prompt 2B-1: Workspaces, Stacked CRM, Pricing Privacy & Booking Flow',
       const ownerPlantHrefs = getSidebarNavForRole('plant', 'OWNER', 'INTERNAL').map((i) => i.href);
       expect(ownerPlantHrefs).toEqual([
         '/admin/?workspace=plant',
-        '/admin/reception/',
         '/staff/testing/',
         '/staff/certificates/',
-        '/staff/payments/',
         '/staff/search/',
         '/admin/bays-equipment/',
         '/admin/cylinder-register/',
         '/admin/records/',
         '/admin/reminders/',
         '/admin/vouchers/',
+        '/admin/enquiries/?workspace=plant',
+        '/admin/finance/?workspace=plant',
       ]);
     });
 

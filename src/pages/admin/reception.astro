@@ -1,5 +1,5 @@
 ---
-import { requireRole } from '../../lib/auth';
+import { assertStationAccess, requireRole } from '../../lib/auth';
 import { getDb, queryAll } from '../../lib/db';
 import { todayInIndia } from '../../lib/expiry';
 import { getRuntimeEnv } from '../../lib/runtime-env';
@@ -17,13 +17,14 @@ const partnerStations = db
       db,
       `SELECT id, name, district, city_or_hub, peso_valid_until, onboarding_status
        FROM stations
-       WHERE onboarding_status = 'PARTNER_ACTIVE'
-       ORDER BY is_owned_by_hsr DESC, name ASC`
-    ).catch(() => [])
+       WHERE id <> 'hsr-primary' AND onboarding_status = 'PARTNER_ACTIVE' AND booking_consent = 'BOOKING_ENABLED'
+         AND length(trim(peso_license_no)) > 0 AND peso_valid_until >= ?
+       ORDER BY is_owned_by_hsr DESC, name ASC`, [todayIst]
+    ).then(rows => rows.filter(row => assertStationAccess(auth.staff, row.id))).catch(() => [])
   : [];
 ---
 <AdminLayout title="Reception desk" owner={auth.staff.role === 'OWNER'} activeNav="reception" breadcrumb="Daily Booking Desk">
-  <ReceptionDashboard client:load />
+  <ReceptionDashboard client:load owner={auth.staff.role === 'OWNER'} />
 
   <section class="admin-card hsr-phone-intake-card" style="margin-top: 1.5rem;" aria-labelledby="hsr-phone-intake-heading">
     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
@@ -131,60 +132,41 @@ const partnerStations = db
         return ch === 'WALK_IN' || ch === 'DIRECT_STATION_PHONE';
       }
 
+      let slotRequest = 0;
       async function loadSlots() {
-        if (!stationEl || !dateEl || !slotEl) return;
-        const stId = stationEl.value;
-        const dt = dateEl.value;
-        const cyls = Math.min(12, Math.max(1, Number((cylsEl && cylsEl.value) || 1)));
+        const sequence = ++slotRequest;
         const offline = isOfflineChannel();
         slotEl.required = !offline;
-        if (!stId || !dt) {
-          slotEl.innerHTML = '<option value="">Choose station &amp; date first...</option>';
+        const notice = text => slotEl.replaceChildren(new Option(text, ''));
+        if (!stationEl.value || !dateEl.value) return notice('Choose station and date first');
+        if (offline) {
+          const code = channelEl.value === 'WALK_IN' ? 'OFFLINE_WALKIN' : 'OFFLINE_PHONE';
+          slotEl.replaceChildren(new Option('Offline intake · no HSR slot', code));
           return;
         }
-        slotEl.innerHTML = '<option value="">Loading slots...</option>';
+        if (!cylsEl.value || !cylsEl.validity.valid) return notice('Choose 1–12 cylinders');
+        notice('Loading slots…');
         try {
-          const res = await fetch(
-            `/api/booking/reserve-slot/?stationId=${encodeURIComponent(stId)}&date=${encodeURIComponent(dt)}&cylinderCount=${encodeURIComponent(String(cyls))}`
-          );
-          const json = await res.json().catch(() => ({}));
-          const vclass = vclassEl ? vclassEl.value : 'CAR';
-          const slots = (json?.data?.slots || []).filter(
-            (s) =>
-              s.isAvailable &&
-              (s.vehicleClass === 'ANY' || s.vehicleClass === (vclass === 'CAR' ? 'CAR' : 'TRUCK_BUS')) &&
-              Number(s.remainingCylinders ?? 0) >= cyls
-          );
-          if (slots.length) {
-            slotEl.innerHTML = slots
-              .map(
-                (s) =>
-                  `<option value="${s.slotCode}">${s.slotStartTime}–${s.slotEndTime} (${s.remainingVehicles} veh / ${s.remainingCylinders} cyl left)</option>`
-              )
-              .join('');
-          } else if (offline) {
-            const fallbackCode = channelEl.value === 'WALK_IN' ? 'OFFLINE_WALKIN' : 'OFFLINE_PHONE';
-            slotEl.innerHTML = `<option value="${fallbackCode}">Offline Direct Intake (No HSR Slot Needed)</option>`;
-          } else {
-            slotEl.innerHTML = '<option value="">No open slots on this date</option>';
+          const params = new URLSearchParams({
+            stationId: stationEl.value, date: dateEl.value, cylinderCount: cylsEl.value,
+            vehicleClass: vclassEl.value, bookingSource: 'FLEET_DESK',
+          });
+          const response = await fetch('/api/booking/reserve-slot/?' + params);
+          const result = await response.json();
+          if (sequence !== slotRequest) return;
+          if (!response.ok || !Array.isArray(result?.data?.slots)) throw new Error();
+          const open = result.data.slots.filter(slot => slot.isAvailable);
+          notice(open.length ? 'Select reporting time' : 'No open slots on this date');
+          for (const slot of open) {
+            slotEl.add(new Option(`${slot.slotStartTime}–${slot.slotEndTime} · ${slot.remainingCylinders} cylinders`, slot.slotCode));
           }
         } catch {
-          slotEl.innerHTML = offline
-            ? `<option value="${channelEl.value === 'WALK_IN' ? 'OFFLINE_WALKIN' : 'OFFLINE_PHONE'}">Offline Direct Intake</option>`
-            : '<option value="">Could not load slots</option>';
+          if (sequence === slotRequest) notice('Could not load slots. Change date to retry.');
         }
       }
 
-      stationEl?.addEventListener('change', loadSlots);
-      dateEl?.addEventListener('change', loadSlots);
-      channelEl?.addEventListener('change', loadSlots);
-      cylsEl?.addEventListener('change', loadSlots);
-      vclassEl?.addEventListener('change', function () {
-        if (cylsEl && vclassEl.value === 'TRUCK' && Number(cylsEl.value) < 4) {
-          cylsEl.value = '4';
-        }
-        loadSlots();
-      });
+      [stationEl, dateEl, channelEl, vclassEl].forEach(el => el?.addEventListener('change', loadSlots));
+      cylsEl?.addEventListener('input', loadSlots);
 
       formEl?.addEventListener('submit', async function (e) {
         e.preventDefault();

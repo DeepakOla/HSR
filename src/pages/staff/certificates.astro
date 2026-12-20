@@ -1,10 +1,12 @@
 ---
+import { plantOperationBlocked } from '../../lib/operations-scope';
 import StaffLayout from '../../layouts/StaffLayout.astro';
 import { getStaffContext } from '../../lib/auth';
 import { getBusinessSettings } from '../../lib/db';
 import { getRuntimeEnv } from '../../lib/runtime-env';
 
 const env = getRuntimeEnv(Astro.locals);
+const draft = plantOperationBlocked('hsr-primary', env);
 const staff = await getStaffContext(Astro.request, env);
 
 let pendingCerts: any[] = [];
@@ -20,7 +22,7 @@ if (env?.DB) {
     if (settings.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED') stationPhone = settings.contact_phone;
   }
 
-  if (staff) {
+  if (staff && !draft) {
     try {
       const scopeWhere =
         !staff.canAccessAllStations && staff.allowedStationIds.length > 0
@@ -29,7 +31,7 @@ if (env?.DB) {
             ? 'AND 1 = 0'
             : '';
       const res = await env.DB.prepare(
-        `SELECT b.id as bookingId, b.booking_token as bookingToken, b.booking_code as bookingCode,
+        `SELECT b.id as bookingId, b.booking_code as bookingCode,
                 COALESCE(b.station_id, 'hsr-primary') as stationId,
                 COALESCE(v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
                 COALESCE(b.vehicle_type_snapshot, v.vehicle_category, v.vehicle_type, 'CAR') as vehicleCategory,
@@ -97,7 +99,7 @@ if (env?.DB) {
 
   <div id="cert-feedback" hidden role="status" style="margin-bottom: 1rem; padding: 0.75rem 1rem; border-radius: 8px; font-weight: 600; font-size: 0.9rem;"></div>
 
-  {pendingCerts.length > 0 ? (
+  {draft ? <p class="admin-card">HSR Plant · DRAFT. Certificate uploads and vehicle release are unavailable pending licensing.</p> : pendingCerts.length > 0 ? (
     <div style="display: flex; flex-direction: column; gap: 1.25rem;">
       {pendingCerts.map((item) => {
         const pesoPayload = {

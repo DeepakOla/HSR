@@ -42,6 +42,8 @@ export interface MobileDockTab {
 export const NETWORK_NAV_ITEMS: WorkspaceNavItem[] = [
   { key: 'overview', label: 'Network Overview', href: '/admin/', icon: '🌐' },
   { key: 'bookings', label: 'Network bookings', href: '/admin/bookings/', icon: '📅' },
+  { key: 'reception', label: 'Reception Desk', href: '/admin/reception/', icon: '📋' },
+  { key: 'payments', label: 'Network collections', href: '/staff/payments/', icon: '💳' },
   { key: 'enquiries', label: 'Enquiries CRM', href: '/admin/enquiries/', icon: '💬' },
   { key: 'fleet-intake', label: 'Fleet Intake', href: '/admin/fleet-intake/', icon: '🚚' },
   { key: 'stations', label: 'Partner Stations', href: '/admin/stations/', icon: '🏭' },
@@ -53,14 +55,12 @@ export const NETWORK_NAV_ITEMS: WorkspaceNavItem[] = [
   { key: 'owner', label: 'Owner Settings', href: '/admin/owner/', icon: '⚙️' },
 ];
 
-const OPERATIONS_NAV = NETWORK_NAV_ITEMS.filter(item => item.key === 'enquiries' || item.key === 'fleet-intake');
+const OPERATIONS_NAV = NETWORK_NAV_ITEMS.filter(item => ['reception', 'payments', 'enquiries', 'fleet-intake'].includes(item.key));
 
 export const PLANT_NAV_ITEMS: WorkspaceNavItem[] = [
   { key: 'overview', label: 'Plant Setup Status', href: '/admin/?workspace=plant', icon: '🏗️', badge: 'DRAFT' },
-  { key: 'reception', label: 'Reception Desk', href: '/admin/reception/', icon: '📋' },
   { key: 'testing', label: 'Testing Bay', href: '/staff/testing/', icon: '🛢️' },
   { key: 'certificates', label: 'Staff Certificates', href: '/staff/certificates/', icon: '📜' },
-  { key: 'payments', label: 'Staff Payments', href: '/staff/payments/', icon: '💳' },
   { key: 'search', label: 'Staff Search', href: '/staff/search/', icon: '🔎' },
   { key: 'bays', label: 'Bays & Rigs', href: '/admin/bays-equipment/', icon: '🔧' },
   { key: 'register', label: 'Cylinder Register', href: '/admin/cylinder-register/', icon: '🔍' },
@@ -77,7 +77,6 @@ export const PARTNER_NAV_ITEMS: WorkspaceNavItem[] = [
 ];
 
 const PLANT_ONLY_PREFIXES = [
-  '/admin/reception',
   '/admin/bays-equipment',
   '/admin/cylinder-register',
   '/admin/register',
@@ -85,12 +84,9 @@ const PLANT_ONLY_PREFIXES = [
   '/admin/reports',
   '/admin/reminders',
   '/admin/vouchers',
-  '/admin/concierge-book',
   '/staff/testing',
   '/staff/certificates',
-  '/staff/payments',
   '/staff/search',
-  '/staff/reception',
 ];
 
 const NETWORK_ONLY_PREFIXES = [
@@ -117,7 +113,9 @@ export function resolveAdminWorkspace(
   }
 
   const normalizedPath = pathname.toLowerCase();
-  if (/^\/admin\/(?:enquiries|fleet-intake)(?:\/|$)/.test(normalizedPath)) return 'network';
+  const params = typeof search === 'string' ? new URLSearchParams(search) : search;
+  if (normalizedPath.startsWith('/admin/enquiries') && staffRole === 'OWNER' && params.get('workspace') === 'plant') return 'plant';
+  if (/^\/(?:admin\/(?:enquiries|fleet-intake|concierge-book|reception)|staff\/(?:payments|reception))(?:\/|$)/.test(normalizedPath)) return 'network';
   if (PLANT_ONLY_PREFIXES.some((prefix) => normalizedPath.startsWith(prefix))) {
     return 'plant';
   }
@@ -131,7 +129,6 @@ export function resolveAdminWorkspace(
   const isOwner = String(staffRole).toUpperCase() === 'OWNER';
   if (!isOwner) return 'plant';
 
-  const params = typeof search === 'string' ? new URLSearchParams(search) : search;
   const requested = (params.get('workspace') || '').trim().toLowerCase();
   if (requested === 'plant') return 'plant';
   return 'network';
@@ -150,8 +147,12 @@ export function getSidebarNavForRole(
     return NETWORK_NAV_ITEMS;
   }
   if (workspace === 'network') return OPERATIONS_NAV;
-  // Owner in Plant workspace sees all 11 Plant links; non-owner internal staff also operate Plant routes cleanly
-  return PLANT_NAV_ITEMS;
+  if (!isOwner) return PLANT_NAV_ITEMS.filter(item => item.key !== 'overview');
+  return [
+    ...PLANT_NAV_ITEMS,
+    { key: 'enquiries', label: 'Prelaunch enquiries', href: '/admin/enquiries/?workspace=plant', icon: '💬' },
+    { key: 'finance', label: 'Plant ledger', href: '/admin/finance/?workspace=plant', icon: '💰' },
+  ];
 }
 
 export function getMobileBottomTabs(
@@ -169,20 +170,22 @@ export function getMobileBottomTabs(
     ];
   }
 
-  if (workspace === 'network' && !isOwner) return OPERATIONS_NAV;
+  if (workspace === 'network' && !isOwner) return [
+    ...OPERATIONS_NAV, { key: 'more', label: 'More', icon: '☰', action: 'drawer' },
+  ];
   if (workspace === 'network' && isOwner) {
     return [
       { key: 'overview', label: 'Overview', icon: '🌐', href: '/admin/' },
       { key: 'enquiries', label: 'Enquiries', icon: '💬', href: '/admin/enquiries/' },
       { key: 'bookings', label: 'Bookings', icon: '📅', href: '/admin/bookings/' },
-      { key: 'stations', label: 'Stations', icon: '🏭', href: '/admin/stations/' },
+      { key: 'reception', label: 'Reception', icon: '📋', href: '/admin/reception/' },
       { key: 'more', label: 'More', icon: '☰', action: 'drawer' },
     ];
   }
 
   return [
-    { key: 'overview', label: 'Overview', icon: '🏗️', href: '/admin/?workspace=plant' },
-    { key: 'reception', label: 'Reception', icon: '📋', href: '/admin/reception/' },
+    ...(isOwner ? [{ key: 'overview', label: 'Overview', icon: '🏗️', href: '/admin/?workspace=plant' }] : []),
+    { key: 'testing', label: 'Testing', icon: '🛢️', href: '/staff/testing/' },
     { key: 'register', label: 'Register', icon: '🔍', href: '/admin/cylinder-register/' },
     { key: 'records', label: 'Records', icon: '📁', href: '/admin/records/' },
     { key: 'more', label: 'More', icon: '☰', action: 'drawer' },

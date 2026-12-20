@@ -2,10 +2,10 @@
 import StaffLayout from '../../layouts/StaffLayout.astro';
 ---
 
-<StaffLayout title="Global Search | HSR Operations" activeTab="search">
+<StaffLayout title="Plant record search | HSR Operations" activeTab="search">
   <div style="margin-bottom: 1.5rem;">
     <h1 style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.8rem; font-weight: 800; color: #0a1128; margin: 0 0 0.25rem;">
-      Universal Customer & Vehicle Search
+      HSR Plant record search
     </h1>
     <p style="color: #64748b; font-size: 0.92rem; margin: 0;">
       Instant lookup across customer names, 10-digit mobile numbers, vehicle registration plates, and cylinder serials.
@@ -16,7 +16,7 @@ import StaffLayout from '../../layouts/StaffLayout.astro';
     <div style="display: flex; gap: 0.75rem;">
       <input
         type="text"
-        id="global-search-input"
+        aria-label="Search Plant records" id="global-search-input"
         placeholder="Type vehicle plate (e.g. HR26), customer name (e.g. Deepak), or mobile..."
         style="flex: 1; padding: 0.85rem 1rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem;"
       />
@@ -50,85 +50,49 @@ import StaffLayout from '../../layouts/StaffLayout.astro';
   </div>
 
   <script is:inline>
-    (function () {
-      let searchTimeout = null;
+    (() => {
       const input = document.getElementById('global-search-input');
-      if (input) {
-        input.addEventListener('input', function () {
-          performSearch(input.value);
-        });
-      }
-
-      const esc = (s) =>
-        String(s ?? '')
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&#39;');
-
-      function performSearch(val) {
-        clearTimeout(searchTimeout);
-        const query = val.trim();
-        if (!query) {
-          document.getElementById('res-vehicles').textContent = 'Type to search vehicles...';
-          document.getElementById('res-customers').textContent = 'Type to search customers...';
-          document.getElementById('res-cylinders').textContent = 'Type to search cylinders...';
+      const groups = ['vehicles', 'customers', 'cylinders'];
+      const box = key => document.getElementById('res-' + key);
+      const notify = message => groups.forEach(key => { box(key).textContent = message; });
+      const show = (key, rows, format) => {
+        if (!rows.length) {
+          box(key).textContent = 'No matching ' + key;
           return;
         }
-
-        searchTimeout = setTimeout(async () => {
+        box(key).replaceChildren(...rows.map(row => {
+          const record = document.createElement('p');
+          const title = document.createElement('strong');
+          const [label, detail] = format(row);
+          title.textContent = label || 'Unspecified';
+          record.append(title, document.createElement('br'), detail);
+          return record;
+        }));
+      };
+      let timer, active;
+      input.addEventListener('input', () => {
+        clearTimeout(timer);
+        active?.abort();
+        const query = input.value.trim();
+        notify(query ? 'Searching…' : 'Type to search…');
+        if (!query) return;
+        timer = setTimeout(async () => {
+          const controller = new AbortController();
+          active = controller;
           try {
-            const res = await fetch(`/api/staff/search/?q=${encodeURIComponent(query)}`);
-            const json = await res.json();
-            if (!res.ok || !json.success) return;
-
-            const data = json.data;
-
-            const vBox = document.getElementById('res-vehicles');
-            if (data.vehicles && data.vehicles.length > 0) {
-              vBox.innerHTML = data.vehicles.map((v) => {
-                const rawReg = String(v.display_reg_no || v.normalized_reg_no || '');
-                return `
-                  <div style="padding: 0.5rem 0; border-bottom: 1px solid #cbd5e1;">
-                    <div style="font-family: 'JetBrains Mono', monospace; font-weight: 700;">${esc(rawReg)}</div>
-                    <div style="font-size: 0.78rem; color: #64748b;">${esc(v.vehicle_category)} • Due: ${esc(v.next_test_due_date || 'N/A')}</div>
-                    <a href="/book/?reg=${encodeURIComponent(rawReg)}" style="font-size: 0.75rem; color: #0284c7; font-weight: 700; text-decoration: none;">Book Retest →</a>
-                  </div>
-                `;
-              }).join('');
-            } else {
-              vBox.innerHTML = '<div style="color: #94a3b8;">No matching vehicles</div>';
-            }
-
-            const cBox = document.getElementById('res-customers');
-            if (data.customers && data.customers.length > 0) {
-              cBox.innerHTML = data.customers.map((c) => `
-                <div style="padding: 0.5rem 0; border-bottom: 1px solid #cbd5e1;">
-                  <div style="font-weight: 700;">${esc(c.full_name)}</div>
-                  <div style="font-size: 0.78rem; color: #64748b;">Phone: ${esc(c.display_phone || c.phone_e164 || 'N/A')}</div>
-                </div>
-              `).join('');
-            } else {
-              cBox.innerHTML = '<div style="color: #94a3b8;">No matching customers</div>';
-            }
-
-            const cylBox = document.getElementById('res-cylinders');
-            if (data.cylinders && data.cylinders.length > 0) {
-              cylBox.innerHTML = data.cylinders.map((cyl) => `
-                <div style="padding: 0.5rem 0; border-bottom: 1px solid #cbd5e1;">
-                  <div style="font-family: 'JetBrains Mono', monospace; font-weight: 700;">${esc(cyl.serial_number)}</div>
-                  <div style="font-size: 0.78rem; color: #64748b;">Mfg: ${esc(cyl.manufacturer)} • Status: ${esc(cyl.current_status)}</div>
-                </div>
-              `).join('');
-            } else {
-              cylBox.innerHTML = '<div style="color: #94a3b8;">No matching cylinders</div>';
-            }
+            const params = new URLSearchParams({ stationId: 'hsr-primary', q: query });
+            const res = await fetch('/api/staff/search/?' + params, { signal: controller.signal });
+            const { data } = await res.json();
+            if (controller.signal.aborted) return;
+            if (!res.ok || !data) throw new Error();
+            show('vehicles', data.vehicles, v => [v.display_reg_no || v.normalized_reg_no, 'Due ' + (v.next_test_due_date || 'unknown')]);
+            show('customers', data.customers, c => [c.full_name, c.display_phone || c.phone_e164 || 'No phone']);
+            show('cylinders', data.cylinders, c => [c.serial_number, [c.manufacturer, c.current_status].filter(Boolean).join(' · ')]);
           } catch {
-            // Ignore
+            if (!controller.signal.aborted) notify('Search unavailable. Check your access and try again.');
           }
         }, 250);
-      }
+      });
     })();
   </script>
 </StaffLayout>

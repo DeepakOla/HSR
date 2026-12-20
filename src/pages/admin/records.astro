@@ -1,5 +1,5 @@
 ---
-import { requireRole } from '../../lib/auth';
+import { assertStationAccess, requireRole } from '../../lib/auth';
 import { getRuntimeEnv } from '../../lib/runtime-env';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 
@@ -7,6 +7,9 @@ const env = getRuntimeEnv(Astro.locals);
 const auth = await requireRole(Astro.request, env, ['OWNER', 'RECEPTIONIST']);
 if (!auth.ok) return auth.response;
 
+if (auth.staff.accountScope !== 'INTERNAL' || !assertStationAccess(auth.staff, 'hsr-primary')) {
+  return new Response('Forbidden', {status:403});
+}
 const isOwner = auth.staff.role === 'OWNER';
 
 let vehicles: any[] = [];
@@ -21,7 +24,7 @@ if (env?.DB) {
              vehicle_type as vehicleType, COALESCE(vehicle_category, 'CAR') as category,
              COALESCE(default_cylinder_count, 1) as cylCount,
              last_test_date as lastTestDate, next_test_due_date as nextDueDate
-      FROM vehicles
+      FROM vehicles v WHERE EXISTS (SELECT 1 FROM bookings b WHERE b.station_id='hsr-primary' AND b.vehicle_id=v.id)
       ORDER BY id DESC LIMIT 100
     `).all<any>();
     vehicles = vRows.results || [];
@@ -32,6 +35,7 @@ if (env?.DB) {
       FROM parties p
       LEFT JOIN party_phones pp ON pp.party_id = p.id
       LEFT JOIN contact_phones cp ON cp.id = pp.phone_id
+      WHERE EXISTS (SELECT 1 FROM bookings b WHERE b.station_id='hsr-primary' AND b.rc_owner_party_id=p.id)
       ORDER BY p.created_at DESC LIMIT 100
     `).all<any>();
     parties = pRows.results || [];
@@ -39,7 +43,7 @@ if (env?.DB) {
     const cRows = await env.DB.prepare(`
       SELECT id, serial_number as serialNo, manufacturer, water_capacity_liters as capacity,
              original_tare_weight_kg as tareWeight, current_status as status, next_retest_due_date as nextDue
-      FROM cylinders
+      FROM cylinders c WHERE EXISTS (SELECT 1 FROM bookings b WHERE b.station_id='hsr-primary' AND CAST(b.vehicle_id AS TEXT)=c.vehicle_id)
       ORDER BY created_at DESC LIMIT 100
     `).all<any>();
     cylinders = cRows.results || [];
@@ -47,7 +51,7 @@ if (env?.DB) {
     const dRows = await env.DB.prepare(`
       SELECT id, booking_id as bookingId, doc_type as docType, file_name as fileName,
              created_at as uploadedAt
-      FROM documents
+      FROM documents d WHERE EXISTS (SELECT 1 FROM bookings b WHERE b.station_id='hsr-primary' AND CAST(b.id AS TEXT)=d.booking_id)
       ORDER BY created_at DESC LIMIT 100
     `).all<any>();
     documents = dRows.results || [];
@@ -65,7 +69,7 @@ if (env?.DB) {
         <p class="admin-eyebrow">COMPLIANCE & AUDIT TRAIL</p>
         <h1>Master Station Records & Registry</h1>
         <p class="admin-subtitle">
-          Central statutory database of verified vehicles, customer phone linkage, cylinder serial batches, and PESO Form C certificates.
+          Historical records linked to HSR Plant appointments only.
         </p>
       </div>
 

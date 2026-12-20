@@ -1,13 +1,15 @@
 ---
+import { plantOperationBlocked } from '../../lib/operations-scope';
 import StaffLayout from '../../layouts/StaffLayout.astro';
 import { getStaffContext } from '../../lib/auth';
 import { getRuntimeEnv } from '../../lib/runtime-env';
 
 const env = getRuntimeEnv(Astro.locals);
+const draft = plantOperationBlocked('hsr-primary', env);
 const staff = await getStaffContext(Astro.request, env);
 
 let activeBayVehicles: any[] = [];
-if (env?.DB && staff) {
+if (!draft && env?.DB && staff) {
   try {
     const scopeWhere =
       !staff.canAccessAllStations && staff.allowedStationIds.length > 0
@@ -16,7 +18,7 @@ if (env?.DB && staff) {
           ? 'AND 1 = 0'
           : '';
     const res = await env.DB.prepare(
-      `SELECT b.id as bookingId, b.booking_token as bookingToken,
+      `SELECT b.id as bookingId,
               COALESCE(v.display_reg_no, v.registration_display, 'HR-26-XX-0000') as displayRegNo,
               COALESCE(b.vehicle_type_snapshot, v.vehicle_category, v.vehicle_type, 'CAR') as vehicleCategory,
               COALESCE(b.booked_cylinder_count, b.cylinder_count_snapshot, 1) as cylinderCount,
@@ -51,11 +53,9 @@ if (env?.DB && staff) {
         Statutory PESO Gas Cylinders Rules 2016 / IS 8451 Hydrostatic Stretch Testing Console.
       </p>
     </div>
-    <div style="background: #e0f2fe; color: #0284c7; padding: 0.35rem 0.75rem; border-radius: 6px; font-weight: 700; font-size: 0.8rem;">
-      Rig A &amp; B Online (300 Bar Water-Jacket)
-    </div>
   </div>
 
+  {draft ? <p class="admin-card">HSR Plant · DRAFT. Testing and readings are unavailable pending licensing.</p> : (
   <div style="display: grid; grid-template-columns: minmax(260px, 320px) 1fr; gap: 1.5rem;">
     <!-- Active Vehicles Queue -->
     <div class="admin-card" style="padding: 1.25rem;">
@@ -237,9 +237,11 @@ if (env?.DB && staff) {
     </div>
   </div>
 
+  )}
   <script is:inline>
     (function () {
       const form = document.getElementById('form-test-readings');
+      if (!form) return;
       const feedback = document.getElementById('readings-feedback');
       const btnSubmit = document.getElementById('btn-submit-readings');
 

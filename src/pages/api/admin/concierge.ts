@@ -122,12 +122,13 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   const allStations = await queryAll<any>(
     db,
     `SELECT id, name, district, city_or_hub, address_line, pincode,
-            peso_license_no, peso_valid_until, onboarding_status, is_owned_by_hsr,
+            peso_license_no, peso_valid_until, onboarding_status, booking_consent, is_owned_by_hsr,
             supports_cars, supports_heavy_trucks_buses,
             car_station_tariff_inr, truck_station_tariff_per_cyl_inr,
             default_car_platform_fee_inr, default_truck_flat_platform_fee_inr,
             contact_phone_e164, whatsapp_phone_e164, latitude, longitude
      FROM stations
+     WHERE id <> 'hsr-primary'
      ORDER BY is_owned_by_hsr DESC, name ASC`
   );
 
@@ -180,9 +181,9 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     queryAll<any>(
       db,
       `SELECT vehicle_registration AS registration, mobile, due_date AS dueDate,
-              COALESCE(preferred_station_id, 'hsr-primary') AS preferredStationId
+              preferred_station_id AS preferredStationId
        FROM retest_reminders
-       WHERE status = 'PENDING'
+       WHERE status = 'PENDING' AND preferred_station_id IS NOT 'hsr-primary'
          AND ((? != '' AND (vehicle_registration LIKE ? OR mobile LIKE ?)) OR (? = '' AND due_date <= ?))
        ORDER BY due_date ASC
        LIMIT 40`,
@@ -313,10 +314,11 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     staff: {
       email: staff.email,
       role: staff.role,
-      defaultStationId: staff.defaultStationId || accessibleStations[0]?.id || 'hsr-primary',
+      defaultStationId: accessibleIds.includes(staff.defaultStationId) ? staff.defaultStationId : null,
       canAccessAllStations: staff.canAccessAllStations,
     },
-    stations: accessibleStations,
+    stations: accessibleStations.filter(s => s.onboarding_status === 'PARTNER_ACTIVE'
+      && s.booking_consent === 'BOOKING_ENABLED' && s.peso_license_no && s.peso_valid_until >= today),
     platformLabels: {
       carEn: platform?.car_fee_label_en || 'Express Slot Pass',
       truckEn:
@@ -351,7 +353,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return errorResponse('Invalid WhatsApp generator payload', 400, 'VALIDATION_ERROR');
     }
     const d = parsedWa.data;
-    if (!assertStationAccess(staff, d.stationId)) {
+    if (d.stationId === 'hsr-primary' || !assertStationAccess(staff, d.stationId)) {
       return errorResponse('Forbidden: station access denied', 403, 'STATION_FORBIDDEN');
     }
     const station = await db.prepare('SELECT * FROM stations WHERE id = ?').bind(d.stationId).first<any>();
@@ -405,7 +407,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (!existing) {
       return errorResponse('Booking not found', 404, 'NOT_FOUND');
     }
-    if (!assertStationAccess(staff, existing.station_id)) {
+    if (existing.station_id === 'hsr-primary' || !assertStationAccess(staff, existing.station_id)) {
       return errorResponse('Forbidden: station access denied', 403, 'STATION_FORBIDDEN');
     }
 

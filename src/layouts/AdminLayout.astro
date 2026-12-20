@@ -1175,14 +1175,14 @@ const derivedBreadcrumb = breadcrumb || (
     }
     .topbar-ws-select {
       min-width: 0;
-      max-width: 104px;
-      height: 32px;
+      width: clamp(112px, 33vw, 148px);
+      height: 44px;
       padding: 0 0.25rem;
       font-size: 0.72rem;
     }
     .quick-nav-icon-btn {
-      width: 32px;
-      height: 32px;
+      width: 44px;
+      height: 44px;
       font-size: 0.85rem;
       flex-shrink: 0;
     }
@@ -1203,11 +1203,11 @@ const derivedBreadcrumb = breadcrumb || (
       gap: 0.35rem;
     }
     .btn-hamburger {
-      width: 34px;
-      height: 34px;
+      width: 44px;
+      height: 44px;
       flex-shrink: 0;
     }
-    .topbar-ws-select {
+    .command-bar-left:has(+ .command-bar-right .topbar-ws-select) .breadcrumbs {
       display: none;
     }
     .command-bar-right {
