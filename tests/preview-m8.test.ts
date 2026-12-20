@@ -231,7 +231,7 @@ describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', 
 
       const createRes = await createHoldPost({
         request: createReq,
-        locals: { runtime: { env } },
+        locals: { runtime: { env: { ...env, TEST_MODE: '1' } } },
       } as any);
       expect(createRes.status).toBe(201);
 
@@ -337,7 +337,7 @@ describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', 
       expect(fs.existsSync(path.resolve(__dirname, '../wrangler.jsonc'))).toBe(false);
     });
 
-    it('verifies .nvmrc and .node-version enforce Node 22 for Cloudflare Workers Builds', () => {
+    it('verifies .nvmrc and .node-version match Node 24 in CI and Cloudflare Workers Builds', () => {
       const nvmrcPath = path.resolve(__dirname, '../.nvmrc');
       const nodeVersionPath = path.resolve(__dirname, '../.node-version');
 
@@ -347,8 +347,10 @@ describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', 
       const nvmrc = fs.readFileSync(nvmrcPath, 'utf8').trim();
       const nodeVersion = fs.readFileSync(nodeVersionPath, 'utf8').trim();
 
-      expect(nvmrc).toBe('22');
-      expect(nodeVersion).toBe('22');
+      expect(nvmrc).toBe('24');
+      expect(nodeVersion).toBe('24');
+      const workflow = fs.readFileSync(path.resolve(__dirname, '../.github/workflows/ci.yml'), 'utf8');
+      expect(workflow).toContain(`node-version: '${nodeVersion}'`);
     });
 
     it('verifies public/_headers contains defensive headers', () => {
