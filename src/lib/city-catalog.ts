@@ -22,7 +22,7 @@ export const CITY_CATALOG: Readonly<Record<string, CityHubEntry>> = {
     corridor: 'NH-48 / Gurugram – Sohna Corridor',
     filterTerms: ['gurugram', 'gurgaon', 'kherki', 'kadipur', 'rajiv chowk', 'pataudi road'],
     summary:
-      'Authorized PESO Form GCT CNG cylinder hydrotesting stations serving Gurugram, Kherki Daula, Kadipur, and NH-48 passenger cab and fleet routes.',
+      'PESO Form GCT CNG cylinder hydrotesting stations serving Gurugram, Kherki Daula, Kadipur, and NH-48 passenger cab and fleet routes.',
     summaryHi:
       'गुरुग्राम, खेड़की दौला, कादीपुर और NH-48 टैक्सी/कार फ्लीट के लिए PESO Form GCT प्रमाणित CNG सिलेंडर हाइड्रोटेस्टिंग केंद्र।',
     localGuidance:
@@ -60,9 +60,9 @@ export const CITY_CATALOG: Readonly<Record<string, CityHubEntry>> = {
     summaryHi:
       'धारूहेड़ा के आसपास कार, टैक्सी, Eeco वैन और कमर्शियल गाड़ियों के लिए 300-बार CNG हाइड्रोटेस्टिंग विकल्प।',
     localGuidance:
-      'Stations along the Dharuhera NH-48 belt serve both Haryana private vehicles and border logistics corridors with Mon–Fri daytime testing slots.',
+      'Stations along the Dharuhera NH-48 belt serve both Haryana private vehicles and border logistics corridors with daytime testing slots.',
     localGuidanceHi:
-      'धारूहेड़ा NH-48 बेल्ट के केंद्र सोम–शुक्र दिन के समय में कार व कमर्शियल दोनों गाड़ियों की टेस्टिंग करते हैं।',
+      'धारूहेड़ा NH-48 बेल्ट के केंद्र दिन के समय में कार व कमर्शियल दोनों गाड़ियों की टेस्टिंग करते हैं।',
   },
   'imt-bawal': {
     slug: 'imt-bawal',
@@ -73,9 +73,9 @@ export const CITY_CATALOG: Readonly<Record<string, CityHubEntry>> = {
     corridor: 'NH-48 / Bawal Industrial Estate',
     filterTerms: ['bawal', 'imt bawal'],
     summary:
-      'Book fixed Mon–Fri testing slots for trucks, buses, and fleet cars near IMT Bawal and Rewari industrial sectors.',
+      'Book available testing slots for trucks, buses, and fleet cars near IMT Bawal and Rewari industrial sectors.',
     summaryHi:
-      'IMT बावल और रेवाड़ी इंडस्ट्रियल एस्टेट के पास कार, बस और ट्रक के लिए Mon–Fri CNG टेस्टिंग विकल्प।',
+      'IMT बावल और रेवाड़ी इंडस्ट्रियल एस्टेट के पास कार, बस और ट्रक के लिए उपलब्ध CNG टेस्टिंग विकल्प।',
     localGuidance:
       'Commercial operators serving Bawal industrial units should arrive near-empty on CNG (switch to petrol for the final 5 km) for safe degassing.',
     localGuidanceHi:
@@ -90,7 +90,7 @@ export const CITY_CATALOG: Readonly<Record<string, CityHubEntry>> = {
     corridor: 'Rewari – Pataudi – Narnaul Corridor',
     filterTerms: ['rewari', 'khol', 'pataudi', 'garhi bolni'],
     summary:
-      'Authorized PESO Form GCT CNG hydrotesting access and 3-year compliance verification across Rewari district and adjoining hubs.',
+      'PESO Form GCT CNG hydrotesting access and 3-year compliance verification across Rewari district and adjoining hubs.',
     summaryHi:
       'रेवाड़ी ज़िले और आसपास के क्षेत्रों में PESO Form GCT CNG हाइड्रोटेस्टिंग केंद्र व 3-साल अनुपालन जांच।',
     localGuidance:

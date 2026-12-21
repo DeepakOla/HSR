@@ -4,6 +4,8 @@ description: Guidance for distinctive, intentional visual design when building n
 license: Complete terms in LICENSE.txt
 ---
 
+Apply [HSR guardrails](../../rules/hsr-marketplace-guardrails.md) before generic examples. Check DESIGN.md, WCAG 2.2 AA, meaningful control borders at 3:1, keyboard flow and EN/HI reflow in both themes.
+
 # Frontend Design
 
 Approach this as the design lead at a design studio known for giving every client a distinct visual identity that is not mistaken for anyone else's. This client has already rejected proposals that felt cliché or templated, and is paying for a distinctive point of view: make deliberate, opinionated choices about palette, typography, and layout that are specific to this brief, and take aesthetic risk if justified.

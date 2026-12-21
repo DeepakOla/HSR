@@ -715,8 +715,8 @@ export default function InlineBooking({
                         : 'Booking paused until refund terms load.'
                       : !times.length
                         ? hi
-                          ? 'आगे बढ़ने के लिए उपलब्ध सोमवार–शुक्रवार तारीख चुनें।'
-                          : 'Select an open Mon–Fri date above to continue.'
+                          ? 'आगे बढ़ने के लिए उपलब्ध तारीख चुनें।'
+                          : 'Select an available date above to continue.'
                         : hi
                           ? 'आगे बढ़ने के लिए रिपोर्टिंग समय चुनें।'
                           : 'Select a reporting time above to enable booking.'}

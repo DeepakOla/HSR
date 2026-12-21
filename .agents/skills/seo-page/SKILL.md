@@ -12,6 +12,8 @@ metadata:
   category: seo
 ---
 
+Apply [HSR guardrails](../../rules/hsr-marketplace-guardrails.md) before generic examples. Keep EN/HI claims factual. HSR facilitates bookings. Use only verified profiles and independent station identities.
+
 # Single Page Analysis
 
 ## Step 1: Run the Deterministic Checks

@@ -382,7 +382,7 @@ export default function CustomerStatusView({
           <div className="station-info-banner" style={{ marginTop: '1.5rem' }}>
             <div>
               <strong>{hindi ? 'नया Hydro Test बुक करना है?' : 'Need to Schedule Retesting?'}</strong>
-              <p>{hindi ? 'हमारी Verified PESO सुविधा पर 2 से 3 घंटे में तेज Hydro Test कराएं।' : 'Express 2-3 hour turnaround with official compliance plate stamping.'}</p>
+              <p>{hindi ? 'जाँच का समय और ज़रूरी कागज़ात चुने हुए केंद्र से पूछें।' : 'Confirm the test duration and required documents with your chosen centre.'}</p>
             </div>
             <a href={localeHref('/book/', locale)} className="btn btn-primary">
               {hindi ? 'नया Slot बुक करें' : 'Book Testing Slot'}

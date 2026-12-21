@@ -1,3 +1,4 @@
+import { evidenceByteLimit } from '../../../../lib/request-limits';
 import { plantOperationBlocked } from '../../../../lib/operations-scope';
 import type { APIRoute } from 'astro';
 import { assertStationAccess, requireInternalStaff } from '../../../../lib/auth';
@@ -67,6 +68,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const staff = await requireInternalStaff(request, env);
   if (staff instanceof Response) return staff;
 
+  let uploadedKey = '';
   try {
     const contentType = (request.headers.get('content-type') || '').toLowerCase();
     let body: SubmitCylinderTestReadingRequest & { neckMarkingPhotoBase64?: unknown };
@@ -182,45 +184,48 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const testedDateIst = todayInIndia();
     const retestDueDate = isPass ? calculateNextRetestDate(testedDateIst) : null;
 
+    const writes: D1PreparedStatement[] = [];
     // Handle optional neck marking photo upload to R2
     let neckPhotoDocumentId: string | null = body.neckMarkingPhotoDocumentId || null;
+    if (neckPhotoDocumentId && (typeof neckPhotoDocumentId !== 'string' || photoFile || decodedPhotoBytes)) {
+      return errorResponse('Select one photo for this booking', 400, 'INVALID_PHOTO');
+    }
     if (photoFile || decodedPhotoBytes) {
-      const maxBytes = Number(env.R2_MAX_EVIDENCE_BYTES ?? '1048576');
+      if (!env.EVIDENCE_BUCKET) return errorResponse('Photo storage unavailable', 503, 'R2_UNAVAILABLE');
+      const maxBytes = evidenceByteLimit(env.R2_MAX_EVIDENCE_BYTES);
       const photoBytes = photoFile ? new Uint8Array(await photoFile.arrayBuffer()) : decodedPhotoBytes!;
 
       if (photoBytes.byteLength < 1 || photoBytes.byteLength > maxBytes) {
         return errorResponse('Neck marking photo exceeds maximum size limit', 413, 'FILE_TOO_LARGE');
       }
       const detected = detectImageMime(photoBytes);
-      if (!detected) {
+      if (!detected || (photoFile?.type && photoFile.type.toLowerCase() !== detected.mime)) {
         return errorResponse('Invalid neck marking image format (PNG, JPEG, or WebP required)', 400, 'INVALID_FILE_CONTENT');
       }
 
-      if (env.EVIDENCE_BUCKET) {
-        const year = new Date().getUTCFullYear();
-        const r2Key = `neck-photos/${year}/${canonicalBookingId}_${crypto.randomUUID()}.${detected.ext}`;
-        await env.EVIDENCE_BUCKET.put(r2Key, photoBytes, {
-          httpMetadata: { contentType: detected.mime },
-          customMetadata: { bookingId: canonicalBookingId, stationId, serialNumber },
-        });
+      const year = new Date().getUTCFullYear();
+      const r2Key = `neck-photos/${year}/${canonicalBookingId}_${crypto.randomUUID()}.${detected.ext}`;
+      await env.EVIDENCE_BUCKET.put(r2Key, photoBytes, {
+        httpMetadata: { contentType: detected.mime },
+        customMetadata: { bookingId: canonicalBookingId, stationId, serialNumber },
+      });
 
-        neckPhotoDocumentId = `doc_${crypto.randomUUID()}`;
-        await env.DB.prepare(
-          `INSERT INTO documents (
-            id, booking_id, doc_type, r2_object_key, file_name, mime_type, file_size_bytes, uploaded_by_staff_id
-          ) VALUES (?, ?, 'NECK_MARKING_PHOTO', ?, ?, ?, ?, ?)`
-        )
-          .bind(
-            neckPhotoDocumentId,
-            canonicalBookingId,
-            r2Key,
-            photoFile?.name || `neck_${serialNumber}.${detected.ext}`,
-            detected.mime,
-            photoBytes.byteLength,
-            staffActorId
-          )
-          .run();
-      }
+      uploadedKey = r2Key;
+      neckPhotoDocumentId = `doc_${crypto.randomUUID()}`;
+      writes.push(env.DB.prepare(
+        `INSERT INTO documents (
+          id, booking_id, doc_type, r2_object_key, file_name, mime_type, file_size_bytes, uploaded_by_staff_id
+        ) VALUES (?, ?, 'NECK_MARKING_PHOTO', ?, ?, ?, ?, ?)`
+      )
+        .bind(
+          neckPhotoDocumentId,
+          canonicalBookingId,
+          r2Key,
+          photoFile?.name || `neck_${serialNumber}.${detected.ext}`,
+          detected.mime,
+          photoBytes.byteLength,
+          staffActorId
+        ));
     }
 
     // Find or create cylinder record
@@ -235,7 +240,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     if (!cylinderId) {
       cylinderId = `cyl_${crypto.randomUUID()}`;
-      await env.DB.prepare(
+      writes.push(env.DB.prepare(
         `INSERT INTO cylinders (
           id, vehicle_id, serial_number, manufacturer, country_of_origin, manufacturing_date,
           water_capacity_liters, original_tare_weight_kg, test_pressure_bar,
@@ -255,10 +260,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
           isPass ? 'ACTIVE' : 'CONDEMNED',
           testedDateIst,
           retestDueDate
-        )
-        .run();
+        ));
     } else {
-      await env.DB.prepare(
+      writes.push(env.DB.prepare(
         `UPDATE cylinders
          SET vehicle_id = COALESCE(vehicle_id, ?),
              current_status = ?,
@@ -273,23 +277,30 @@ export const POST: APIRoute = async ({ request, locals }) => {
           testedDateIst,
           retestDueDate,
           cylinderId
-        )
-        .run();
+        ));
     }
 
-    // Insert or replace cylinder_test_records
+    // Resolve the photo's booking inside the batch. A missing, foreign or
+    // already-linked photo yields NULL and rolls back via booking_id NOT NULL.
+    // Never replace an existing signed reading or detach its documents.
     const testRecordId = `ctr_${crypto.randomUUID()}`;
-    await env.DB.prepare(
-      `INSERT OR REPLACE INTO cylinder_test_records (
+    writes.push(env.DB.prepare(
+      `INSERT INTO cylinder_test_records (
         id, booking_id, cylinder_id, hydro_rig_id, tested_by_staff_id,
         visual_check, thread_check, internal_check, valve_check,
         observed_weight_kg, weight_loss_pct, min_wall_thickness_mm, max_wall_thickness_mm, base_thickness_mm,
         applied_test_pressure_bar, total_expansion_cc, permanent_expansion_cc, permanent_expansion_pct,
         internal_drying_done, neck_stamping_done, test_outcome, failure_reason, retest_due_date
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ) VALUES (?, CASE WHEN ? IS NULL THEN ? ELSE (
+          SELECT booking_id FROM documents WHERE id = ? AND booking_id = ?
+            AND doc_type = 'NECK_MARKING_PHOTO' AND cylinder_test_record_id IS NULL
+        ) END, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
       .bind(
         testRecordId,
+        neckPhotoDocumentId,
+        canonicalBookingId,
+        neckPhotoDocumentId,
         canonicalBookingId,
         cylinderId,
         body.hydroRigId || 'res-rig-a',
@@ -312,29 +323,33 @@ export const POST: APIRoute = async ({ request, locals }) => {
         evaluation.calculatedOutcome,
         failureReason,
         retestDueDate
-      )
-      .run();
+      ));
 
+    if (neckPhotoDocumentId) {
+      writes.push(env.DB.prepare(`UPDATE documents SET cylinder_test_record_id = ?
+        WHERE id = ? AND booking_id = ? AND cylinder_test_record_id IS NULL`)
+        .bind(testRecordId, neckPhotoDocumentId, canonicalBookingId));
+    }
     // Update booking testing status
     const nextTestingStatus = isPass ? 'PASS_CERT_PENDING' : 'FAIL_CONDEMNED';
     if (hsrBooking) {
-      await env.DB.prepare(
+      writes.push(env.DB.prepare(
         `UPDATE bookings
          SET testing_status = ?, testing_completed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
          WHERE id = ?`
       )
-        .bind(nextTestingStatus, hsrBooking.id)
-        .run();
+        .bind(nextTestingStatus, hsrBooking.id));
     } else if (stationBooking) {
-      await env.DB.prepare(
+      writes.push(env.DB.prepare(
         `UPDATE station_bookings
          SET updated_at = datetime('now')
          WHERE id = ?`
       )
-        .bind(stationBooking.id)
-        .run();
+        .bind(stationBooking.id));
     }
 
+    await env.DB.batch(writes);
+    uploadedKey = '';
     return jsonResponse(
       {
         success: true,
@@ -351,7 +366,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
       },
       200
     );
-  } catch {
+  } catch (error) {
+    if (uploadedKey) await env.EVIDENCE_BUCKET?.delete(uploadedKey).catch(() => console.error('Reading photo cleanup failed'));
+    if (error instanceof Error && error.message.includes('NOT NULL constraint failed: cylinder_test_records.booking_id')) {
+      return errorResponse('Select an unused photo for this booking', 409, 'INVALID_PHOTO');
+    }
+    if (error instanceof Error && error.message.includes('UNIQUE constraint failed: cylinder_test_records')) {
+      return errorResponse('This reading is already recorded', 409, 'READING_EXISTS');
+    }
     return errorResponse('Failed to record cylinder test readings', 500, 'SERVER_ERROR');
   }
 };

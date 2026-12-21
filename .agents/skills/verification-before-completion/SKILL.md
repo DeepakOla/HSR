@@ -3,6 +3,8 @@ name: verification-before-completion
 description: Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evidence before assertions always
 ---
 
+Apply [HSR guardrails](../../rules/hsr-marketplace-guardrails.md) before generic examples. Browser work belongs to Antigravity or CI only. Record exact HEAD and tree, local gate results and unverified cases separately.
+
 # Verification Before Completion
 
 ## Overview

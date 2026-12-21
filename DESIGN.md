@@ -72,3 +72,7 @@ Always consume semantic variables from `src/styles/design-tokens.css`:
 - **Admin header (`360px`):** Workspace `<select>` uses concise labels (`HSR Network`, `HSR Plant (DRAFT)`) and responsive width so text never truncates mid-word.
 - **Admin sidebar:** Group `HSR Network` links into `Daily Ops`, `Network & Money`, and `System`.
 - **Paid checkout disclosure (G.S.R. 789(E)):** Always show legal entity, PESO licence, GSTIN (when present), separate gate tariff vs HSR Slot Pass fee, GST inclusive CGST/SGST split, upfront UPI QR + manual verification note, reciprocal station-cancellation 100% refund term (5–7 business days), next open Mon–Fri default date, and a clear reason hint whenever submit is disabled.
+
+## Functional acceptance
+
+Check WCAG 2.2 AA in EN/HI and Light/Dark. Use at least 3:1 against adjacent colors for borders required to identify controls, meaningful graphics and state indicators. Decorative dividers do not identify controls. Use 4.5:1 for ordinary text and 3:1 for large text. Verify visible, unobscured keyboard focus, accessible names, non-color error cues, Hindi reflow and 200% zoom. HSR targets 44px touch areas.

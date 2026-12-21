@@ -5,6 +5,8 @@ allowed-tools: Bash(agent-browser:*)
 hidden: true
 ---
 
+Apply [HSR guardrails](../../rules/hsr-marketplace-guardrails.md) before generic examples. Browser work belongs to Antigravity or CI only. Record exact HEAD and tree, local gate results and unverified cases separately.
+
 # agent-browser
 
 Fast browser automation CLI for AI agents. Chrome/Chromium via CDP with accessibility-tree snapshots and compact `@eN` element refs.

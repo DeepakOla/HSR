@@ -24,4 +24,4 @@ Under **Section 190(2) of the Motor Vehicles Act** (violation of prescribed road
 
 ## Pump Refusal & How to Avoid Disruption
 
-Keep track of your vehicle's RC due date, book a Mon–Fri testing slot in advance, and obtain a valid Form C certificate plus stamped brass compliance plate.
+Keep track of your vehicle's RC due date, book a testing slot in advance, and obtain a valid Form C certificate plus stamped brass compliance plate.

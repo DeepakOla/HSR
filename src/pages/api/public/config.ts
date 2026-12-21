@@ -1,3 +1,4 @@
+import { publishedProfiles } from '../../../lib/social-profiles';
 import {ONLINE_MAX} from '../../../lib/booking-policy';
 import type { APIRoute } from 'astro';
 import { getDb, getBusinessSettings } from '../../../lib/db';
@@ -9,6 +10,7 @@ export const GET: APIRoute = async ({ locals }) => {
   const env = getRuntimeEnv(locals);
   const db = getDb({ locals } as any);
   const settings = await getBusinessSettings(db);
+  const socialLinks = publishedProfiles(settings);
 
   const address =
     settings.address_line && settings.address_line !== 'SETUP_REQUIRED'
@@ -35,9 +37,10 @@ export const GET: APIRoute = async ({ locals }) => {
     .prepare(
       `SELECT code, cylinder_count AS cylinderCount, advance_paise AS advancePaise
        FROM vehicle_categories
-       WHERE is_active = 1 AND cylinder_count <= ${ONLINE_MAX}
+       WHERE is_active = 1 AND cylinder_count <= ?
        ORDER BY sort_order ASC`
     )
+    .bind(ONLINE_MAX)
     .all<{ code: string; cylinderCount: number; advancePaise: number | null }>()
     .then((r) => r.results || [])
     .catch(() => []);
@@ -124,14 +127,8 @@ export const GET: APIRoute = async ({ locals }) => {
     promoBannerActive: settings.promo_banner_active !== 0,
     promoAutoApply: settings.promo_auto_apply !== 0,
     whatsappMode: settings.whatsapp_mode || 'STANDARD',
-    socialLinks: {
-      facebook: settings.social_facebook || 'https://facebook.com/hsrgreenenergy',
-      instagram: settings.social_instagram || 'https://instagram.com/hsrgreenenergy',
-      youtube: settings.social_youtube || 'https://youtube.com/@hsrgreenenergy',
-      twitter: settings.social_twitter || 'https://twitter.com/hsrgreenenergy',
-      whatsapp: settings.social_whatsapp || (settings.whatsapp_number ? `https://wa.me/${settings.whatsapp_number.replace(/\D/g, '')}` : 'https://wa.me/919910055355'),
-    },
-    showSocialMedia: settings.show_social_media !== 0,
+    socialLinks,
+    showSocialMedia: Object.keys(socialLinks).length > 0,
     voucherAmountPaise: settings.voucher_amount_paise ?? 20000,
     voucherEnabled: settings.voucher_enabled !== 0,
     feeLabels,

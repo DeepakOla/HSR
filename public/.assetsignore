@@ -1,2 +1,15 @@
 _worker.js
 _routes.json
+.env*
+.dev.vars*
+**/.git/**
+**/*.pem
+**/*.key
+**/*.sql
+**/*.db
+**/*.sqlite*
+**/*.bak
+**/*.map
+**/*.log
+**/*.zip
+**/*.cpuprofile

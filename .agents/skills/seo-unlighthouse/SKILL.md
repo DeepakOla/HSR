@@ -6,6 +6,8 @@ metadata:
 compatibility: "Requires Node.js 22+ and the unlighthouse npm package. Run extensions/unlighthouse/install.sh to pre-warm."
 ---
 
+Apply [HSR guardrails](../../rules/hsr-marketplace-guardrails.md) before generic examples. Browser work belongs to Antigravity or CI only. Record exact HEAD and tree, local gate results and unverified cases separately. Keep EN/HI claims factual. HSR facilitates bookings. Use only verified profiles and independent station identities.
+
 # seo-unlighthouse
 
 Run Lighthouse against every URL on a site (up to a configurable cap)

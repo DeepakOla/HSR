@@ -111,7 +111,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
     <section id="partner-pricing-section" class="admin-card" style="margin-top: 1.5rem;">
       <h2 class="admin-section-title">Request Price Update (Admin Approval Required)</h2>
       <p class="admin-subtitle" style="margin-top: 0.15rem;">
-        Enter your station&apos;s per-cylinder rates between ₹1,000 and ₹5,000 (typical NCR hydrotesting range: ₹1,500–₹3,500). HSR Admins review and publish approved prices.
+        Your station sets its own rates. This form stores ₹1,000–₹5,000 per cylinder. For other rates, select Confirm on Call Only and leave the rate blank.
       </p>
       <form id="partner-price-form" class="partner-price-form" style="margin-top: 0.9rem;">
         <div class="partner-price-row">
@@ -535,7 +535,7 @@ const initialStationId = requestedStationId || staff.defaultStationId || staff.a
         }
         const n = Number(baseRaw);
         if (!Number.isInteger(n) || n < 1000 || n > 5000) {
-          outEl.textContent = 'Rate must be ₹1,000–₹5,000 (NCR typical: ₹1,500–₹3,500)';
+          outEl.textContent = 'Outside the supported range. Use Confirm on Call Only.';
           return;
         }
         if (gstMode === 'UNCONFIRMED') {

@@ -68,7 +68,7 @@ describe('v0.0.6 Pass 1 P1/P2 & Admin Regression Suite', () => {
     ).run();
     await DB.prepare(
       `INSERT INTO station_bookings (id, station_id, slot_date, slot_code, vehicle_registration, vehicle_class, booked_cylinder_count, customer_name, customer_mobile, status, payment_state, partner_commitment_state, platform_fee_inr, station_payable_inr, cancel_token_hash, status_token_hash, hold_expires_at)
-       VALUES ('sb_ev_001', 'stn-ev-test', '2026-12-21', 'SLOT_10', 'HR26AB1001', 'CAR', 1, 'Test Driver', '+919876543210', 'PENDING', 'PENDING', 'PREALLOCATED', 100, 1500, 'cth_1', ?, ?)`
+       VALUES ('sb_ev_001', 'stn-ev-test', date('now', '+330 minutes', '+1 day', 'weekday 1'), 'SLOT_10', 'HR26AB1001', 'CAR', 1, 'Test Driver', '+919876543210', 'PENDING', 'PENDING', 'PREALLOCATED', 100, 1500, 'cth_1', ?, ?)`
     ).bind(tokenHash, futureExpiry).run();
     await DB.prepare(
       `INSERT INTO booking_platform_fees (booking_id, station_id, gross_fee_inr, taxable_value_paise, cgst_paise, sgst_paise, payment_status)
@@ -107,7 +107,7 @@ describe('v0.0.6 Pass 1 P1/P2 & Admin Regression Suite', () => {
     // Second booking tests R2 screenshot cap = 1
     await DB.prepare(
       `INSERT INTO station_bookings (id, station_id, slot_date, slot_code, vehicle_registration, vehicle_class, booked_cylinder_count, customer_name, customer_mobile, status, payment_state, partner_commitment_state, platform_fee_inr, station_payable_inr, cancel_token_hash, status_token_hash, hold_expires_at)
-       VALUES ('sb_ev_002', 'stn-ev-test', '2026-12-21', 'SLOT_11', 'HR26AB1002', 'CAR', 1, 'Test Driver', '+919876543210', 'PENDING', 'PENDING', 'PREALLOCATED', 100, 1500, 'cth_2', ?, ?)`
+       VALUES ('sb_ev_002', 'stn-ev-test', date('now', '+330 minutes', '+1 day', 'weekday 1'), 'SLOT_11', 'HR26AB1002', 'CAR', 1, 'Test Driver', '+919876543210', 'PENDING', 'PENDING', 'PREALLOCATED', 100, 1500, 'cth_2', ?, ?)`
     ).bind(tokenHash, futureExpiry).run();
 
     const makeUploadReq = () => {
@@ -260,7 +260,7 @@ describe('v0.0.6 Pass 1 P1/P2 & Admin Regression Suite', () => {
     ).run();
     await DB.prepare(
       `INSERT INTO station_bookings (id, station_id, slot_date, slot_code, vehicle_registration, vehicle_class, booked_cylinder_count, customer_name, customer_mobile, status, payment_state, partner_commitment_state, platform_fee_inr, station_payable_inr, cancel_token_hash, status_token_hash, hold_expires_at)
-       VALUES ('sb_pay_001', 'stn-pay-req', '2026-12-21', 'SLOT_10', 'HR26AB2001', 'CAR', 1, 'Pay Driver', '+919876543210', 'PENDING', 'PENDING', 'PREALLOCATED', 100, 1500, 'cth_p', 'sth_p', '2099-01-01T00:00:00Z')`
+       VALUES ('sb_pay_001', 'stn-pay-req', date('now', '+330 minutes', '+1 day', 'weekday 1'), 'SLOT_10', 'HR26AB2001', 'CAR', 1, 'Pay Driver', '+919876543210', 'PENDING', 'PENDING', 'PREALLOCATED', 100, 1500, 'cth_p', 'sth_p', '2099-01-01T00:00:00Z')`
     ).run();
     await DB.prepare(
       `INSERT INTO booking_platform_fees (booking_id, station_id, gross_fee_inr, taxable_value_paise, cgst_paise, sgst_paise, payment_status)
@@ -296,7 +296,7 @@ describe('v0.0.6 Pass 1 P1/P2 & Admin Regression Suite', () => {
     } as any);
     expect(mismatch.status).toBe(409);
 
-    const exact = await staffPaymentsPost({
+    const verify = () => staffPaymentsPost({
       request: new Request('https://hsrcng.app/api/staff/payments/', {
         method: 'POST',
         headers: baseHeaders,
@@ -304,11 +304,18 @@ describe('v0.0.6 Pass 1 P1/P2 & Admin Regression Suite', () => {
       }),
       locals: { runtime: { env } },
     } as any);
-    expect(exact.status).toBe(200);
+    await DB.prepare("UPDATE booking_platform_fees SET payment_ref = '999999999999' WHERE booking_id = 'sb_pay_001'").run();
+    expect((await verify()).status).toBe(409);
+    expect(await DB.prepare("SELECT status FROM station_bookings WHERE id = 'sb_pay_001'").first()).toEqual({ status: 'PENDING' });
+    await DB.prepare("UPDATE booking_platform_fees SET payment_ref = '123456789012' WHERE booking_id = 'sb_pay_001'").run();
+    const [first, second] = await Promise.all([verify(), verify()]);
+    expect([first.status, second.status].sort()).toEqual([200, 409]);
+    expect(await DB.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE entity_id='sb_pay_001' AND action_name='STATION_PAYMENT_VERIFIED'").first()).toEqual({ n: 1 });
+
   });
 
-  it('P2 #8 & #9: keeps CGST === SGST symmetric for ₹0/₹1/₹100, skips weekends, and shows reciprocal refund term', () => {
-    for (const inr of [0, 1, 100]) {
+  it('P2 #8 & #9: keeps CGST === SGST symmetric for ₹0/₹1/₹100/₹499, skips weekends, and shows reciprocal refund term', () => {
+    for (const inr of [0, 1, 100, 499]) {
       const split = splitInclusiveGst(inr * 100, 1800);
       expect(split.cgstPaise).toBe(split.sgstPaise);
       expect(split.taxableValuePaise + split.cgstPaise + split.sgstPaise).toBe(inr * 100);

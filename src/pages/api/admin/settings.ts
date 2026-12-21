@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { networks, profileURL, VERIFIED_PROFILES } from '../../../lib/social-profiles';
 import { z } from 'zod';
 import { requireRole } from '../../../lib/auth';
 import { getBusinessSettings, getDb } from '../../../lib/db';
@@ -58,8 +59,7 @@ const editableSchema = z.object({
   social_instagram: z.string().trim().max(300).nullable().optional(),
   social_youtube: z.string().trim().max(300).nullable().optional(),
   social_twitter: z.string().trim().max(300).nullable().optional(),
-  social_whatsapp: z.string().trim().max(300).nullable().optional(),
-  show_social_media: z.coerce.number().int().min(0).max(1).optional(),
+  show_social_media: z.number().int().min(0).max(VERIFIED_PROFILES).optional(),
   voucher_amount_paise: z.coerce.number().int().min(0).max(10_000_000).optional(),
   voucher_enabled: z.coerce.number().int().min(0).max(1).optional(),
   brand_logo_url: optionalHttpsOrBlank('Brand Logo URL'),
@@ -105,6 +105,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return errorResponse(`Invalid business settings (${details}).`, 400, 'VALIDATION_ERROR');
   }
   const payload = parsed.data;
+  if (payload.show_social_media === VERIFIED_PROFILES) {
+    // Attest the exact four inputs in this write, never carry verification over to a partial edit.
+    for (const network of networks) {
+      const value = payload[`social_${network}`];
+      if (value === undefined || (value && !profileURL(network, value))) {
+        return errorResponse(`Confirm the official HTTPS ${network} profile or leave the field blank.`, 400, 'INVALID_PROFILE');
+      }
+    }
+  } else if (payload.show_social_media === undefined && networks.some(key => 'social_' + key in payload)) {
+    payload.show_social_media = 0;
+  }
   const keys = Object.keys(payload) as (keyof typeof payload)[];
   if (keys.length === 0) return errorResponse('No settings were supplied', 400);
 

@@ -1,6 +1,8 @@
 # HSR development
 
 - Read DESIGN.md, docs/HSR_CONTRACT.md, docs/HSR_QA_HANDOFF.md and only relevant .agents/skills/.
+- Apply [.agents/rules/hsr-marketplace-guardrails.md](.agents/rules/hsr-marketplace-guardrails.md) to all specialist guidance.
+- Canonical skills live under .agents/skills/ in hsr-development, hsr-station-data, hsr-ui-ux and hsr-verification-handoff. Other skill roots are compatibility aliases.
 - Follow DESIGN.md semantic Light/Dark tokens and src/styles/ui-primitives.css; avoid inline #ffffff backgrounds and !important overrides.
 - Verify origin, refs and clean state. Use the owner-approved development branch and preserve existing work.
 - Use rg and parallel reads. Keep verbose logs in .tmp/. Use local synthetic D1/R2 only.

@@ -5,6 +5,8 @@ metadata:
   version: 2.3.6
 ---
 
+Apply [HSR guardrails](../../rules/hsr-marketplace-guardrails.md) before generic examples. Keep EN/HI claims factual. HSR facilitates bookings. Use only verified profiles and independent station identities.
+
 # Copywriting
 
 You are an expert conversion copywriter. Your goal is to write marketing copy that is clear, compelling, and drives action.

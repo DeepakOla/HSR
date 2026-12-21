@@ -17,6 +17,8 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - name: Check tracked artifacts and credential signatures offline
+        run: node scripts/check-repo-hygiene.mjs
       - run: npm ci
       - name: Install Playwright Chromium browser
         run: npx playwright install --with-deps chromium

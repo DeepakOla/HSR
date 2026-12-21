@@ -1,3 +1,4 @@
+import { evidenceByteLimit } from '../../../lib/request-limits';
 import { STATION_DEADLINE_SQL } from '../../../lib/payment-deadline';
 import type { APIRoute } from 'astro';
 import { getDb } from '../../../lib/db';
@@ -41,7 +42,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
   if (!ALLOWED_MIME.has(file.type)) return errorResponse('Unsupported image format', 400);
 
-  const maxBytes = Number(env.R2_MAX_EVIDENCE_BYTES ?? '1048576');
+  const maxBytes = evidenceByteLimit(env.R2_MAX_EVIDENCE_BYTES);
   if (!Number.isFinite(maxBytes) || maxBytes < 1 || file.size < 1 || file.size > maxBytes) {
     return errorResponse('Image exceeds the upload size limit', 413, 'FILE_TOO_LARGE');
   }

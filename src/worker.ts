@@ -1,10 +1,12 @@
+import { boundedRequest } from './lib/request-limits';
 import { handle } from '@astrojs/cloudflare/handler';
 import { extendFutureSnapshots } from './lib/booking-engine';
 import { handleMultiplexedCron } from './lib/cron-multiplexer';
 
 export default {
-  fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    return handle(request, env, ctx);
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const checked = await boundedRequest(request);
+    return checked instanceof Response ? checked : handle(checked, env, ctx);
   },
 
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {

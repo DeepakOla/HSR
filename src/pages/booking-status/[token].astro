@@ -1,4 +1,5 @@
 ---
+import { cylinderLabel } from '../../lib/booking-policy';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { lookupBookingStatusByToken } from '../../lib/booking-status';
 import { getRuntimeEnv } from '../../lib/runtime-env';
@@ -70,7 +71,7 @@ const sbBadgeClass = sbTerminal
           <div>
             <div class="bs-detail-label">Vehicle Type &amp; Cylinders</div>
             <div class="bs-detail-value">
-              {booking.vehicleCategory} ({booking.cylinderCount} Cylinders)
+              {booking.vehicleCategory} ({cylinderLabel(booking.cylinderCount)})
             </div>
           </div>
           <div>
@@ -159,7 +160,7 @@ const sbBadgeClass = sbTerminal
               {stationBooking.slotDate} ({stationBooking.slotWindow})
             </div>
             <div class="bs-detail-sub">
-              {stationBooking.vehicleClass} ({stationBooking.cylinderCount} Cylinders)
+              {stationBooking.vehicleClass} ({cylinderLabel(stationBooking.cylinderCount)})
             </div>
           </div>
           <div>

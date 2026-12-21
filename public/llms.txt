@@ -1,16 +1,17 @@
 # HSR — CNG Testing Network
 
-> Authorized PESO Form GCT CNG Cylinder Hydrostatic Testing Directory & Booking Intermediary (Delhi NCR & NH-48). HSR connects vehicle owners and fleets with independently licensed partner testing centres; HSR is not itself a licensed testing station and does not issue statutory test certificates.
+> CNG Cylinder Hydrostatic Testing Directory & Booking Intermediary (Delhi NCR & NH-48). HSR connects vehicle owners and fleets with independently licensed partner testing centres; HSR is not itself a licensed testing station and does not issue statutory test certificates.
 
+- Version: 2
 - Canonical Site: [https://hsrcng.app/](https://hsrcng.app/)
-- Booking Policy: Online weekday (Mon–Fri) 1-hour reporting slots support **1–8 cylinders** per vehicle; **9–12 cylinders** receive HSR Desk assisted booking; **>12 cylinders** or multi-vehicle fleets are handled directly by the HSR Fleet Desk.
+- Booking Policy: Station-specific online reporting slots support **1–8 cylinders** per vehicle; **9–12 cylinders** receive HSR Desk assisted booking; **>12 cylinders** go to HSR Desk. Multi-vehicle enquiries go to the Fleet Desk.
 - Independent Pricing: Each listed station sets its own gate testing tariff independently; any HSR online pre-booking convenience fee is disclosed and charged separately before checkout.
 
 ## Public Discovery & Booking
 
-- [Testing Stations Directory](https://hsrcng.app/stations/): Filter verified PESO Form GCT testing centres across Delhi, Gurugram, IMT Manesar, Dharuhera, IMT Bawal, Rewari, Bhiwadi, Behror, Faridabad, Bahadurgarh, Dwarka, Sohna, and Palwal.
+- [Testing Stations Directory](https://hsrcng.app/stations/): Compare independent testing centres across Delhi, Gurugram, IMT Manesar, Dharuhera, IMT Bawal, Rewari, Bhiwadi, Behror, Faridabad, Bahadurgarh, Dwarka, Sohna, and Palwal.
 - [Per-Cylinder Price Comparison](https://hsrcng.app/pricing/): Transparent per-cylinder station gate tariffs separated by Car, Truck, and Bus where confirmed; centres marked Confirm Directly on Call never expose private rates.
-- [Online Slot Booking](https://hsrcng.app/book/): Book Mon–Fri daytime 1-hour reporting windows at active partner stations (1–8 cylinders online, 9–12 assisted, >12 via HSR Desk).
+- [Online Slot Booking](https://hsrcng.app/book/): Book available reporting windows at active partner stations (1–8 cylinders online, 9–12 assisted, >12 via HSR Desk).
 - [Retest Due Date Lookup & Rule 35 Tool](https://hsrcng.app/cng/cylinder-test/): Check CNG cylinder hydrostatic retest validity and statutory 3-year schedules.
 - [Complete Statutory Testing Guide](https://hsrcng.app/cng/): Overview of hydrostatic testing requirements under Gas Cylinders Rules, 2016 (Rule 35) and IS 15975 / IS 8451.
 - [Technical Guides (English)](https://hsrcng.app/blog/): Articles on testing frequency, tank safety, ANPR verification pilots, and expired plate risks.
