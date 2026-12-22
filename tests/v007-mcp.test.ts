@@ -51,6 +51,34 @@ it('permits absent or same-site Origin, rejects other origins and invalid JSON, 
   expect(tools.map((t: any) => t.name).sort()).toEqual(['check_availability','get_price_quote','get_station_details','search_stations']);
   expect(tools.every((t: any) => t.annotations.readOnlyHint && !t.annotations.destructiveHint)).toBe(true);
 });
+it('answers stateless 2026 discovery and a tool call without Origin, cookies or initialization', async () => {
+  const version = '2026-07-28';
+  const _meta = {
+    'io.modelcontextprotocol/protocolVersion': version,
+    'io.modelcontextprotocol/clientInfo': { name: 'qa', version: '1' },
+    'io.modelcontextprotocol/clientCapabilities': {},
+  };
+  for (const method of ['server/discover','tools/list','tools/call']) {
+    const name = 'get_price_quote';
+    const call = method === 'tools/call';
+    const response = await mcpEndpoint(new Request(origin+'/mcp', {
+      method: 'POST',
+      headers: {
+        host: 'hsrcng.app', 'content-type': 'application/json', accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': version, 'Mcp-Method': method, ...(call ? {'Mcp-Name': name} : {}),
+      },
+      body: JSON.stringify({jsonrpc:'2.0', id:1, method,
+        params: { _meta, ...(call ? {name, arguments:{stationId:id,cylinders:8}} : {}) }}),
+    }),env,ctx);
+    expect(response.status).toBe(200);
+    expect(response.headers.has('mcp-session-id')).toBe(false);
+    const {result} = await response.json() as { result: { supportedVersions: string[]; tools: unknown[]; structuredContent: { bookingUrl: string } } };
+    if (method === 'server/discover') expect(result.supportedVersions).toContain(version);
+    else if (method === 'tools/list') expect(result.tools).toHaveLength(4);
+    else expect(result.structuredContent.bookingUrl).toBe(origin+'/book/sample-mcp/?vehicle=CAR&cylinders=8');
+  }
+});
+
 it('uses public discovery, canonical aliases and no contact, draft or test records', async () => {
   for (const query of ['122051', 'मानेसर', 'GCT/888', 'Gurgaon']) {
     const { stations } = await call('search_stations', {query,onlineOnly:true});
