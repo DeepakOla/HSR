@@ -6,6 +6,10 @@ const PREVIEW_APP_BASE_URL =
 const PREVIEW_ACCESS_AUDIENCE =
   '8570c653dcea3b2b1f6dcc30fef4f6de08c96307beafe577b76d4b84096036bf';
 
+// Telegram embeds credentials in outbound URLs. Disable subrequest tracing
+// when the owner opts in via the production build environment.
+const telegramEnabled = process.env.HSR_TELEGRAM_ENABLED === '1';
+
 export default defineConfig(({ isPreview }) => ({
   worker: {
     name: 'hsr',
@@ -23,7 +27,7 @@ export default defineConfig(({ isPreview }) => ({
         enabled: true,
         invocationLogs: false,
       },
-      traces: {
+      traces: telegramEnabled && !isPreview ? { enabled: false } : {
         enabled: true,
       },
       issues: {
@@ -38,6 +42,11 @@ export default defineConfig(({ isPreview }) => ({
           triggers.scheduled({ schedule: '*/5 * * * *' }),
         ],
     env: {
+      ...(!isPreview && telegramEnabled ? {
+        TELEGRAM_BOT_TOKEN: bindings.secret(),
+        TELEGRAM_WEBHOOK_SECRET: bindings.secret(),
+        TELEGRAM_ALLOWED_CHAT_IDS: bindings.secret(),
+      } : {}),
       MCP_LIMIT: bindings.rateLimit({ namespace: isPreview ? '7002' : '7001', simple: { limit: 30, period: 60 } }),
       ACCESS_AUDIENCE: bindings.text(isPreview ? PREVIEW_ACCESS_AUDIENCE : 'SETUP_REQUIRED'),
       ACCESS_TEAM_DOMAIN: bindings.text('kumardeepakola.cloudflareaccess.com'),

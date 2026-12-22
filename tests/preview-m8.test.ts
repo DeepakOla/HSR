@@ -307,7 +307,7 @@ describe('Milestone M8: Preview Deployment Readiness & Public Demo Experience', 
 
       // Booking-status URLs contain private capabilities.
       expect(source).toMatch(/invocationLogs:\s*false/);
-      expect(source).toMatch(/traces:\s*\{\s*enabled:\s*true/);
+      expect(source).toMatch(/traces:\s*telegramEnabled && !isPreview \? \{ enabled: false \} : \{\s*enabled:\s*true/);
       expect(source).toMatch(/issues:\s*\{\s*enabled:\s*true/);
 
       // Plaintext vars and secrets discipline

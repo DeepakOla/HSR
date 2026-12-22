@@ -1,3 +1,4 @@
+import { alertOps } from '../../../lib/telegram-ops';
 import { normalizeIndianMobileDigits } from '../../../lib/crm-refs';
 import { ASSISTED_MAX, ONLINE_MAX } from '../../../lib/booking-policy';
 import { stationAvailability } from '../../../lib/slot-availability';
@@ -731,6 +732,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return errWithCors('Could not finalize slot reservation', 500, 'RESERVATION_FAILED');
   }
 
+  alertOps(env, locals.cfContext, 'booking', input.stationId);
   let upiUri: string | null = null;
   let upiQrDataUrl: string | null = null;
   if (initialStatus === 'PENDING' && platformFeeInr > 0 && !manualApproval && configuredVpaId && configuredPayeeName) {

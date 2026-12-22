@@ -1,3 +1,4 @@
+import { alertOps } from '../../../lib/telegram-ops';
 import { z } from 'zod';
 import { ASSISTED_MAX } from '../../../lib/booking-policy';
 import { generateEnquiryRefCode, hashMobileSha256, normalizeIndianMobileDigits, validLeadMobile } from '../../../lib/crm-refs';
@@ -65,6 +66,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return errorResponse('Could not record fleet enquiry', 503);
   }
 
+  alertOps(env, locals.cfContext, 'enquiry');
   // D1 is authoritative. An optional production export must never turn a saved lead into a failed submission.
   const { HSR_ENVIRONMENT, ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET, ZOHO_REFRESH_TOKEN } = env;
   if (HSR_ENVIRONMENT === 'production' && ZOHO_CLIENT_ID && ZOHO_CLIENT_SECRET && ZOHO_REFRESH_TOKEN) {

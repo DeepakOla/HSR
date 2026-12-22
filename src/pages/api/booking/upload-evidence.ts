@@ -1,3 +1,4 @@
+import { alertOps } from '../../../lib/telegram-ops';
 import { evidenceByteLimit } from '../../../lib/request-limits';
 import { STATION_DEADLINE_SQL } from '../../../lib/payment-deadline';
 import type { APIRoute } from 'astro';
@@ -84,7 +85,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (bookingCode.startsWith('sb_')) {
     const sb = await db
       .prepare(
-        `SELECT id, payment_submitted_at,
+        `SELECT id, station_id, payment_submitted_at,
                 (SELECT COUNT(*) FROM station_payment_evidence WHERE booking_id = station_bookings.id) AS evidence_count
          FROM station_bookings
          WHERE id = ?
@@ -96,7 +97,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
            AND ${STATION_DEADLINE_SQL} > julianday('now')`
       )
       .bind(bookingCode, tokenHash)
-      .first<{ id: string; payment_submitted_at: string | null; evidence_count: number }>();
+      .first<{ id: string; station_id: string; payment_submitted_at: string | null; evidence_count: number }>();
     if (!sb) return errorResponse('Booking not found, expired, or no longer accepting evidence', 404);
     if (sb.payment_submitted_at || Number(sb.evidence_count ?? 0) >= 1) {
       return errorResponse('Payment evidence has already been uploaded for this booking.', 409, 'EVIDENCE_ALREADY_SUBMITTED');
@@ -154,6 +155,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         await env.EVIDENCE_BUCKET.delete(key);
         return errorResponse('Booking changed, expired, or already has payment evidence submitted', 409, 'EVIDENCE_ALREADY_SUBMITTED');
       }
+      alertOps(env, locals.cfContext, 'evidence', sb.station_id);
       return jsonResponse({ uploaded: true, paymentState: 'EVIDENCE_SUBMITTED', reservationState: 'PENDING_VERIFICATION' });
     } catch {
       await env.EVIDENCE_BUCKET.delete(key);

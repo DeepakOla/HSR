@@ -1,3 +1,4 @@
+import { alertOps } from '../../../lib/telegram-ops';
 import { ONLINE_MAX } from '../../../lib/booking-policy';
 import { isValidIsoDate, todayInIndia } from '../../../lib/expiry';
 import type { APIRoute } from 'astro';
@@ -227,6 +228,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         .first<{ ref_code: string }>();
       return jsonResponse({ saved: true, enquiryId, refCode: existing?.ref_code }, 201);
     }
+    if (source !== 'PRELAUNCH_HUB') alertOps(env, locals.cfContext, 'enquiry', validStationId);
     try {
       const alertEmail = env?.ADMIN_ALERT_EMAIL?.trim() || 'contact@hsrcng.app';
       const siteBase = (env?.PUBLIC_SITE_URL || env?.APP_BASE_URL || 'https://hsrcng.app').replace(/\/$/, '');

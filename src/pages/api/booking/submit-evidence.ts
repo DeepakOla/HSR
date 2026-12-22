@@ -1,3 +1,5 @@
+import { getRuntimeEnv } from '../../../lib/runtime-env';
+import { alertOps } from '../../../lib/telegram-ops';
 import { STATION_DEADLINE_SQL } from '../../../lib/payment-deadline';
 import type { APIRoute } from 'astro';
 import { submitPaymentEvidence } from '../../../lib/booking-engine';
@@ -110,6 +112,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         }
         return errorResponse('Booking not found, expired, or no longer accepting payment evidence', 404, 'EVIDENCE_FAILED');
       }
+      alertOps(getRuntimeEnv(locals), locals.cfContext, 'evidence', undefined, parsed.data.bookingCode);
       return jsonResponse({ paymentState: 'EVIDENCE_SUBMITTED', reservationState: 'PENDING_VERIFICATION' }, 200);
     }
 

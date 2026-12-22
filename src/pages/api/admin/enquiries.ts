@@ -1,3 +1,4 @@
+import { alertOps } from '../../../lib/telegram-ops';
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { requireRole } from '../../../lib/auth';
@@ -232,6 +233,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       }),
     ]);
 
+    if (!plant) alertOps(env, locals.cfContext, 'enquiry', d.stationId);
     return jsonResponse({ created: true, id, refCode, status: 'NEW' }, 201);
   }
 
