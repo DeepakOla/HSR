@@ -41,8 +41,8 @@ async function readDirectory(db: D1Database, stationId?: string) {
   return { platform, rows: directory.results.filter(row => !isE2eFixtureStation(row)), truncated: directory.results.length > 100 };
 }
 
-function describe(row: StationRow, platform: Platform, { vehicle, cylinders }: Pick<Selection, 'vehicle' | 'cylinders'>) {
-  const st = projectStation(row, todayInIndia());
+function describe(row: StationRow, platform: Platform, { vehicle, cylinders }: Pick<Selection, 'vehicle' | 'cylinders'>, today = todayInIndia()) {
+  const st = projectStation(row, today);
   const supports = vehicle === 'CAR' ? st.supportsCars : st.supportsHeavyTrucks;
   const policy = knownRefundPolicy(st.feeRefundPolicy, platform.fee_refund_policy);
   const fee = vehicle === 'CAR' ? st.carPlatformFeeInr : st.truckPlatformFeeInr;
@@ -102,9 +102,10 @@ export function marketplaceServer(db: D1Database) {
     annotations, inputSchema: search,
   }, input => result(async () => {
     const { rows, platform, truncated } = await readDirectory(db);
-    const matches = rows.map(row => describe(row, platform, input))
+    const today = todayInIndia();
+    const matches = rows.map(row => describe(row, platform, input, today))
       .filter(({ st, online, supports }) => supports && (!input.onlineOnly || online) &&
-        matchesLocation(st, { state: '', area: '', district: input.district, query: input.query }))
+        ((!input.query && !input.district) || matchesLocation(st, { state: '', area: '', district: input.district, query: input.query })))
       .sort((a, b) => comparePublicStations(a.st, b.st));
     return { vehicle: input.vehicle, cylinders: input.cylinders, truncated: truncated || matches.length > input.limit,
       stations: matches.slice(0, input.limit).map(m => m.summary) };
