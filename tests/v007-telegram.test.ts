@@ -8,7 +8,7 @@ const DB = createMockD1();
 const ref = 'sb_0123456789abcdef';
 const secret = 's'.repeat(32);
 const config = {
-  DB, HSR_ENVIRONMENT:'production', TELEGRAM_BOT_TOKEN: '1:' + 'x'.repeat(32),
+  DB, HSR_ENVIRONMENT:'production', HSR_TELEGRAM_ENABLED:'1', TELEGRAM_BOT_TOKEN: '1:' + 'x'.repeat(32),
   TELEGRAM_ALLOWED_CHAT_IDS: '71,72', TELEGRAM_WEBHOOK_SECRET: secret,
 } as unknown as Env;
 const jobs: Promise<unknown>[] = [];
@@ -33,7 +33,7 @@ function hook(id: number, text: string, env = config, token = secret, chat = 71,
   }),env,ctx);
 }
 it('fails closed and schedules nothing without every production setting',async () => {
-  for (const patch of [{HSR_ENVIRONMENT:'preview'},{TELEGRAM_BOT_TOKEN:''},{TELEGRAM_WEBHOOK_SECRET:''},
+  for (const patch of [{HSR_TELEGRAM_ENABLED:'0'},{TEST_MODE:'1'},{HSR_ENVIRONMENT:'preview'},{TELEGRAM_BOT_TOKEN:''},{TELEGRAM_WEBHOOK_SECRET:''},
     {TELEGRAM_ALLOWED_CHAT_IDS:''},{TELEGRAM_ALLOWED_CHAT_IDS:'71,-1'}]) {
     const env = {...config,...patch} as Env;
     expect((await hook(1,'/today',env)).status).toBe(403);

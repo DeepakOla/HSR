@@ -43,6 +43,7 @@ export default defineConfig(({ isPreview }) => ({
         ],
     env: {
       ...(!isPreview && telegramEnabled ? {
+        HSR_TELEGRAM_ENABLED: bindings.text('1'),
         TELEGRAM_BOT_TOKEN: bindings.secret(),
         TELEGRAM_WEBHOOK_SECRET: bindings.secret(),
         TELEGRAM_ALLOWED_CHAT_IDS: bindings.secret(),

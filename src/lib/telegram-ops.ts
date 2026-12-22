@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { isIsolatedTestMode } from './runtime-env';
 import { todayInIndia } from './expiry';
 import { enquiryScope, networkStation, scheduledBooking } from './operations-scope';
 import { boundedRequest } from './request-limits';
@@ -12,7 +13,7 @@ const messages = {
 };
 
 function config(env: Env): Config | null {
-  if (env.HSR_ENVIRONMENT !== 'production') return null;
+  if (env.HSR_ENVIRONMENT !== 'production' || env.HSR_TELEGRAM_ENABLED !== '1' || isIsolatedTestMode(env)) return null;
   const token = env.TELEGRAM_BOT_TOKEN;
   const secret = env.TELEGRAM_WEBHOOK_SECRET;
   const ids = env.TELEGRAM_ALLOWED_CHAT_IDS?.split(',').map(id => id.trim());

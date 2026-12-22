@@ -2,6 +2,7 @@
 
 interface Env {
   MCP_LIMIT?: { limit(input: { key: string }): Promise<{ success: boolean }> };
+  HSR_TELEGRAM_ENABLED?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
   TELEGRAM_ALLOWED_CHAT_IDS?: string;
