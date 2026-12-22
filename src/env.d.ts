@@ -1,6 +1,10 @@
 /// <reference path="../.astro/types.d.ts" />
 
 interface Env {
+  MCP_LIMIT?: { limit(input: { key: string }): Promise<{ success: boolean }> };
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_WEBHOOK_SECRET?: string;
+  TELEGRAM_ALLOWED_CHAT_IDS?: string;
   HSR_ENVIRONMENT?: string;
   DB: D1Database;
   EVIDENCE_BUCKET?: R2Bucket;

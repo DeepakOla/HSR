@@ -1,3 +1,4 @@
+import { mcpEndpoint } from './lib/mcp-endpoint';
 import { boundedRequest } from './lib/request-limits';
 import { handle } from '@astrojs/cloudflare/handler';
 import { extendFutureSnapshots } from './lib/booking-engine';
@@ -5,6 +6,8 @@ import { handleMultiplexedCron } from './lib/cron-multiplexer';
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const path = new URL(request.url).pathname;
+    if (path === '/mcp' || path === '/mcp/') return mcpEndpoint(request, env, ctx);
     const checked = await boundedRequest(request);
     return checked instanceof Response ? checked : handle(checked, env, ctx);
   },

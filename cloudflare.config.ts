@@ -38,6 +38,7 @@ export default defineConfig(({ isPreview }) => ({
           triggers.scheduled({ schedule: '*/5 * * * *' }),
         ],
     env: {
+      MCP_LIMIT: bindings.rateLimit({ namespace: isPreview ? '7002' : '7001', simple: { limit: 30, period: 60 } }),
       ACCESS_AUDIENCE: bindings.text(isPreview ? PREVIEW_ACCESS_AUDIENCE : 'SETUP_REQUIRED'),
       ACCESS_TEAM_DOMAIN: bindings.text('kumardeepakola.cloudflareaccess.com'),
       APP_BASE_URL: bindings.text(isPreview ? PREVIEW_APP_BASE_URL : 'https://hsrcng.app'),
