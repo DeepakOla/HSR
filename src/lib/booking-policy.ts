@@ -15,3 +15,7 @@ export function bookingContext(params: URLSearchParams) {
     initialCylinders: readCount(params.get('cylinders'), initialVehicleClass === 'CAR' ? 1 : 4),
   };
 }
+
+export function cylinderLabel(count: number, locale: 'en' | 'hi' = 'en') {
+  return `${count} ${locale === 'hi' ? 'सिलेंडर' : count === 1 ? 'Cylinder' : 'Cylinders'}`;
+}

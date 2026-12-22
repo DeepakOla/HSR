@@ -634,6 +634,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         },
         body: JSON.stringify({
           bookingId: b1.bookingId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -1136,6 +1137,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         },
         body: JSON.stringify({
           bookingId: result.bookingId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -1332,6 +1334,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         },
         body: JSON.stringify({
           bookingId: firstBooking.bookingId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -1457,6 +1460,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         },
         body: JSON.stringify({
           bookingId: created.bookingId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -1530,6 +1534,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         },
         body: JSON.stringify({
           bookingId: firstBooking.bookingId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -1596,6 +1601,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         },
         body: JSON.stringify({
           bookingId: pastId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -2031,6 +2037,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
             headers: ownerHeaders,
             body: JSON.stringify({
               bookingId: b3.bookingId,
+              amountPaise: 19900,
               paymentMode: 'CASH',
               markAsVerified: true,
             }),
@@ -2143,7 +2150,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
     expect(sheetSource).toContain('remainingCylinders >= cylinders');
   });
 
-  it('enforces 1-6 public vs 1-12 FLEET_DESK cylinder contract, AM_0800_TRUCK=12 seed, GET availability & concurrency', async () => {
+  it('enforces 1-8 public vs 1-12 FLEET_DESK cylinder contract, AM_0800_TRUCK=12 seed, GET availability & concurrency', async () => {
     const ownerToken = await createStaffSessionToken('owner@hsr.test', 'OWNER', env);
     const ownerHeaders = {
       cookie: `${SESSION_COOKIE_NAME}=${ownerToken}`,
@@ -2234,6 +2241,20 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
       const allocation=await db.prepare("SELECT booked_vehicles,booked_cylinders FROM station_slot_allocations WHERE station_id='stn-heavy' AND slot_date=? AND slot_code='AM_0800_TRUCK'").bind(date).first();
       expect(allocation).toEqual({booked_vehicles:1,booked_cylinders:count});
     }
+
+    const deskSlots = async (auth: boolean, desk: boolean) => {
+      const url = new URL('https://hsr.example/api/booking/reserve-slot/');
+      url.search = new URLSearchParams({ stationId: 'stn-heavy', date: dayB, vehicleClass: 'TRUCK', cylinderCount: '12',
+        bookingSource: desk ? 'FLEET_DESK' : 'DIRECT_WEB' }).toString();
+      return reserveSlotGet({ request: new Request(url, { headers: auth ? ownerHeaders : {} }), url, locals: { runtime: { env } } } as any);
+    };
+    expect((await deskSlots(true, false)).status).toBe(400);
+    expect((await deskSlots(false, true)).status).toBe(401);
+    const deskOpen = await deskSlots(true, true);
+    expect(deskOpen.status).toBe(200);
+    expect((await deskOpen.json() as any).data.slots).toContainEqual(expect.objectContaining({
+      slotCode: 'AM_0800_TRUCK', isAvailable: true, remainingCylinders: 12,
+    }));
 
     // FLEET_DESK: 13 rejected, 12 accepted and consumes 12 cylinders
     const fleet13 = await postPublicReservation(
@@ -2520,6 +2541,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
             headers: ownerHeaders,
             body: JSON.stringify({
               bookingId: paidBooking.bookingId,
+              amountPaise: 19900,
               paymentMode: 'CASH',
               markAsVerified: true,
             }),
@@ -2554,6 +2576,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         headers: ownerHeaders,
         body: JSON.stringify({
           bookingId: paidBooking.bookingId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -2572,6 +2595,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         headers: ownerHeaders,
         body: JSON.stringify({
           bookingId: paidBooking.bookingId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -2617,6 +2641,7 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
         headers: ownerHeaders,
         body: JSON.stringify({
           bookingId: noShowId,
+          amountPaise: 19900,
           paymentMode: 'CASH',
           markAsVerified: true,
         }),
@@ -2656,6 +2681,17 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
     );
     expect(sbCreate.status).toBe(201);
     const sbData = ((await sbCreate.json()) as any).data;
+
+    const wrongFee = await staffPaymentsPost({
+      request: new Request('https://hsr.example/api/staff/payments/', {
+        method: 'POST', headers: ownerHeaders,
+        body: JSON.stringify({ bookingId: sbData.bookingId, amountPaise: 150000, paymentMode: 'CASH', markAsVerified: true }),
+      }), locals: { runtime: { env } },
+    } as any);
+    expect(wrongFee.status).toBe(409);
+    expect((await wrongFee.json() as any).error.code).toBe('FEE_AMOUNT_MISMATCH');
+    expect(await db.prepare('SELECT payment_status FROM booking_platform_fees WHERE booking_id=?').bind(sbData.bookingId).first())
+      .toEqual({ payment_status: 'PENDING' });
 
     const settleByCode = await staffPaymentsPost({
       request: new Request('https://hsr.example/api/staff/payments/', {

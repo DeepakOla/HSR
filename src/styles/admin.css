@@ -120,6 +120,10 @@
   font-weight: 600;
 }
 
+.admin-alert[hidden] {
+  display: none;
+}
+
 .admin-alert.error {
   background: #fef2f2;
   border-color: #fecaca;

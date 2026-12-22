@@ -96,14 +96,14 @@ const extraSchemas = [
 
       <section class="city-section">
         <h2>
-          {hi ? `${hub.nameHi} के Verified PESO स्टेशन` : `Authorized Stations Serving ${hub.name}`}
+          {hi ? `${hub.nameHi} के जाँच केंद्र` : `Testing Centres Serving ${hub.name}`}
         </h2>
         {displayStations.length === 0 ? (
           <div class="card city-empty-card">
             <p style="margin: 0 0 0.85rem;">
               {hi
                 ? `${hub.nameHi} में अभी कोई सक्रिय Verified स्टेशन सूचीबद्ध नहीं है — हम किसी दूसरे शहर के असंबद्ध स्टेशन यहाँ नहीं दिखाते। नज़दीकी सक्रिय NCR केंद्र देखने के लिए डायरेक्टरी खोलें या HSR डेस्क से स्लॉट सहायता माँगें।`
-                : `No verified PESO Form GCT testing station is listed inside ${hub.name} yet. Rather than showing unrelated distant listings, use our NCR directory or ask the HSR Desk to coordinate a slot nearby.`}
+                : `No PESO Form GCT testing station is listed inside ${hub.name} yet. Rather than showing unrelated distant listings, use our NCR directory or ask the HSR Desk to coordinate a slot nearby.`}
             </p>
             <div class="cta-row">
               <a href={localeHref('/stations/', locale)} class="btn-primary">

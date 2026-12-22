@@ -1,3 +1,5 @@
+import { evidenceByteLimit } from '../../../../lib/request-limits';
+import { plantOperationBlocked } from '../../../../lib/operations-scope';
 import type { APIRoute } from 'astro';
 import type { D1PreparedStatement } from '@cloudflare/workers-types';
 import { extractAuditIp, prepareAuditLogStatement } from '../../../../lib/audit';
@@ -129,7 +131,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     let pesoCertNo = '';
     let fileName = '';
     let docType = 'PESO_CERTIFICATE_PDF';
-    let mimeType = 'application/pdf';
+    let mimeType = '';
     let requestedRecordId = '';
     let rawTestedAt = '';
     let fileBytes: Uint8Array | null = null;
@@ -144,7 +146,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       const uploaded = form.get('file');
       if (uploaded instanceof File) {
         fileName = String(form.get('fileName') || uploaded.name || '').trim();
-        mimeType = uploaded.type || 'application/pdf';
+        mimeType = uploaded.type || '';
         fileBytes = new Uint8Array(await uploaded.arrayBuffer());
       }
     } else {
@@ -157,7 +159,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       pesoCertNo = String(body.pesoCertificateNumber || '').trim();
       fileName = String(body.fileName || '').trim();
       docType = String(body.docType || 'PESO_CERTIFICATE_PDF').trim();
-      mimeType = String(body.mimeType || 'application/pdf').trim();
+      mimeType = String(body.mimeType || '').trim();
       requestedRecordId = String(body.cylinderTestRecordId || '').trim();
       rawTestedAt = String(body.testedAt || '').trim();
       if (body.fileBase64 !== undefined && body.fileBase64 !== null) {
@@ -235,6 +237,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const stationId = hsrBooking ? hsrBooking.station_id : stationBooking!.station_id;
     if (!assertStationAccess(staff, stationId)) {
       return errorResponse('Forbidden: staff account does not have access to this station', 403, 'STATION_FORBIDDEN');
+    }
+    if (plantOperationBlocked(stationId, env)) {
+      return errorResponse('HSR Plant is in setup. Live testing and certification are unavailable.', 403, 'PLANT_DRAFT');
     }
 
     if (stationBooking && !['CONFIRMED', 'CHECKED_IN', 'COMPLETED'].includes(stationBooking.status)) {
@@ -341,10 +346,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       authoritativeRecordId = authoritativeRecord.id;
     }
 
-    const maxBytes = Number(env.R2_MAX_EVIDENCE_BYTES ?? '1048576');
+    const maxBytes = evidenceByteLimit(env.R2_MAX_EVIDENCE_BYTES);
     let fileSizeBytes: number | null = null;
 
     if (fileBytes) {
+      const declared = mimeType.toLowerCase();
       if (fileBytes.byteLength < 1 || fileBytes.byteLength > maxBytes) {
         return errorResponse('Uploaded certificate exceeds the size limit', 413, 'FILE_TOO_LARGE');
       }
@@ -359,6 +365,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
           return errorResponse('Uploaded file is not a valid PDF document', 400, 'INVALID_FILE_CONTENT');
         }
         mimeType = 'application/pdf';
+      }
+      if (declared && declared !== mimeType) {
+        return errorResponse('Declared file type does not match content', 400, 'INVALID_FILE_CONTENT');
       }
       fileSizeBytes = fileBytes.byteLength;
     } else if (docType === 'NECK_MARKING_PHOTO') {

@@ -52,3 +52,42 @@ export function calculateBookingPrice(
   };
 }
 
+export interface InclusiveGstSplit {
+  grossFeePaise: number;
+  taxableValuePaise: number;
+  gstTotalPaise: number;
+  cgstPaise: number;
+  sgstPaise: number;
+}
+
+/**
+ * Splits a GST-inclusive fee (in paise) into taxable value + strictly symmetric
+ * intra-state CGST and SGST while preserving the exact gross total in paise.
+ */
+export function splitInclusiveGst(grossFeePaise: number, gstRateBps: number): InclusiveGstSplit {
+  const gross = Math.max(0, Math.round(grossFeePaise));
+  if (gross === 0 || gstRateBps <= 0) {
+    return {
+      grossFeePaise: gross,
+      taxableValuePaise: gross,
+      gstTotalPaise: 0,
+      cgstPaise: 0,
+      sgstPaise: 0,
+    };
+  }
+  const rawTaxable = Math.round((gross * 10_000) / (10_000 + gstRateBps));
+  const rawGst = Math.max(0, gross - rawTaxable);
+  const halfGst = Math.round(rawGst / 2);
+  const cgstPaise = halfGst;
+  const sgstPaise = halfGst;
+  const gstTotalPaise = cgstPaise + sgstPaise;
+  const taxableValuePaise = gross - gstTotalPaise;
+  return {
+    grossFeePaise: gross,
+    taxableValuePaise,
+    gstTotalPaise,
+    cgstPaise,
+    sgstPaise,
+  };
+}
+

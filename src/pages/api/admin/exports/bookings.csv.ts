@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { requireRole } from '../../../../lib/auth';
+import { requireRole, assertStationAccess } from '../../../../lib/auth';
 import { csvCell } from '../../../../lib/csv';
 import { getDb } from '../../../../lib/db';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
@@ -8,6 +8,9 @@ export const GET: APIRoute = async ({ request, locals }) => {
   const auth = await requireRole(request, getRuntimeEnv(locals), ['OWNER', 'RECEPTIONIST']);
   if (!auth.ok) return auth.response;
 
+  if (auth.staff.accountScope !== 'INTERNAL' || !assertStationAccess(auth.staff, 'hsr-primary')) {
+    return new Response('Forbidden', { status: 403 });
+  }
   const db = getDb({ locals } as any);
   const rows = await db
     .prepare(
@@ -32,6 +35,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
       FROM bookings b
       JOIN customers c ON c.id = b.customer_id
       JOIN vehicles v ON v.id = b.vehicle_id
+      WHERE b.station_id='hsr-primary'
       ORDER BY b.created_at DESC`
     )
     .all();

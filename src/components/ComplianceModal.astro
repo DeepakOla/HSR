@@ -19,10 +19,10 @@ const hindi = locale === 'hi';
         <div>
           <div class="modal-statutory-chip">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-            <span>{hindi ? 'जरूरी अलर्ट · Gas Cylinders Rules 2016' : 'Statutory Alert · Gas Cylinders Rules 2016'}</span>
+            <span>{hindi ? 'गैस सिलेंडर नियम 2016 · नियम 35' : 'Gas Cylinders Rules 2016 · Rule 35'}</span>
           </div>
           <h2 id="compliance-modal-title" class="modal-headline">
-            {hindi ? 'Hydro Test Due — Rule 35 नोटिस' : 'Hydro Test Overdue — Rule 35 Notice'}
+            {hindi ? 'सिलेंडर की जाँच की तारीख देखें' : 'Check your cylinder test date'}
           </h2>
         </div>
         <button type="button" class="modal-close-trigger" id="close-compliance-modal-x" aria-label={hindi ? 'बंद करें' : 'Close Notice'}>
@@ -30,48 +30,16 @@ const hindi = locale === 'hi';
         </button>
       </div>
 
-      <div class="modal-status-pills">
-        <span class="pill-danger">
-          <span class="danger-dot"></span>
-          {hindi ? 'CNG Pump पर गैस बंद होने का रिस्क' : 'Refusal Risk: High'}
-        </span>
-        <span class="pill-warning">
-          {hindi ? 'तुरंत Hydro Test कराएं' : 'Immediate Testing Required'}
-        </span>
-      </div>
-
-      <div class="modal-specs-box">
-        <div class="spec-row">
-          <span class="spec-label">{hindi ? 'सरकारी नियम' : 'Statutory Requirement'}</span>
-          <span class="spec-value font-mono-num font-bold">{hindi ? 'Rule 35, Gas Cylinders Rules 2016' : 'Rule 35, Gas Cylinders Rules 2016'}</span>
-        </div>
-        <div class="spec-row">
-          <span class="spec-label">{hindi ? 'टेस्टिंग समय' : 'Testing Cycle'}</span>
-          <span class="spec-value">{hindi ? 'हर 3 साल (36 महीने) में जरूरी' : 'Mandatory Every 36 Months (3 Years)'}</span>
-        </div>
-        <div class="spec-row">
-          <span class="spec-label">{hindi ? 'CNG Pump नियम' : 'CGD Station Action'}</span>
-          <span class="spec-value text-danger font-bold">{hindi ? 'गैस भरने से मना (IGL, HCG, Adani, आदि)' : 'Blacklisted / Refusal Enforced (IGL, HCG, Adani)'}</span>
-        </div>
-        <div class="spec-row">
-          <span class="spec-label">{hindi ? 'कानूनी जुर्माना' : 'Legal Penalty'}</span>
-          <span class="spec-value text-warning font-bold">{hindi ? 'MV Act Sec 190(2): अपराध व राज्य नियम अनुसार ₹10,000 तक' : 'Up to ₹10,000 (MV Act Sec 190(2), offence & state dependent)'}</span>
-        </div>
-      </div>
-
-      <div class="modal-notice-advisory">
-        <svg class="advisory-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-        <p>
-          <strong>{hindi ? 'जरूरी सलाह:' : 'Statutory Advisory:'}</strong>{' '}
-          {hindi
-            ? 'CNG वाल्व के पास वैलिड Brass Plate के बिना गाड़ी चलाना नियम के खिलाफ है। सभी CNG Pump गैस भरने से पहले Plate चेक करते हैं।'
-            : 'Operating without an authorized PESO compliance plate near the CNG filling valve violates central safety norms. All CGD fuel pump operators are legally mandated to verify expiry before dispenser nozzle lock.'}
-        </p>
-      </div>
+      <p>{hindi
+        ? 'सीएनजी सिलेंडर पर लिखी अगली जाँच की तारीख देखें। तारीख निकल गई हो तो गैस भरवाने से पहले अधिकृत जाँच केंद्र से संपर्क करें।'
+        : 'Check the next test date on your CNG cylinder plate. If the date has passed, contact an authorized testing centre before refilling.'}</p>
+      <p>{hindi
+        ? 'वाहनों के सीएनजी सिलेंडर की जाँच आम तौर पर हर 3 साल में होती है। अपने सिलेंडर की सही तारीख केंद्र से पूछें।'
+        : 'Automotive CNG cylinders generally need retesting every three years. Confirm your cylinder’s due date with the centre.'}</p>
 
       <div class="modal-footer-actions">
         <a href={bookUrl} class="btn btn-primary modal-action-cta">
-          {hindi ? 'CNG पंप इंकार से बचें: तुरंत Slot बुक करें' : 'Avoid Pump Refusal: Book Express Testing Slot'}
+          {hindi ? 'जाँच का समय बुक करें' : 'Book a testing slot'}
         </a>
         <button type="button" class="btn btn-secondary modal-cancel-btn" id="close-compliance-modal-btn">
           {hindi ? 'बंद करें' : 'Close'}

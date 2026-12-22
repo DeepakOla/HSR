@@ -180,8 +180,18 @@ describe('Phase 2B-2: Technical SEO, NCR Hero/Search, Station Cards, First-Party
 
       const llmsText = await fs.readFile('public/llms.txt', 'utf8');
       expect(llmsText).toContain('HSR — CNG Testing Network');
-      expect(llmsText).toContain('https://hsrcng.app/stations/');
-      expect(llmsText).toContain('https://hsrcng.app/pricing/');
+      expect(llmsText).toContain('1–8 cylinders');
+      expect(llmsText).toContain('9–12 cylinders');
+      expect(llmsText).toContain('>12 cylinders');
+      expect(llmsText).toContain('not itself a licensed testing station');
+      expect(llmsText).toContain('- [Testing Stations Directory](https://hsrcng.app/stations/):');
+      expect(llmsText).toContain('- [Per-Cylinder Price Comparison](https://hsrcng.app/pricing/):');
+      expect(llmsText).not.toContain('1–6 cylinders');
+      expect(llmsText).not.toContain('hsr-primary');
+      expect(llmsText).not.toContain('e2e-');
+      expect(llmsText).not.toContain('/due-date/');
+      expect(llmsText).not.toContain('/fleets/');
+      expect(llmsText).not.toContain('/partner-with-us/');
     });
 
     it('pairs all 6 EN <-> 6 HI blog posts with translationSlug, keeps EN-only canonicals language-stable, and outputs real RSS + dynamic sitemap', async () => {

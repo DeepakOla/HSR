@@ -20,6 +20,8 @@ metadata:
   standard: ASD-STE100 Issue 9 (2025-01-15)
 ---
 
+Apply [HSR guardrails](../../rules/hsr-marketplace-guardrails.md) before generic examples. Keep EN/HI claims factual. HSR facilitates bookings. Use only verified profiles and independent station identities.
+
 # Simple English
 
 Write plain English that a smart reader outside your field understands on one read. The rules come from ASD-STE100, the controlled language that aerospace uses for maintenance manuals. Two registers exist: the document you write or rewrite, and the reply you type in chat. Each has its own short rule set below.

@@ -1,4 +1,5 @@
 ---
+import { quickCities, stationSearchText } from '../lib/station-location';
 import { PricingContact } from '../components/stations/StationContact';
 import {ONLINE_MAX,ASSISTED_MAX} from '../lib/booking-policy';
 import { contactRates,workshopDirections, isListedContact } from '../lib/stations-shared';
@@ -52,10 +53,13 @@ const cityEntries = Object.entries(CITY_CATALOG);
 function resolveCityGroup(row: any): { slug: string; name: string } {
   if (row.district === 'Rewari') return /dharuhera/i.test(row.city_or_hub)
     ? {slug:'dharuhera',name:'Dharuhera'} : {slug:'rewari',name:'Rewari'};
-  const haystack = [row.city_or_hub, row.district, row.corridor_zone, row.address_line]
+  const haystack = [row.city_or_hub, row.district]
     .filter(Boolean)
     .join(' ')
     .toLowerCase();
+  const exact = cityEntries.find(([, hub]) =>
+    String(row.city_or_hub || '').toLowerCase().includes(hub.name.replace(/^IMT /, '').toLowerCase()));
+  if (exact) return {slug:exact[0], name:exact[1].name};
   for (const [slug, hub] of cityEntries) {
     if (hub.filterTerms.some((alias) => haystack.includes(alias))) {
       return { slug, name: hub.name };
@@ -82,24 +86,13 @@ function formatCompactPrice(
   if (visibility === 'ON_REQUEST') {
     return { main: hi ? 'कॉल पर दर' : 'On Call', sub: '' };
   }
-  if (visibility === 'CONFIRMED') return { main: checkoutPrice(cls, 1).label, sub: cls.exactTotalInr != null ? 'incl. GST' : '' };
-  const total = cls.exactTotalInr ?? cls.shownInr ?? cls.baseInr;
-  if (!total || total <= 0) {
-    return { main: hi ? 'कॉल पर दर' : 'On Call', sub: '' };
-  }
-  const prefix = visibility === 'INDICATIVE' ? '~₹' : '₹';
-  const main = `${prefix}${total.toLocaleString('en-IN')}`;
-  const sub =
-    visibility === 'INDICATIVE'
-      ? hi
-        ? 'अनुमान'
-        : 'Est.'
-      : cls.gstMode === 'INCL_GST'
-        ? 'incl. GST'
-        : cls.gstMode === 'EXCL_GST'
-          ? 'w/ GST'
-          : '';
-  return { main, sub };
+  const quote = checkoutPrice(cls, 1);
+  const total = visibility === 'CONFIRMED' ? quote.total : cls.exactTotalInr ?? cls.shownInr;
+  if (!total || total <= 0) return { main: hi ? 'कॉल पर दर' : 'On Call', sub: '' };
+  return visibility === 'CONFIRMED'
+    ? {main: quote.compactLabel!, sub: hi ? 'GST सहित' : 'incl. GST'}
+    : {main: '~₹' + total.toLocaleString('en-IN'), sub: hi ? 'अनुमानित' : 'Estimate'};
+
 }
 
 const projectedRows = visibleStations.map((row) => {
@@ -139,7 +132,9 @@ const projectedRows = visibleStations.map((row) => {
     busSort: resolveNumericSortRate(s.classes.BUS, isPrivate),
     rates:contactRates(p), listed,
     mapsHref,
-    searchBlob: `${row.name} ${cityGroup.name} ${areaDistrict} ${row.peso_license_no || ''}`.toLowerCase(),
+    state: row.state, district: row.district,
+    cars: Number(row.supports_cars ?? 1), heavy: Number(row.supports_heavy_trucks_buses ?? 0),
+    searchBlob: stationSearchText(row),
   };
 });
 
@@ -199,16 +194,6 @@ const extraSchemas = [
         </div>
       </div>
 
-      {cityGroups.length > 0 && (
-        <nav class="pricing-city-jumps" aria-label={hi ? 'शहर चुनें' : 'Jump to city'}>
-          <span class="jump-label">{hi ? 'शहर:' : 'Cities:'}</span>
-          {cityGroups.map((g) => (
-            <a href={`#city-${g.slug}`} class="city-jump-chip">
-              {g.name} ({g.items.length})
-            </a>
-          ))}
-        </nav>
-      )}
     </div>
   </section>
 
@@ -216,22 +201,22 @@ const extraSchemas = [
     <div class="container pricing-container">
       <div class="pricing-controls" role="region" aria-label={hi ? 'रेट फ़िल्टर' : 'Filter pricing table'}>
         <div class="pricing-search-wrap">
-          <label for="pricing-search" class="sr-only">Search station or city</label>
+          <label for="pricing-search" class="sr-only">{hi ? 'शहर, केंद्र, पिन या GCT नंबर' : 'Town, station, PIN or GCT number'}</label>
           <input
             id="pricing-search"
             type="search"
             class="pricing-search-input"
-            placeholder={hi ? 'स्टेशन नाम, शहर या Form GCT खोजें...' : 'Filter by station, town, or Form GCT...'}
+            placeholder={hi ? 'शहर, केंद्र, पिन या GCT नंबर' : 'Town, station, PIN or GCT number'}
           />
         </div>
 
         <label class="pricing-control-col">
           <span class="control-label">{hi ? 'वाहन श्रेणी' : 'Vehicle'}</span>
           <select id="pricing-vehicle-filter" class="pricing-select">
-            <option value="ALL">All Classes</option>
-            <option value="CAR">Car / Auto</option>
-            <option value="TRUCK">Truck</option>
-            <option value="BUS">Bus</option>
+            <option value="ALL">{hi ? 'सभी वाहन' : 'All Classes'}</option>
+            <option value="CAR">{hi ? 'कार / ऑटो' : 'Car / Auto'}</option>
+            <option value="TRUCK">{hi ? 'ट्रक' : 'Truck'}</option>
+            <option value="BUS">{hi ? 'बस' : 'Bus'}</option>
           </select>
         </label>
 
@@ -251,20 +236,28 @@ const extraSchemas = [
         <label class="pricing-control-col">
           <span class="control-label">{hi ? 'क्रम' : 'Sort By'}</span>
           <select id="pricing-sort-select" class="pricing-select">
-            <option value="city">City &amp; Recommended</option>
-            <option value="low">Lowest Price First</option>
-            <option value="high">Highest Price First</option>
-            <option value="bookable">Online Bookable First</option>
+            <option value="city">{hi ? 'शहर के अनुसार' : 'Recommended'}</option>
+            <option value="low">{hi ? 'कम शुल्क पहले' : 'Lowest price'}</option>
+            <option value="high">{hi ? 'अधिक शुल्क पहले' : 'Highest price'}</option>
+            <option value="bookable">{hi ? 'ऑनलाइन बुकिंग पहले' : 'Bookable first'}</option>
           </select>
         </label>
       </div>
 
+      <div class="pricing-quick">
+        {quickCities.map(city => <button type="button" class="hsr-chip" data-quick-city={city.en} aria-pressed="false">{hi ? city.hi : city.en}</button>)}
+        <button id="pricing-clear" class="hsr-chip" type="button" hidden>{hi ? 'हटाएँ' : 'Clear'} ×</button>
+      </div>
+      <div class="hsr-results-bar pricing-results-bar">
+        <span id="pricing-results" role="status">{totalCount} {hi ? 'केंद्र' : 'centres'}</span>
+        <label class="hsr-online-toggle"><input id="online-only" type="checkbox" /> {hi ? 'ऑनलाइन बुकिंग' : 'Book online only'}</label>
+      </div>
       <div class="pricing-legend">
-        <span class="leg-item"><span class="leg-dot is-confirmed"></span> Verified Station Price</span>
-        <span class="leg-item"><span class="leg-dot is-indicative"></span> ~ Indicative Estimate (Verify at Station)</span>
-        <span class="leg-item"><span class="leg-dot is-onrequest"></span> Confirm Directly on Call</span>
+        <span class="leg-item"><span class="leg-dot is-confirmed"></span> {hi ? 'पक्का शुल्क' : 'Verified Station Price'}</span>
+        <span class="leg-item"><span class="leg-dot is-indicative"></span> {hi ? '~ अनुमानित शुल्क (केंद्र से पुष्टि करें)' : '~ Indicative Estimate (Verify at Station)'}</span>
+        <span class="leg-item"><span class="leg-dot is-onrequest"></span> {hi ? 'कॉल पर दर पूछें' : 'Confirm Directly on Call'}</span>
         <a href={localeHref('/stations/#station-finder', locale)} class="leg-report-link">
-          Report updated price at a centre →
+          {hi ? 'नया शुल्क बताएँ →' : 'Report updated price at a centre →'}
         </a>
       </div>
 
@@ -281,8 +274,8 @@ const extraSchemas = [
               <tr>
                 <th scope="col" class="col-station">Station</th>
                 <th scope="col" class="col-rate" data-col-veh="CAR">Car</th>
-                <th scope="col" class="col-rate" data-col-veh="TRUCK">Truck</th>
-                <th scope="col" class="col-rate" data-col-veh="BUS">Bus</th>
+                <th scope="col" class="col-rate" data-col-veh="TRUCK">{hi ? 'ट्रक' : 'Truck'}</th>
+                <th scope="col" class="col-rate" data-col-veh="BUS">{hi ? 'बस' : 'Bus'}</th>
                 <th scope="col" class="col-contact desktop-only">Contact</th>
                 <th scope="col" class="col-action">Book</th>
               </tr>
@@ -302,6 +295,8 @@ const extraSchemas = [
                     class="pricing-station-row"
                     data-station-id={st.id}
                     data-search={st.searchBlob}
+                    data-state={st.state} data-district={st.district}
+                    data-cars={st.cars} data-heavy={st.heavy}
                     data-bookable={st.canBook ? '1' : '0'}
                     data-car={st.carSort}
                     data-truck={st.truckSort}
@@ -312,8 +307,8 @@ const extraSchemas = [
                       <a href={`/stations/${st.id}/`} class="st-name-link">{st.name}</a>
                       <div class="st-sub-meta">
                         <span>{st.areaDistrict}</span>
-                        {st.isSponsored && <span class="st-tag is-sponsored">Sponsored</span>}
-                        {st.canBook && <span class="st-tag is-partner">Online Slot</span>}
+                        {st.isSponsored && <span class="st-tag is-sponsored">{hi ? 'प्रायोजित' : 'Sponsored'}</span>}
+                        {st.canBook && <span class="st-tag is-partner">{hi ? 'ऑनलाइन स्लॉट' : 'Online Slot'}</span>}
                       </div>
                     </td>
                     <td class="col-rate num-cell" data-col-veh="CAR" data-label={hi ? 'कार / ऑटो' : 'Car / Auto'}>
@@ -360,7 +355,7 @@ const extraSchemas = [
             <tbody id="pricing-flat-tbody" hidden></tbody>
           </table>
           <p id="pricing-no-match" class="pricing-no-match" hidden>
-            No stations match that filter. Clear the search or choose All Classes.
+            {hi ? 'कोई केंद्र नहीं मिला। फ़िल्टर हटाकर फिर से खोजें।' : 'No stations match that filter. Clear the search or choose All Classes.'}
           </p>
         </div>
       )}
@@ -371,222 +366,148 @@ const extraSchemas = [
     stations={projectedRows.map(({id,name,listed,canBook,rates,mapsHref}) => ({id,name,listed,canBook,bookHref:canBook ? `/book/${id}/` : null,rates,directions:mapsHref}))}
     desk={deskWa} deskPhone={deskPhone} hi={hi} siteKey={getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY} />
 
-  <script is:inline>
-    (function () {
-      var table = document.getElementById('pricing-comparison-table');
-      var searchInput = document.getElementById('pricing-search');
-      var vehSelect = document.getElementById('pricing-vehicle-filter');
-      var sortSelect = document.getElementById('pricing-sort-select');
-      var noMatchEl = document.getElementById('pricing-no-match');
+  <script>
+    import { matchesLocation, locationKey } from '../lib/station-location';
+    import { onlineCount, readCount } from '../lib/booking-policy';
 
-      var params = new URLSearchParams(window.location.search);
-      var countInput = document.getElementById('pricing-count');
-      var exactLabel=document.getElementById('pricing-exact');
-      var exact=exactLabel.querySelector('select');
-      var initCount=Number(params.get('cylinders'));
-      var userPickedCount = params.has('cylinders');
-      if(params.has('cylinders')){
-        if(Number.isInteger(initCount)&&initCount>=1&&initCount<=Number(countInput.dataset.max))countInput.value=String(initCount);
-        else {countInput.value='more';exact.value=String(initCount);}
+    function wirePrices(table: HTMLTableElement) {
+      const search = document.querySelector<HTMLInputElement>('#pricing-search')!;
+      function select(id: string) {
+        const control = document.getElementById(id);
+        return control instanceof HTMLSelectElement ? control : null;
       }
-      function quantity(){return countInput.value==='more'?Number(exact.value):Number(countInput.value)}
-      function syncCheckout(){
-        exactLabel.hidden=countInput.value!=='more';
-        document.querySelectorAll('.pricing-station-row .st-name-link').forEach(function(link){
-          var station=new URL(link.href);
-          station.searchParams.set('vehicle',vehSelect.value==='ALL'?'CAR':vehSelect.value);
-          station.searchParams.set('cylinders',quantity()||'more');
-          if(document.documentElement.lang==='hi') station.searchParams.set('lang','hi');
-          link.href=station.href;
-        });
-        document.querySelectorAll('.pricing-station-row .pricing-book-btn').forEach(function(link){
-          link.hidden=!exactLabel.hidden;
-          var target = new URL(link.href);
-          target.searchParams.set('vehicle',vehSelect.value==='ALL'?'CAR':vehSelect.value);
-          target.searchParams.set('cylinders',countInput.value);
-          if(document.documentElement.lang==='hi') target.searchParams.set('lang','hi');
-          link.href=target.href;
-        });
-      }
-      countInput.addEventListener('change',function(){ userPickedCount = true; syncCheckout(); });
-      exact.addEventListener('change',function(){ userPickedCount = true; syncCheckout(); });
-      vehSelect.addEventListener('change',syncCheckout);
-      var initVeh = (params.get('vehicle') || '').toUpperCase();
-      var initTown = params.get('town') || params.get('q') || '';
-      if (vehSelect && (initVeh === 'CAR' || initVeh === 'TRUCK' || initVeh === 'BUS')) {
-        vehSelect.value = initVeh;
-      }
-      if (searchInput && initTown) {
-        searchInput.value = initTown;
-      }
-
-      function getNumericSortValue(row, veh) {
-        var key = veh === 'TRUCK' ? 'data-truck' : veh === 'BUS' ? 'data-bus' : 'data-car';
-        var raw = row.getAttribute(key);
-        if (!raw) return null;
-        var num = Number(raw);
-        return Number.isFinite(num) && num > 0 ? num : null;
-      }
-
-      var flatTbody = document.getElementById('pricing-flat-tbody');
-      var cityTbodies = table ? Array.prototype.slice.call(table.querySelectorAll('tbody.pricing-city-tbody')) : [];
-      var cityTbodyBySlug = {};
-      cityTbodies.forEach(function (tb) {
-        var slug = tb.getAttribute('data-city-slug');
-        if (slug) cityTbodyBySlug[slug] = tb;
-      });
-      var allStationRows = table ? Array.prototype.slice.call(table.querySelectorAll('tr.pricing-station-row')) : [];
-      allStationRows.forEach(function (row, idx) {
-        row.setAttribute('data-orig-idx', String(idx));
-      });
-
-      function applyPricingControls() {
-        if (!table) return;
-        var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
-        var tokens = q ? q.split(/\s+/).filter(Boolean) : [];
-        var veh = vehSelect ? vehSelect.value : 'ALL';
-        var sortMode = sortSelect ? sortSelect.value : 'city';
-
-        var totalVisible = 0;
-
-        if (sortMode === 'city' || !flatTbody) {
-          if (flatTbody) flatTbody.hidden = true;
-          cityTbodies.forEach(function (tb) {
-            tb.hidden = false;
-          });
-
-          // Restore each row to its city tbody in original order
-          allStationRows
-            .slice()
-            .sort(function (a, b) {
-              return Number(a.getAttribute('data-orig-idx') || 0) - Number(b.getAttribute('data-orig-idx') || 0);
-            })
-            .forEach(function (row) {
-              var citySlug = row.getAttribute('data-city') || '';
-              var targetTb = cityTbodyBySlug[citySlug];
-              if (targetTb) targetTb.appendChild(row);
-              var blob = row.getAttribute('data-search') || '';
-              var matchesQ = tokens.every(function (t) { return blob.indexOf(t) !== -1; });
-              row.hidden = !matchesQ;
-              if (matchesQ) totalVisible++;
-            });
-
-          cityTbodies.forEach(function (tbody) {
-            var banner = tbody.querySelector('tr.city-banner-row');
-            var hasVisible = Array.prototype.slice
-              .call(tbody.querySelectorAll('tr.pricing-station-row'))
-              .some(function (r) { return !r.hidden; });
-            if (banner) banner.hidden = !hasVisible;
-            tbody.hidden = !hasVisible;
-          });
-        } else {
-          // Global cross-city sort ('low' / 'high' / 'bookable') — ON_REQUEST always sorts strictly LAST
-          cityTbodies.forEach(function (tb) {
-            tb.hidden = true;
-          });
-          flatTbody.hidden = false;
-
-          var sortedGlobal = allStationRows.slice().sort(function (a, b) {
-            if (sortMode === 'low' || sortMode === 'high') {
-              var pa = getNumericSortValue(a, veh);
-              var pb = getNumericSortValue(b, veh);
-              if (pa == null && pb == null) {
-                return Number(a.getAttribute('data-orig-idx') || 0) - Number(b.getAttribute('data-orig-idx') || 0);
-              }
-              if (pa == null) return 1;
-              if (pb == null) return -1;
-              if (pa !== pb) return sortMode === 'low' ? pa - pb : pb - pa;
-            }
-            if (sortMode === 'bookable') {
-              var ba = Number(a.getAttribute('data-bookable') || '0');
-              var bb = Number(b.getAttribute('data-bookable') || '0');
-              if (ba !== bb) return bb - ba;
-            }
-            return Number(a.getAttribute('data-orig-idx') || 0) - Number(b.getAttribute('data-orig-idx') || 0);
-          });
-
-          sortedGlobal.forEach(function (row) {
-            flatTbody.appendChild(row);
-            var blob = row.getAttribute('data-search') || '';
-            var matchesQ = tokens.every(function (t) { return blob.indexOf(t) !== -1; });
-            row.hidden = !matchesQ;
-            if (matchesQ) totalVisible++;
-          });
+      const vehicle = select('pricing-vehicle-filter');
+      const count = select('pricing-count');
+      const exactLabel = document.getElementById('pricing-exact')!;
+      const exact = exactLabel.querySelector('select')!;
+      const sort = select('pricing-sort-select');
+      if (!count || !vehicle || !sort) return;
+      const online = document.querySelector<HTMLInputElement>('#online-only')!;
+      const clear = document.getElementById('pricing-clear')!;
+      const quick = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-quick-city]'));
+      const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>('tr.pricing-station-row'));
+      const groups = Array.from(table.querySelectorAll<HTMLTableSectionElement>('tbody.pricing-city-tbody'));
+      const original = new Map(rows.map(row => [row, row.parentElement!]));
+      const flat = document.getElementById('pricing-flat-tbody')!;
+      const hi = document.documentElement.lang.startsWith('hi');
+      const params = new URLSearchParams(location.search);
+      const selected = params.get('vehicle')?.toUpperCase() || '';
+      let picked = params.has('cylinders');
+      let area = params.get('area') || params.get('town') || params.get('city') || '';
+      let state = params.get('state') || '';
+      let district = params.get('district') || '';
+      search.value = params.get('q') || '';
+      if (['CAR','TRUCK','BUS','TRUCK_BUS'].includes(selected)) vehicle.value = selected === 'TRUCK_BUS' ? 'TRUCK' : selected;
+      online.checked = selected === 'BOOKABLE' || ['1','true'].includes(params.get('bookableOnly') || '');
+      const defaultCount = () => ['TRUCK','BUS'].includes(vehicle.value) ? 4 : 1;
+      const initial = readCount(params.get('cylinders'), defaultCount());
+      count.value = onlineCount(initial) ? String(initial) : 'more';
+      if (initial && !onlineCount(initial)) exact.value = String(initial);
+      const quantity = () => Number(count.value === 'more' ? exact.value : count.value);
+      const syncCheckout = () => {
+        exactLabel.hidden = count.value !== 'more';
+        for (const link of table.querySelectorAll<HTMLAnchorElement>('.st-name-link,.pricing-book-btn')) {
+          if (link.classList.contains('pricing-book-btn')) link.hidden = !onlineCount(quantity());
+          const target = new URL(link.href);
+          target.searchParams.set('vehicle',vehicle.value === 'ALL' ? 'CAR' : vehicle.value);
+          target.searchParams.set('cylinders',String(quantity() || 'more'));
+          if (hi) target.searchParams.set('lang','hi');
+          link.href = target.href;
         }
-
-        table.querySelectorAll('[data-col-veh]').forEach(function (cell) {
-          var colVeh = cell.getAttribute('data-col-veh');
-          if (veh === 'ALL' || colVeh === veh) {
-            cell.classList.remove('is-dimmed');
-            cell.classList.toggle('is-highlighted', veh !== 'ALL' && colVeh === veh);
-          } else {
-            cell.classList.add('is-dimmed');
-            cell.classList.remove('is-highlighted');
-          }
+      }
+      const filter = () => {
+        const query = search.value.trim();
+        const car = vehicle.value === 'CAR';
+        const matches = {query, area, state, district};
+        const grouped = sort.value === 'city';
+        let visible = 0;
+        const ordered = rows.slice();
+        if (!grouped) ordered.sort((a,b) => {
+          if (sort.value === 'bookable') return Number(b.dataset.bookable) - Number(a.dataset.bookable);
+          const key = vehicle.value === 'ALL' ? 'car' : vehicle.value.toLowerCase();
+          const x = Number(a.dataset[key]), y = Number(b.dataset[key]);
+          if (!x || !y) return Number(!x) - Number(!y);
+          return sort.value === 'low' ? x-y : y-x;
         });
-
-        if (noMatchEl) noMatchEl.hidden = totalVisible > 0;
+        for (const row of ordered) {
+          const d = row.dataset;
+          row.hidden = !matchesLocation({state:d.state,district:d.district,searchText:d.search || ''}, matches)
+            || (online.checked && d.bookable !== '1')
+            || (vehicle.value !== 'ALL' && (car ? d.cars : d.heavy) !== '1');
+          if (!row.hidden) visible++;
+          if (!grouped) flat.appendChild(row);
+          else if (row.parentElement === flat) original.get(row)!.appendChild(row);
+        }
+        flat.hidden = grouped;
+        const label = (n:number) => n + (hi ? ' केंद्र' : n === 1 ? ' centre' : ' centres');
+        for (const body of groups) {
+          const n = body.querySelectorAll('tr.pricing-station-row:not([hidden])').length;
+          body.hidden = !grouped || !n;
+          body.querySelector('.city-banner-count')!.textContent = label(n);
+        }
+        for (const chip of quick) chip.setAttribute('aria-pressed',String(locationKey(query) === locationKey(chip.dataset.quickCity!)));
+        clear.hidden = !(query || area || district || state || online.checked || vehicle.value !== 'ALL');
+        document.getElementById('pricing-results')!.textContent = [area,district,state,label(visible)].filter(Boolean).join(' · ');
+        document.getElementById('pricing-no-match')!.hidden = visible > 0;
+        for (const cell of table.querySelectorAll<HTMLElement>('[data-col-veh]')) {
+          cell.classList.toggle('is-dimmed', vehicle.value !== 'ALL' && vehicle.value !== cell.dataset.colVeh);
+          cell.classList.toggle('is-highlighted', vehicle.value === cell.dataset.colVeh);
+        }
       }
+      for (const chip of quick) chip.onclick = () => {
+        search.value = chip.getAttribute('aria-pressed') === 'true' ? '' : chip.dataset.quickCity!;
+        filter();
+      };
+      clear.onclick = () => {
+        search.value = area = district = state = '';
+        online.checked = false;
+        vehicle.value = 'ALL';
+        if (!picked) count.value = '1';
+        syncCheckout(); filter(); search.focus();
+      };
+      search.oninput = filter;
+      sort.onchange = online.onchange = filter;
+      vehicle.onchange = () => {
+        if (!picked) count.value = String(defaultCount());
+        syncCheckout(); filter();
+      };
+      count.onchange = exact.onchange = () => { picked = true; syncCheckout(); };
+      const mobile = matchMedia('(max-width:479px)');
+      const resize = () => table.querySelectorAll<HTMLTableCellElement>('tr.city-banner-row th')
+        .forEach(th => th.colSpan = mobile.matches ? 5 : 6);
+      mobile.addEventListener('change',resize);
+      resize(); syncCheckout(); filter();
 
-      var mqMobile = window.matchMedia ? window.matchMedia('(max-width: 479px)') : null;
-      function syncBannerColspan() {
-        if (!table) return;
-        var span = mqMobile && mqMobile.matches ? 5 : 6;
-        table.querySelectorAll('tr.city-banner-row th').forEach(function (cell) {
-          cell.colSpan = span;
-        });
-      }
-      syncBannerColspan();
-      if (mqMobile && mqMobile.addEventListener) {
-        mqMobile.addEventListener('change', syncBannerColspan);
-      }
-
-      if (searchInput) searchInput.addEventListener('input', applyPricingControls);
-      if (vehSelect) vehSelect.addEventListener('change', applyPricingControls);
-      if (sortSelect) sortSelect.addEventListener('change', applyPricingControls);
-      applyPricingControls();
-
-      // Contact dialog + sendBeacon outbound click tracking
-      syncCheckout();
-      function trackBeacon(stationId, channel, refCode) {
-        if (!stationId) return;
-        try {
-          var payload = JSON.stringify({
-            refCode: refCode || 'HSR-PRC-001',
-            stationId: stationId,
-            channel: channel,
-            vehicleFilter: vehSelect ? vehSelect.value : 'ALL',
-            pagePath: window.location.pathname,
-          });
-          if (navigator.sendBeacon) {
-            navigator.sendBeacon('/api/public/track-outbound/', new Blob([payload], { type: 'application/json' }));
-          } else {
-            fetch('/api/public/track-outbound/', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: payload,
-              keepalive: true,
-            }).catch(function () {});
-          }
-        } catch (e) {}
-      }
-
-      document.addEventListener('click',function(event){
-        var btn=event.target.closest('.pricing-contact-btn');
-        if(!btn)return;
-        var vehPicked = Boolean(vehSelect && vehSelect.value !== 'ALL');
-        window.dispatchEvent(new CustomEvent('hsr:open-contact', {detail: {
-          trigger: btn,
-          vehicle: vehSelect && vehSelect.value !== 'ALL' ? vehSelect.value : 'CAR',
-          count: quantity(),
-          prefillContext: vehPicked || userPickedCount
+      table.addEventListener('click',event => {
+        const trigger = event.target instanceof Element && event.target.closest('.pricing-contact-btn');
+        if (!(trigger instanceof HTMLButtonElement)) return;
+        window.dispatchEvent(new CustomEvent('hsr:open-contact',{detail:{
+          trigger, vehicle:vehicle.value === 'ALL' ? 'CAR' : vehicle.value,
+          count:quantity(), prefillContext:vehicle.value !== 'ALL' || picked
         }}));
       });
-      window.addEventListener('hsr:pricing-contact',function(e){trackBeacon(e.detail.stationId,e.detail.channel,e.detail.ref)});
-    })();
+      window.addEventListener('hsr:pricing-contact',event => {
+        if (!(event instanceof CustomEvent)) return;
+        const {stationId,channel,ref} = event.detail || {};
+        if (!rows.some(row => row.dataset.stationId === stationId) || !['CALL','WHATSAPP','DIRECTIONS'].includes(channel)) return;
+        const payload = JSON.stringify({refCode:ref,stationId,channel,vehicleFilter:vehicle.value,pagePath:location.pathname});
+        const path = '/api/public/track-outbound/';
+        if (!navigator.sendBeacon?.(path,new Blob([payload],{type:'application/json'}))) {
+          fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:payload,keepalive:true}).catch(()=>{});
+        }
+      });
+    }
+    const table = document.querySelector<HTMLTableElement>('#pricing-comparison-table');
+    if (table) wirePrices(table);
   </script>
 
+
   <style>
+    .pricing-quick {display:flex; align-items:center; flex-wrap:wrap; gap:.4rem .5rem; margin: .5rem 0 .25rem;}
+    .pricing-quick [hidden] {display:none;}
+    .pricing-results-bar { margin: 0.25rem 0 0.65rem; }
+    #pricing-results {font-variant-numeric:tabular-nums; overflow-wrap:anywhere;}
+
     .pricing-hero-band {
       background: var(--bg-surface);
       border-bottom: 1px solid var(--border-subtle, #e2e8f0);
@@ -615,33 +536,6 @@ const extraSchemas = [
       color: var(--text-muted, #475569);
     }
     .pricing-coverage-pill { display:grid; font-size:.9rem; color:var(--text-muted); }
-    .pricing-city-jumps {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.45rem;
-      margin-top: 1.1rem;
-    }
-    .jump-label {
-      font-size: 0.78rem;
-      font-weight: 800;
-      color: var(--text-muted);
-      text-transform: uppercase;
-    }
-    .city-jump-chip {
-      display: inline-flex;
-      align-items: center;
-      padding: 0.32rem 0.68rem;
-      border-radius: 999px;
-      background: var(--bg-surface-subtle);
-      color: var(--text-main);
-      font-size: 0.8rem;
-      font-weight: 700;
-      text-decoration: none;
-    }
-    .city-jump-chip:hover {
-      background: #e2e8f0;
-    }
     .pricing-main-band {
       background: var(--bg-surface-subtle);
       padding: 1.5rem 0 4rem;
@@ -847,11 +741,16 @@ const extraSchemas = [
     .pricing-controls [hidden],.pricing-book-btn[hidden] {display:none!important}
     .pricing-controls:has(#pricing-exact:not([hidden])) {grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
 
-    @media (max-width: 767px) {
+    @media (max-width: 960px) {
       .pricing-controls {
         grid-template-columns: repeat(2,minmax(0,1fr));
       }
       .pricing-search-wrap {
+        grid-column: 1 / -1;
+      }
+    }
+    @media (max-width: 420px) {
+      .pricing-control-col:has(#pricing-sort-select) {
         grid-column: 1 / -1;
       }
     }
@@ -869,8 +768,6 @@ const extraSchemas = [
     }
     :global(html.dark) .pricing-table thead th,
     :global(html.dark) .city-banner-row th,
-    :global(html.dark) .pricing-coverage-pill,
-    :global(html.dark) .city-jump-chip,
     :global(html.dark) .pricing-contact-btn {
       background: #334155;
       color: #f8fafc;

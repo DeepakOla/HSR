@@ -3,6 +3,8 @@ name: better-interface
 description: Reviews a screen, flow or whole interface across accessibility, layout, writing, typography, color, UI polish and motion, and returns one ranked report.
 ---
 
+Apply [HSR guardrails](../../rules/hsr-marketplace-guardrails.md) before generic examples. Check DESIGN.md, WCAG 2.2 AA, meaningful control borders at 3:1, keyboard flow and EN/HI reflow in both themes.
+
 # Interface
 
 This skill runs a cross-discipline review. It routes the interface to each `better-*` skill, collects their evidence and consolidates one ranked verdict.

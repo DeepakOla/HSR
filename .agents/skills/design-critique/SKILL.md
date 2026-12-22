@@ -13,6 +13,8 @@ tags:
   - review
 ---
 
+Apply [HSR guardrails](../../rules/hsr-marketplace-guardrails.md) before generic examples. Check DESIGN.md, WCAG 2.2 AA, meaningful control borders at 3:1, keyboard flow and EN/HI reflow in both themes.
+
 # Product Design Critique
 
 A structured critique pass for a screen, flow, or component. The output is a prioritized list of changes a designer or engineer can act on — not adjectives. Critique is not redesign; recommend, do not rebuild.

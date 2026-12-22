@@ -260,7 +260,7 @@ describe('Milestone M1-A: Migration 0018, Auth Hardening & Station Scoping', () 
       expect(validSessRes.status).toBe(200);
       expect(validSessRes.headers.get('set-cookie')).toContain('; Secure');
       const sessJson = (await validSessRes.json()) as any;
-      expect(sessJson.redirect).toBe('/admin/owner/');
+      expect(sessJson.redirect).toBe('/admin/');
 
       // /api/auth/staff/login with wrong password -> 401, with valid Access JWT -> 200
       const staffWrong = await staffLoginPost({
@@ -560,13 +560,13 @@ describe('Milestone M1-A: Migration 0018, Auth Hardening & Station Scoping', () 
 
       // Readings: valid stn-a booking with PNG neck photo -> 200, R2 put, numeric staff.id, vehicle_id set
       const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
-      const okReadings = await staffReadingsPost({
+      const submitReadings = (existingPhoto?: string) => staffReadingsPost({
         request: new Request('https://hsr.example/api/staff/testing/readings/', {
           method: 'POST',
           headers: staffHeaders,
           body: JSON.stringify({
             bookingId: 'HSR-A-101',
-            serialNumber: 'SER-A-1',
+            serialNumber: existingPhoto ? 'SER-A-2' : 'SER-A-1',
             manufacturer: 'EKC',
             visualCheck: 'SATISFACTORY',
             threadCheck: 'SATISFACTORY',
@@ -580,16 +580,28 @@ describe('Milestone M1-A: Migration 0018, Auth Hardening & Station Scoping', () 
             permanentExpansionCc: 12,
             internalDryingDone: true,
             neckStampingDone: true,
-            neckMarkingPhotoBase64: Buffer.from(pngBytes).toString('base64'),
+            ...(existingPhoto ? { neckMarkingPhotoDocumentId: existingPhoto } :
+              { neckMarkingPhotoBase64: Buffer.from(pngBytes).toString('base64') }),
           }),
         }),
         locals: { runtime: { env } },
       } as any);
+      const failedBatch = vi.spyOn(db, 'batch').mockRejectedValueOnce(new Error('rollback'));
+      expect((await submitReadings()).status).toBe(500);
+      failedBatch.mockRestore();
+      expect(r2.store.size).toBe(0);
+      const okReadings = await submitReadings();
       expect(okReadings.status).toBe(200);
       const readingsData = ((await okReadings.json()) as any).data;
       expect(readingsData.outcome).toBe('PASS');
       expect(readingsData.neckMarkingPhotoDocumentId).toBeTruthy();
 
+      expect(await db.prepare('SELECT cylinder_test_record_id FROM documents WHERE id = ?')
+        .bind(readingsData.neckMarkingPhotoDocumentId).first()).toEqual({ cylinder_test_record_id: readingsData.testRecordId });
+      expect((await submitReadings()).status).toBe(409);
+      expect(r2.store.size).toBe(1);
+      expect((await submitReadings(readingsData.neckMarkingPhotoDocumentId)).status).toBe(409);
+      expect(await db.prepare("SELECT id FROM cylinders WHERE serial_number = 'SER-A-2'").first()).toBeNull();
       const ctrRow = await db
         .prepare('SELECT tested_by_staff_id, booking_id FROM cylinder_test_records WHERE id = ?')
         .bind(readingsData.testRecordId)
@@ -626,18 +638,21 @@ describe('Milestone M1-A: Migration 0018, Auth Hardening & Station Scoping', () 
       expect(badPdf.status).toBe(400);
 
       const validPdfBytes = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF');
-      const okCert = await staffCertUploadPost({
+      const submitCert = (mimeType?: string) => staffCertUploadPost({
         request: new Request('https://hsr.example/api/staff/certificates/upload/', {
           method: 'POST',
           headers: staffHeaders,
           body: JSON.stringify({
             bookingId: '101',
             pesoCertificateNumber: 'PESO-A-101',
+            mimeType,
             fileBase64: validPdfBytes.toString('base64'),
           }),
         }),
         locals: { runtime: { env } },
       } as any);
+      expect((await submitCert('image/png')).status).toBe(400);
+      const okCert = await submitCert();
       expect(okCert.status).toBe(200);
       const certData = ((await okCert.json()) as any).data;
       expect(certData.r2Uploaded).toBe(true);

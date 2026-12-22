@@ -633,3 +633,35 @@ html:has(:is(.station-sheet, .checkout-dialog)[open]) {
 }
 .hsr-station-card:has(.hsr-station-trigger:active) {background:var(--row-selected)}
 @media (prefers-reduced-motion:reduce) { .hsr-station-card {transition:none} }
+
+.finder-tools {gap: .4rem .5rem;}
+.finder-tools .clear-query {
+  padding-inline:.5rem;
+  border-radius:var(--radius-md);
+  font-size:.9rem;
+  color:var(--text-main);
+}
+.finder-tools .hsr-chip {
+  border: 1px solid var(--border-default, #cbd5e1);
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-main, #0f172a);
+  padding: 0 0.85rem;
+  border-radius: var(--radius-full, 9999px);
+}
+.finder-tools .hsr-chip[aria-pressed=true] {
+  background: var(--color-navy-900, #0a1128);
+  border-color: var(--color-navy-900, #0a1128);
+  color: #ffffff;
+  text-decoration: none;
+}
+html.dark .finder-tools .hsr-chip {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+html.dark .finder-tools .hsr-chip[aria-pressed=true] {
+  background: var(--color-action, #c2410c);
+  border-color: var(--color-action, #c2410c);
+  color: #ffffff;
+}
+.finder-count label {min-height:44px;}

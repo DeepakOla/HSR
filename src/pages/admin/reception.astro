@@ -1,5 +1,5 @@
 ---
-import { requireRole } from '../../lib/auth';
+import { assertStationAccess, requireRole } from '../../lib/auth';
 import { getDb, queryAll } from '../../lib/db';
 import { todayInIndia } from '../../lib/expiry';
 import { getRuntimeEnv } from '../../lib/runtime-env';
@@ -17,21 +17,33 @@ const partnerStations = db
       db,
       `SELECT id, name, district, city_or_hub, peso_valid_until, onboarding_status
        FROM stations
-       WHERE onboarding_status = 'PARTNER_ACTIVE'
-       ORDER BY is_owned_by_hsr DESC, name ASC`
-    ).catch(() => [])
+       WHERE id <> 'hsr-primary' AND onboarding_status = 'PARTNER_ACTIVE' AND booking_consent = 'BOOKING_ENABLED'
+         AND length(trim(peso_license_no)) > 0 AND peso_valid_until >= ?
+       ORDER BY is_owned_by_hsr DESC, name ASC`, [todayIst]
+    ).then(rows => rows.filter(row => assertStationAccess(auth.staff, row.id))).catch(() => [])
   : [];
 ---
 <AdminLayout title="Reception desk" owner={auth.staff.role === 'OWNER'} activeNav="reception" breadcrumb="Daily Booking Desk">
-  <ReceptionDashboard client:load />
+  <div class="reception-tabs" role="tablist" aria-label="Reception booking mode">
+    <button type="button" role="tab" id="rec-tab-desk" class="reception-tab active" aria-selected="true" aria-controls="rec-panel-desk">
+      Station Slot Desk
+    </button>
+    <button type="button" role="tab" id="rec-tab-intake" class="reception-tab" aria-selected="false" aria-controls="rec-panel-intake">
+      Partner Phone &amp; Walk-In Intake
+    </button>
+  </div>
 
-  <section class="admin-card hsr-phone-intake-card" style="margin-top: 1.5rem;" aria-labelledby="hsr-phone-intake-heading">
+  <div id="rec-panel-desk" role="tabpanel" aria-labelledby="rec-tab-desk">
+    <ReceptionDashboard client:load owner={auth.staff.role === 'OWNER'} />
+  </div>
+
+  <section id="rec-panel-intake" role="tabpanel" aria-labelledby="rec-tab-intake" hidden class="admin-card hsr-phone-intake-card" style="margin-top: 1rem;">
     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
       <div>
-        <p class="admin-eyebrow" style="margin: 0 0 0.2rem;">HSR PHONE CONCIERGE INTAKE (PARTNER DISPATCH)</p>
-        <h2 id="hsr-phone-intake-heading" class="admin-section-title" style="margin: 0;">Book Verified Partner Station via HSR Phone</h2>
+        <p class="admin-eyebrow" style="margin: 0 0 0.2rem;">PARTNER PHONE &amp; WALK-IN DISPATCH</p>
+        <h2 id="hsr-phone-intake-heading" class="admin-section-title" style="margin: 0;">Book Verified Partner Station</h2>
         <p class="admin-subtitle" style="margin: 0.2rem 0 0;">
-          Creates an atomic multi-station reservation in <code>station_bookings</code> across <code>HSR_PHONE</code> (uses HSR weekday quota; awaits partner acceptance only when the station uses manual approval), <code>DIRECT_STATION_PHONE</code>, or <code>WALK_IN</code> (offline station intake without requiring HSR slots).
+          Record a multi-station booking via HSR Phone Desk (uses the station's weekday quota and waits for partner confirmation only when manual approval is turned on), Direct Station Phone, or Gate Walk-In (offline intake with no online slot needed).
         </p>
       </div>
     </div>
@@ -55,7 +67,7 @@ const partnerStations = db
       </label>
 
       <label class="admin-field">
-        Testing Slot (Required for HSR_PHONE; optional for Walk-In / Direct Phone)
+        Testing Slot (Required for HSR Phone; optional for Walk-In / Direct Phone)
         <select id="pi-slot" class="admin-select">
           <option value="">Choose station &amp; date first...</option>
         </select>
@@ -64,9 +76,9 @@ const partnerStations = db
       <label class="admin-field">
         Intake Channel *
         <select id="pi-channel" class="admin-select" required>
-          <option value="HSR_PHONE">HSR_PHONE (HSR Quota Intake)</option>
-          <option value="DIRECT_STATION_PHONE">DIRECT_STATION_PHONE (Offline Phone Intake)</option>
-          <option value="WALK_IN">WALK_IN (Offline Gate Walk-In)</option>
+          <option value="HSR_PHONE">HSR Phone Desk (Uses HSR Quota)</option>
+          <option value="DIRECT_STATION_PHONE">Direct Station Phone (Offline)</option>
+          <option value="WALK_IN">Gate Walk-In (Offline)</option>
         </select>
       </label>
 
@@ -109,6 +121,22 @@ const partnerStations = db
 
   <script is:inline>
     (function () {
+      const tabDesk = document.getElementById('rec-tab-desk');
+      const tabIntake = document.getElementById('rec-tab-intake');
+      const panelDesk = document.getElementById('rec-panel-desk');
+      const panelIntake = document.getElementById('rec-panel-intake');
+      function selectTab(which) {
+        const isIntake = which === 'intake';
+        tabDesk?.classList.toggle('active', !isIntake);
+        tabDesk?.setAttribute('aria-selected', String(!isIntake));
+        tabIntake?.classList.toggle('active', isIntake);
+        tabIntake?.setAttribute('aria-selected', String(isIntake));
+        if (panelDesk) panelDesk.hidden = isIntake;
+        if (panelIntake) panelIntake.hidden = !isIntake;
+      }
+      tabDesk?.addEventListener('click', () => selectTab('desk'));
+      tabIntake?.addEventListener('click', () => selectTab('intake'));
+
       const stationEl = document.getElementById('pi-station');
       const dateEl = document.getElementById('pi-date');
       const slotEl = document.getElementById('pi-slot');
@@ -131,60 +159,41 @@ const partnerStations = db
         return ch === 'WALK_IN' || ch === 'DIRECT_STATION_PHONE';
       }
 
+      let slotRequest = 0;
       async function loadSlots() {
-        if (!stationEl || !dateEl || !slotEl) return;
-        const stId = stationEl.value;
-        const dt = dateEl.value;
-        const cyls = Math.min(12, Math.max(1, Number((cylsEl && cylsEl.value) || 1)));
+        const sequence = ++slotRequest;
         const offline = isOfflineChannel();
         slotEl.required = !offline;
-        if (!stId || !dt) {
-          slotEl.innerHTML = '<option value="">Choose station &amp; date first...</option>';
+        const notice = text => slotEl.replaceChildren(new Option(text, ''));
+        if (!stationEl.value || !dateEl.value) return notice('Choose station and date first');
+        if (offline) {
+          const code = channelEl.value === 'WALK_IN' ? 'OFFLINE_WALKIN' : 'OFFLINE_PHONE';
+          slotEl.replaceChildren(new Option('Offline intake · no HSR slot', code));
           return;
         }
-        slotEl.innerHTML = '<option value="">Loading slots...</option>';
+        if (!cylsEl.value || !cylsEl.validity.valid) return notice('Choose 1–12 cylinders');
+        notice('Loading slots…');
         try {
-          const res = await fetch(
-            `/api/booking/reserve-slot/?stationId=${encodeURIComponent(stId)}&date=${encodeURIComponent(dt)}&cylinderCount=${encodeURIComponent(String(cyls))}`
-          );
-          const json = await res.json().catch(() => ({}));
-          const vclass = vclassEl ? vclassEl.value : 'CAR';
-          const slots = (json?.data?.slots || []).filter(
-            (s) =>
-              s.isAvailable &&
-              (s.vehicleClass === 'ANY' || s.vehicleClass === (vclass === 'CAR' ? 'CAR' : 'TRUCK_BUS')) &&
-              Number(s.remainingCylinders ?? 0) >= cyls
-          );
-          if (slots.length) {
-            slotEl.innerHTML = slots
-              .map(
-                (s) =>
-                  `<option value="${s.slotCode}">${s.slotStartTime}–${s.slotEndTime} (${s.remainingVehicles} veh / ${s.remainingCylinders} cyl left)</option>`
-              )
-              .join('');
-          } else if (offline) {
-            const fallbackCode = channelEl.value === 'WALK_IN' ? 'OFFLINE_WALKIN' : 'OFFLINE_PHONE';
-            slotEl.innerHTML = `<option value="${fallbackCode}">Offline Direct Intake (No HSR Slot Needed)</option>`;
-          } else {
-            slotEl.innerHTML = '<option value="">No open slots on this date</option>';
+          const params = new URLSearchParams({
+            stationId: stationEl.value, date: dateEl.value, cylinderCount: cylsEl.value,
+            vehicleClass: vclassEl.value, bookingSource: 'FLEET_DESK',
+          });
+          const response = await fetch('/api/booking/reserve-slot/?' + params);
+          const result = await response.json();
+          if (sequence !== slotRequest) return;
+          if (!response.ok || !Array.isArray(result?.data?.slots)) throw new Error();
+          const open = result.data.slots.filter(slot => slot.isAvailable);
+          notice(open.length ? 'Select reporting time' : 'No open slots on this date');
+          for (const slot of open) {
+            slotEl.add(new Option(`${slot.slotStartTime}–${slot.slotEndTime} · ${slot.remainingCylinders} cylinders`, slot.slotCode));
           }
         } catch {
-          slotEl.innerHTML = offline
-            ? `<option value="${channelEl.value === 'WALK_IN' ? 'OFFLINE_WALKIN' : 'OFFLINE_PHONE'}">Offline Direct Intake</option>`
-            : '<option value="">Could not load slots</option>';
+          if (sequence === slotRequest) notice('Could not load slots. Change date to retry.');
         }
       }
 
-      stationEl?.addEventListener('change', loadSlots);
-      dateEl?.addEventListener('change', loadSlots);
-      channelEl?.addEventListener('change', loadSlots);
-      cylsEl?.addEventListener('change', loadSlots);
-      vclassEl?.addEventListener('change', function () {
-        if (cylsEl && vclassEl.value === 'TRUCK' && Number(cylsEl.value) < 4) {
-          cylsEl.value = '4';
-        }
-        loadSlots();
-      });
+      [stationEl, dateEl, channelEl, vclassEl].forEach(el => el?.addEventListener('change', loadSlots));
+      cylsEl?.addEventListener('input', loadSlots);
 
       formEl?.addEventListener('submit', async function (e) {
         e.preventDefault();
@@ -232,6 +241,32 @@ const partnerStations = db
   </script>
 
   <style>
+    .reception-tabs {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-bottom: 1rem;
+    }
+    .reception-tab {
+      min-height: 44px;
+      padding: 0.5rem 1rem;
+      border-radius: 10px;
+      border: 1px solid var(--border-default, #cbd5e1);
+      background: var(--bg-surface, #fff);
+      color: var(--text-main, #0f172a);
+      font-weight: 700;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    .reception-tab.active {
+      background: var(--color-navy-900, #0a1128);
+      border-color: var(--color-navy-900, #0a1128);
+      color: #ffffff;
+    }
+    :global(html.dark) .reception-tab.active {
+      background: var(--color-action, #c2410c);
+      border-color: var(--color-action, #c2410c);
+    }
     .hsr-intake-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));

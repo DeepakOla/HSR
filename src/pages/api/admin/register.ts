@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
-import { requireRole } from '../../../lib/auth';
+import { plantOperationBlocked } from '../../../lib/operations-scope';
+import { assertStationAccess, requireRole } from '../../../lib/auth';
 import { getDb } from '../../../lib/db';
 import { calculateNextRetestDate, isValidIsoDate, todayInIndia } from '../../../lib/expiry';
 import { errorResponse, jsonResponse } from '../../../lib/utils';
@@ -47,12 +48,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return errorResponse('The actual periodic test date cannot be in the future', 400);
   }
 
+  if (auth.staff.accountScope !== 'INTERNAL' || !assertStationAccess(auth.staff, 'hsr-primary') ||
+      plantOperationBlocked('hsr-primary', getRuntimeEnv(locals))) {
+    return errorResponse('Plant register entry is unavailable.', 403, 'PLANT_NOT_ACTIVE');
+  }
   const db = getDb({ locals } as any);
   const booking = await db.prepare(
     `SELECT b.id, b.vehicle_id AS vehicleId, v.registration_normalized AS registration
      FROM bookings b
      JOIN vehicles v ON v.id = b.vehicle_id
-     WHERE b.booking_code = ? AND b.reservation_state = 'COMPLETED'`
+     WHERE b.booking_code = ? AND b.station_id IS 'hsr-primary' AND b.reservation_state = 'COMPLETED'`
   ).bind(parsed.data.bookingCode).first<{
     id: number;
     vehicleId: number;

@@ -1,77 +1,38 @@
-# HSR Green Energy
+# HSR CNG Network
 
-Bilingual CNG cylinder testing website and booking platform. Astro + React islands + Cloudflare Workers + D1. The public website, booking wizard and staff portals are separate experiences backed by one D1 booking ledger.
+[HSR](https://hsrcng.app/) helps drivers find CNG cylinder testing centres, compare charges and reserve partner slots in English or Hindi. One Astro 7 site serves the public marketplace and authenticated portals. React islands handle interactive flows. The Cloudflare Worker uses D1 for operational records and private R2 for files.
 
 ## Local development
 
-Requirements: Node.js 22 or newer and Git.
+Use Node 24 with the committed lockfile. The package minimum is 22.19.0. Cloudflare configuration lives in `cloudflare.config.ts` with `cf` 1.2.0 and `@astrojs/cloudflare` 15.
 
-```powershell
+```sh
 git clone https://github.com/DeepakOla/HSR.git
 cd HSR
-git switch marketplace-v2/phase-1-capacity-workflow
+git switch main
 npm ci
-```
-
-Apply the schema to your local development database and run the site:
-
-```powershell
-npx wrangler d1 migrations apply hsr_green_energy_prod --local
+npm run db:migrate:local
 npm run dev
 ```
 
-The local Admin pages require a Cloudflare Access identity and a matching `staff_users` row. Do not bypass this by sending made-up role headers.
+Use local D1/R2 and synthetic accounts. Keep credentials and personal information out of Git and logs. Staff access requires an authenticated, active account with the appropriate role and station assignments.
 
-## Checks
+## Journeys and data
 
-```powershell
-npm run lint
-npm run typecheck
-npm run test
-npm run build
+- Search on `/` and `/pricing/` by locality, PIN, station or Form GCT licence. The station name opens a permalink. Row space opens details. Contact and booking retain the selected vehicle and cylinder count.
+- A single vehicle can reserve 1–8 cylinders online. The 8+ option requires the exact quantity. HSR Desk assists with 9–12 and handles larger requests directly. Fleets have multiple vehicles.
+- `/api/booking/reserve-slot/` validates partner consent, licence, vehicle, time and capacity. A reservation uses one vehicle and the exact cylinder count. Station charges and HSR fees are separate. Staff verify payment independently.
+- `/admin/` is the owner’s Network dashboard. Its seven-day chart links to the booking queue by appointment date and to enquiries by receipt date, in IST. Reception handles partner dispatch. Partner accounts stay within assigned stations.
+- `/admin/?workspace=plant` separates setup, prelaunch enquiries and historical records. HSR Plant remains `DRAFT / LISTED_ONLY`. It cannot accept public bookings or issue certificates.
+- Fleet callbacks require consent. D1 holds the enquiry. Optional production Zoho export runs in the background after the write.
+
+## Verification and release
+
+```sh
+npm run verify:quiet
+npm audit --omit=dev
 ```
 
-## Booking model
+The five gates cover local migrations, lint, typechecking, Vitest and the production build. See `.tmp/verify.log` for details. CI and Antigravity run browser QA on the exact reviewed commit. The owner controls merge and release.
 
-The customer journey is: appointment date, vehicle type and make/model, number of CNG gas cylinders, available start time, then customer details.
-
-- Vehicle choices: Car, Taxi, Tempo, Van, LCV, Truck, Bus and Other.
-- Truck preselects four CNG gas cylinders; the customer can change the count.
-- Standard online choices are 1–12 CNG gas cylinders. More than 12 directs the customer to contact the centre; it is not a self-service online booking.
-- One cylinder reserves one consecutive work unit. The owner selects a 15- or 20-minute interval, so a multi-cylinder booking reserves a continuous run of work units.
-- An optional extra operating hour can be staff-only or visible to online customers.
-- Public availability hides staff-only units. Reception uses a role-protected availability endpoint and the same allocation engine.
-- Website, phone, WhatsApp and walk-in bookings share one D1 ledger and capacity allocator.
-
-## Pricing & Marketplace Model
-
-- **Multi-Station Marketplace (`stations` + `station_bookings`)**: Verified PESO Form GCT testing centres across NH-48 and Delhi-NCR are listed from the unified `stations` table. Each partner station sets its own independent gate tariff (`car_station_tariff_inr`, `truck_station_tariff_per_cyl_inr`) paid at the station gate (no global price floors, compliant with Competition Act, 2002 Sec 3).
-- **Platform Fee (`platform_fee_inr`)**: HSR collects only the configured online platform fee (supports ₹0 free reservation or configured Express Slot Pass fee) with dynamic G.S.R. 789(E) pre-checkout disclosures in `BookingBottomSheet.tsx` and `/book/[station]/`.
-- **Admin Governance (`/admin/stations/`, `/admin/controls/`)**: Manage `0023` verification metadata, weekday capacity quotas, consumer `station_price_reports` moderation, and closed-tile display toggles (`platform_settings.tile_show_*` in migration `0028`).
-
-## Deploy to Cloudflare Workers Free
-
-Follow [docs/deployment.md](docs/deployment.md) in order. Do not deploy while `database_id` is still `SETUP_REQUIRED`.
-
-## Business setup required before public launch
-
-- Confirm legal business name, city, full address, map pin, phone and WhatsApp.
-- Add genuine station photographs.
-- Verify PESO/station approval details before publishing any government-authorisation claims.
-- Confirm actual services and operating days/hours.
-- Review all 12 cylinder-count prices and confirm the applicable GST/SAC treatment.
-- Configure advance amounts and verify the merchant UPI VPA/payee name.
-- Configure Cloudflare Access and add owner/receptionist identities to D1.
-- R2 is optional. Without it, screenshot upload is disabled; UTR submission and WhatsApp fallback remain available.
-
-## Important invariants
-
-- Clean root URLs serve English (`/`, `/stations/`, `/cng/cylinder-test/`, `/terms/`, `/privacy/`, `/refund/`, `/disclaimer/`); `/hi/*` serves NCR Hinglish (with `hsr_lang` cookie).
-- `StationFinder.tsx` reuses `BookingBottomSheet.tsx` and centralized `--hsr-*` tokens (`src/styles/design-tokens.css`) with `align-items: start` on multi-column grids.
-- Public booking requests cannot impersonate staff booking sources.
-- Staff-only appointment units are available only through authenticated admin/partner routes.
-- Each active booking reserves capacity atomically; unique allocation constraints prevent overlapping reservations.
-- UPI QR/link and a screenshot never mean payment is verified.
-- Only unpaid HELD bookings expire automatically. Evidence-submitted bookings remain reserved pending review.
-- Historical booking prices, vehicle descriptions, slot times and schedule versions are snapshots.
-- Unknown business credentials must remain SETUP_REQUIRED; never invent them.
+Read the [product contract](docs/HSR_CONTRACT.md), [QA handoff](docs/HSR_QA_HANDOFF.md) and [roadmap](docs/ROADMAP_2027.md).

@@ -1,3 +1,4 @@
+import { publicCopy } from './stations-shared';
 import { CITY_CATALOG } from './city-catalog';
 
 export const districts: Record<string, string[]> = {
@@ -66,7 +67,12 @@ export function locationKey(value: string) {
     .normalize('NFC')
     .trim()
     .toLowerCase()
-    .replace(/gurgaon|गुड़गाँव|गुड़गांव|गुरुग्राम/gu, 'gurugram')
+    .replace(/gurgaon|gurgoan|गुड़गाँव|गुड़गांव|गुरुग्राम/gu, 'gurugram')
+    .replace(/[०-९]/gu, d => String(d.charCodeAt(0) - 0x966))
+    .replace(/धारूहेड़ा|धारुहेड़ा|धारूहेडा|dharuheda|dharuhera/gu, 'dharuhera')
+    .replace(/रेवाड़ी|रेवाडी|rewadi/gu, 'rewari')
+    .replaceAll('मानेसर', 'manesar')
+    .replaceAll('बावल', 'bawal')
     .replaceAll('हरियाणा', 'haryana')
     .replaceAll('राजस्थान', 'rajasthan')
     .replaceAll('दिल्ली', 'delhi');
@@ -90,6 +96,20 @@ export const ncrTowns = [
   'Bawal',
 ];
 
+export const quickCities = [
+  { en: 'Rewari', hi: 'रेवाड़ी' },
+  { en: 'Dharuhera', hi: 'धारूहेड़ा' },
+  { en: 'Gurugram', hi: 'गुरुग्राम' },
+] as const;
+
+function searchKey(raw: string) {
+  return locationKey(raw)
+    .replace(/\bform\s+(?=gct)/g, '')
+    .replace(/gct[\s/._-]*0*(\d+)/g, 'gct$1')
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ')
+    .trim();
+}
+
 export function stationSearchText(
   row: Partial<
     Record<
@@ -102,26 +122,19 @@ export function stationSearchText(
       | 'address_line'
       | 'display_address'
       | 'peso_license_no'
+      | 'pincode'
       | 'peso_doc_no',
       string | null
     >
   >,
 ) {
-  return [
-    row.name,
-    row.trade_aliases,
-    row.corridor_zone,
-    row.state,
-    row.district,
-    row.city_or_hub,
-    row.address_line,
-    row.display_address,
-    row.peso_license_no,
-    row.peso_doc_no,
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
+  const display = publicCopy(row.display_address);
+  const pin = display?.match(/\b[1-9]\d{5}\b/)?.[0] || (!display ? row.pincode : null);
+  // Never index staff notes, corridor group names or a conflicting registered PIN.
+  return searchKey([
+    row.name, publicCopy(row.trade_aliases), row.state, row.district, row.city_or_hub,
+    display || publicCopy(row.address_line), pin, row.peso_license_no, row.peso_doc_no,
+  ].filter(Boolean).join(' '));
 }
 
 export function matchesLocation(
@@ -134,17 +147,17 @@ export function matchesLocation(
   },
   filter: { state: string; district: string; area: string; query: string },
 ) {
-  const text = locationKey(station.searchText);
+  const text = station.searchText;
   const district = locationKey(filter.district);
-  const area = locationKey(filter.area);
+  const area = searchKey(filter.area);
   const town = ncrTowns.some((name) => name.toLowerCase() === district);
   return (
     (!filter.state || locationKey(station.state || '') === locationKey(filter.state)) &&
     (!district ||
       (town ? text.includes(district) : district === locationKey(station.district || ''))) &&
     (!area || area === 'all' || area === 'ncr' || text.includes(area)) &&
-    locationKey(filter.query)
-      .split(/\s+/)
-      .every((word) => text.includes(word))
+    searchKey(filter.query).split(/\s+/).every(word =>
+      /^(?:gct\d+|\d{6})$/.test(word) ? text.split(' ').includes(word) : text.includes(word)
+    )
   );
 }

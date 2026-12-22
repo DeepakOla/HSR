@@ -12,7 +12,9 @@ export default defineConfig(({ isPreview }) => ({
     entrypoint,
     compatibilityDate: '2026-11-12',
     compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
-    workersDev: true,
+    // Only branch previews should have an alternate public origin.
+    workersDev: isPreview,
+    previewUrls: isPreview,
     placement: { mode: 'smart' },
     observability: {
       enabled: true,

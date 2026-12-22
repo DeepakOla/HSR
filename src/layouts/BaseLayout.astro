@@ -12,6 +12,7 @@ import FloatingWhatsApp from '../components/FloatingWhatsApp.astro';
 import MobileDock from '../components/MobileDock.astro';
 import MobileViewport from '../components/MobileViewport.astro';
 import '../styles/design-tokens.css';
+import '../styles/ui-primitives.css';
 
 interface Props {
   locale: Locale;
@@ -77,6 +78,7 @@ const isValidRasterImg =
 const socialImgUrl = new URL(isValidRasterImg ? rawSocialImg : '/images/hydro-test-rig.webp', siteOrigin).toString();
 
 const orgSchema = buildOrganizationSchema({
+  settings: effectiveSettings,
   siteOrigin: siteOrigin.toString(),
   locale,
   contactPhone: effectiveSettings.contact_phone,
@@ -104,6 +106,7 @@ const fontsHref =
     {shouldNoindex && <meta name="robots" content={robotsContent} />}
     <link rel="icon" type="image/svg+xml" href="/images/hsr-avatar.svg" />
     <link rel="canonical" href={canonical.toString()} />
+    <link rel="describedby" type="text/markdown" href="/llms.txt" />
     {isPaired && enAlternateHref && hiAlternateHref && (
       <>
         <link rel="alternate" hreflang="en-IN" href={enAlternateHref.toString()} />

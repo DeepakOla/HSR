@@ -1,3 +1,4 @@
+import { plantOperationBlocked } from '../../../lib/operations-scope';
 import {ONLINE_MAX} from '../../../lib/booking-policy';
 import type { APIRoute } from 'astro';
 import QRCode from 'qrcode';
@@ -143,6 +144,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
       }
     );
+  }
+
+  // This legacy endpoint creates unassigned own-plant bookings. Partner checkout uses reserve-slot.
+  if (plantOperationBlocked(null, env)) {
+    return errorResponse('HSR Plant is not accepting appointments. Choose a partner station.', 403, 'PLANT_NOT_ACTIVE');
   }
 
   // 4. Atomic D1 Hold Creation

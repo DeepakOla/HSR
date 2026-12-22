@@ -1,0 +1,27 @@
+---
+import { plantPlanning } from '../../lib/fleet-overview';
+interface Props { db: D1Database }
+const data = await plantPlanning(Astro.props.db).catch(() => null);
+---
+<section class="admin-card">
+  <h2 class="admin-section-title">Site planning</h2>
+  <p class="admin-note">Internal research only. Recheck the original sources before making a site decision.</p>
+  {!data ? <p role="status">Planning records unavailable. Reload to retry.</p> : <>
+    <details>
+      <summary>Land targets ({data[0].length})</summary>
+      <ul>{data[0].map(row => <li>{row.location_village} · {row.list_type}</li>)}</ul>
+    </details>
+    <details>
+      <summary>Siting notes · November 2026 ({data[1].length})</summary>
+      <ul>{data[1].map(row => <li>{row.district} · {row.block_or_village} · {row.ca_status_nov2026}</li>)}</ul>
+    </details>
+    <details>
+      <summary>Regional comparison ({data[2].length})</summary>
+      <ul>{data[2].map(row => <li>{row.station_name} · {row.peso_license_no}</li>)}</ul>
+    </details>
+  </>}
+</section>
+<style>
+  summary { cursor:pointer; padding-block:.8rem; min-height:44px; }
+  li { overflow-wrap:anywhere; margin-bottom:.5rem; }
+</style>

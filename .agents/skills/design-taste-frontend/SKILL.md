@@ -19,6 +19,8 @@ hooks:
           timeout: 600
 ---
 
+Apply [HSR guardrails](../../rules/hsr-marketplace-guardrails.md) before generic examples. Check DESIGN.md, WCAG 2.2 AA, meaningful control borders at 3:1, keyboard flow and EN/HI reflow in both themes.
+
 # tasteskill 2.5
 
 Build the website a good company would ship: it says plainly what is sold, shows the real thing on

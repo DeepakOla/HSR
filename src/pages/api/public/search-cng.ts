@@ -215,7 +215,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   const hubParam = (url.searchParams.get('hub') || 'gurugram-rewari').trim().toLowerCase();
   const stateParam = (url.searchParams.get('state') || '').trim();
   const districtParam = (url.searchParams.get('district') || '').trim();
-  const areaParam = (url.searchParams.get('area') || '').trim().toLowerCase();
+  const areaParam = (url.searchParams.get('area') || url.searchParams.get('town') || url.searchParams.get('city') || '').trim().toLowerCase();
   const qParam = (url.searchParams.get('q') || '').trim();
   const rawVehicle = (url.searchParams.get('vehicle') || 'ALL').trim().toUpperCase();
   const vehicleFilter = rawVehicle === 'TRUCK' || rawVehicle === 'BUS' ? 'TRUCK_BUS' : rawVehicle;

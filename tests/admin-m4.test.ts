@@ -57,6 +57,7 @@ describe('Milestone M4: Administrative Navigation & Validation Parity', () => {
         .first<{ id: number }>();
 
       const env = {
+        TEST_MODE: '1',
         DB: db,
         ACCESS_TEAM_DOMAIN: 'hsr-test.cloudflareaccess.com',
         ACCESS_AUDIENCE: 'test-aud',
@@ -89,6 +90,11 @@ describe('Milestone M4: Administrative Navigation & Validation Parity', () => {
         }),
       });
 
+      const draft = await manualBookingPost({
+        request: req.clone(), locals: { runtime: { env: { ...env, TEST_MODE: '0' } } },
+      } as any);
+      expect(draft.status).toBe(403);
+      expect((await draft.json() as any).error.code).toBe('PLANT_NOT_ACTIVE');
       const res = await manualBookingPost({ request: req, locals: { runtime: { env } } } as any);
       expect(res.status).toBe(201);
       const json: any = await res.json();
@@ -202,7 +208,7 @@ describe('Milestone M4: Administrative Navigation & Validation Parity', () => {
       });
 
       await db
-        .prepare('INSERT INTO staff_users (email, role, is_active) VALUES (?, ?, ?)')
+        .prepare("INSERT INTO staff_users (email, role, is_active, default_station_id) VALUES (?, ?, ?, 'hsr-primary')")
         .bind('staff@hsr.test', 'RECEPTIONIST', 1)
         .run();
 
@@ -224,9 +230,10 @@ describe('Milestone M4: Administrative Navigation & Validation Parity', () => {
         paymentState: 'PAID_AT_COUNTER',
         idempotencyKey: 'test-reg-hold-1',
       });
-      await db.prepare("UPDATE bookings SET reservation_state = 'COMPLETED' WHERE booking_code = ?").bind(hold.bookingCode).run();
+      await db.prepare("UPDATE bookings SET reservation_state = 'COMPLETED', station_id='hsr-primary' WHERE booking_code = ?").bind(hold.bookingCode).run();
 
       const env = {
+        TEST_MODE: '1',
         DB: db,
         ACCESS_TEAM_DOMAIN: 'hsr-test.cloudflareaccess.com',
         ACCESS_AUDIENCE: 'test-aud',
@@ -304,6 +311,11 @@ describe('Milestone M4: Administrative Navigation & Validation Parity', () => {
         }),
       });
 
+      const live = await registerPost({
+        request: req.clone(), locals: { runtime: { env: { ...env, TEST_MODE: '0' } } },
+      } as any);
+      expect(live.status).toBe(403);
+      expect((await live.json() as any).error.code).toBe('PLANT_NOT_ACTIVE');
       const res = await registerPost({ request: req, locals: { runtime: { env } } } as any);
       expect(res.status).toBe(201);
       const json: any = await res.json();

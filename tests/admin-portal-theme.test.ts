@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getSidebarNavForRole } from '../src/lib/admin-workspaces';
 import * as fs from 'node:fs/promises';
 
 describe('⚡ HSR Management Portal Unified Theme & Responsive Navigation', () => {
@@ -73,7 +74,13 @@ describe('⚡ HSR Management Portal Unified Theme & Responsive Navigation', () =
     expect(page).toContain('activeNav="register"');
 
     const reception = await fs.readFile('src/components/admin/ReceptionDashboard.tsx', 'utf-8');
-    expect(reception).toContain('/admin/cylinder-register/');
+    expect(page).toContain("plantOperationBlocked('hsr-primary'");
+    expect(getSidebarNavForRole('plant', 'OWNER')).toContainEqual(expect.objectContaining({ href: '/admin/cylinder-register/' }));
+    expect(getSidebarNavForRole('network', 'OWNER').map(item => item.href)).not.toContain('/admin/cylinder-register/');
+    expect(reception).not.toContain('/admin/cylinder-register/');
+    expect(reception).not.toContain('/api/admin/bookings/');
+    expect(reception).toContain('/api/booking/reserve-slot/');
+    expect(reception).toContain("bookingSource: 'FLEET_DESK'");
   });
 
   it('verifies OwnerSettings.tsx provides module anchor navigation and section anchors', async () => {

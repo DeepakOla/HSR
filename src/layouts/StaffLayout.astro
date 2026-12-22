@@ -7,12 +7,8 @@ interface Props {
 }
 
 const { title = 'Staff Operations | HSR Technical Services', activeTab = 'reception' } = Astro.props;
-const activeNav = activeTab === 'reception' ? 'reception' :
-  activeTab === 'testing' ? 'testing' :
-  activeTab === 'certificates' ? 'records' :
-  activeTab === 'payments' ? 'finance' : 'records';
 ---
 
-<AdminLayout title={title} activeNav={activeNav}>
+<AdminLayout title={title} activeNav={activeTab}>
   <slot />
 </AdminLayout>

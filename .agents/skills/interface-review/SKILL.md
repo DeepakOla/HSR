@@ -4,6 +4,8 @@ disable-model-invocation: true
 description: Reviews a branch, pull request or uncommitted change for the interface problems it introduced or regressed, across accessibility, layout, writing, typography, color, UI and motion.
 ---
 
+Apply [HSR guardrails](../../rules/hsr-marketplace-guardrails.md) before generic examples. Check DESIGN.md, WCAG 2.2 AA, meaningful control borders at 3:1, keyboard flow and EN/HI reflow in both themes.
+
 # Interface review
 
 This skill reviews a change rather than a screen. It resolves the scope, expands the changed files to the surfaces they affect, reads both sides of the diff and classifies every finding.

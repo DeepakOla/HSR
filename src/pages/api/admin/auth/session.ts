@@ -134,7 +134,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const partner = staffUser.account_scope === 'PARTNER';
   if (!partner && staffUser.role === 'OWNER') {
     workspaces = [
-      { label: 'HSR Owner Executive Console', url: '/admin/owner/', role: 'OWNER' },
+      { label: 'HSR Owner Executive Console', url: '/admin/', role: 'OWNER' },
       { label: 'Partner Station Portal', url: '/partner/', role: 'STATION_OWNER' },
       { label: 'Reception Desk', url: '/admin/reception/', role: 'RECEPTIONIST' },
     ];
@@ -170,7 +170,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   const redirect = partner ? workspaces[0].url
-    : staffUser.role === 'OWNER' ? '/admin/owner/'
+    : staffUser.role === 'OWNER' ? '/admin/'
     : effectiveRole === 'TECHNICIAN' ? '/staff/testing/' : '/admin/reception/';
 
   return new Response(

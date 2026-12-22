@@ -1,83 +1,47 @@
 ---
-import { todayInIndia } from '../../lib/expiry';
-
-interface Props {
-  db: D1Database;
-}
-
-const { db } = Astro.props;
-const trend = await db
-  .prepare(
-    `WITH RECURSIVE days(day) AS (
-      SELECT date(?1, '-6 days') UNION ALL SELECT date(day, '+1 day') FROM days WHERE day < ?1
-    )
-    SELECT day, COUNT(b.id) AS vehicles, COALESCE(SUM(b.booked_cylinder_count), 0) AS cylinders
-    FROM days
-    LEFT JOIN station_bookings b
-      ON b.slot_date = day
-     AND b.station_id != 'hsr-primary'
-     AND lower(b.station_id) NOT LIKE 'e2e-%'
-     AND b.status NOT IN ('CANCELLED', 'EXPIRED', 'NO_SHOW')
-    GROUP BY day
-    ORDER BY day`
-  )
-  .bind(todayInIndia())
-  .all<{ day: string; vehicles: number; cylinders: number }>()
-  .catch(() => null);
-
-const rows = trend?.results ?? [];
-const max = Math.max(1, ...rows.map((row) => row.vehicles));
+import { weeklyActivity } from '../../lib/network-dashboard';
+interface Props { db: D1Database; today: string }
+const {db, today} = Astro.props;
+const rows = await weeklyActivity(db, today).catch(() => null);
+const max = Math.max(1, ...(rows || []).flatMap(row => [row.vehicles, row.enquiries]));
+const date = new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',timeZone:'UTC'});
 ---
-
-<details class="network-trend">
-  <summary>Scheduled vehicles · Last 7 days including today (IST)</summary>
-  {!trend ? (
-    <p role="status">Trend unavailable. <a href={Astro.url.href}>Retry</a></p>
-  ) : (
-    rows.map((row) => (
-      <a href={'/admin/bookings/?date=' + row.day} class="trend-row">
-        <time datetime={row.day}>{row.day.slice(5)}</time>
-        <span class="trend-bar" aria-hidden="true" style={'width:' + (row.vehicles / max) * 100 + '%'}></span>
-        <strong>{row.vehicles} vehicles · {row.cylinders} cylinders</strong>
-      </a>
-    ))
+<section class="network-trend" aria-labelledby="trend-title">
+  <h2 class="admin-section-title" id="trend-title">Last 7 days · IST</h2>
+  {!rows ? <p role="status">Trend unavailable. <a href={Astro.url.href}>Retry</a></p> : (
+    <>
+      <div class="trend-line legend"><span>Day</span><span>Scheduled</span><span>Enquiries</span></div>
+      {rows.map(row => {
+        const label = date.format(new Date(row.day + 'T00:00:00Z'));
+        return <div class="trend-line">
+          <time datetime={row.day}>{row.day === today ? 'Today' : label}</time>
+          <a href={'/admin/bookings/?date=' + row.day} aria-label={label + ', ' + row.vehicles + ' scheduled vehicles, ' + row.cylinders + ' cylinders'}>
+            <svg width="100%" height="9" aria-hidden="true">
+              <rect width={row.vehicles/max*100 + '%'} height="9" rx="4" fill="currentColor"/>
+            </svg>
+            <strong>{row.vehicles}</strong>
+          </a>
+          <a href={'/admin/enquiries/?date=' + row.day} aria-label={label + ', ' + row.enquiries + ' enquiries received'}>
+            <svg width="100%" height="9" aria-hidden="true">
+              <rect width={row.enquiries/max*100 + '%'} height="9" rx="4" fill="currentColor"/>
+            </svg>
+            <strong>{row.enquiries}</strong>
+          </a>
+        </div>
+      })}
+      <p>{rows.every(r => !r.vehicles && !r.enquiries) ? 'No activity in these seven days.' : 'Select a count to open its queue.'}</p>
+    </>
   )}
-</details>
-
+</section>
 <style>
-  .network-trend {
-    margin-block: 1rem;
-    background: var(--bg-surface);
-    border-radius: var(--radius-md);
-    padding: 0.25rem 1rem;
-  }
-  .network-trend summary,
-  .trend-row {
-    min-height: 48px;
-    cursor: pointer;
-    padding: 12px 0;
-  }
-  .network-trend summary {
-    font-weight: 700;
-    color: var(--text-main);
-  }
-  .trend-row {
-    display: grid;
-    align-items: center;
-    grid-template-columns: auto 1fr auto;
-    gap: 10px;
-    color: var(--text-main);
-    font-size: 14px;
-    font-variant-numeric: tabular-nums;
-    text-decoration: none;
-    border-top: 1px solid var(--border-subtle);
-  }
-  .trend-bar {
-    height: 8px;
-    border-radius: 4px;
-    background: var(--focus-ring);
-  }
-  .trend-row strong {
-    font-weight: 500;
-  }
+  .network-trend { margin-block:1rem; background:var(--bg-surface); padding:1rem; border-radius:var(--radius-md); }
+  .trend-line { display:grid; grid-template-columns:4rem repeat(2,minmax(0,1fr)); align-items:center; gap:clamp(.25rem,2vw,1.25rem); font-variant-numeric:tabular-nums; font-size:.875rem; }
+  .legend, p { color:var(--text-muted); font-size:.8rem; }
+  a { display:flex; align-items:center; gap:.4rem; color:var(--focus-ring); min-height:44px; min-width:0; padding-inline:.25rem; border-radius:var(--radius-sm); }
+  a:last-child { color:var(--orange-action); }
+  :global(html.dark) a:last-child {color:#fdba74}
+  a:is(:hover,:focus-visible) {background:var(--bg-surface-subtle);}
+  svg { min-width:0; background:var(--bg-surface-subtle); border-radius:6px; }
+  strong {color:var(--text-main); font-weight:600;}
+  p {margin:0}
 </style>

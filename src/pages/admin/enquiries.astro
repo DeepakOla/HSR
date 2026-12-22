@@ -10,20 +10,22 @@ if (auth.staff.accountScope === 'PARTNER') {
   return Astro.redirect('/partner/');
 }
 const isOwner = auth.staff.role === 'OWNER';
+const plant = Astro.url.searchParams.get('workspace') === 'plant';
+if (plant && !isOwner) return new Response('Forbidden', {status:403});
 ---
 
-<AdminLayout title="Enquiries & Demand CRM" activeNav="enquiries">
+<AdminLayout title="Enquiries & Demand CRM" activeNav="enquiries" workspace={plant ? "plant" : "network"}>
   <div class="crm-wrap">
     <header class="crm-head">
       <div>
-        <p class="eyebrow">HSR NETWORK · RECEPTION</p>
+        <p class="eyebrow">{plant ? 'HSR PLANT · PRELAUNCH' : 'HSR NETWORK · RECEPTION'}</p>
         <h1>Enquiries &amp; callbacks</h1>
-        <nav class="pipeline-filters" aria-label="Reception tasks">
+        {!plant && <nav class="pipeline-filters" aria-label="Reception tasks">
           <a class="admin-button" href="#quick-intake">Log an enquiry</a>
           <a class="admin-button secondary" href="?status=NEW#follow-ups">New callbacks</a>
           <a class="admin-button secondary" href="?status=CONTACTED#follow-ups">Follow up contacted leads</a>
           <a href="#follow-ups">View queue</a>
-        </nav>
+        </nav>}
       </div>
     </header>
 
@@ -42,7 +44,7 @@ const isOwner = auth.staff.role === 'OWNER';
         <strong class="kpi-val tabular">—</strong>
       </div>
       <div class="kpi-card kpi-card-booked">
-        <span class="kpi-label">Booked / Arrived</span>
+        <span class="kpi-label">Booked</span>
         <strong class="kpi-val tabular">—</strong>
       </div>
     </div>
@@ -56,6 +58,7 @@ const isOwner = auth.staff.role === 'OWNER';
         <div class="pipeline-head">
           <h2>Enquiries &amp; follow-ups</h2>
           <div class="pipeline-filters">
+            <input id="filter-day" type="date" aria-label="Received date in India" class="input" value={Astro.url.searchParams.get("date") || ""} />
             <input id="filter-q" type="search" aria-label="Search enquiries" placeholder="Search Ref, mobile, area…" class="input" style="max-width: 240px;" />
             <select id="filter-status" aria-label="Filter enquiries by status" class="input" style="max-width: 170px;">
               <option value="">All Statuses</option>
@@ -85,9 +88,11 @@ const isOwner = auth.staff.role === 'OWNER';
             </tbody>
           </table>
         </div>
+        <nav aria-label="Enquiry pages"><button id="prev-page" type="button" hidden>Previous 200</button>
+          <button id="next-page" type="button" hidden>Next 200</button></nav>
       </section>
 
-      <section class="card" id="quick-intake">
+      {!plant && <><section class="card" id="quick-intake">
         <div class="section-head-row">
           <div>
             <h2>+ Log Call / WhatsApp Enquiry (10s Manual Intake)</h2>
@@ -184,16 +189,17 @@ const isOwner = auth.staff.role === 'OWNER';
         </div>
       </section>
 
-      {isOwner && (
+      </>}
+      {isOwner && !plant && (
         <section class="card" style="border-color: #fca5a5;">
           <h2>DPDP Act 2023 — Mobile Erasure &amp; Suppression</h2>
           <p class="sub">
             Permanently redacts mobile numbers &amp; customer names from matching CRM enquiries while adding a SHA-256 suppression hash so staff cannot re-log opted-out numbers. Consent logs remain append-only proof.
           </p>
           <form id="erasure-form" class="erasure-row" style="margin-top: 0.75rem;">
-            <input id="erase-mobile" type="tel" aria-label="10-digit mobile to erase" required placeholder="10-digit mobile to erase" class="input" style="max-width: 220px;" />
-            <input id="erase-reason" type="text" aria-label="DPDP erasure reason" value="Customer DPDP erasure request via contact@hsrcng.app" class="input" style="flex: 1; min-width: 200px;" />
-            <button type="submit" class="btn-danger">Erase PII &amp; Suppress</button>
+            <input id="erase-mobile" type="tel" aria-label="10-digit mobile to erase" required placeholder="10-digit mobile to erase" class="input erasure-mobile" />
+            <input id="erase-reason" type="text" aria-label="DPDP erasure reason" value="Customer DPDP erasure request via contact@hsrcng.app" class="input erasure-reason" />
+            <button type="submit" class="btn-danger erasure-btn">Erase PII &amp; Suppress</button>
           </form>
         </section>
       )}
@@ -242,25 +248,41 @@ const isOwner = auth.staff.role === 'OWNER';
           : '<tr><td colspan="7" class="sub">No matching stations found.</td></tr>';
       }
 
-      async function loadCrm() {
+      const plant = new URLSearchParams(location.search).get('workspace') === 'plant';
+      let page = 1;
+      let sequence = 0;
+      async function loadCrm(nextPage = 1) {
+        const current = ++sequence;
+        page = typeof nextPage === 'number' ? nextPage : 1;
         const status = document.getElementById('filter-status')?.value || '';
         const q = document.getElementById('filter-q')?.value.trim() || '';
         const params = new URLSearchParams();
+        params.set('page', String(page));
+        if (plant) params.set('workspace', 'plant');
+        const date = document.getElementById('filter-day').value;
+        if (date) params.set('date', date);
         if (status) params.set('status', status);
         if (q) params.set('q', q);
 
-        const res = await fetch('/api/admin/enquiries/?' + params.toString());
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok) {
+        const res = await fetch('/api/admin/enquiries/?' + params.toString()).catch(() => null);
+        const json = await res?.json().catch(() => null);
+        if (current !== sequence) return;
+        if (!res?.ok || !json?.data) {
+          document.querySelectorAll('#crm-kpis .kpi-val').forEach(node => node.textContent='—');
+          document.getElementById('enquiries-body').replaceChildren();
+          document.getElementById('leaderboard-body')?.replaceChildren();
+          cachedLeaderboard=[];
           showAlert(json?.error?.message || 'Unable to load CRM pipeline', true);
           return;
         }
         const d = json.data || {};
         const counts = d.counts || {};
+        document.getElementById('prev-page').hidden = page <= 1;
+        document.getElementById('next-page').hidden = page * 200 >= counts.total;
         const kpiEl = document.getElementById('crm-kpis');
         if (kpiEl) {
           const values = [counts.total, counts.newCount, counts.contactedCount,
-            [counts.bookedCount, counts.arrivedCheckinsTotal].map(n => n ?? '—').join(' / ')];
+            counts.bookedCount];
           kpiEl.querySelectorAll('.kpi-val').forEach((node, index) => {
             node.textContent = String(values[index] ?? '—');
           });
@@ -309,7 +331,7 @@ const isOwner = auth.staff.role === 'OWNER';
               const id = tr.getAttribute('data-enq-id');
               const nextStatus = tr.querySelector('.enq-status-sel')?.value;
               const notes = tr.querySelector('.enq-notes-inp')?.value.trim();
-              const r = await fetch('/api/admin/enquiries/', {
+              const r = await fetch(plant ? '/api/admin/enquiries/?workspace=plant' : '/api/admin/enquiries/', {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
                 body: JSON.stringify({ action: 'UPDATE_STATUS', id, status: nextStatus, notes }),
@@ -376,8 +398,11 @@ const isOwner = auth.staff.role === 'OWNER';
 
       document.getElementById('leaderboard-search')?.addEventListener('input', renderLeaderboard);
       document.getElementById('refresh-crm-btn')?.addEventListener('click', loadCrm);
+      document.getElementById('prev-page').onclick = () => loadCrm(page - 1);
+      document.getElementById('next-page').onclick = () => loadCrm(page + 1);
+      document.getElementById('filter-day').onchange = () => loadCrm();
       const initialStatus = new URLSearchParams(location.search).get('status');
-      if (['NEW', 'CONTACTED'].includes(initialStatus)) document.getElementById('filter-status').value = initialStatus;
+      if (['NEW', 'CONTACTED', 'BOOKED', 'LOST'].includes(initialStatus)) document.getElementById('filter-status').value = initialStatus;
       document.getElementById('filter-status')?.addEventListener('change', loadCrm);
       document.getElementById('filter-q')?.addEventListener('keydown', function (ev) {
         if (ev.key === 'Enter') loadCrm();
@@ -388,6 +413,14 @@ const isOwner = auth.staff.role === 'OWNER';
   </script>
 
   <style>
+    #follow-ups :global(button), #follow-ups :global(input), #follow-ups :global(select) { min-height:44px; }
+    @media (max-width:767px) {
+      #follow-ups .crm-table { min-width:0; width:100%; }
+      #follow-ups .crm-table thead {position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden}
+      #follow-ups :global(tbody), #follow-ups :global(tr), #follow-ups :global(td) {display:block; white-space:normal; overflow-wrap:anywhere; min-width:0; border:none; padding: .25rem 0;}
+      #follow-ups :global(tr) {padding:.75rem 0; border-bottom:1px solid var(--border-default);}
+      #follow-ups :global(.input) {max-width:100%; width:100%; box-sizing:border-box;}
+    }
     .crm-wrap { max-width: 1280px; margin: 0 auto; width: 100%; }
     .crm-head { margin-bottom: 0.9rem; }
     .eyebrow { font-size: 0.72rem; font-weight: 800; color: var(--focus-ring); margin: 0 0 0.25rem; letter-spacing: 0.04em; }
@@ -446,6 +479,12 @@ const isOwner = auth.staff.role === 'OWNER';
     .pipeline-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem; }
     .pipeline-filters { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
     .erasure-row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    .erasure-mobile { max-width: 220px; }
+    .erasure-reason { flex: 1 1 200px; min-width: 200px; }
+    @media (max-width: 639px) {
+      .erasure-row { flex-direction: column; align-items: stretch; }
+      .erasure-mobile, .erasure-reason, .erasure-btn { flex: 0 0 auto; width: 100%; max-width: none; min-width: 0; }
+    }
 
     .table-wrap { overflow-x: auto; width: 100%; }
     .crm-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }

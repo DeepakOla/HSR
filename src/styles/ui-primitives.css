@@ -1,0 +1,101 @@
+/* ==========================================================================
+   HSR CNG — Shared Opt-In UI Primitives (see root DESIGN.md)
+   Zero !important overrides on colors/backgrounds; Light & Dark semantic tokens.
+   ========================================================================== */
+
+.hsr-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  padding: 0 0.85rem;
+  border-radius: var(--radius-full, 9999px);
+  border: 1px solid var(--border-default, #cbd5e1);
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-main, #0f172a);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.hsr-chip:hover {
+  background: var(--bg-surface-subtle, #f1f5f9);
+  border-color: var(--border-strong, #94a3b8);
+}
+
+.hsr-chip[aria-pressed='true'],
+.hsr-chip.is-active {
+  background: var(--color-navy-900, #0a1128);
+  border-color: var(--color-navy-900, #0a1128);
+  color: #ffffff;
+}
+
+html.dark .hsr-chip {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+html.dark .hsr-chip:hover {
+  background: #334155;
+}
+
+html.dark .hsr-chip[aria-pressed='true'],
+html.dark .hsr-chip.is-active {
+  background: var(--color-action, #c2410c);
+  border-color: var(--color-action, #c2410c);
+  color: #ffffff;
+}
+
+.hsr-results-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  min-height: 44px;
+  color: var(--text-muted, #475569);
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.hsr-results-bar .hsr-online-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  color: var(--text-main, #0f172a);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+html.dark .hsr-results-bar .hsr-online-toggle {
+  color: #f1f5f9;
+}
+
+.hsr-results-bar input[type='checkbox'] {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--focus-ring, #1d4ed8);
+}
+
+.hsr-field-input {
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--border-default, #cbd5e1);
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-main, #0f172a);
+  font: inherit;
+}
+
+html.dark .hsr-field-input {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
+}

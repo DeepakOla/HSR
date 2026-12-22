@@ -323,7 +323,7 @@ export default function CustomerStatusView({
               <a href={stationMapUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
                 {hindi ? 'गूगल मैप्स पर दिशा देखें' : 'Get Directions'}
               </a>
-              <a href={`https://wa.me/${stationPhone.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" className="btn btn-outline" style={{ background: '#ffffff' }}>
+              <a href={`https://wa.me/${stationPhone.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" className="btn btn-outline status-btn-surface">
                 {hindi ? 'व्हाट्सएप सहायता' : 'WhatsApp Desk'}
               </a>
             </div>
@@ -332,8 +332,7 @@ export default function CustomerStatusView({
           <div style={{ marginTop: '1.5rem', textAlign: 'right' }}>
             <button
               type="button"
-              className="btn btn-outline"
-              style={{ background: '#ffffff' }}
+              className="btn btn-outline status-btn-surface"
               onClick={() => { setBookingData(null); setBookingCode(''); setStatusToken(''); }}
             >
               {hindi ? 'अन्य बुकिंग खोजें' : 'Check Another Booking'}
@@ -383,7 +382,7 @@ export default function CustomerStatusView({
           <div className="station-info-banner" style={{ marginTop: '1.5rem' }}>
             <div>
               <strong>{hindi ? 'नया Hydro Test बुक करना है?' : 'Need to Schedule Retesting?'}</strong>
-              <p>{hindi ? 'हमारी Verified PESO सुविधा पर 2 से 3 घंटे में तेज Hydro Test कराएं।' : 'Express 2-3 hour turnaround with official compliance plate stamping.'}</p>
+              <p>{hindi ? 'जाँच का समय और ज़रूरी कागज़ात चुने हुए केंद्र से पूछें।' : 'Confirm the test duration and required documents with your chosen centre.'}</p>
             </div>
             <a href={localeHref('/book/', locale)} className="btn btn-primary">
               {hindi ? 'नया Slot बुक करें' : 'Book Testing Slot'}
@@ -406,12 +405,12 @@ export default function CustomerStatusView({
         .status-title {
           font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
           font-size: clamp(1.8rem, 3.2vw, 2.3rem);
-          color: var(--color-navy-900);
+          color: var(--text-brand);
           margin: 0.5rem 0 0.4rem;
           letter-spacing: -0.02em;
         }
         .status-subtitle {
-          color: var(--color-slate-600);
+          color: var(--text-muted);
           font-size: 1.05rem;
           max-width: 620px;
           margin: 0 auto;
@@ -424,11 +423,11 @@ export default function CustomerStatusView({
         }
         .status-tab {
           padding: 0.65rem 1.25rem;
-          background: #ffffff;
+          background: var(--bg-surface);
           border: 1px solid var(--border-subtle);
           border-radius: var(--radius-sm);
           font-weight: 600;
-          color: var(--color-slate-600);
+          color: var(--text-muted);
           cursor: pointer;
           transition: all 0.15s ease;
         }
@@ -437,13 +436,23 @@ export default function CustomerStatusView({
           color: #ffffff;
           border-color: var(--color-navy-900);
         }
+        html.dark .status-tab.active {
+          background: var(--color-action);
+          border-color: var(--color-action);
+        }
         .lookup-card {
-          background: #ffffff;
+          background: var(--bg-surface);
+          color: var(--text-main);
           border: 1px solid var(--border-subtle);
           border-radius: var(--radius-md);
           padding: 1.75rem;
           margin-bottom: 2rem;
           box-shadow: var(--shadow-sm);
+        }
+        .status-btn-surface {
+          background: var(--bg-surface);
+          color: var(--text-main);
+          border-color: var(--border-default);
         }
         .form-row-2 {
           display: grid;
@@ -459,31 +468,39 @@ export default function CustomerStatusView({
         .form-label {
           font-size: 0.88rem;
           font-weight: 600;
-          color: var(--color-navy-900);
+          color: var(--text-main);
         }
         .form-input {
           padding: 0.75rem 1rem;
           border: 1px solid var(--border-subtle);
           border-radius: var(--radius-sm);
           font-size: 0.95rem;
+          background: var(--bg-surface);
+          color: var(--text-main);
         }
         .lookup-hint {
           display: block;
           margin-top: 1rem;
           font-size: 0.82rem;
-          color: var(--color-slate-600);
+          color: var(--text-muted);
         }
         .status-error-alert {
-          background: #fef2f2;
-          border: 1px solid #f87171;
-          color: #dc2626;
+          background: var(--hsr-status-red-bg);
+          border: 1px solid var(--hsr-status-red-border);
+          color: var(--hsr-status-red-fg);
           padding: 1rem 1.25rem;
           border-radius: var(--radius-sm);
           margin-bottom: 2rem;
           font-weight: 500;
         }
+        html.dark .status-error-alert {
+          background: rgba(153, 27, 27, 0.3);
+          border-color: rgba(248, 113, 113, 0.45);
+          color: #fecaca;
+        }
         .booking-status-card, .vehicle-result-card {
-          background: #ffffff;
+          background: var(--bg-surface);
+          color: var(--text-main);
           border: 1px solid var(--border-subtle);
           border-radius: var(--radius-md);
           padding: 2rem;
@@ -502,13 +519,13 @@ export default function CustomerStatusView({
         .eyebrow {
           font-size: 0.75rem;
           text-transform: uppercase;
-          color: var(--color-slate-600);
+          color: var(--text-muted);
           letter-spacing: 0.05em;
           display: block;
         }
         .booking-code-heading {
           font-size: 1.6rem;
-          color: var(--color-navy-900);
+          color: var(--text-brand);
           margin: 0.2rem 0 0;
         }
         .stepper-wrap {
@@ -546,9 +563,9 @@ export default function CustomerStatusView({
           width: 36px;
           height: 36px;
           border-radius: 50%;
-          background: #ffffff;
-          border: 2px solid #cbd5e1;
-          color: #64748b;
+          background: var(--bg-surface);
+          border: 2px solid var(--border-default);
+          color: var(--text-muted);
           display: flex;
           align-items: center;
           justify-content: center;
@@ -572,12 +589,12 @@ export default function CustomerStatusView({
         .step-title {
           font-size: 0.85rem;
           font-weight: 600;
-          color: var(--color-navy-900);
+          color: var(--text-main);
           display: block;
         }
         .step-desc {
           font-size: 0.72rem;
-          color: var(--color-slate-600);
+          color: var(--text-muted);
         }
         .booking-details-grid {
           display: grid;
@@ -586,20 +603,20 @@ export default function CustomerStatusView({
           margin-bottom: 2rem;
         }
         .detail-card {
-          background: #f8fafc;
+          background: var(--bg-surface-subtle);
           border: 1px solid var(--border-subtle);
           padding: 1rem;
           border-radius: var(--radius-sm);
         }
         .detail-label {
           font-size: 0.78rem;
-          color: var(--color-slate-600);
+          color: var(--text-muted);
           display: block;
           margin-bottom: 0.35rem;
         }
         .detail-value {
           font-size: 1.15rem;
-          color: var(--color-navy-900);
+          color: var(--text-main);
         }
         .station-info-banner {
           background: rgba(2, 132, 199, 0.05);

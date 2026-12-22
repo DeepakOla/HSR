@@ -90,7 +90,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
            AND (
              EXISTS (
                SELECT 1 FROM bookings b
-               WHERE b.vehicle_id = v.id AND COALESCE(b.station_id, 'hsr-primary') IN (${ph})
+               WHERE b.vehicle_id = v.id AND b.station_id IN (${ph})
              )
              OR EXISTS (
                SELECT 1 FROM station_bookings sb
@@ -114,7 +114,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
                SELECT 1 FROM bookings b
                LEFT JOIN booking_groups bg ON bg.id = b.booking_group_id
                WHERE (b.rc_owner_party_id = p.id OR bg.booker_party_id = p.id)
-                 AND COALESCE(b.station_id, 'hsr-primary') IN (${ph})
+                 AND b.station_id IN (${ph})
              )
              OR EXISTS (
                SELECT 1 FROM station_bookings sb
@@ -137,7 +137,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
              EXISTS (
                SELECT 1 FROM cylinder_test_records ctr
                JOIN bookings b ON (CAST(b.id AS TEXT) = ctr.booking_id OR b.booking_code = ctr.booking_id)
-               WHERE ctr.cylinder_id = c.id AND COALESCE(b.station_id, 'hsr-primary') IN (${ph})
+               WHERE ctr.cylinder_id = c.id AND b.station_id IN (${ph})
              )
              OR EXISTS (
                SELECT 1 FROM cylinder_test_records ctr
@@ -146,7 +146,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
              )
              OR EXISTS (
                SELECT 1 FROM bookings b
-               WHERE b.vehicle_id = c.vehicle_id AND COALESCE(b.station_id, 'hsr-primary') IN (${ph})
+               WHERE b.vehicle_id = c.vehicle_id AND b.station_id IN (${ph})
              )
            )
          LIMIT 5`

@@ -13,6 +13,8 @@ tags:
   - testing
 ---
 
+Apply [HSR guardrails](../../rules/hsr-marketplace-guardrails.md) before generic examples. Browser work belongs to Antigravity or CI only. Record exact HEAD and tree, local gate results and unverified cases separately.
+
 # QA Acceptance
 
 Write acceptance criteria that a reviewer can run against the running app and decide pass or fail without asking the author. The criteria are the contract — automated tests cover correctness, QA covers feature-level behavior.

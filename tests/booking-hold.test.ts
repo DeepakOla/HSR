@@ -31,7 +31,7 @@ async function invokeCreateHold(
   const locals = {
     runtime: {
       env: {
-        DB: db,
+        DB: db, TEST_MODE: '1',
       },
     },
   } as unknown as App.Locals;

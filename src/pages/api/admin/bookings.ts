@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
-import { requireRole } from '../../../lib/auth';
+import { plantOperationBlocked } from '../../../lib/operations-scope';
+import { requireRole, assertStationAccess } from '../../../lib/auth';
 import { getDb } from '../../../lib/db';
 import { adminBookingStateSchema } from '../../../lib/schemas';
 import { errorResponse, jsonResponse, nowIso } from '../../../lib/utils';
@@ -9,6 +10,9 @@ import { validateOrigin } from '../../../lib/security';
 export const GET: APIRoute = async ({ request, locals, url }) => {
   const auth = await requireRole(request, getRuntimeEnv(locals), ['OWNER', 'RECEPTIONIST']);
   if (!auth.ok) return auth.response;
+  if (auth.staff.accountScope !== 'INTERNAL' || !assertStationAccess(auth.staff, 'hsr-primary')) {
+    return errorResponse('Forbidden', 403, 'STATION_FORBIDDEN');
+  }
 
   const q = url.searchParams.get('q')?.trim();
   const fromDate = url.searchParams.get('fromDate');
@@ -38,7 +42,7 @@ export const GET: APIRoute = async ({ request, locals, url }) => {
       FROM bookings b
       JOIN customers c ON c.id = b.customer_id
       JOIN vehicles v ON v.id = b.vehicle_id
-      WHERE (?1 IS NULL
+      WHERE b.station_id='hsr-primary' AND (?1 IS NULL
              OR b.booking_code LIKE '%' || ?1 || '%'
              OR c.mobile_e164 LIKE '%' || ?1 || '%'
              OR v.registration_normalized LIKE '%' || upper(replace(?1, ' ', '')) || '%')
@@ -55,6 +59,9 @@ export const GET: APIRoute = async ({ request, locals, url }) => {
 export const POST: APIRoute = async ({ request, locals }) => {
   const auth = await requireRole(request, getRuntimeEnv(locals), ['OWNER', 'RECEPTIONIST']);
   if (!auth.ok) return auth.response;
+  if (auth.staff.accountScope !== 'INTERNAL' || !assertStationAccess(auth.staff, 'hsr-primary')) {
+    return errorResponse('Forbidden', 403, 'STATION_FORBIDDEN');
+  }
 
   const originError = validateOrigin(request);
   if (originError) return originError;
@@ -62,6 +69,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const body = await request.json().catch(() => null);
   const parsed = adminBookingStateSchema.safeParse(body);
   if (!parsed.success) return errorResponse('Invalid payload', 400);
+
+  if (['CHECK_IN', 'START', 'COMPLETE'].includes(parsed.data.action) &&
+      plantOperationBlocked('hsr-primary', getRuntimeEnv(locals))) {
+    return errorResponse('Plant is in setup', 403, 'PLANT_DRAFT');
+  }
 
   const transitionByAction: Record<string, { reservation: string; payment?: string; from: string }> = {
     VERIFY_PAYMENT: {
@@ -112,7 +124,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
        SET reservation_state = ?${paymentAssignment},
            amount_paid_paise = CASE WHEN ? = 'MARK_PAID_AT_COUNTER' THEN total_price_paise_snapshot WHEN ? = 'VERIFY_PAYMENT' THEN COALESCE(advance_paise_snapshot, 0) ELSE amount_paid_paise END,
            updated_at = ?
-       WHERE booking_code = ? AND ${target.from}`
+       WHERE booking_code = ? AND station_id='hsr-primary' AND ${target.from}`
     ).bind(...updateBindings),
     db.prepare(
       `INSERT INTO booking_audit_events(

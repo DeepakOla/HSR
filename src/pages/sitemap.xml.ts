@@ -48,10 +48,9 @@ function toIsoDate(val?: string | Date | null): string {
   return dt.toISOString().slice(0, 10);
 }
 
-export const GET: APIRoute = async ({ url, locals, site }) => {
+export const GET: APIRoute = async ({ locals, site }) => {
   const siteOrigin = site ?? new URL('https://hsrcng.app');
-  const env = getRuntimeEnv(locals) as unknown as Record<string, unknown> | undefined;
-  const includeE2e = env?.TEST_MODE === '1' || url.searchParams.get('includeTest') === '1';
+  getRuntimeEnv(locals);
 
   const entries = new Map<string, SitemapEntry>();
   const addEntry = (path: string, lastmod: string, priority: string) => {
@@ -94,18 +93,18 @@ export const GET: APIRoute = async ({ url, locals, site }) => {
       db,
       `SELECT id, name, district, city_or_hub, address_line, corridor_zone, highway_landmark, updated_at, created_at
        FROM stations
-       WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+       WHERE onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED') AND id <> 'hsr-primary'
        ORDER BY name ASC`
     );
 
-    const eligibleStations = includeE2e ? rows : rows.filter((r) => !isE2eFixtureStation(r));
+    const eligibleStations = rows.filter((r) => !isE2eFixtureStation(r));
 
     if (eligibleStations.length > 0) {
       addEntry('/pricing/', STATIC_ENTRY_LASTMOD, '0.9');
     }
 
     for (const [slug, hub] of Object.entries(CITY_CATALOG)) {
-      const matching = filterStationsForCity(eligibleStations, hub, includeE2e);
+      const matching = filterStationsForCity(eligibleStations, hub, false);
       if (matching.length > 0) {
         addEntry(`/cng-hydrotesting/${slug}/`, STATIC_ENTRY_LASTMOD, '0.85');
       }

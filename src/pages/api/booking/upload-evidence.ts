@@ -1,3 +1,4 @@
+import { evidenceByteLimit } from '../../../lib/request-limits';
 import { STATION_DEADLINE_SQL } from '../../../lib/payment-deadline';
 import type { APIRoute } from 'astro';
 import { getDb } from '../../../lib/db';
@@ -41,7 +42,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
   if (!ALLOWED_MIME.has(file.type)) return errorResponse('Unsupported image format', 400);
 
-  const maxBytes = Number(env.R2_MAX_EVIDENCE_BYTES ?? '1048576');
+  const maxBytes = evidenceByteLimit(env.R2_MAX_EVIDENCE_BYTES);
   if (!Number.isFinite(maxBytes) || maxBytes < 1 || file.size < 1 || file.size > maxBytes) {
     return errorResponse('Image exceeds the upload size limit', 413, 'FILE_TOO_LARGE');
   }
@@ -83,7 +84,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (bookingCode.startsWith('sb_')) {
     const sb = await db
       .prepare(
-        `SELECT id FROM station_bookings
+        `SELECT id, payment_submitted_at,
+                (SELECT COUNT(*) FROM station_payment_evidence WHERE booking_id = station_bookings.id) AS evidence_count
+         FROM station_bookings
          WHERE id = ?
            AND status_token_hash = ?
            AND status = 'PENDING'
@@ -93,8 +96,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
            AND ${STATION_DEADLINE_SQL} > julianday('now')`
       )
       .bind(bookingCode, tokenHash)
-      .first<{ id: string }>();
+      .first<{ id: string; payment_submitted_at: string | null; evidence_count: number }>();
     if (!sb) return errorResponse('Booking not found, expired, or no longer accepting evidence', 404);
+    if (sb.payment_submitted_at || Number(sb.evidence_count ?? 0) >= 1) {
+      return errorResponse('Payment evidence has already been uploaded for this booking.', 409, 'EVIDENCE_ALREADY_SUBMITTED');
+    }
 
     const key = `evidence/${requestTime.slice(0, 10)}/${crypto.randomUUID()}-${bookingCode}`;
     await env.EVIDENCE_BUCKET.put(key, bytes, {
@@ -114,11 +120,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
                AND status_token_hash = ?
                AND status = 'PENDING'
                AND payment_state = 'PENDING'
+               AND payment_submitted_at IS NULL
+               AND (SELECT COUNT(*) FROM station_payment_evidence WHERE booking_id = ?) < 1
                AND partner_commitment_state != 'MANUAL_PENDING'
                AND platform_fee_inr > 0
                AND ${STATION_DEADLINE_SQL} > julianday('now')`
           )
-          .bind(submittedAt, submittedAt, sb.id, tokenHash),
+          .bind(submittedAt, submittedAt, sb.id, tokenHash, sb.id),
         db
           .prepare(
             `INSERT INTO station_payment_evidence(booking_id, object_key, mime_type, byte_size, sha256, uploaded_at)
@@ -126,9 +134,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
              WHERE EXISTS (
                SELECT 1 FROM station_bookings
                WHERE id = ? AND status = 'PENDING' AND payment_submitted_at = ?
-             )`
+             )
+               AND (SELECT COUNT(*) FROM station_payment_evidence WHERE booking_id = ?) < 1`
           )
-          .bind(sb.id, key, detectedMime, file.size, digestHex, submittedAt, sb.id, submittedAt),
+          .bind(sb.id, key, detectedMime, file.size, digestHex, submittedAt, sb.id, submittedAt, sb.id),
         db
           .prepare(
             `INSERT INTO station_booking_events(booking_id, event_type, actor_type, actor_id, event_payload_json)
@@ -141,9 +150,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
           .bind(sb.id, JSON.stringify({ mimeType: detectedMime, byteSize: file.size }), sb.id, submittedAt),
       ]);
 
-      if ((results[0]?.meta.changes ?? 0) < 1) {
+      if ((results[0]?.meta.changes ?? 0) < 1 || (results[1]?.meta.changes ?? 0) < 1) {
         await env.EVIDENCE_BUCKET.delete(key);
-        return errorResponse('Booking changed or expired before evidence was submitted', 409, 'BOOKING_STATE_CHANGED');
+        return errorResponse('Booking changed, expired, or already has payment evidence submitted', 409, 'EVIDENCE_ALREADY_SUBMITTED');
       }
       return jsonResponse({ uploaded: true, paymentState: 'EVIDENCE_SUBMITTED', reservationState: 'PENDING_VERIFICATION' });
     } catch {

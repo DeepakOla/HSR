@@ -58,7 +58,7 @@ const workspaceBadgeLabel =
     ? 'Partner Portal'
     : activeWorkspace === 'plant'
       ? 'HSR Plant · DRAFT'
-      : 'HSR Network';
+      : 'HSR CNG Network';
 
 const derivedBreadcrumb = breadcrumb || (
   currentNav === 'overview'
@@ -151,28 +151,55 @@ const derivedBreadcrumb = breadcrumb || (
 
       <!-- Navigation groups -->
       <nav class="sidebar-nav" aria-label="Workspace Navigation">
-        <div class="nav-section-title">
-          {activeWorkspace === 'partner'
-            ? 'Partner Schedule & Desk'
-            : activeWorkspace === 'plant'
-              ? 'HSR Plant — Setup / Draft'
-              : 'HSR Network'}
-        </div>
-        {navItems.map((item) => {
-          const isActive = (activeWorkspace === 'partner' ? item.href.endsWith('#partner-summary-heading') : currentNav === item.key) && !(item.href.includes('workspace=plant') && activeWorkspace !== 'plant');
-          return (
-            <a
-              href={item.href}
-              class={`nav-item ${isActive ? 'active' : ''}`}
-              title={item.label}
-              aria-label={item.label}
-            >
-              <span class="nav-icon" aria-hidden="true">{item.icon}</span>
-              <span class="nav-label">{item.label}</span>
-              {item.badge && <span class="nav-badge">{item.badge}</span>}
-            </a>
-          );
-        })}
+        {navItems.some((item) => item.group) ? (
+          Array.from(new Set(navItems.map((item) => item.group || 'Menu'))).map((groupLabel) => (
+            <div class="nav-group-block">
+              <div class="nav-section-title">{groupLabel}</div>
+              {navItems
+                .filter((item) => (item.group || 'Menu') === groupLabel)
+                .map((item) => {
+                  const isActive = (activeWorkspace === 'partner' ? item.href.endsWith('#partner-summary-heading') : currentNav === item.key) && !(item.href.includes('workspace=plant') && activeWorkspace !== 'plant');
+                  return (
+                    <a
+                      href={item.href}
+                      class={`nav-item ${isActive ? 'active' : ''}`}
+                      title={item.label}
+                      aria-label={item.label}
+                    >
+                      <span class="nav-icon" aria-hidden="true">{item.icon}</span>
+                      <span class="nav-label">{item.label}</span>
+                      {item.badge && <span class="nav-badge">{item.badge}</span>}
+                    </a>
+                  );
+                })}
+            </div>
+          ))
+        ) : (
+          <>
+            <div class="nav-section-title">
+              {activeWorkspace === 'partner'
+                ? 'Partner Schedule & Desk'
+                : activeWorkspace === 'plant'
+                  ? 'HSR Plant — Setup / Draft'
+                  : 'HSR Network'}
+            </div>
+            {navItems.map((item) => {
+              const isActive = (activeWorkspace === 'partner' ? item.href.endsWith('#partner-summary-heading') : currentNav === item.key) && !(item.href.includes('workspace=plant') && activeWorkspace !== 'plant');
+              return (
+                <a
+                  href={item.href}
+                  class={`nav-item ${isActive ? 'active' : ''}`}
+                  title={item.label}
+                  aria-label={item.label}
+                >
+                  <span class="nav-icon" aria-hidden="true">{item.icon}</span>
+                  <span class="nav-label">{item.label}</span>
+                  {item.badge && <span class="nav-badge">{item.badge}</span>}
+                </a>
+              );
+            })}
+          </>
+        )}
       </nav>
 
       <!-- Staff Session & Action Footer -->
@@ -1175,14 +1202,14 @@ const derivedBreadcrumb = breadcrumb || (
     }
     .topbar-ws-select {
       min-width: 0;
-      max-width: 104px;
-      height: 32px;
-      padding: 0 0.25rem;
-      font-size: 0.72rem;
+      width: clamp(134px, 42vw, 176px);
+      height: 44px;
+      padding: 0 0.4rem;
+      font-size: 0.78rem;
     }
     .quick-nav-icon-btn {
-      width: 32px;
-      height: 32px;
+      width: 44px;
+      height: 44px;
       font-size: 0.85rem;
       flex-shrink: 0;
     }
@@ -1203,11 +1230,11 @@ const derivedBreadcrumb = breadcrumb || (
       gap: 0.35rem;
     }
     .btn-hamburger {
-      width: 34px;
-      height: 34px;
+      width: 44px;
+      height: 44px;
       flex-shrink: 0;
     }
-    .topbar-ws-select {
+    .command-bar-left:has(+ .command-bar-right .topbar-ws-select) .breadcrumbs {
       display: none;
     }
     .command-bar-right {
@@ -1302,6 +1329,33 @@ const derivedBreadcrumb = breadcrumb || (
     background: #1e293b;
     border-color: #334155;
     color: #f8fafc;
+  }
+
+  :global(html.dark) .workspace-context-badge.ws-network {
+    background: rgba(30, 58, 138, 0.45);
+    color: #bfdbfe;
+    border-color: rgba(96, 165, 250, 0.4);
+  }
+
+  :global(html.dark) .workspace-context-badge.ws-plant {
+    background: rgba(146, 64, 14, 0.4);
+    color: #fde68a;
+    border-color: rgba(251, 191, 36, 0.4);
+  }
+
+  :global(html.dark) .workspace-context-badge.ws-partner {
+    background: rgba(6, 95, 70, 0.4);
+    color: #a7f3d0;
+    border-color: rgba(52, 211, 153, 0.4);
+  }
+
+  .nav-group-block + .nav-group-block {
+    margin-top: 0.65rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--border-color, #e2e8f0);
+  }
+  :global(html.dark) .nav-group-block + .nav-group-block {
+    border-top-color: #1e293b;
   }
 
   :global(html.dark) .mgmt-mobile-bottom-bar {

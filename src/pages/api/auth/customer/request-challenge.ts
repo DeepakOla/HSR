@@ -6,7 +6,7 @@ import { dispatchOtpChallenge } from '../../../../lib/zero-cost-messaging';
 import { jsonResponse, errorResponse } from '../../../../lib/utils';
 import { getRuntimeEnv } from '../../../../lib/runtime-env';
 import { validateOrigin } from '../../../../lib/security';
-import { checkRateLimit, limitKey } from '../../../../lib/rate-limit';
+import { otpWindowCount, checkOtpD1RateLimit, checkRateLimit, limitKey } from '../../../../lib/rate-limit';
 import type {
   RequestCustomerChallengeRequest,
   RequestCustomerChallengeResponse,
@@ -39,7 +39,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   try {
-    const body = (await request.json()) as RequestCustomerChallengeRequest;
+    const body = (await request.json().catch(() => null)) as RequestCustomerChallengeRequest | null;
+    if (typeof body?.identifier !== 'string' || body.identifier.length > 300 ||
+        (body.vehicleRegContext != null && (typeof body.vehicleRegContext !== 'string' || body.vehicleRegContext.length > 32))) {
+      return errorResponse('Invalid verification details', 400, 'INVALID_IDENTIFIER');
+    }
     const rawIdentifier = (body.identifier || '').trim();
 
     if (!rawIdentifier) {
@@ -73,6 +77,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       channel = body.preferredChannel === 'WHATSAPP_OTP' ? 'WHATSAPP_OTP' : 'SMS_OTP';
     }
 
+    const windowMinutes = 15;
+    const maxRequests = 5;
     const host = new URL(request.url).hostname;
     const local = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
     const fixture = import.meta.env.MODE === 'test' && !env.HSR_ENVIRONMENT && host.endsWith('.example');
@@ -95,10 +101,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
         ) SELECT ?, ?, ?, ?, ?, ?, ?
         WHERE NOT EXISTS (SELECT 1 FROM auth_challenges
           WHERE identifier = ? AND consumed_at IS NULL AND julianday(expires_at) > julianday('now')
-          AND julianday(created_at) > julianday('now', '-30 seconds'))`
+          AND julianday(created_at) > julianday('now', '-30 seconds'))
+          AND (${otpWindowCount}) < ?`
       ).bind(challengeId, channel, identifier, codeHash, magicTokenHash,
         body.vehicleRegContext ? body.vehicleRegContext.toUpperCase().replace(/[^A-Z0-9]/g, '') : null,
-        expiresAt, identifier),
+        expiresAt, identifier, identifier, `-${windowMinutes} minutes`, maxRequests),
       env.DB.prepare(
         `UPDATE auth_challenges SET consumed_at = datetime('now')
          WHERE identifier = ? AND consumed_at IS NULL AND id != ?
@@ -106,6 +113,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       ).bind(identifier, challengeId, challengeId),
     ]);
     if (!created.meta.changes) {
+      const allowedByD1 = await checkOtpD1RateLimit(env.DB, identifier, maxRequests, windowMinutes);
+      if (!allowedByD1) {
+        return errorResponse('Too many verification requests for this contact. Please wait 15 minutes and try again.', 429, 'RATE_LIMITED');
+      }
       return errorResponse('Please wait 30 seconds before requesting a new verification code.', 429, 'OTP_COOLDOWN');
     }
 

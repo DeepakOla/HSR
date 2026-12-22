@@ -1,4 +1,5 @@
 ---
+import { plantOperationBlocked } from '../../lib/operations-scope';
 import { requireRole } from '../../lib/auth';
 import { getRuntimeEnv } from '../../lib/runtime-env';
 import AdminLayout from '../../layouts/AdminLayout.astro';
@@ -8,5 +9,7 @@ const auth = await requireRole(Astro.request, getRuntimeEnv(Astro.locals), ['OWN
 if (!auth.ok) return auth.response;
 ---
 <AdminLayout title="Cylinder Register & PESO Compliance" owner={auth.staff.role === 'OWNER'} activeNav="register">
-  <RegisterConsole client:load />
+  {plantOperationBlocked('hsr-primary', getRuntimeEnv(Astro.locals))
+    ? <section class="admin-card"><h1>Cylinder register</h1><p>HSR Plant · DRAFT. New test entries are disabled pending licensing.</p></section>
+    : <RegisterConsole client:load />}
 </AdminLayout>

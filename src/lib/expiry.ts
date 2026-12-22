@@ -18,6 +18,27 @@ export function todayInIndia(): string {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+export function nextWeekdayInIndia(baseDate: string = todayInIndia()): string {
+  if (!isValidIsoDate(baseDate)) return baseDate;
+  const [y, m, d] = baseDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  while (dt.getUTCDay() === 0 || dt.getUTCDay() === 6) {
+    dt.setUTCDate(dt.getUTCDate() + 1);
+  }
+  return dt.toISOString().slice(0, 10);
+}
+
+export function formatIndianDate(isoDate: string): string {
+  if (!isValidIsoDate(isoDate)) return isoDate;
+  const [y, m, d] = isoDate.split('-').map(Number);
+  return new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
 export function calculateNextRetestDate(lastPeriodicTestDate: string): string {
   if (!isValidIsoDate(lastPeriodicTestDate)) {
     throw new Error('Enter a valid calendar date in YYYY-MM-DD format');

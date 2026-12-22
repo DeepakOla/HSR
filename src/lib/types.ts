@@ -27,7 +27,6 @@ export interface BusinessSettings {
   social_instagram?: string;
   social_youtube?: string;
   social_twitter?: string;
-  social_whatsapp?: string;
   show_social_media?: number;
   voucher_amount_paise?: number;
   voucher_enabled?: number;

@@ -20,7 +20,7 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
       return '/login/';
     }
     if (clean === '/admin/login' || clean === '/admin/login/') {
-      return '/login/?role=staff';
+      return '/login/?role=admin';
     }
     if (clean === '/directory' || clean.startsWith('/directory/')) {
       return '/stations/';
@@ -33,7 +33,7 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
   };
 
   if (pathname === '/en' || pathname.startsWith('/en/')) {
-    const stripped = pathname === '/en' || pathname === '/en/' ? '/' : pathname.slice(3);
+    const stripped = pathname === '/en' || pathname === '/en/' ? '/' : '/' + pathname.slice(3).replace(/^\/+/, '');
     const isCheckExpiry = stripped === '/check-expiry' || stripped === '/check-expiry/';
     const isRss = stripped === '/rss.xml';
     const consolidated = normalizeLegacyTarget(stripped);
@@ -72,6 +72,8 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
     return context.redirect('/rss.xml', 301);
   }
   if (
+    pathname === '/hi/pricing' ||
+    pathname === '/hi/pricing/' ||
     pathname === '/hi/book' ||
     pathname === '/hi/book/' ||
     pathname === '/hi/hsr-plant' ||
@@ -201,6 +203,10 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
     pathname === '/booking-status' ||
     pathname.startsWith('/booking-status/');
 
+  // SSR HTML varies by language cookie, live rates and session. Never share it at the edge.
+  if (headers.get('content-type')?.includes('text/html')) {
+    headers.set('Cache-Control', 'private, no-store');
+  }
   if (isPrivatePortalPath) {
     const isBookingStatus = pathname === '/booking-status' || pathname.startsWith('/booking-status/');
     headers.set('Cache-Control', isBookingStatus ? 'no-store' : 'private, no-store');

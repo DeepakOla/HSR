@@ -3,6 +3,8 @@ name: systematic-debugging
 description: Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes
 ---
 
+Apply [HSR guardrails](../../rules/hsr-marketplace-guardrails.md) before generic examples. Use synthetic Vitest fixtures for role, tenant, expiry, idempotency and D1 rollback checks. Keep evidence sanitized in .tmp/.
+
 # Systematic Debugging
 
 ## Overview

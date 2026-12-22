@@ -63,7 +63,7 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
     await expect(drawer).toBeVisible();
     await expect(drawer).toHaveRole('complementary');
     await expect(drawer.locator('#hsr-drawer-title')).toHaveText(
-      await firstTrigger.innerText()
+      await cards.nth(0).locator('.hsr-station-name-link').innerText()
     );
     await expect(page.locator('dialog.station-sheet')).toBeHidden();
 

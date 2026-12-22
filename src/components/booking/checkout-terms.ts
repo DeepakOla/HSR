@@ -9,7 +9,11 @@ export interface AvailabilityData<T> {
     defaultCarPlatformFeeInr: number | null;
     defaultTruckFlatPlatformFeeInr: number | null;
   };
-  platform: { feeRefundPolicy: FeeRefundPolicy | null };
+  platform: {
+    feeRefundPolicy: FeeRefundPolicy | null;
+    gstEnabled?: boolean;
+    gstRateBps?: number;
+  };
 }
 
 export function checkoutTerms(
@@ -24,10 +28,10 @@ export function checkoutTerms(
   if (!policy) return null;
   if (policy === 'NON_REFUNDABLE_NO_SHOW') {
     return hi
-      ? 'देर से रद्द करने या न आने पर स्लॉट पास का रिफंड नहीं मिलेगा। स्टेशन की गलती पर पूरा रिफंड मिलेगा।'
-      : 'Late cancellations and no-shows are non-refundable. If the station is at fault, the slot pass is fully refundable.';
+      ? 'देर से रद्द करने या न आने पर स्लॉट पास का रिफंड नहीं मिलेगा। स्टेशन की ओर से रद्द होने या त्रुटि पर 100% पूरा रिफंड मिलेगा (5–7 कार्यदिवस)।'
+      : 'Late cancellations and no-shows are non-refundable. If the station cancels or is at fault, the slot pass is 100% refundable (5–7 business days).';
   }
   return hi
-    ? 'पूरा रिफंड पाने के लिए कम से कम 12 घंटे पहले रद्द करें।'
-    : 'Cancel at least 12 hours before your slot for a full refund.';
+    ? 'पूरा रिफंड पाने के लिए कम से कम 12 घंटे पहले रद्द करें। स्टेशन की ओर से रद्द होने या त्रुटि पर 100% पूरा रिफंड मिलेगा (5–7 कार्यदिवस)।'
+    : 'Cancel at least 12 hours before your slot for a full refund. If the station cancels or is at fault, the slot pass is 100% refundable (5–7 business days).';
 }

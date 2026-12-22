@@ -1,7 +1,9 @@
+import { publishedProfiles } from './social-profiles';
 import type { BusinessSettings } from './types';
 import type { Locale } from './constants';
 
 export interface OrganizationSchemaInput {
+  settings?: Partial<BusinessSettings>;
   siteOrigin: string;
   locale: Locale;
   contactPhone?: string | null;
@@ -10,6 +12,7 @@ export interface OrganizationSchemaInput {
 
 export function buildOrganizationSchema(input: OrganizationSchemaInput): Record<string, unknown> {
   const origin = new URL(input.siteOrigin).origin;
+  const sameAs = Object.values(publishedProfiles(input.settings));
   const email =
     input.contactEmail && input.contactEmail !== 'SETUP_REQUIRED'
       ? input.contactEmail
@@ -22,6 +25,7 @@ export function buildOrganizationSchema(input: OrganizationSchemaInput): Record<
   return {
     '@context': 'https://schema.org',
     '@type': 'Organization',
+    ...(sameAs.length ? { sameAs } : {}),
     '@id': `${origin}/#org`,
     name: 'HSR — CNG Testing Network',
     url: `${origin}/`,

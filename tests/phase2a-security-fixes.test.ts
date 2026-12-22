@@ -1071,8 +1071,11 @@ describe('Phase 2A Security, Auth, Accounting & Data-Safety Fixes (C-01 to C-07)
           '${csvDate}', 9702, 601, 601, 1, '+Car', '+Car', 1, 100000, 0, 0, 100000,
           '10:00', '10:00', '10:00', '10:20', 2, 10, 90
         );
+        UPDATE bookings SET station_id='hsr-primary' WHERE booking_code='HSR-CSV-601';
         INSERT INTO stations (id, name, district, city_or_hub, address_line, onboarding_status)
         VALUES ('stn-csv', '@SUM(1+1)', 'Rewari', 'Rewari', 'NH48', 'PARTNER_ACTIVE');
+        INSERT INTO station_bookings (id,station_id,slot_date,slot_code,vehicle_registration,vehicle_class,booked_cylinder_count,station_payable_inr,platform_fee_inr,uses_hsr_allocation)
+        VALUES ('-EVIL','stn-csv','2027-01-02','0900','HR26CS0001','CAR',1,3000,99,0);
         INSERT INTO booking_platform_fees (booking_id, station_id, fee_type, gross_fee_inr, taxable_value_paise, cgst_paise, sgst_paise, gst_rate_bps, payment_status)
         VALUES ('-EVIL', 'stn-csv', 'PLATFORM_CONVENIENCE_FEE', 99, 8390, 805, 805, 1800, 'PAID');
       `);

@@ -3,10 +3,12 @@ import { checkoutPrice } from '../../../lib/stations-shared';
 import { projectPublicStationPricing } from '../../../lib/station-pricing';
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
-import { requireRole } from '../../../lib/auth';
+import { plantOperationBlocked } from '../../../lib/operations-scope';
+import { assertStationAccess, requireRole } from '../../../lib/auth';
 import { createHold } from '../../../lib/booking-engine';
+import { splitInclusiveGst } from '../../../lib/pricing';
 import { getDb, queryAll } from '../../../lib/db';
-import { isValidIsoDate, todayInIndia } from '../../../lib/expiry';
+import { currentTimeInIndiaHHMM, isValidIsoDate, todayInIndia } from '../../../lib/expiry';
 import { getRuntimeEnv } from '../../../lib/runtime-env';
 import { validateOrigin } from '../../../lib/security';
 import { errorResponse, jsonResponse, normalizePhoneIndian, nowIso, sha256 } from '../../../lib/utils';
@@ -70,6 +72,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     const input = parsed.data;
+    if (auth.staff.accountScope === 'PARTNER' || !assertStationAccess(auth.staff, input.stationId)) {
+      return errorResponse('Station access denied.', 403, 'STATION_FORBIDDEN');
+    }
     const todayIst = todayInIndia();
     if (!isValidIsoDate(input.slotDate) || input.slotDate < todayIst) {
       return errorResponse('Cannot book slots in the past.', 400, 'PAST_DATE');
@@ -144,6 +149,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
       if (!quota) {
         return errorResponse('No testing slot quota is open for this day or slot.', 409, 'SLOT_UNAVAILABLE');
       }
+      if (input.slotDate === todayIst && quota.slot_start_time <= currentTimeInIndiaHHMM()) {
+        return errorResponse('The reporting time has passed.', 409, 'SLOT_ELAPSED');
+      }
       if (quota.vehicle_class !== 'ANY' && quota.vehicle_class !== capacityClass) {
         return errorResponse(`Slot ${input.slotCode} is reserved for ${quota.vehicle_class} vehicles only.`, 409, 'SLOT_CLASS_MISMATCH');
       }
@@ -200,12 +208,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     const gstActive = Boolean(platform?.gst_enabled);
     const gstRateBps = gstActive ? Number(platform?.gst_rate_bps ?? 1800) : 0;
-    const grossFeePaise = platformFeeInr * 100;
-    const taxableValuePaise =
-      gstRateBps > 0 ? Math.round((grossFeePaise * 10_000) / (10_000 + gstRateBps)) : grossFeePaise;
-    const gstTotalPaise = Math.max(0, grossFeePaise - taxableValuePaise);
-    const cgstPaise = Math.floor(gstTotalPaise / 2);
-    const sgstPaise = gstTotalPaise - cgstPaise;
+    const { taxableValuePaise, cgstPaise, sgstPaise } = splitInclusiveGst(
+      platformFeeInr * 100,
+      gstRateBps
+    );
 
     const bookingId = `sb_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
     const cancelToken = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
@@ -372,6 +378,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
+  if (plantOperationBlocked('hsr-primary', getRuntimeEnv(locals))) {
+    return errorResponse('HSR Plant is not accepting appointments.', 403, 'PLANT_NOT_ACTIVE');
+  }
   const parsed = legacySchema.safeParse(body);
   if (!parsed.success) return errorResponse('Invalid manual booking details', 400);
 

@@ -649,119 +649,79 @@ export const POST: APIRoute = async ({ request, locals }) => {
           );
         }
 
+        if (input.markAsVerified && sb.platform_fee_inr > 0 && input.amountPaise === undefined) {
+          return errorResponse('Explicit amountPaise matching the exact HSR fee is required to verify payment.', 400, 'AMOUNT_REQUIRED');
+        }
+        if (input.amountPaise !== undefined && input.amountPaise !== sb.platform_fee_inr * 100) {
+          return errorResponse('Enter the exact HSR fee for this booking, excluding the station tariff.', 409, 'FEE_AMOUNT_MISMATCH');
+        }
         const feeStatus = input.markAsVerified ? 'PAID' : 'PENDING';
         const nextPaymentState = input.markAsVerified ? 'VERIFIED' : 'PENDING';
         const mayConfirm = input.markAsVerified &&
           (workflow.status === 'PENDING' || workflow.status === 'EXPIRED');
         const nextBookingStatus = mayConfirm ? 'CONFIRMED' : workflow.status;
-        const feeStatement = db.prepare(
-          `UPDATE booking_platform_fees
-           SET payment_status = ?,
-               payment_channel = ?,
-               payment_ref = COALESCE(?, payment_ref),
-               paid_at = CASE WHEN ? = 'PAID' THEN datetime('now') ELSE paid_at END,
-               updated_at = datetime('now')
-           WHERE booking_id = ?`
-        );
-        const bookingStatement = db.prepare(
-          `UPDATE station_bookings
-           SET status = ?, payment_state = ?, updated_at = datetime('now')
-           WHERE id = ?`
-        );
-
-        let lateVerified = input.markAsVerified && workflow.status === 'CANCELLED';
-        const sbAuditIp = extractAuditIp(request);
-        const sbActorType = staff.role === 'OWNER' ? 'ADMIN' : 'STAFF';
-        if (input.markAsVerified && workflow.status === 'EXPIRED') {
-          try {
-            await db.batch([
-              feeStatement.bind(feeStatus, input.paymentMode, normalizedUtr, feeStatus, sb.id),
-              bookingStatement.bind('CONFIRMED', 'VERIFIED', sb.id),
-              prepareAuditLogStatement(db, {
-                actorType: sbActorType,
-                actorId: staffActorId,
-                actionName: 'STATION_PAYMENT_VERIFIED',
-                entityTable: 'station_bookings',
-                entityId: sb.id,
-                before: {
-                  status: workflow.status,
-                  paymentState: workflow.payment_state,
-                  feePaymentStatus: existingFee?.payment_status ?? null,
-                },
-                after: {
-                  stationId: sb.station_id,
-                  status: 'CONFIRMED',
-                  paymentState: 'VERIFIED',
-                  feePaymentStatus: feeStatus,
-                  paymentMode: input.paymentMode,
-                },
-                ipAddress: sbAuditIp,
-              }),
-            ]);
-          } catch (error) {
-            const message = String((error as Error)?.message || '');
-            const isReactivationConflict =
-              message.includes('SLOT_CAPACITY_EXCEEDED') ||
-              message.includes('DAILY_CAPACITY_EXCEEDED') ||
-              message.includes('UNIQUE constraint failed: station_bookings.idempotency_key_hash') ||
-              message.includes('idx_station_booking_idempotency_active');
-            if (!isReactivationConflict) {
-              throw error;
-            }
-            lateVerified = true;
-          }
+        if (!existingFee || !['PENDING', 'FAILED'].includes(existingFee.payment_status) ||
+            ['VERIFIED', 'LATE_VERIFIED'].includes(workflow.payment_state)) {
+          return errorResponse('Review the current fee record before recording payment.', 409, 'PAYMENT_STATE_IMMUTABLE');
         }
 
-        if (lateVerified) {
-          await db.batch([
-            feeStatement.bind(feeStatus, input.paymentMode, normalizedUtr, feeStatus, sb.id),
-            bookingStatement.bind(workflow.status, 'LATE_VERIFIED', sb.id),
+        // Compare the observed workflow and fee in the first write. D1 runs the
+        // batch transactionally. A stale reviewer must neither move the money
+        // nor emit a success audit after a cancellation, refund or new UTR.
+        const persistPayment = async (late: boolean) => {
+          const status = late ? workflow.status : nextBookingStatus;
+          const paymentState = late ? 'LATE_VERIFIED' : nextPaymentState;
+          const [booking] = await db.batch([
+            db.prepare(`UPDATE station_bookings SET status = ?, payment_state = ?, updated_at = datetime('now')
+              WHERE id = ? AND station_id = ? AND status = ? AND payment_state = ?
+                AND partner_commitment_state = ? AND platform_fee_inr = ?
+                AND (payment_utr_normalized IS NULL OR payment_utr_normalized = ?)
+                AND EXISTS (SELECT 1 FROM booking_platform_fees f
+                  WHERE f.booking_id = station_bookings.id AND f.station_id = station_bookings.station_id
+                    AND f.gross_fee_inr = station_bookings.platform_fee_inr AND f.payment_status = ?
+                    AND (f.payment_ref IS NULL OR f.payment_ref = ?))`)
+              .bind(status, paymentState, sb.id, sb.station_id, workflow.status, workflow.payment_state,
+                workflow.partner_commitment_state, sb.platform_fee_inr, normalizedUtr, existingFee.payment_status, normalizedUtr),
+            db.prepare(`UPDATE booking_platform_fees
+              SET payment_status = ?, payment_channel = ?, payment_ref = COALESCE(payment_ref, ?),
+                  paid_at = CASE WHEN ? = 'PAID' THEN datetime('now') ELSE paid_at END,
+                  updated_at = datetime('now')
+              WHERE booking_id = ? AND changes() = 1`)
+              .bind(feeStatus, input.paymentMode, normalizedUtr, feeStatus, sb.id),
             prepareAuditLogStatement(db, {
-              actorType: sbActorType,
+              actorType: staff.role === 'OWNER' ? 'ADMIN' : 'STAFF',
               actorId: staffActorId,
-              actionName: 'STATION_PAYMENT_LATE_VERIFIED',
+              actionName: late ? 'STATION_PAYMENT_LATE_VERIFIED' :
+                input.markAsVerified ? 'STATION_PAYMENT_VERIFIED' : 'STATION_PAYMENT_RECORDED',
               entityTable: 'station_bookings',
               entityId: sb.id,
               before: {
                 status: workflow.status,
                 paymentState: workflow.payment_state,
-                feePaymentStatus: existingFee?.payment_status ?? null,
+                feePaymentStatus: existingFee.payment_status,
               },
-              after: {
-                stationId: sb.station_id,
-                status: workflow.status,
-                paymentState: 'LATE_VERIFIED',
-                feePaymentStatus: feeStatus,
-                paymentMode: input.paymentMode,
-              },
-              ipAddress: sbAuditIp,
-            }),
+              after: { stationId: sb.station_id, status, paymentState, feePaymentStatus: feeStatus, paymentMode: input.paymentMode },
+              ipAddress: extractAuditIp(request),
+            }, true),
           ]);
-        } else if (!(input.markAsVerified && workflow.status === 'EXPIRED')) {
-          await db.batch([
-            feeStatement.bind(feeStatus, input.paymentMode, normalizedUtr, feeStatus, sb.id),
-            bookingStatement.bind(nextBookingStatus, nextPaymentState, sb.id),
-            prepareAuditLogStatement(db, {
-              actorType: sbActorType,
-              actorId: staffActorId,
-              actionName: input.markAsVerified ? 'STATION_PAYMENT_VERIFIED' : 'STATION_PAYMENT_RECORDED',
-              entityTable: 'station_bookings',
-              entityId: sb.id,
-              before: {
-                status: workflow.status,
-                paymentState: workflow.payment_state,
-                feePaymentStatus: existingFee?.payment_status ?? null,
-              },
-              after: {
-                stationId: sb.station_id,
-                status: nextBookingStatus,
-                paymentState: nextPaymentState,
-                feePaymentStatus: feeStatus,
-                paymentMode: input.paymentMode,
-              },
-              ipAddress: sbAuditIp,
-            }),
-          ]);
+          return booking.meta.changes === 1;
+        };
+
+        let lateVerified = input.markAsVerified && workflow.status === 'CANCELLED';
+        let saved: boolean;
+        try {
+          saved = await persistPayment(lateVerified);
+        } catch (error) {
+          const message = String((error as Error)?.message || '');
+          const capacityConflict = ['SLOT_CAPACITY_EXCEEDED', 'DAILY_CAPACITY_EXCEEDED',
+            'UNIQUE constraint failed: station_bookings.idempotency_key_hash',
+            'idx_station_booking_idempotency_active'].some(code => message.includes(code));
+          if (!input.markAsVerified || workflow.status !== 'EXPIRED' || !capacityConflict) throw error;
+          lateVerified = true;
+          saved = await persistPayment(true);
+        }
+        if (!saved) {
+          return errorResponse('Payment details changed. Refresh and check the reference.', 409, 'PAYMENT_CONFLICT');
         }
 
         const persistedBooking = await db

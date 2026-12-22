@@ -3,6 +3,8 @@ name: test-driven-development
 description: Use when implementing any feature or bugfix, before writing implementation code
 ---
 
+Apply [HSR guardrails](../../rules/hsr-marketplace-guardrails.md) before generic examples. Use synthetic Vitest fixtures for role, tenant, expiry, idempotency and D1 rollback checks. Keep evidence sanitized in .tmp/.
+
 # Test-Driven Development (TDD)
 
 ## Overview

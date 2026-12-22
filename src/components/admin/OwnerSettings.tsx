@@ -10,7 +10,7 @@ type Profile = {
   hold_minutes:number; flat_advance_paise?:number; hide_pricing_until_vehicle_details?:number; enable_public_reminders?:number;
   whatsapp_mode?:'STANDARD'|'CLOUD_API'; whatsapp_api_key?:string; whatsapp_phone_number_id?:string; whatsapp_template_name?:string;
   show_floating_whatsapp?:number;
-  social_facebook?:string; social_instagram?:string; social_youtube?:string; social_twitter?:string; social_whatsapp?:string;
+  social_facebook?:string; social_instagram?:string; social_youtube?:string; social_twitter?:string;
   show_social_media?:number;
   voucher_amount_paise?:number; voucher_enabled?:number;
   brand_logo_url?:string;
@@ -260,7 +260,7 @@ export default function OwnerSettings(){
 
   useEffect(()=>{void load();},[load]);
   const setField = <K extends keyof Profile>(key: K, value: Profile[K]) =>
-    setProfile((p) => (p ? { ...p, [key]: value } : p));
+    setProfile((p) => (p ? { ...p, [key]: value, ...(String(key).startsWith('social_') ? { show_social_media: 0 } : {}) } : p));
 
   const saveProfile=async()=>{
     if(!profile)return;
@@ -774,10 +774,10 @@ export default function OwnerSettings(){
             <label className="admin-check">
               <input
                 type="checkbox"
-                checked={Number(profile.show_social_media ?? 1) === 1}
-                onChange={e => setField('show_social_media', e.target.checked ? 1 : 0)}
+                checked={profile.show_social_media === 2}
+                onChange={e => setField('show_social_media', e.target.checked ? 2 : 0)}
               />
-              <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>Show Social Media on Website</span>
+              <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>I verified all profiles below. Publish them on the website and in search metadata. Clear any unused links.</span>
             </label>
             <label className="admin-check">
               <input

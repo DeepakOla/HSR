@@ -4,10 +4,10 @@ import { getBusinessSettings } from './db';
 export const DEFAULT_NCR_SEO = {
   enTitle: 'CNG Cylinder Hydrotesting in Delhi NCR & NH-48 | HSR Network',
   enDescription:
-    'Compare verified PESO Form GCT CNG cylinder hydrotesting centres in Delhi NCR and along NH-48 (Gurugram, Manesar, Dharuhera, Rewari, Bhiwadi). View confirmed per-cylinder rates, check 3-year due dates, and book Mon–Fri slots.',
+    'Compare PESO Form GCT CNG cylinder hydrotesting centres in Delhi NCR and along NH-48 (Gurugram, Manesar, Dharuhera, Rewari, Bhiwadi). View confirmed per-cylinder rates, check 3-year due dates, and book slots.',
   hiTitle: 'Delhi NCR व NH-48 में CNG Cylinder Hydro Testing | HSR नेटवर्क',
   hiDescription:
-    'दिल्ली-NCR और NH-48 पर Verified PESO Form GCT CNG सिलेंडर टेस्टिंग केंद्र खोजें, प्रति सिलेंडर पक्का रेट तुलना करें और Mon–Fri स्लॉट बुक करें।',
+    'दिल्ली-NCR और NH-48 पर PESO Form GCT CNG सिलेंडर टेस्टिंग केंद्र खोजें, प्रति सिलेंडर पक्का रेट तुलना करें और उपलब्ध स्लॉट बुक करें।',
 } as const;
 
 function isLegacySinglePlantSeoString(value: string | null | undefined): boolean {

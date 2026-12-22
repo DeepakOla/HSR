@@ -1,17 +1,26 @@
 # HSR — CNG Testing Network
-> Authorized PESO Form GCT CNG Cylinder Hydrostatic Testing Directory & Booking Platform (Delhi NCR & NH-48)
 
-Site: https://hsrcng.app/
+> CNG Cylinder Hydrostatic Testing Directory & Booking Intermediary (Delhi NCR & NH-48). HSR connects vehicle owners and fleets with independently licensed partner testing centres; HSR is not itself a licensed testing station and does not issue statutory test certificates.
 
-## Public Discovery & Booking Tools
-- Stations Directory: https://hsrcng.app/stations/ (filter verified PESO Form GCT testing centres across Delhi, Gurugram, IMT Manesar, Dharuhera, IMT Bawal, Rewari, Bhiwadi, Behror, Faridabad, Bahadurgarh, Dwarka, Sohna, and Palwal)
-- Per-Cylinder Price Comparison Chart: https://hsrcng.app/pricing/ (transparent per-cylinder station gate tariffs separated by Car, Truck, and Bus where confirmed; ON_REQUEST centres never leak private tariffs)
-- Online Slot Booking: https://hsrcng.app/book/ (Mon–Fri daytime 1-hour reporting windows for partner stations supporting 1–6 cylinders; 7–12 cylinders / commercial fleets via HSR Desk)
-- Retest Due Date Lookup & Rule 35 Tool: https://hsrcng.app/cng/cylinder-test/
-- Complete Statutory Testing Guide: https://hsrcng.app/cng/
-- Technical Guides (EN & HI): https://hsrcng.app/blog/ and https://hsrcng.app/hi/blog/
+- Version: 2
+- Canonical Site: [https://hsrcng.app/](https://hsrcng.app/)
+- Booking Policy: Station-specific online reporting slots support **1–8 cylinders** per vehicle; **9–12 cylinders** receive HSR Desk assisted booking; **>12 cylinders** go to HSR Desk. Multi-vehicle enquiries go to the Fleet Desk.
+- Independent Pricing: Each listed station sets its own gate testing tariff independently; any HSR online pre-booking convenience fee is disclosed and charged separately before checkout.
 
-## Statutory & Disclosure Standards
-- Hydrostatic testing is required every 3 years under Rule 35 of the Gas Cylinders Rules, 2016 and IS 15975 / IS 8451.
-- Each listed station sets its own gate testing charges independently; online pre-booking convenience fees (when configured) are disclosed separately before checkout.
-- Customer Support & Grievance Desk: contact@hsrcng.app | https://hsrcng.app/legal/grievance/
+## Public Discovery & Booking
+
+- [Testing Stations Directory](https://hsrcng.app/stations/): Compare independent testing centres across Delhi, Gurugram, IMT Manesar, Dharuhera, IMT Bawal, Rewari, Bhiwadi, Behror, Faridabad, Bahadurgarh, Dwarka, Sohna, and Palwal.
+- [Per-Cylinder Price Comparison](https://hsrcng.app/pricing/): Transparent per-cylinder station gate tariffs separated by Car, Truck, and Bus where confirmed; centres marked Confirm Directly on Call never expose private rates.
+- [Online Slot Booking](https://hsrcng.app/book/): Book available reporting windows at active partner stations (1–8 cylinders online, 9–12 assisted, >12 via HSR Desk).
+- [Retest Due Date Lookup & Rule 35 Tool](https://hsrcng.app/cng/cylinder-test/): Check CNG cylinder hydrostatic retest validity and statutory 3-year schedules.
+- [Complete Statutory Testing Guide](https://hsrcng.app/cng/): Overview of hydrostatic testing requirements under Gas Cylinders Rules, 2016 (Rule 35) and IS 15975 / IS 8451.
+- [Technical Guides (English)](https://hsrcng.app/blog/): Articles on testing frequency, tank safety, ANPR verification pilots, and expired plate risks.
+- [Technical Guides (Hindi)](https://hsrcng.app/hi/blog/): हिन्दी में सीएनजी सिलेंडर हाइड्रो-टेस्टिंग नियम, सुरक्षा और जुर्माने की जानकारी।
+
+## Statutory, Refund & Support Policies
+
+- [Terms of Service](https://hsrcng.app/terms/): Marketplace intermediary terms, customer obligations, and station responsibilities.
+- [Privacy Policy](https://hsrcng.app/privacy/): DPDP Act 2023 data handling, consent, and erasure procedures.
+- [Refund & Cancellation Policy](https://hsrcng.app/refund/): 12-hour free cancellation window, reciprocal 100% refund on station-side cancellation/fault, and 5–7 business day UPI reversal timelines.
+- [Disclaimer](https://hsrcng.app/disclaimer/): Intermediary role disclosure — testing and Form C / statutory certificates are performed solely by independent PESO-licensed stations.
+- [Grievance Redressal Desk](https://hsrcng.app/legal/grievance/): Customer support and statutory grievance officer contact (`contact@hsrcng.app`).

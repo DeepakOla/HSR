@@ -91,7 +91,7 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: 'https://hsr.example' },
       body: JSON.stringify({
-        contactName: 'Fleet Manager',
+        contactName: 'Fleet Manager', consentGiven: true,
         contactPhone: '12345',
         vehicles: [{ id: '1', vehicleType: 'Car', cylinderCount: 1, registration: 'HR26AB1234' }],
       }),
@@ -104,7 +104,7 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: 'https://hsr.example' },
       body: JSON.stringify({
-        contactName: 'Fleet Manager',
+        contactName: 'Fleet Manager', consentGiven: true,
         contactPhone: '9876543210',
         vehicles: [],
       }),
@@ -117,7 +117,7 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: 'https://hsr.example' },
       body: JSON.stringify({
-        contactName: 'Deepak Fleet Logistics',
+        contactName: 'Deepak Fleet Logistics', consentGiven: true,
         contactPhone: '9876543210',
         fleetDate: '2026-11-20',
         vehicles: [
@@ -139,8 +139,13 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
       .first<any>();
     expect(event).toBeDefined();
     const payload = JSON.parse(event.event_payload_json);
-    expect(payload.contactPhone).toBe('9876543210');
-    expect(payload.vehicleCount).toBe(2);
+    expect(payload).toEqual({ enquiryId: event.actor_id, vehicleCount: 2 });
+    expect(JSON.stringify([event, validJson])).not.toMatch(/9876543210|Deepak|HR26DQ5551/);
+    const lead = await db.prepare('SELECT * FROM enquiries WHERE id=?').bind(event.actor_id).first<any>();
+    expect(lead).toMatchObject({ vehicle_class: 'FLEET', customer_mobile: '+919876543210', customer_name: 'Deepak Fleet Logistics' });
+    expect(JSON.parse(lead.notes).vehicles[1].cylinderCount).toBe(2);
+    expect(await db.prepare('SELECT purpose_code FROM consent_records WHERE enquiry_id=?').bind(event.actor_id).first())
+      .toEqual({ purpose_code: 'FLEET_CALLBACK' });
   });
 
   it('verifies marketplace homepage removes hardcoded tariffs, preserves checker clarity, mobile drawer navigation, and clean 301 redirects', async () => {

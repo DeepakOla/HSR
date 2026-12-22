@@ -9,7 +9,7 @@ const [settings, page] = await Promise.all([
   getBusinessSettings(db),
   getPageContent(db, 'hi', 'about'),
 ]);
-const description = 'HSR — CNG Testing Network के बारे में: दिल्ली-NCR और NH-48 पर Verified PESO Form GCT हाइड्रोटेस्टिंग स्टेशन तुलना और बुकिंग सहायता।';
+const description = 'HSR — CNG Testing Network के बारे में: दिल्ली-NCR और NH-48 पर PESO Form GCT हाइड्रोटेस्टिंग स्टेशन तुलना और बुकिंग सहायता।';
 ---
 
 <BaseLayout locale="hi" title={page.title} description={description} canonicalPath="/hi/about/" businessName={settings.business_name_hi} settings={settings}>

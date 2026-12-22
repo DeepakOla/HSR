@@ -71,20 +71,26 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return errorResponse('Verification code has expired or is invalid. Please request a new code.', 400, 'CHALLENGE_EXPIRED');
     }
 
-    if (challenge.attempts >= challenge.max_attempts) {
+    // Atomically reserve an attempt slot in SQL BEFORE comparing hashes to prevent
+    // concurrent brute-force requests from racing past max_attempts.
+    const attemptRes = await env.DB.prepare(
+      `UPDATE auth_challenges
+       SET attempts = attempts + 1
+       WHERE id = ?
+         AND consumed_at IS NULL
+         AND attempts < max_attempts
+         AND julianday(expires_at) > julianday('now')`
+    )
+      .bind(challenge.id)
+      .run();
+
+    if ((attemptRes.meta?.changes ?? 0) !== 1) {
       return errorResponse('Too many failed attempts. Please request a new code.', 429, 'MAX_ATTEMPTS_EXCEEDED');
     }
 
     const isMatch = challenge.code_hash === inputHash || (Boolean(challenge.magic_token_hash) && challenge.magic_token_hash === inputHash);
 
     if (!isMatch) {
-      await env.DB.prepare(
-        `UPDATE auth_challenges
-         SET attempts = attempts + 1
-         WHERE id = ? AND consumed_at IS NULL AND attempts < max_attempts`
-      )
-        .bind(challenge.id)
-        .run();
       return errorResponse('Incorrect verification code. Please check and try again.', 400, 'INVALID_CODE');
     }
 
@@ -225,7 +231,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
        SET consumed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
        WHERE id = ?
          AND consumed_at IS NULL
-         AND attempts < max_attempts
+         AND attempts <= max_attempts
          AND julianday(expires_at) > julianday('now')`
     )
       .bind(challenge.id)
@@ -238,7 +244,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
     // Create new profile if none exists or user explicitly requested "+ Create New Profile"
     if (!selectedParty) {
       const newPartyId = `pty_${crypto.randomUUID()}`;
-      const newFullName = (body.createNewPartyName || '').trim() || (isEmail ? identifier.split('@')[0] : 'Valued Customer');
+      const rawPartyName = (body.createNewPartyName || '').trim();
+      if (rawPartyName.length > 100) {
+        return errorResponse('Profile name must be 100 characters or fewer.', 400, 'INVALID_NAME');
+      }
+      const newFullName = rawPartyName || (isEmail ? identifier.split('@')[0] : 'Valued Customer');
 
       await env.DB.prepare(
         'INSERT INTO parties (id, full_name, email, party_type) VALUES (?, ?, ?, ?)'

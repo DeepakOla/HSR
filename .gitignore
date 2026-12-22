@@ -31,3 +31,5 @@ worker-configuration.d.ts
 !.dev.vars.example
 .cloudflare/
 *.cpuprofile
+
+/temporary.md

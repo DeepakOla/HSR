@@ -1,4 +1,5 @@
 ---
+import { cylinderLabel } from '../../lib/booking-policy';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { lookupBookingStatusByToken } from '../../lib/booking-status';
 import { getRuntimeEnv } from '../../lib/runtime-env';
@@ -29,11 +30,11 @@ const sbEffectiveStatus = stationBooking
     : stationBooking.status
   : '';
 const sbTerminal = stationBooking ? ['CANCELLED', 'EXPIRED', 'NO_SHOW'].includes(stationBooking.status) : false;
-const sbBadgeStyle = sbTerminal
-  ? 'background: #fee2e2; color: #991b1b;'
+const sbBadgeClass = sbTerminal
+  ? 'bs-badge is-terminal'
   : stationBooking?.status === 'CONFIRMED' || stationBooking?.status === 'CHECKED_IN' || stationBooking?.status === 'COMPLETED'
-    ? 'background: #dcfce7; color: #15803d;'
-    : 'background: #fef3c7; color: #b45309;';
+    ? 'bs-badge is-ok'
+    : 'bs-badge is-pending';
 ---
 
 <BaseLayout
@@ -43,136 +44,134 @@ const sbBadgeStyle = sbTerminal
   canonicalPath={`/booking-status/${token}/`}
   businessName="HSR Green Energy"
 >
-  <div style="max-width: 680px; margin: 3rem auto; padding: 0 1.25rem;">
+  <div class="bs-wrap">
     {booking ? (
-      <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 2rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05);">
+      <div class="bs-card">
         <!-- Top Status Pill -->
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; border-bottom: 1px solid #f1f5f9; padding-bottom: 1rem;">
+        <div class="bs-head">
           <div>
-            <span style="font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;">Gate Pass & Test Token</span>
-            <div style="font-family: 'JetBrains Mono', monospace; font-size: 1.5rem; font-weight: 800; color: #0a1128;">
+            <span class="bs-eyebrow">Gate Pass &amp; Test Token</span>
+            <div class="bs-reg">
               {booking.displayRegNo}
             </div>
           </div>
-          <span style="background: #dcfce7; color: #15803d; padding: 0.35rem 0.75rem; border-radius: 9999px; font-weight: 700; font-size: 0.82rem; text-transform: uppercase;">
+          <span class="bs-badge is-ok">
             {booking.testingStatus !== 'NOT_ARRIVED' ? booking.testingStatus : booking.bookingStatus}
           </span>
         </div>
 
         <!-- Appointment Details -->
-        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; font-size: 0.88rem;">
+        <div class="bs-details">
           <div>
-            <div style="color: #64748b; font-size: 0.75rem;">Scheduled Slot</div>
-            <div style="font-weight: 700; color: #0a1128; margin-top: 0.15rem;">
+            <div class="bs-detail-label">Scheduled Slot</div>
+            <div class="bs-detail-value">
               {booking.slotDate} at {booking.slotStartTime}
             </div>
           </div>
           <div>
-            <div style="color: #64748b; font-size: 0.75rem;">Vehicle Type & Cylinders</div>
-            <div style="font-weight: 700; color: #0a1128; margin-top: 0.15rem;">
-              {booking.vehicleCategory} ({booking.cylinderCount} Cylinders)
+            <div class="bs-detail-label">Vehicle Type &amp; Cylinders</div>
+            <div class="bs-detail-value">
+              {booking.vehicleCategory} ({cylinderLabel(booking.cylinderCount)})
             </div>
           </div>
           <div>
-            <div style="color: #64748b; font-size: 0.75rem;">Testing Station Location</div>
-            <div style="font-weight: 700; color: #0a1128; margin-top: 0.15rem;">
+            <div class="bs-detail-label">Testing Station Location</div>
+            <div class="bs-detail-value">
               HSR Green Energy, Rewari, Haryana
             </div>
           </div>
           <div>
-            <div style="color: #64748b; font-size: 0.75rem;">Testing Station Unit</div>
-            <div style="font-weight: 700; color: #0284c7; margin-top: 0.15rem;">
+            <div class="bs-detail-label">Testing Station Unit</div>
+            <div class="bs-detail-value is-accent">
               {booking.stationUnitName || 'Pending Gate Arrival'}
             </div>
           </div>
         </div>
 
         <!-- 5-Step Visual Progress Stepper -->
-        <div style="margin-bottom: 2rem;">
-          <h4 style="margin: 0 0 1rem; font-size: 0.9rem; color: #334155; text-transform: uppercase; letter-spacing: 0.04em;">
-            Live Station Progress
-          </h4>
-          <div style="display: flex; justify-content: space-between; position: relative;">
-            <div style="text-align: center; flex: 1;">
-              <div style="width: 28px; height: 28px; border-radius: 50%; background: #15803d; color: #fff; display: flex; align-items: center; justify-content: center; margin: 0 auto 0.35rem; font-weight: 700; font-size: 0.75rem;">✓</div>
-              <div style="font-size: 0.72rem; font-weight: 700; color: #0a1128;">Booked</div>
+        <div class="bs-stepper-section">
+          <h4 class="bs-stepper-title">Live Station Progress</h4>
+          <div class="bs-stepper">
+            <div class="bs-step">
+              <div class="bs-step-dot is-done">✓</div>
+              <div class="bs-step-label is-strong">Booked</div>
             </div>
-            <div style="text-align: center; flex: 1;">
-              <div style={`width: 28px; height: 28px; border-radius: 50%; ${booking.testingStatus !== 'NOT_ARRIVED' ? 'background: #15803d; color: #fff;' : 'background: #e2e8f0; color: #64748b;'} display: flex; align-items: center; justify-content: center; margin: 0 auto 0.35rem; font-weight: 700; font-size: 0.75rem;`}>2</div>
-              <div style="font-size: 0.72rem; font-weight: 600; color: #475569;">At Gate</div>
+            <div class="bs-step">
+              <div class={`bs-step-dot ${booking.testingStatus !== 'NOT_ARRIVED' ? 'is-done' : ''}`}>2</div>
+              <div class="bs-step-label">At Gate</div>
             </div>
-            <div style="text-align: center; flex: 1;">
-              <div style={`width: 28px; height: 28px; border-radius: 50%; ${booking.testingStatus === 'IN_BAY_INTAKE' || booking.testingStatus === 'HYDRO_TESTING' || booking.testingStatus === 'PASS_CERT_PENDING' || booking.testingStatus === 'RELEASED' ? 'background: #15803d; color: #fff;' : 'background: #e2e8f0; color: #64748b;'} display: flex; align-items: center; justify-content: center; margin: 0 auto 0.35rem; font-weight: 700; font-size: 0.75rem;`}>3</div>
-              <div style="font-size: 0.72rem; font-weight: 600; color: #475569;">Hydro Test</div>
+            <div class="bs-step">
+              <div class={`bs-step-dot ${['IN_BAY_INTAKE', 'HYDRO_TESTING', 'PASS_CERT_PENDING', 'RELEASED'].includes(booking.testingStatus) ? 'is-done' : ''}`}>3</div>
+              <div class="bs-step-label">Hydro Test</div>
             </div>
-            <div style="text-align: center; flex: 1;">
-              <div style={`width: 28px; height: 28px; border-radius: 50%; ${booking.testingStatus === 'PASS_CERT_PENDING' || booking.testingStatus === 'RELEASED' ? 'background: #15803d; color: #fff;' : 'background: #e2e8f0; color: #64748b;'} display: flex; align-items: center; justify-content: center; margin: 0 auto 0.35rem; font-weight: 700; font-size: 0.75rem;`}>4</div>
-              <div style="font-size: 0.72rem; font-weight: 600; color: #475569;">Certificate</div>
+            <div class="bs-step">
+              <div class={`bs-step-dot ${['PASS_CERT_PENDING', 'RELEASED'].includes(booking.testingStatus) ? 'is-done' : ''}`}>4</div>
+              <div class="bs-step-label">Certificate</div>
             </div>
-            <div style="text-align: center; flex: 1;">
-              <div style={`width: 28px; height: 28px; border-radius: 50%; ${booking.testingStatus === 'RELEASED' ? 'background: #15803d; color: #fff;' : 'background: #e2e8f0; color: #64748b;'} display: flex; align-items: center; justify-content: center; margin: 0 auto 0.35rem; font-weight: 700; font-size: 0.75rem;`}>5</div>
-              <div style="font-size: 0.72rem; font-weight: 600; color: #475569;">Released</div>
+            <div class="bs-step">
+              <div class={`bs-step-dot ${booking.testingStatus === 'RELEASED' ? 'is-done' : ''}`}>5</div>
+              <div class="bs-step-label">Released</div>
             </div>
           </div>
         </div>
 
         <!-- 1-Click Upsell to Customer Workspace -->
-        <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 1.25rem; text-align: center;">
-          <div style="font-weight: 700; color: #166534; font-size: 0.95rem; margin-bottom: 0.25rem;">
+        <div class="bs-upsell">
+          <div class="bs-upsell-title">
             Want to manage all your vehicles and download certificates anytime?
           </div>
-          <p style="font-size: 0.82rem; color: #374151; margin: 0 0 1rem;">
+          <p class="bs-upsell-copy">
             Open your dedicated HSR Customer Workspace with a 1-tap WhatsApp code.
           </p>
-          <a href="/login/?role=customer&redirect=/user/" style="display: inline-block; background: #C2410C; color: #fff; padding: 0.55rem 1.25rem; border-radius: 6px; font-weight: 700; font-size: 0.85rem; text-decoration: none;">
+          <a href="/login/?role=customer&redirect=/user/" class="bs-cta">
             Open Customer Workspace (/user)
           </a>
         </div>
       </div>
     ) : stationBooking ? (
-      <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 2rem; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05);">
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1.5rem; border-bottom: 1px solid #f1f5f9; padding-bottom: 1rem;">
+      <div class="bs-card">
+        <div class="bs-head">
           <div>
-            <span style="font-size: 0.75rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;">
+            <span class="bs-eyebrow">
               Partner Station Booking &bull; {stationBooking.id}
             </span>
-            <div style="font-family: 'JetBrains Mono', monospace; font-size: 1.5rem; font-weight: 800; color: #0a1128;">
+            <div class="bs-reg">
               {stationBooking.vehicleReg}
             </div>
           </div>
-          <span style={`${sbBadgeStyle} padding: 0.35rem 0.75rem; border-radius: 9999px; font-weight: 700; font-size: 0.82rem; text-transform: uppercase;`}>
+          <span class={sbBadgeClass}>
             {sbEffectiveStatus}
           </span>
         </div>
 
-        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; font-size: 0.88rem;">
+        <div class="bs-details bs-details-wide">
           <div>
-            <div style="color: #64748b; font-size: 0.75rem;">Testing Station</div>
-            <div style="font-weight: 700; color: #0a1128; margin-top: 0.15rem;">
+            <div class="bs-detail-label">Testing Station</div>
+            <div class="bs-detail-value">
               {stationBooking.stationName} ({stationBooking.stationDistrict || 'Haryana'})
             </div>
-            <div style="font-size: 0.75rem; color: #475569; margin-top: 0.15rem;">
-              PESO: <span style="font-family: 'JetBrains Mono', monospace;">{stationBooking.pesoLicense || 'Verified'}</span>
+            <div class="bs-detail-sub">
+              PESO: <span class="bs-mono">{stationBooking.pesoLicense || 'Verified'}</span>
             </div>
           </div>
           <div>
-            <div style="color: #64748b; font-size: 0.75rem;">Scheduled Slot</div>
-            <div style="font-weight: 700; color: #0a1128; margin-top: 0.15rem;">
+            <div class="bs-detail-label">Scheduled Slot</div>
+            <div class="bs-detail-value">
               {stationBooking.slotDate} ({stationBooking.slotWindow})
             </div>
-            <div style="font-size: 0.75rem; color: #475569; margin-top: 0.15rem;">
-              {stationBooking.vehicleClass} ({stationBooking.cylinderCount} Cylinders)
+            <div class="bs-detail-sub">
+              {stationBooking.vehicleClass} ({cylinderLabel(stationBooking.cylinderCount)})
             </div>
           </div>
           <div>
-            <div style="color: #64748b; font-size: 0.75rem;">Gate Tariff vs HSR Fee</div>
-            <div style="font-weight: 700; color: #0a1128; margin-top: 0.15rem;">
+            <div class="bs-detail-label">Gate Tariff vs HSR Fee</div>
+            <div class="bs-detail-value">
               Slot Pass: &#8377;{stationBooking.platformFeeInr} &bull; Pay at Station: &#8377;{stationBooking.stationPayableInr.toLocaleString('en-IN')}
             </div>
           </div>
           <div>
-            <div style="color: #64748b; font-size: 0.75rem;">Payment Verification</div>
-            <div style="font-weight: 700; color: #0284c7; margin-top: 0.15rem;">
+            <div class="bs-detail-label">Payment Verification</div>
+            <div class="bs-detail-value is-accent">
               {stationBooking.platformFeeInr === 0
                 ? '₹0 Online Fee — Pay at Station Gate'
                 : stationBooking.paymentSubmittedAt && stationBooking.status === 'PENDING'
@@ -182,55 +181,310 @@ const sbBadgeStyle = sbTerminal
           </div>
         </div>
 
-        <div style="margin-bottom: 1.5rem;">
-          <h4 style="margin: 0 0 1rem; font-size: 0.9rem; color: #334155; text-transform: uppercase; letter-spacing: 0.04em;">
-            Live Station Progress
-          </h4>
+        <div class="bs-stepper-section">
+          <h4 class="bs-stepper-title">Live Station Progress</h4>
           {sbTerminal ? (
-            <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 0.85rem 1rem; color: #991b1b; font-size: 0.88rem; font-weight: 600;">
+            <div class="bs-terminal-alert">
               Booking status is currently {stationBooking.status}. Please contact HSR Desk or the partner station if you need a fresh slot.
             </div>
           ) : (
-            <div style="display: flex; justify-content: space-between; position: relative;">
-              <div style="text-align: center; flex: 1;">
-                <div style="width: 28px; height: 28px; border-radius: 50%; background: #15803d; color: #fff; display: flex; align-items: center; justify-content: center; margin: 0 auto 0.35rem; font-weight: 700; font-size: 0.75rem;">1</div>
-                <div style="font-size: 0.72rem; font-weight: 700; color: #0a1128;">
+            <div class="bs-stepper">
+              <div class="bs-step">
+                <div class="bs-step-dot is-done">1</div>
+                <div class="bs-step-label is-strong">
                   {stationBooking.paymentSubmittedAt && stationBooking.status === 'PENDING' ? 'Evidence Sent' : 'Slot Held'}
                 </div>
               </div>
-              <div style="text-align: center; flex: 1;">
-                <div style={`width: 28px; height: 28px; border-radius: 50%; ${['CONFIRMED', 'CHECKED_IN', 'COMPLETED'].includes(stationBooking.status) ? 'background: #15803d; color: #fff;' : 'background: #e2e8f0; color: #64748b;'} display: flex; align-items: center; justify-content: center; margin: 0 auto 0.35rem; font-weight: 700; font-size: 0.75rem;`}>2</div>
-                <div style="font-size: 0.72rem; font-weight: 600; color: #475569;">Confirmed</div>
+              <div class="bs-step">
+                <div class={`bs-step-dot ${['CONFIRMED', 'CHECKED_IN', 'COMPLETED'].includes(stationBooking.status) ? 'is-done' : ''}`}>2</div>
+                <div class="bs-step-label">Confirmed</div>
               </div>
-              <div style="text-align: center; flex: 1;">
-                <div style={`width: 28px; height: 28px; border-radius: 50%; ${['CHECKED_IN', 'COMPLETED'].includes(stationBooking.status) ? 'background: #15803d; color: #fff;' : 'background: #e2e8f0; color: #64748b;'} display: flex; align-items: center; justify-content: center; margin: 0 auto 0.35rem; font-weight: 700; font-size: 0.75rem;`}>3</div>
-                <div style="font-size: 0.72rem; font-weight: 600; color: #475569;">Checked In</div>
+              <div class="bs-step">
+                <div class={`bs-step-dot ${['CHECKED_IN', 'COMPLETED'].includes(stationBooking.status) ? 'is-done' : ''}`}>3</div>
+                <div class="bs-step-label">Checked In</div>
               </div>
-              <div style="text-align: center; flex: 1;">
-                <div style={`width: 28px; height: 28px; border-radius: 50%; ${stationBooking.status === 'COMPLETED' ? 'background: #15803d; color: #fff;' : 'background: #e2e8f0; color: #64748b;'} display: flex; align-items: center; justify-content: center; margin: 0 auto 0.35rem; font-weight: 700; font-size: 0.75rem;`}>4</div>
-                <div style="font-size: 0.72rem; font-weight: 600; color: #475569;">Completed</div>
+              <div class="bs-step">
+                <div class={`bs-step-dot ${stationBooking.status === 'COMPLETED' ? 'is-done' : ''}`}>4</div>
+                <div class="bs-step-label">Completed</div>
               </div>
             </div>
           )}
         </div>
 
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; font-size: 0.82rem; color: #475569; border-top: 1px solid #f1f5f9; padding-top: 1rem;">
+        <div class="bs-footer">
           <span>Arrive with &lt;10% CNG pressure &amp; original RC.</span>
-          <a href="/stations/" style="color: #c2410c; font-weight: 700; text-decoration: underline;">
+          <a href="/stations/" class="bs-link">
             Browse testing centres &rarr;
           </a>
         </div>
       </div>
     ) : (
-      <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 3rem 2rem; text-align: center;">
-        <h2 style="font-size: 1.25rem; color: #0a1128; margin-bottom: 0.5rem;">Booking Record Not Found</h2>
-        <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 1.5rem;">
+      <div class="bs-card bs-not-found">
+        <h2 class="bs-not-found-title">Booking Record Not Found</h2>
+        <p class="bs-not-found-copy">
           The tracking token may have expired or is invalid. Please check your confirmation message or search by vehicle registration.
         </p>
-        <a href="/" style="background: #0a1128; color: #fff; padding: 0.6rem 1.25rem; border-radius: 6px; font-weight: 700; text-decoration: none;">
+        <a href="/" class="bs-cta-dark">
           Go to Home
         </a>
       </div>
     )}
   </div>
 </BaseLayout>
+
+<style>
+  .bs-wrap {
+    max-width: 680px;
+    margin: 3rem auto;
+    padding: 0 1.25rem;
+  }
+  .bs-card {
+    background: var(--bg-surface);
+    color: var(--text-main);
+    border: 1px solid var(--border-subtle);
+    border-radius: 16px;
+    padding: 2rem;
+    box-shadow: var(--shadow-md);
+  }
+  .bs-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border-subtle);
+    padding-bottom: 1rem;
+  }
+  .bs-eyebrow {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .bs-reg {
+    font-family: var(--font-mono, 'JetBrains Mono', monospace);
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: var(--text-brand);
+  }
+  .bs-badge {
+    padding: 0.35rem 0.75rem;
+    border-radius: 9999px;
+    font-weight: 700;
+    font-size: 0.82rem;
+    text-transform: uppercase;
+  }
+  .bs-badge.is-ok {
+    background: var(--hsr-status-green-bg);
+    color: var(--hsr-status-green-fg);
+    border: 1px solid var(--hsr-status-green-border);
+  }
+  .bs-badge.is-pending {
+    background: var(--hsr-status-amber-bg);
+    color: var(--hsr-status-amber-fg);
+    border: 1px solid var(--hsr-status-amber-border);
+  }
+  .bs-badge.is-terminal {
+    background: var(--hsr-status-red-bg);
+    color: var(--hsr-status-red-fg);
+    border: 1px solid var(--hsr-status-red-border);
+  }
+  .bs-details {
+    background: var(--bg-surface-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    font-size: 0.88rem;
+  }
+  .bs-details-wide {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  }
+  .bs-detail-label {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+  }
+  .bs-detail-value {
+    font-weight: 700;
+    color: var(--text-main);
+    margin-top: 0.15rem;
+  }
+  .bs-detail-value.is-accent {
+    color: var(--color-blue-600);
+  }
+  .bs-detail-sub {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-top: 0.15rem;
+  }
+  .bs-mono {
+    font-family: var(--font-mono, 'JetBrains Mono', monospace);
+  }
+  .bs-stepper-section {
+    margin-bottom: 1.75rem;
+  }
+  .bs-stepper-title {
+    margin: 0 0 1rem;
+    font-size: 0.9rem;
+    color: var(--text-main);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .bs-stepper {
+    display: flex;
+    justify-content: space-between;
+    position: relative;
+    gap: 0.25rem;
+  }
+  .bs-step {
+    text-align: center;
+    flex: 1;
+  }
+  .bs-step-dot {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--bg-surface-subtle);
+    color: var(--text-muted);
+    border: 1px solid var(--border-default);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 0.35rem;
+    font-weight: 700;
+    font-size: 0.75rem;
+  }
+  .bs-step-dot.is-done {
+    background: var(--color-success);
+    border-color: var(--color-success);
+    color: #ffffff;
+  }
+  .bs-step-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .bs-step-label.is-strong {
+    font-weight: 700;
+    color: var(--text-main);
+  }
+  .bs-terminal-alert {
+    background: var(--hsr-status-red-bg);
+    border: 1px solid var(--hsr-status-red-border);
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+    color: var(--hsr-status-red-fg);
+    font-size: 0.88rem;
+    font-weight: 600;
+  }
+  .bs-upsell {
+    background: var(--hsr-status-green-bg);
+    border: 1px solid var(--hsr-status-green-border);
+    border-radius: 10px;
+    padding: 1.25rem;
+    text-align: center;
+  }
+  .bs-upsell-title {
+    font-weight: 700;
+    color: var(--hsr-status-green-fg);
+    font-size: 0.95rem;
+    margin-bottom: 0.25rem;
+  }
+  .bs-upsell-copy {
+    font-size: 0.82rem;
+    color: var(--text-main);
+    margin: 0 auto 1rem;
+  }
+  .bs-cta {
+    display: inline-block;
+    background: var(--color-action);
+    color: #ffffff;
+    padding: 0.6rem 1.25rem;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 0.85rem;
+    text-decoration: none;
+  }
+  .bs-cta-dark {
+    display: inline-block;
+    background: var(--color-navy-900);
+    color: #ffffff;
+    padding: 0.65rem 1.25rem;
+    border-radius: 6px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .bs-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    border-top: 1px solid var(--border-subtle);
+    padding-top: 1rem;
+  }
+  .bs-link {
+    color: var(--color-action);
+    font-weight: 700;
+    text-decoration: underline;
+  }
+  .bs-not-found {
+    padding: 3rem 2rem;
+    text-align: center;
+  }
+  .bs-not-found-title {
+    font-size: 1.25rem;
+    color: var(--text-brand);
+    margin-bottom: 0.5rem;
+  }
+  .bs-not-found-copy {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    margin: 0 auto 1.5rem;
+  }
+  :global(html.dark) .bs-detail-value.is-accent {
+    color: #38bdf8;
+  }
+  :global(html.dark) .bs-badge.is-ok,
+  :global(html.dark) .bs-upsell {
+    background: rgba(22, 101, 52, 0.25);
+    border-color: rgba(74, 222, 128, 0.4);
+    color: #86efac;
+  }
+  :global(html.dark) .bs-upsell-title {
+    color: #86efac;
+  }
+  :global(html.dark) .bs-badge.is-pending {
+    background: rgba(146, 64, 14, 0.3);
+    border-color: rgba(251, 191, 36, 0.45);
+    color: #fde68a;
+  }
+  :global(html.dark) .bs-badge.is-terminal,
+  :global(html.dark) .bs-terminal-alert {
+    background: rgba(153, 27, 27, 0.3);
+    border-color: rgba(248, 113, 113, 0.45);
+    color: #fecaca;
+  }
+  :global(html.dark) .bs-cta-dark {
+    background: var(--color-action);
+    color: #ffffff;
+  }
+  :global(html.dark) .bs-link {
+    color: #fdba74;
+  }
+  @media (max-width: 520px) {
+    .bs-details {
+      grid-template-columns: 1fr;
+    }
+    .bs-card {
+      padding: 1.25rem;
+    }
+  }
+</style>

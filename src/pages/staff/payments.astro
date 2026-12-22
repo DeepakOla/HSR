@@ -1,4 +1,5 @@
 ---
+import { marketplaceFee } from '../../lib/operations-scope';
 import StaffLayout from '../../layouts/StaffLayout.astro';
 import { getStaffContext } from '../../lib/auth';
 import { getRuntimeEnv } from '../../lib/runtime-env';
@@ -7,64 +8,24 @@ const env = getRuntimeEnv(Astro.locals);
 const staff = await getStaffContext(Astro.request, env);
 
 let paymentsList: any[] = [];
-if (env?.DB && staff) {
+let unavailable = true;
+if (env?.DB && staff?.accountScope === 'INTERNAL') {
   try {
-    const scopeWhere =
-      !staff.canAccessAllStations && staff.allowedStationIds.length > 0
-        ? `WHERE EXISTS (
-             SELECT 1 FROM bookings b
-             WHERE (CAST(b.id AS TEXT) = p.booking_id OR b.booking_group_id = p.booking_group_id)
-               AND COALESCE(b.station_id, 'hsr-primary') IN (${staff.allowedStationIds.map(() => '?').join(',')})
-           )`
-        : !staff.canAccessAllStations
-          ? 'WHERE 1 = 0'
-          : '';
-    const feeScopeWhere =
-      !staff.canAccessAllStations && staff.allowedStationIds.length > 0
-        ? `WHERE f.station_id IN (${staff.allowedStationIds.map(() => '?').join(',')})`
-        : !staff.canAccessAllStations
-          ? 'WHERE 1 = 0'
-          : '';
-    const stationBind =
-      !staff.canAccessAllStations && staff.allowedStationIds.length > 0 ? staff.allowedStationIds : [];
-
-    const [legacyRes, feeRes] = await Promise.all([
-      env.DB.prepare(
-        `SELECT p.id, p.amount_paise as amountPaise, p.payment_mode as paymentMode,
-                p.utr_or_reference as utr, p.payment_state as paymentState,
-                p.paid_at as paidAt, bg.group_reference as groupRef
-         FROM payments p
-         LEFT JOIN booking_groups bg ON bg.id = p.booking_group_id
-         ${scopeWhere}
-         ORDER BY p.paid_at DESC
-         LIMIT 25`
-      )
-        .bind(...stationBind)
-        .all<any>()
-        .catch(() => ({ results: [] })),
-      env.DB.prepare(
-        `SELECT f.booking_id as groupRef,
-                (f.gross_fee_inr * 100) as amountPaise,
-                COALESCE(f.payment_channel, sb.intake_channel, 'STATION_FEE') as paymentMode,
-                f.payment_ref as utr,
-                f.payment_status as paymentState,
-                COALESCE(f.paid_at, f.created_at) as paidAt
-         FROM booking_platform_fees f
-         LEFT JOIN station_bookings sb ON sb.id = f.booking_id
-         ${feeScopeWhere}
-         ORDER BY COALESCE(f.paid_at, f.created_at) DESC
-         LIMIT 25`
-      )
-        .bind(...stationBind)
-        .all<any>()
-        .catch(() => ({ results: [] })),
-    ]);
-
-    paymentsList = [...(legacyRes.results || []), ...(feeRes.results || [])]
-      .sort((a, b) => String(b.paidAt || '').localeCompare(String(a.paidAt || '')))
-      .slice(0, 25);
+    const ids = staff.allowedStationIds;
+    const scope = staff.canAccessAllStations ? '1' : ids.length ? `f.station_id IN (${ids.map(() => '?').join(',')})` : '0';
+    const result = await env.DB.prepare(
+      `SELECT f.booking_id as groupRef, f.gross_fee_inr * 100 as amountPaise,
+              COALESCE(f.payment_channel, sb.intake_channel, 'STATION_FEE') as paymentMode,
+              f.payment_ref as utr, f.payment_status as paymentState
+       FROM booking_platform_fees f
+       JOIN station_bookings sb ON sb.id = f.booking_id AND sb.station_id = f.station_id
+       WHERE ${marketplaceFee} AND ${scope}
+       ORDER BY COALESCE(f.paid_at, f.created_at) DESC LIMIT 25`
+    ).bind(...(staff.canAccessAllStations ? [] : ids)).all();
+    paymentsList = result.results;
+    unavailable = false;
   } catch {
-    // Fallback
+    unavailable = true;
   }
 }
 ---
@@ -73,15 +34,15 @@ if (env?.DB && staff) {
   <div style="margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 0.75rem;">
     <div>
       <h1 style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.8rem; font-weight: 800; color: #0a1128; margin: 0 0 0.25rem;">
-        Counter Settlements &amp; UPI Verification
+        Network fee collections
       </h1>
       <p style="color: #64748b; font-size: 0.92rem; margin: 0;">
-        Log Cash payments, verify 12-digit UPI UTR numbers, and settle station collections.
+        Verify only the HSR booking fee. The testing centre collects its own tariff.
       </p>
     </div>
   </div>
 
-  <div style="display: grid; grid-template-columns: minmax(280px, 360px) 1fr; gap: 1.5rem;">
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 1.5rem;">
     <!-- Record Payment Box -->
     <div class="admin-card" style="padding: 1.5rem;">
       <h3 style="margin-top: 0; font-size: 1.1rem; color: #0a1128; margin-bottom: 1rem;">
@@ -90,15 +51,15 @@ if (env?.DB && staff) {
       <form id="staff-payment-form">
         <div style="margin-bottom: 1rem;">
           <label for="pay-group-ref" style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.3rem;">
-            Booking Code / Station Booking ID
+            Station booking ID
           </label>
-          <input type="text" id="pay-group-ref" required placeholder="HSR-20261114-4821 or sb_..." style="width: 100%; padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px;" />
+          <input type="text" id="pay-group-ref" required pattern="sb_.+" placeholder="sb_…" style="width: 100%; padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px;" />
         </div>
         <div style="margin-bottom: 1rem;">
           <label for="pay-amount" style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.3rem;">
             Amount Collected (₹)
           </label>
-          <input type="number" id="pay-amount" required min="1" value="1500" style="width: 100%; padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; font-weight: 700;" />
+          <input type="number" id="pay-amount" required min="1" placeholder="Exact HSR fee" style="width: 100%; padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; font-weight: 700;" />
         </div>
         <div style="margin-bottom: 1rem;">
           <label for="pay-mode" style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.3rem;">
@@ -126,11 +87,11 @@ if (env?.DB && staff) {
     </div>
 
     <!-- Payments Ledger Table -->
-    <div class="admin-card admin-table-wrap" style="overflow: hidden;">
+    <div class="admin-card admin-table-wrap" style="min-width:0; overflow-x:auto;">
       <div style="padding: 1rem 1.5rem; border-bottom: 1px solid #cbd5e1; font-weight: 700;">
         Recent Station Collections Ledger
       </div>
-      <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.88rem;">
+      <table class="admin-table" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.88rem;">
         <thead style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #64748b; font-size: 0.75rem; text-transform: uppercase;">
           <tr>
             <th style="padding: 0.75rem 1.25rem;">Reference</th>
@@ -141,19 +102,20 @@ if (env?.DB && staff) {
           </tr>
         </thead>
         <tbody>
+          {!paymentsList.length && <tr><td colspan="5" role="status">{unavailable ? 'Collections unavailable. Reload to retry.' : 'No network fees recorded.'}</td></tr>}
           {paymentsList.map((p) => (
             <tr style="border-bottom: 1px solid #f1f5f9;">
-              <td style="padding: 0.85rem 1.25rem; font-family: 'JetBrains Mono', monospace; font-weight: 600;">
+              <td data-label="Booking" style="padding: 0.85rem 1.25rem; font-family: 'JetBrains Mono', monospace; font-weight: 600;">
                 {p.groupRef || 'HSR-COUNTER'}
               </td>
-              <td style="padding: 0.85rem 1rem; font-weight: 700;">
+              <td data-label="Fee" style="padding: 0.85rem 1rem; font-weight: 700;">
                 ₹{Math.round(Number(p.amountPaise || 0) / 100).toLocaleString('en-IN')}
               </td>
-              <td style="padding: 0.85rem 1rem;">{p.paymentMode}</td>
-              <td style="padding: 0.85rem 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.82rem;">
+              <td data-label="Method" style="padding: 0.85rem 1rem;">{p.paymentMode}</td>
+              <td data-label="Reference" style="padding: 0.85rem 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.82rem;">
                 {p.utr || '—'}
               </td>
-              <td style="padding: 0.85rem 1rem;">
+              <td data-label="Status" style="padding: 0.85rem 1rem;">
                 <span style={`padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 700; ${p.paymentState === 'VERIFIED' || p.paymentState === 'PAID' ? 'background: #dcfce7; color: #15803d;' : 'background: #fef3c7; color: #b45309;'}`}>
                   {p.paymentState}
                 </span>
@@ -191,21 +153,13 @@ if (env?.DB && staff) {
 
           if (submitBtn) submitBtn.disabled = true;
           try {
-            const payload = refCode.startsWith('sb_')
-              ? {
-                  bookingId: refCode,
-                  amountPaise: Math.round(amountInr * 100),
-                  paymentMode,
-                  utrOrReference: utrOrReference || undefined,
-                  markAsVerified: true,
-                }
-              : {
-                  bookingCode: refCode,
-                  amountPaise: Math.round(amountInr * 100),
-                  paymentMode,
-                  utrOrReference: utrOrReference || undefined,
-                  markAsVerified: true,
-                };
+            const payload = {
+              bookingId: refCode,
+              amountPaise: Math.round(amountInr * 100),
+              paymentMode,
+              utrOrReference: paymentMode === 'CASH' ? undefined : utrOrReference || undefined,
+              markAsVerified: true,
+            };
             const res = await fetch('/api/staff/payments/', {
               method: 'POST',
               headers: { 'content-type': 'application/json' },

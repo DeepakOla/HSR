@@ -22,7 +22,7 @@ const siteOrigin = Astro.site ?? new URL('https://hsrcng.app');
 const dirUrl = new URL('/stations/', siteOrigin).toString();
 const extraSchemas = [
   buildItemListSchema({
-    name: 'Verified PESO Form GCT CNG Hydrotesting Centres (Delhi NCR & Haryana)',
+    name: 'PESO Form GCT CNG Hydrotesting Centres (Delhi NCR & Haryana)',
     url: dirUrl,
     items: stations.map((s) => ({
       name: s.name,
@@ -43,10 +43,10 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
 
 <BaseLayout
   locale={locale}
-  title={hi ? 'Verified PESO CNG Hydrotesting केंद्र डायरेक्टरी' : 'Search Verified CNG Hydrotesting Centres | HSR Network'}
+  title={hi ? 'PESO CNG Hydrotesting केंद्र डायरेक्टरी' : 'Search Verified CNG Hydrotesting Centres | HSR Network'}
   description={hi
-    ? 'हरियाणा और दिल्ली-NCR में Verified PESO Form GCT CNG Cylinder Hydro Test सेंटर खोजें और रेट तुलना करें।'
-    : 'Browse verified PESO Form GCT CNG cylinder hydrostatic testing plants across Haryana and NCR. Compare transparent gate tariffs, heavy truck capability, and booking options.'}
+    ? 'हरियाणा और दिल्ली-NCR में PESO Form GCT CNG Cylinder Hydro Test सेंटर खोजें और रेट तुलना करें।'
+    : 'Browse PESO Form GCT CNG cylinder hydrostatic testing plants across Haryana and NCR. Compare transparent gate tariffs, heavy truck capability, and booking options.'}
   canonicalPath="/stations/"
   businessName={hi ? settings.business_name_hi : settings.business_name_en}
   settings={settings}

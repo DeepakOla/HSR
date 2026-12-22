@@ -1,5 +1,5 @@
 import { normalizeIndianMobileDigits } from '../../../lib/crm-refs';
-import {ONLINE_MAX} from '../../../lib/booking-policy';
+import { ASSISTED_MAX, ONLINE_MAX } from '../../../lib/booking-policy';
 import { effectiveLimits } from '../../../lib/station-quotas';
 import { knownRefundPolicy } from '../../../lib/station-pricing';
 import { checkoutPrice, workshopAddress } from '../../../lib/stations-shared';
@@ -8,6 +8,7 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import { assertStationAccess, getStaffContext } from '../../../lib/auth';
 import { extractAuditIp, prepareAuditLogStatement } from '../../../lib/audit';
+import { splitInclusiveGst } from '../../../lib/pricing';
 import { getBusinessSettings, getDb, queryAll, querySingle } from '../../../lib/db';
 import { currentTimeInIndiaHHMM, isValidIsoDate, todayInIndia } from '../../../lib/expiry';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
@@ -153,17 +154,32 @@ export const OPTIONS: APIRoute = async ({ request, locals }) => {
   return new Response(null, { status: 403 });
 };
 
-export const GET: APIRoute = async ({ url, locals }) => {
+async function authorizeDesk(request: Request, env: Env, stationId: string) {
+  const staff = env && request ? await getStaffContext(request, env).catch(() => null) : null;
+  if (!staff) return errorResponse('Staff authentication required for desk reservations.', 401, 'UNAUTHORIZED');
+  if (staff.accountScope === 'PARTNER' || !assertStationAccess(staff, stationId)) {
+    return errorResponse('Forbidden: internal station access required.', 403, 'STATION_FORBIDDEN');
+  }
+  return null;
+}
+
+export const GET: APIRoute = async ({ request, url, locals }) => {
   const env = getRuntimeEnv(locals);
   const db = getDb({ locals } as any);
   const stationId = (url.searchParams.get('stationId') || '').trim();
   const dateParam = (url.searchParams.get('date') || todayInIndia()).trim();
   const rawCylParam = url.searchParams.get('cylinderCount') ?? url.searchParams.get('cylinders');
+  const desk = url.searchParams.get('bookingSource') === 'FLEET_DESK';
+  if (desk) {
+    const denial = await authorizeDesk(request, env, stationId);
+    if (denial) return denial;
+  }
+  const limit = desk ? ASSISTED_MAX : ONLINE_MAX;
   let requestedCylinders = 1;
   if (rawCylParam !== null && rawCylParam.trim() !== '') {
     const parsedCyl = Number(rawCylParam);
-    if (!Number.isInteger(parsedCyl) || parsedCyl < 1 || parsedCyl > ONLINE_MAX) {
-      return errorResponse('cylinderCount must be an integer between 1 and 8', 400, 'INVALID_CYLINDER_COUNT');
+    if (!Number.isInteger(parsedCyl) || parsedCyl < 1 || parsedCyl > limit) {
+      return errorResponse(`cylinderCount must be an integer between 1 and ${limit}`, 400, 'INVALID_CYLINDER_COUNT');
     }
     requestedCylinders = parsedCyl;
   }
@@ -383,13 +399,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const env = getRuntimeEnv(locals);
   if (input.bookingSource === 'FLEET_DESK') {
-    const staff = env ? await getStaffContext(request, env).catch(() => null) : null;
-    if (!staff) {
-      return errorResponse('Staff authentication is required for fleet concierge desk reservations.', 401, 'UNAUTHORIZED');
-    }
-    if (!assertStationAccess(staff, input.stationId)) {
-      return errorResponse('Forbidden: staff account is not assigned to this station.', 403, 'STATION_FORBIDDEN');
-    }
+    const denial = await authorizeDesk(request, env, input.stationId);
+    if (denial) return denial;
   }
 
   const db = getDb({ locals } as any);
@@ -594,12 +605,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       (platformFeeInr > 0 && reviewed.policy !== effectiveRefundPolicy))) {
     return errWithCors('Rates or terms changed. Review the updated details and select your time again.', 409, 'TERMS_CHANGED');
   }
-  const grossFeePaise = platformFeeInr * 100;
-  const taxableValuePaise =
-    gstRateBps > 0 ? Math.round((grossFeePaise * 10_000) / (10_000 + gstRateBps)) : grossFeePaise;
-  const gstTotalPaise = Math.max(0, grossFeePaise - taxableValuePaise);
-  const cgstPaise = Math.floor(gstTotalPaise / 2);
-  const sgstPaise = gstTotalPaise - cgstPaise;
+  const { taxableValuePaise, cgstPaise, sgstPaise } = splitInclusiveGst(
+    platformFeeInr * 100,
+    gstRateBps
+  );
 
   let mobileNormalized: string | null = null;
   if (input.customerMobile && input.customerMobile.trim()) {

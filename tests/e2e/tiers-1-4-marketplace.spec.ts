@@ -745,9 +745,10 @@ test.describe('Tier 1 — F5: Staff, Partner, Reception Concierge & Admin Portal
     const toolbar = page.locator('.reception-toolbar');
     await expect(toolbar.locator('#concierge-station-select')).toBeVisible();
     await expect(toolbar.locator('input[type=date]')).toBeVisible();
-    for (const label of ['Station', 'Quick-Add Vehicle', 'Vouchers', 'Appointment date', 'Refresh']) {
+    for (const label of ['Station', 'Quick-Add Vehicle', 'Appointment date', 'Refresh']) {
       await expect(toolbar.getByText(label, { exact: label === 'Station' }).first()).toBeVisible();
     }
+    await expect(toolbar.getByText('Vouchers')).toHaveCount(0);
     const clipped = await toolbar.locator(':scope > *, select, input').evaluateAll(nodes =>
       nodes.filter(node => {
         const rect = node.getBoundingClientRect();

@@ -132,13 +132,13 @@ export function validateCylinderRateRange(
   if (rate === null || rate === undefined || Number.isNaN(rate) || !Number.isInteger(rate)) {
     return {
       ok: false,
-      error: `${label} must be a whole rupee amount between ₹1,000 and ₹5,000 (typical NCR hydrotesting rate: ₹1,500–₹3,500).`,
+      error: `${label} must be a whole rupee amount.`,
     };
   }
   if (rate < MIN_CYLINDER_RATE_INR || rate > MAX_CYLINDER_RATE_INR) {
     return {
       ok: false,
-      error: `${label} (₹${formatInr(rate)}) is outside the valid ₹1,000–₹5,000 per-cylinder range (typical NCR rate: ₹1,500–₹3,500).`,
+      error: `${label} (₹${formatInr(rate)}) is outside the supported storage range. Use confirm on call for this rate.`,
     };
   }
   return { ok: true, value: rate };

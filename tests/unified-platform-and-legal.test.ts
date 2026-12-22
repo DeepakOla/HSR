@@ -188,8 +188,7 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
 
     // State 2: advance_paise = 0 -> CONFIRMED + PAID_AT_COUNTER even when VPA is SETUP_REQUIRED
     await db.prepare('UPDATE vehicle_categories SET advance_paise = 0 WHERE id = 4').run();
-    const freeRes = await createHoldPost({
-      request: new Request('https://hsr.example/api/booking/create-hold/', {
+    const freeRequest = new Request('https://hsr.example/api/booking/create-hold/', {
         method: 'POST',
         headers: { 'content-type': 'application/json', origin: 'https://hsr.example', 'cf-connecting-ip': '10.10.0.3' },
         body: JSON.stringify({
@@ -203,8 +202,12 @@ describe('HSR Unified Platform: Fleet Intake, 3-State Advance, Multi-Station & L
           source: 'WEB',
           idempotencyKey: 'key-zero-advance',
         }),
-      }),
-      locals: makeLocals(db),
+      });
+    const live = await createHoldPost({ request: freeRequest.clone(), locals: makeLocals(db) } as any);
+    expect(live.status).toBe(403);
+    expect((await live.json() as any).error.code).toBe('PLANT_NOT_ACTIVE');
+    const freeRes = await createHoldPost({
+      request: freeRequest, locals: { runtime: { env: { DB: db, TEST_MODE: '1' } } },
     } as any);
     expect(freeRes.status).toBe(201);
     const freeJson = (await freeRes.json()) as any;

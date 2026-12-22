@@ -104,9 +104,7 @@ export function sanitizeAuditRecord(
 export function extractAuditIp(request?: Request | null): string | null {
   if (!request) return null;
   const cfIp = request.headers.get('cf-connecting-ip')?.trim();
-  if (cfIp) return cfIp.slice(0, 64);
-  const xff = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
-  return xff ? xff.slice(0, 64) : null;
+  return cfIp && /^[a-f0-9:.]{2,45}$/i.test(cfIp) ? cfIp : null;
 }
 
 /**
@@ -115,7 +113,8 @@ export function extractAuditIp(request?: Request | null): string | null {
  */
 export function prepareAuditLogStatement(
   db: D1Database,
-  input: AuditLogInput
+  input: AuditLogInput,
+  onlyAfterChange = false
 ): D1PreparedStatement {
   const beforeJson = sanitizeAuditRecord(input.before, input.allowedKeys);
   const afterJson = sanitizeAuditRecord(input.after, input.allowedKeys);
@@ -127,7 +126,7 @@ export function prepareAuditLogStatement(
       `INSERT INTO audit_logs (
          actor_type, actor_id, action_name, entity_table, entity_id,
          before_json, after_json, ip_address
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+       ) SELECT ?, ?, ?, ?, ?, ?, ?, ? ${onlyAfterChange ? "WHERE changes() = 1" : ""}`
     )
     .bind(
       input.actorType,
