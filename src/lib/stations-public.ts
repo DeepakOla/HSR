@@ -102,7 +102,9 @@ export interface PublicStationItem {
   } | null;
 }
 
-interface StationRow {
+export interface StationRow {
+  daily_peso_cap_confirmed: number;
+  daily_peso_cap_cylinders: number | null;
   id: string;
   name: string;
   legal_entity_name: string | null;
@@ -452,7 +454,10 @@ export async function fetchPublicStations(
     ),
   }));
 
-  items.sort((a, b) => {
+  return items.sort(comparePublicStations);
+}
+
+export function comparePublicStations(a: PublicStationItem, b: PublicStationItem) {
     const rank = stationRank(a.district) - stationRank(b.district);
     if (rank) return rank;
     if (a.canBookOnline !== b.canBookOnline) return Number(b.canBookOnline) - Number(a.canBookOnline);
@@ -461,9 +466,6 @@ export async function fetchPublicStations(
     const ratingDiff = (b.avgRating ?? 0) - (a.avgRating ?? 0);
     if (ratingDiff !== 0) return ratingDiff;
     return a.name.localeCompare(b.name);
-  });
-
-  return items;
 }
 
 // The public projection always omits direct contacts. Only the dedicated page passes
