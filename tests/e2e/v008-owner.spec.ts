@@ -111,6 +111,11 @@ for (const [rate, basis, count, total] of [
           return result;
         };
         expect((await (await verify()).json()).error.code).toBe('FEE_AMOUNT_MISMATCH');
+        await expect(page.locator('#pay-feedback')).toHaveText(
+          'Enter the exact HSR fee for this booking, excluding the station tariff.',
+        );
+        await expect(page.locator('.mgmt-mobile-bottom-bar')).toBeHidden();
+        await expect(page.locator('#pay-submit-btn')).toBeEnabled();
         await page.fill('#pay-amount', '99');
         expect((await verify()).status()).toBe(200);
         // Successful verification reloads the page. Assert both persisted records instead of a discarded response body.
