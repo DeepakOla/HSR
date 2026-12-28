@@ -21,20 +21,20 @@ Always consume semantic variables from `src/styles/design-tokens.css`:
 
 | Role | Variable | Light Value | Dark Value (`html.dark`) |
 | --- | --- | --- | --- |
-| App canvas | `--bg-app` | `#ffffff` | `#0b1120` |
+| App canvas | `--bg-app` | `#ffffff` | `#050b18` |
 | Elevated surface / card | `--bg-surface` | `#ffffff` | `#131b2e` |
-| Subtle surface / input fill | `--bg-surface-subtle` | `#f1f5f9` | `#1e293b` |
-| Primary text | `--text-main` | `#0f172a` | `#f8fafc` |
+| Subtle surface / input fill | `--bg-surface-subtle` | `#f1f5f9` | `#0f172a` |
+| Primary text | `--text-main` | `#0f172a` | `#f1f5f9` |
 | Secondary / muted text | `--text-muted` | `#475569` | `#cbd5e1` |
 | Brand / heading text | `--text-brand` | `#0a1128` | `#f8fafc` |
-| Default border | `--border-default` | `#cbd5e1` | `#334155` |
-| Subtle divider | `--border-subtle` | `#e2e8f0` | `#1e293b` |
+| Default border | `--border-default` | `#cbd5e1` | `#435574` |
+| Subtle divider | `--border-subtle` | `#e2e8f0` | `#283853` |
 | Primary action (AA `>= 4.5:1` w/ `#fff`) | `--color-action` | `#c2410c` | `#c2410c` |
 | Primary action hover | `--color-action-hover` | `#9a3412` | `#9a3412` |
-| Focus ring | `--focus-ring` | `#1d4ed8` | `#60a5fa` |
-| Success status | `--hsr-status-green-bg` / `-fg` | `#ecfdf5` / `#065f46` | translucent green / `#86efac` |
-| Warning / Pending | `--hsr-status-amber-bg` / `-fg` | `#fffbeb` / `#92400e` | translucent amber / `#fde68a` |
-| Error / Terminal | `--hsr-status-red-bg` / `-fg` | `#fef2f2` / `#991b1b` | translucent red / `#fecaca` |
+| Focus ring | `--focus-ring` | `#2563eb` | `#38bdf8` |
+| Success status | `--hsr-status-green-bg` / `-fg` | `#ecfdf5` / `#065f46` | translucent green / `#5ce6a0` |
+| Warning / Pending | `--hsr-status-amber-bg` / `-fg` | `#fffbeb` / `#92400e` | translucent amber / `#fcd34d` |
+| Error / Terminal | `--hsr-status-red-bg` / `-fg` | `#fef2f2` / `#991b1b` | translucent red / `#fca5a5` |
 
 ### Hard CSS Rules
 - **Never** write inline `style="background: #ffffff"` or hardcoded dark `#0a1128` text inside JSX/Astro templates (breaks `html.dark` contrast).
