@@ -163,10 +163,14 @@ if (plant && !isOwner) return new Response('Forbidden', {status:403});
         <div class="pipeline-head">
           <div>
             <h2>Station Demand Leaderboard</h2>
-            <p class="sub">Tracks outbound clicks (WA / Call / Maps) separately from CRM Enquiries &amp; verified Arrived Check-Ins (E2E fixtures excluded).</p>
+            <p class="sub">Ranked by taps in the selected IST period, including today. Repeat taps count. Earlier data may include staff tests. Enquiries and arrivals are all-time totals.</p>
           </div>
           <div class="pipeline-filters">
-            <input id="leaderboard-search" type="search" aria-label="Search station demand leaderboard" placeholder="Filter station, city, district…" class="input" style="min-width: 220px;" />
+            <select class="input" id="demand-window" aria-label="Tap period in IST">
+              <option value="today">Today</option><option value="7d" selected>Last 7 days</option>
+              <option value="30d">Last 30 days</option><option value="all">All time</option>
+            </select>
+            <input id="leaderboard-search"  type="search" aria-label="Search station demand leaderboard" placeholder="Filter station, city, district…" class="input" style="min-width: 220px;" />
           </div>
         </div>
         <div class="table-wrap" tabindex="0" role="region" aria-label="Station demand leaderboard table">
@@ -174,16 +178,16 @@ if (plant && !isOwner) return new Response('Forbidden', {status:403});
             <thead>
               <tr>
                 <th>Station</th>
-                <th>Location</th>
+                <th>Total taps · Last tap (IST)</th>
                 <th class="num-th">WA Clicks</th>
                 <th class="num-th">Call Taps</th>
-                <th class="num-th">Maps Clicks</th>
+                <th class="num-th">Maps Clicks</th><th class="num-th">Book taps</th>
                 <th class="num-th">Enquiries</th>
                 <th class="num-th">Arrived</th>
               </tr>
             </thead>
             <tbody id="leaderboard-body">
-              <tr><td colspan="7" class="sub">Loading station demand…</td></tr>
+              <tr><td colspan="8" class="sub">Loading station demand…</td></tr>
             </tbody>
           </table>
         </div>
@@ -236,16 +240,17 @@ if (plant && !isOwner) return new Response('Forbidden', {status:403});
         lbBody.innerHTML = filtered.length
           ? filtered.map(function (row) {
               return '<tr>' +
-                '<td class="station-name-cell"><strong class="station-single-line" title="' + esc(row.station_name) + '">' + esc(row.station_name) + '</strong></td>' +
-                '<td class="station-loc-cell">' + esc(row.city_or_hub || '') + (row.district ? ', ' + esc(row.district) : '') + '</td>' +
-                '<td class="num-td tabular">' + Number(row.whatsapp_clicks || 0) + '</td>' +
-                '<td class="num-td tabular">' + Number(row.call_clicks || 0) + '</td>' +
-                '<td class="num-td tabular">' + Number(row.directions_clicks || 0) + '</td>' +
-                '<td class="num-td tabular"><strong>' + Number(row.enquiries_count || 0) + '</strong></td>' +
-                '<td class="num-td tabular"><strong>' + Number(row.arrived_checkins || 0) + '</strong></td>' +
+                '<td class="station-name-cell"><strong class="station-single-line" title="' + esc(row.station_name) + '">' + esc(row.station_name) + '</strong><br>' + esc(row.city_or_hub || row.district || '') + '</td>' +
+                '<td class="station-loc-cell">' + Number(row.taps || 0) + ' taps · Last tap (IST) ' + (row.last_click ? esc(new Date(row.last_click).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})) : '—') + '</td>' +
+                '<td class="num-td tabular" data-label="WhatsApp">' + Number(row.whatsapp_clicks || 0) + '</td>' +
+                '<td class="num-td tabular" data-label="Calls">' + Number(row.call_clicks || 0) + '</td>' +
+                '<td class="num-td tabular" data-label="Maps">' + Number(row.directions_clicks || 0) + '</td>' +
+                '<td class="num-td tabular" data-label="Book taps">' + Number(row.book_clicks || 0) + '</td>' +
+                '<td class="num-td tabular" data-label="Enquiries"><strong>' + Number(row.enquiries_count || 0) + '</strong></td>' +
+                '<td class="num-td tabular" data-label="Arrivals"><strong>' + Number(row.arrived_checkins || 0) + '</strong></td>' +
               '</tr>';
             }).join('')
-          : '<tr><td colspan="7" class="sub">No matching stations found.</td></tr>';
+          : '<tr><td colspan="8" class="sub">No matching stations found.</td></tr>';
       }
 
       const plant = new URLSearchParams(location.search).get('workspace') === 'plant';
@@ -258,6 +263,7 @@ if (plant && !isOwner) return new Response('Forbidden', {status:403});
         const q = document.getElementById('filter-q')?.value.trim() || '';
         const params = new URLSearchParams();
         params.set('page', String(page));
+        params.set('window', document.getElementById('demand-window')?.value || '7d');
         if (plant) params.set('workspace', 'plant');
         const date = document.getElementById('filter-day').value;
         if (date) params.set('date', date);
@@ -396,6 +402,7 @@ if (plant && !isOwner) return new Response('Forbidden', {status:403});
         await loadCrm();
       });
 
+      document.getElementById('demand-window')?.addEventListener('change', () => loadCrm(page));
       document.getElementById('leaderboard-search')?.addEventListener('input', renderLeaderboard);
       document.getElementById('refresh-crm-btn')?.addEventListener('click', loadCrm);
       document.getElementById('prev-page').onclick = () => loadCrm(page - 1);
@@ -502,5 +509,19 @@ if (plant && !isOwner) return new Response('Forbidden', {status:403});
     :global(html.dark) .pipeline-filters a:not(.admin-button) { color: #93c5fd; }
     :global(html.dark) .txt-danger {color:#fca5a5}
     :global(html.dark) .txt-ok {color:#86efac}
+    .leaderboard-table :global(td) {padding:.7rem .5rem;vertical-align:middle;border-bottom:1px solid var(--border-subtle);font-variant-numeric:tabular-nums}
+    .leaderboard-table :global(.num-td) {text-align:right}
+    .leaderboard-table :global(.station-loc-cell) {color:var(--text-muted);font-size:.85rem}
+    .leaderboard-table :global(.station-single-line) {white-space:normal;overflow-wrap:anywhere}
+    .pipeline-filters .input {min-height:44px; border-color:var(--border-strong)}
+    @media (max-width: 900px) {
+      .leaderboard-table, .leaderboard-table tbody {display:block;width:100%}
+      .leaderboard-table thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+      .leaderboard-table :global(tr) {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem .2rem;padding:1rem 0;border-bottom:1px solid var(--border-subtle)}
+      .leaderboard-table :global(td) {border:0;padding:0;min-width:0;overflow-wrap:anywhere}
+      .leaderboard-table :global(td:nth-child(-n+2)) {grid-column:1/-1}
+      .leaderboard-table :global(td.num-td) {text-align:left;display:grid;gap:.2rem}
+      .leaderboard-table :global(td.num-td::before) {content:attr(data-label);font-size:.76rem;color:var(--text-muted)}
+    }
   </style>
 </AdminLayout>

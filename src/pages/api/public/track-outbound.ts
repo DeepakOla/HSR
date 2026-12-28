@@ -1,3 +1,4 @@
+import { SESSION_COOKIE_NAME } from '../../../lib/auth';
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { getDb } from '../../../lib/db';
@@ -26,9 +27,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return errorResponse('Invalid outbound tracking payload', 400, 'VALIDATION_ERROR');
   }
 
+  // Analytics opt-out only, never an authorization check. Skip even expired staff
+  // cookies to avoid internal contamination without JWT verification or a DB read.
+  if (request.headers.has('cf-access-jwt-assertion') ||
+      request.headers.get('cookie')?.split(';').some(c => c.trimStart().startsWith(SESSION_COOKIE_NAME + '='))) {
+    return jsonResponse({ tracked: false });
+  }
   const db = getDb({ locals } as any);
   const station = await db
-    .prepare('SELECT id FROM stations WHERE id = ?')
+    .prepare("SELECT id FROM stations WHERE id = ? AND id <> 'hsr-primary' AND onboarding_status IN ('PARTNER_ACTIVE','LISTED_UNCLAIMED')")
     .bind(parsed.data.stationId)
     .first<{ id: string }>()
     .catch(() => null);
