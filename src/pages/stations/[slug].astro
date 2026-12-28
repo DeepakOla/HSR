@@ -63,10 +63,12 @@ const avgRating =
   totalReviewCount > 0 && reviewAgg?.avg_rating != null ? Number(reviewAgg.avg_rating) : null;
 
 const item = projectStation(station, todayIst, { revAgg: { reviewCount: totalReviewCount, avgRating } });
-const publicPricing = projectPublicStationPricing(station, hi);
+const publicPricing = projectPublicStationPricing(station, hi, todayIst);
 const listed = isListedContact(item.id,item.onboardingStatus,item.bookingConsent);
 const vehicleParam = Astro.url.searchParams.get('vehicle');
 const vehicle = vehicleParam==='TRUCK'||vehicleParam==='BUS'?vehicleParam:item.supportsCars?'CAR':'TRUCK';
+const acceptsVehicle = vehicle === 'CAR' ? item.supportsCars : item.supportsHeavyTrucks;
+const canBook = acceptsVehicle && item.canBookOnline;
 const count=readCount(Astro.url.searchParams.get('cylinders'),vehicle==='CAR'?1:4);
 const desk = String(settings.whatsapp_number || '').replace(/\D/g,'') || '919910055355';
 const deskPhone = settings.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED' ? String(settings.contact_phone) : '+919910055355';
@@ -87,7 +89,7 @@ const extraSchemas = buildStationSchemas({
     latitude: item.latitude,
     longitude: item.longitude,
     contactPhone: null,
-    pesoLicense: station.peso_license_no || null,
+    pesoLicense: item.pesoValid ? item.pesoLicense : null,
     googleMapsUrl: mapsHref,
   },
   avgRating,
@@ -101,7 +103,7 @@ const extraSchemas = buildStationSchemas({
   description={
     hi
       ? `${station.district} में ${station.name} की PESO Form GCT डिटेल, ${publicPricing.seoTariffPhrase} और Slot टाइम देखें।`
-      : `Station listing, PESO Form GCT licence ${station.peso_license_no || 'pending'}, ${publicPricing.seoTariffPhrase}, and customer reviews for ${station.name} in ${station.district}.`
+      : `Station listing, PESO Form GCT licence ${item.pesoValid ? item.pesoLicense : 'renewal to be verified'}, ${publicPricing.seoTariffPhrase}, and customer reviews for ${station.name} in ${station.district}.`
   }
   canonicalPath={`/stations/${station.id}/`}
   businessName={hi ? settings.business_name_hi : settings.business_name_en}
@@ -114,8 +116,8 @@ const extraSchemas = buildStationSchemas({
 
       <StationDetailsView station={item} hi={hi} page vehicle={vehicle} count={count} refCode={waRefCode}>
         <div class="station-actions">
-          {item.canBookOnline && onlineCount(count) && <a class="btn btn-primary" href={`/book/${station.id}/?vehicle=${vehicle}&cylinders=${count}${hi?'&lang=hi':''}`}>{hi ? 'स्लॉट बुक करें' : 'Book Slot'}</a>}
-          <StationContact client:load id={item.id} name={item.name} listed={listed} canBook={item.canBookOnline} bookHref={item.canBookOnline ? `/book/${station.id}/?vehicle=${vehicle}&cylinders=${count}${hi?'&lang=hi':''}` : null} prefillContext={Boolean(vehicleParam || Astro.url.searchParams.has('cylinders'))} rates={contactRates(item)} directions={item.directionsUrl} vehicle={vehicle} count={count}
+          {canBook && onlineCount(count) && <a class="btn btn-primary" href={`/book/${station.id}/?vehicle=${vehicle}&cylinders=${count}${hi?'&lang=hi':''}`}>{hi ? 'स्लॉट बुक करें' : 'Book Slot'}</a>}
+          <StationContact client:load id={item.id} name={item.name} listed={listed} canBook={canBook} bookHref={canBook ? `/book/${station.id}/?vehicle=${vehicle}&cylinders=${count}${hi?'&lang=hi':''}` : null} prefillContext={Boolean(vehicleParam || Astro.url.searchParams.has('cylinders'))} rates={contactRates(item)} directions={item.directionsUrl} vehicle={vehicle} count={count}
             desk={desk} deskPhone={deskPhone} hi={hi} refCode={waRefCode} siteKey={getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY}/>
         </div>
       </StationDetailsView>
@@ -169,7 +171,7 @@ const extraSchemas = buildStationSchemas({
           )}
 
           <details class="rate-visit-box" style="margin-top:1rem;border-top:1px solid #e2e8f0;padding-top:0.85rem;">
-            <summary style="cursor:pointer;font-weight:700;font-size:0.9rem;color:#0f172a;">
+            <summary style="cursor:pointer;font-weight:700;font-size:0.9rem;color:var(--text-main);">
               {hi ? 'अपनी टेस्टिंग विज़िट को रेट करें (Rate Your Visit)' : 'Rate Your Visit (Verified Completed Bookings)'}
             </summary>
             <form id="station-review-form" data-station-id={station.id} style="display:grid;gap:0.6rem;margin-top:0.75rem;">
@@ -280,8 +282,8 @@ const extraSchemas = buildStationSchemas({
   <style>
     :global(html.dark) .st-profile :is(h1,h2,h3,.sub,.spec-grid strong,.spec-grid span,.q-table) {color: #e2e8f0;}
     .st-profile { max-width: 1020px; margin: 0 auto; }
-    .crumbs { font-size: 0.85rem; color: #64748b; margin-bottom: 1rem; }
-    .crumbs a { color: #0284c7; text-decoration: none; font-weight: 600; }
+    .crumbs { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1rem; }
+    .crumbs a { color: var(--text-link); text-decoration: none; font-weight: 600; }
     .class-pricing-box {margin-block:1rem; background:var(--hsr-surface-subtle); border-radius:1rem; padding:1rem;}
     .class-rate {display:flex; justify-content:space-between; gap:.75rem; padding-block:.35rem;}
     .class-rate strong {text-align:end;}

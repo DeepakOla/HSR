@@ -64,7 +64,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  background: #ffffff;
+  background: var(--bg-surface);
   border: 1.5px solid #cbd5e1;
   border-radius: 8px;
   padding: 0.35rem 0.65rem;
@@ -89,7 +89,7 @@
   align-items: center;
   justify-content: center;
   padding: 0.45rem 0.85rem;
-  background: #ffffff;
+  background: var(--bg-surface);
   border: 1.5px solid #cbd5e1;
   border-radius: 8px;
   color: #0a1128;
@@ -134,7 +134,7 @@
   padding: 2.5rem 1.5rem;
   text-align: center;
   border-radius: 10px;
-  background: #ffffff;
+  background: var(--bg-surface);
   border: 1.5px dashed #cbd5e1;
   color: #64748b;
   font-size: 0.92rem;
@@ -245,7 +245,7 @@
 }
 
 .admin-slot:hover {
-  background: #ffffff;
+  background: var(--bg-surface);
   border-color: #0284c7;
   box-shadow: 0 2px 6px rgba(2, 132, 199, 0.08);
 }
@@ -295,7 +295,7 @@
 
 .admin-input, .admin-select, .admin-textarea {
   width: 100%;
-  background: #ffffff;
+  background: var(--bg-surface);
   border: 1.5px solid #cbd5e1;
   border-radius: 8px;
   padding: 0.65rem 0.85rem;
@@ -366,7 +366,7 @@
 }
 
 .admin-button.secondary {
-  background-color: #ffffff;
+  background-color: var(--bg-surface);
   color: #0a1128;
   border: 1.5px solid #cbd5e1;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
@@ -394,7 +394,7 @@
   overflow-x: auto;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
-  background: #ffffff;
+  background: var(--bg-surface);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
 }
 
@@ -654,7 +654,7 @@ html.dark .owner-anchor-link:hover {
   overflow-x: auto;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--bg-surface);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
   -webkit-overflow-scrolling: touch;
   margin: 0.5rem 0;
@@ -723,7 +723,7 @@ html.dark .owner-anchor-link:hover {
   font-size: 0.82rem;
   border: 1px solid #cbd5e1;
   border-radius: 4px;
-  background: #ffffff;
+  background: var(--bg-surface);
   color: #0f172a;
 }
 
@@ -810,7 +810,7 @@ html.dark .commercials-table .cell-calc.text-navy {
 
 .owner-category:hover {
   border-color: #0284c7;
-  background: #ffffff;
+  background: var(--bg-surface);
 }
 
 .owner-category-head {
@@ -837,7 +837,7 @@ html.dark .commercials-table .cell-calc.text-navy {
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--bg-surface);
 }
 
 .owner-slot-heading, .owner-slot-row {
@@ -883,7 +883,7 @@ html.dark .commercials-table .cell-calc.text-navy {
 }
 
 .owner-tab {
-  background: #ffffff;
+  background: var(--bg-surface);
   border: 1.5px solid #cbd5e1;
   border-radius: 8px;
   padding: 0.45rem 1rem;

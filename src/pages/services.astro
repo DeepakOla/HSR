@@ -1,4 +1,5 @@
 ---
+import DeskActions from '../components/DeskActions.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ContentPage from '../components/ContentPage.astro';
 import { getDb, getBusinessSettings } from '../lib/db';
@@ -9,9 +10,10 @@ const [settings, page] = await Promise.all([
   getBusinessSettings(db),
   getPageContent(db, 'en', 'services'),
 ]);
-const description = 'Explore Rule 35 300-bar CNG cylinder hydrostatic testing services for cars, taxis, vans, trucks, and buses across verified NCR PESO Form GCT stations.';
+const description = 'Explore Rule 35 300-bar CNG cylinder hydrostatic testing services for cars, taxis, vans, trucks, and buses across NCR PESO Form GCT stations.';
 ---
 
 <BaseLayout locale="en" title={page.title} description={description} canonicalPath="/services/" businessName={settings.business_name_en} settings={settings}>
   <ContentPage title={page.title} body={page.body} locale="en" />
+  <DeskActions locale="en" settings={settings} />
 </BaseLayout>

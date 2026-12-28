@@ -42,7 +42,7 @@ const pageDescription = hi
     (function () {
       try {
         var saved = localStorage.getItem('hsr_theme');
-        if (saved === 'dark') {
+        if (saved === 'dark' || (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
           document.documentElement.classList.add('dark');
           document.documentElement.setAttribute('data-theme', 'dark');
         } else {
@@ -70,7 +70,7 @@ const pageDescription = hi
     .login-card {
       width: 100%;
       max-width: 420px;
-      background: #ffffff;
+      background: var(--bg-surface);
       border: 1px solid var(--border-default, #cbd5e1);
       border-radius: 16px;
       padding: 1.75rem 1.5rem;
@@ -106,7 +106,7 @@ const pageDescription = hi
     .login-sub {
       text-align: center;
       font-size: 0.86rem;
-      color: var(--color-slate-600);
+      color: var(--text-muted);
       margin: 0 0 1.25rem;
       line-height: 1.45;
     }
@@ -126,12 +126,12 @@ const pageDescription = hi
       padding: 0.55rem 0.6rem;
       font-size: 0.8rem;
       font-weight: 700;
-      color: var(--color-slate-600);
+      color: var(--text-muted);
       cursor: pointer;
       transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
     }
     .role-pill-btn.active {
-      background: #ffffff;
+      background: var(--bg-surface);
       color: var(--color-navy-900);
       box-shadow: var(--shadow-sm);
     }
@@ -168,7 +168,7 @@ const pageDescription = hi
       border: 1px solid var(--border-default);
       border-radius: 10px;
       overflow: hidden;
-      background: #ffffff;
+      background: var(--bg-surface);
     }
     .phone-input-group:focus-within {
       border-color: var(--color-steel-600);
@@ -199,7 +199,7 @@ const pageDescription = hi
       border-radius: 10px;
       font-size: 0.94rem;
       color: var(--color-navy-900);
-      background: #ffffff;
+      background: var(--bg-surface);
       outline: none;
     }
     .form-input:focus-visible {
@@ -225,7 +225,7 @@ const pageDescription = hi
       background: var(--color-navy-900, #0a1128);
     }
     .btn-login-primary.staff-btn:hover {
-      background: #1e293b;
+      background: var(--bg-surface-subtle);
     }
     .otp-resend-row {
       display: flex;
@@ -234,7 +234,7 @@ const pageDescription = hi
       gap: 0.5rem;
       margin-top: 0.35rem;
       font-size: 0.78rem;
-      color: var(--color-slate-600);
+      color: var(--text-muted);
     }
     .resend-btn {
       background: none;
@@ -272,7 +272,7 @@ const pageDescription = hi
       border-top: 1px solid var(--border-subtle);
       text-align: center;
       font-size: 0.84rem;
-      color: var(--color-slate-600);
+      color: var(--text-muted);
     }
     .login-help-link {
       color: #00875A;
@@ -292,32 +292,32 @@ const pageDescription = hi
     }
     html.dark .login-title,
     html.dark .form-label {
-      color: #f8fafc;
+      color: var(--text-main);
     }
     html.dark .login-sub,
     html.dark .otp-resend-row,
     html.dark .login-card-footer {
-      color: #cbd5e1;
+      color: var(--text-muted);
     }
     html.dark .role-pill-switcher {
-      background: #0f172a;
+      background: var(--bg-surface-subtle);
     }
     html.dark .role-pill-btn {
-      color: #94a3b8;
+      color: var(--text-muted);
     }
     html.dark .role-pill-btn.active {
-      background: #1e293b;
+      background: var(--color-action);
       color: #ffffff;
     }
     html.dark .form-input,
     html.dark .phone-input-group {
-      background: #0f172a;
+      background: var(--bg-surface-subtle);
       border-color: #334155;
-      color: #f8fafc;
+      color: var(--text-main);
     }
     html.dark .phone-prefix {
-      background: #1e293b;
-      color: #f8fafc;
+      background: var(--bg-surface-subtle);
+      color: var(--text-main);
       border-color: #334155;
     }
     html.dark .method-toggle-link,
@@ -325,7 +325,7 @@ const pageDescription = hi
       color: #93c5fd;
     }
     html.dark .resend-btn:disabled {
-      color: #64748b;
+      color: var(--text-muted);
     }
     html.dark .login-help-link {
       color: #5ce6a0;
@@ -443,8 +443,8 @@ const pageDescription = hi
             {hi ? '6-अंकों का OTP भेजें' : 'Send 6-Digit OTP'}
           </button>
 
-          <div id="magic-link-box" style="display: none; margin-top: 0.75rem; padding: 1rem; border: 1px solid #fed7aa; background: #fff7ed; border-radius: 10px;">
-            <p style="margin: 0 0 0.75rem; font-size: 0.88rem; color: #0a1128; font-weight: 600;">
+          <div id="magic-link-box" style="display: none; margin-top: 0.75rem; padding: 1rem; border: 1px solid #fed7aa; background: var(--bg-surface-subtle); border-radius: 10px;">
+            <p style="margin: 0 0 0.75rem; font-size: 0.88rem; color: var(--text-main); font-weight: 600;">
               {hi ? 'ईमेल साइन-इन लिंक सत्यापित करने के लिए नीचे क्लिक करें।' : 'Email sign-in link ready. Click below to verify and open your workspace.'}
             </p>
             <button type="button" id="magic-link-confirm-btn" class="btn-login-primary">

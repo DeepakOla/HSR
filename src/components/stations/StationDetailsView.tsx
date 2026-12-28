@@ -106,7 +106,9 @@ export default function StationDetailsView({
           ? hi
             ? 'अस्थायी बंद की सूचना · पहले कॉल करें'
             : 'Temporary closure reported · call before travel'
-          : schedule || (hi ? 'समय पूछें' : 'Ask station')}
+          : !st.canBookOnline
+            ? (hi ? 'फ़ोन पर पुष्टि करें' : 'Call to confirm')
+            : schedule || (hi ? 'बुकिंग में समय देखें' : 'Check available slots')}
       </p>
       {map && (
         <iframe

@@ -1,3 +1,5 @@
+import { licenceCurrent, publicVerificationBadge } from '../../../lib/stations-shared';
+import { todayInIndia } from '../../../lib/expiry';
 import { stationRank, workshopAddress, publicCopy, verifiedPin } from '../../../lib/stations-shared';
 import type { APIRoute } from 'astro';
 import { isE2eFixtureStation } from '../../../lib/city-catalog';
@@ -69,17 +71,19 @@ export const GET: APIRoute = async ({ request, locals }) => {
     });
   }
 
+  const today = todayInIndia();
   const stations = rawStations
     .filter((row) => includeTest || !isE2eFixtureStation(row))
     .sort((a,b) => stationRank(a.district) - stationRank(b.district))
     .map((row) => {
-      const p = projectPublicStationPricing(row);
+      const p = projectPublicStationPricing(row, false, today);
       const revAgg = reviewAggMap.get(row.id);
       const reviewCount = revAgg ? revAgg.reviewCount : Number(row.review_count ?? 0);
       const avgRating =
         reviewCount > 0 ? (revAgg ? revAgg.avgRating : row.avg_rating != null ? Number(row.avg_rating) : null) : null;
       return {
         ...row,
+        verification_badge: publicVerificationBadge(row.verification_badge, licenceCurrent(row, today)),
         address_line: workshopAddress(row),
         display_address: publicCopy(row.display_address),
         registered_or_booking_office: null,

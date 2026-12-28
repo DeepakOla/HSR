@@ -99,7 +99,7 @@ const guideSearchEntries: SearchEntry[] =
         },
         {
           kind: 'guide',
-          title: 'सभी Verified Hydrotesting Centres देखें',
+          title: 'सभी Hydrotesting Centres देखें',
           subtitle: 'डायरेक्टरी · गुरुग्राम, मानेसर, धारूहेड़ा, रेवाड़ी',
           town: 'Gurugram Manesar Dharuhera Rewari Bhiwadi Bawal Delhi',
           corridor: 'NH-48 Delhi NCR Haryana',
@@ -161,7 +161,7 @@ const guideSearchEntries: SearchEntry[] =
         },
         {
           kind: 'guide',
-          title: 'Browse All Verified Hydrotesting Centres',
+          title: 'Browse All Hydrotesting Centres',
           subtitle: 'Directory · Delhi, Gurugram, Manesar, Dharuhera, Rewari',
           town: 'Delhi Gurugram Manesar Dharuhera Rewari Bhiwadi Bawal',
           corridor: 'NH-48 Delhi NCR Haryana',
@@ -849,7 +849,7 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...cityHubSearchE
   }
 
   .header-search-input:focus {
-    background: #ffffff;
+    background: var(--bg-surface);
     border-color: var(--color-steel-600);
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
   }
@@ -915,7 +915,7 @@ const searchEntries: SearchEntry[] = [...stationSearchEntries, ...cityHubSearchE
     width: 100%;
     max-height: min(65dvh, 420px);
     overflow-y: auto;
-    background: #ffffff;
+    background: var(--bg-surface);
     border: 1px solid var(--border-default, #cbd5e1);
     border-radius: 12px;
     box-shadow: 0 14px 32px rgba(15, 23, 42, 0.16);

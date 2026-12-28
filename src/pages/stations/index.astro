@@ -43,7 +43,7 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
 
 <BaseLayout
   locale={locale}
-  title={hi ? 'PESO CNG Hydrotesting केंद्र डायरेक्टरी' : 'Search Verified CNG Hydrotesting Centres | HSR Network'}
+  title={hi ? 'PESO CNG Hydrotesting केंद्र डायरेक्टरी' : 'Search CNG Hydrotesting Centres | HSR Network'}
   description={hi
     ? 'हरियाणा और दिल्ली-NCR में PESO Form GCT CNG Cylinder Hydro Test सेंटर खोजें और रेट तुलना करें।'
     : 'Browse PESO Form GCT CNG cylinder hydrostatic testing plants across Haryana and NCR. Compare transparent gate tariffs, heavy truck capability, and booking options.'}
@@ -63,11 +63,11 @@ const deskWaDigits = deskWhatsapp.replace(/\D/g, '');
 
       {stations.length === 0 ? (
         <div class="empty-box" id="demand-form">
-          <h2>{hi ? 'सत्यापित पार्टनर स्टेशन जल्द ही उपलब्ध होंगे' : 'Verified Partner Stations Coming Soon'}</h2>
+          <h2>{hi ? 'पार्टनर स्टेशन जल्द ही उपलब्ध होंगे' : 'Partner Stations Coming Soon'}</h2>
           <p style="color: #475569; margin-bottom: 1.25rem;">
             {hi
-              ? 'हम केवल सक्रिय PESO फॉर्म GCT लाइसेंस की पुष्टि के बाद ही स्टेशन सूचीबद्ध करते हैं। अपना शहर और WhatsApp नंबर दें — केंद्र जुड़ते ही हम सूचित करेंगे।'
-              : 'We list stations only after verifying their active PESO Form GCT licence and contact details. Tell us where you need a CNG testing centre and we will notify you on WhatsApp.'}
+              ? 'अपना शहर और WhatsApp नंबर दें — केंद्र जुड़ते ही हम सूचित करेंगे।'
+              : 'Tell us where you need a CNG testing centre and we will notify you on WhatsApp.'}
           </p>
           <form id="dir-demand-form" class="demand-form">
             <input

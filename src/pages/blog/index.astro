@@ -1,4 +1,5 @@
 ---
+import DeskActions from '../../components/DeskActions.astro';
 import { getCollection } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getDb, getBusinessSettings } from '../../lib/db';
@@ -22,12 +23,12 @@ posts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
     <div class="container">
       <div style="margin-bottom: 2rem;">
         <h1 style="font-size: clamp(1.9rem, 3.6vw, 2.5rem); margin-bottom: 0.65rem;">CNG Cylinder Safety &amp; Testing Articles</h1>
-        <p style="font-size: 1.05rem; color: var(--color-slate-600); max-width: 65ch; margin: 0;">
+        <p style="font-size: 1.05rem; color: var(--text-muted); max-width: 65ch; margin: 0;">
           Regulatory standards, compliance advice, and technical walkthroughs from our hydro testing engineers.
         </p>
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.5rem;">
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 1.5rem;">
         {posts.map((post) => {
           const cleanSlug = post.id.replace(/^en\//, '').replace(/\.(md|mdx)$/, '');
           const readingTime = calculateReadingTime(post.body || '', 'en');
@@ -40,16 +41,16 @@ posts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
           return (
             <article class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
               <div>
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; font-size: 0.84rem; color: var(--color-slate-600);">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; font-size: 0.84rem; color: var(--text-muted);">
                   <time datetime={post.data.pubDate.toISOString()}>{formattedDate}</time>
                   <span>{readingTime}</span>
                 </div>
                 <h2 style="font-size: 1.25rem; margin-bottom: 0.65rem;">
-                  <a href={`/blog/${cleanSlug}/`} style="color: var(--color-navy-900); text-decoration: none;">
+                  <a href={`/blog/${cleanSlug}/`} style="color: var(--text-brand); text-decoration: none;">
                     {post.data.title}
                   </a>
                 </h2>
-                <p style="color: var(--color-slate-600); font-size: 0.94rem; margin-bottom: 1.25rem;">
+                <p style="color: var(--text-muted); font-size: 0.94rem; margin-bottom: 1.25rem;">
                   {post.data.description}
                 </p>
               </div>
@@ -65,4 +66,5 @@ posts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
       </div>
     </div>
   </section>
+  <DeskActions locale="en" settings={settings} />
 </BaseLayout>

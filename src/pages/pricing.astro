@@ -1,4 +1,5 @@
 ---
+import { licenceCurrent } from '../lib/stations-shared';
 import { quickCities, stationSearchText } from '../lib/station-location';
 import { PricingContact } from '../components/stations/StationContact';
 import {ONLINE_MAX,ASSISTED_MAX} from '../lib/booking-policy';
@@ -81,14 +82,15 @@ function resolveNumericSortRate(
 
 function formatCompactPrice(
   cls: { shownInr: number | null; exactTotalInr: number | null; baseInr: number | null; gstMode: string },
-  visibility: string
+  visibility: string, offered: boolean
 ): { main: string; sub: string } {
+  if (!offered) return { main: hi ? 'सेवा नहीं है' : 'Not offered', sub: '' };
   if (visibility === 'ON_REQUEST') {
-    return { main: hi ? 'कॉल पर दर' : 'On Call', sub: '' };
+    return { main: hi ? 'फ़ोन पर दर पूछें' : 'Price on call', sub: '' };
   }
   const quote = checkoutPrice(cls, 1);
   const total = visibility === 'CONFIRMED' ? quote.total : cls.exactTotalInr ?? cls.shownInr;
-  if (!total || total <= 0) return { main: hi ? 'कॉल पर दर' : 'On Call', sub: '' };
+  if (!total || total <= 0) return { main: hi ? 'फ़ोन पर दर पूछें' : 'Price on call', sub: '' };
   return visibility === 'CONFIRMED'
     ? {main: quote.compactLabel!, sub: hi ? 'GST सहित' : 'incl. GST'}
     : {main: '~₹' + total.toLocaleString('en-IN'), sub: hi ? 'अनुमानित' : 'Estimate'};
@@ -96,13 +98,13 @@ function formatCompactPrice(
 }
 
 const projectedRows = visibleStations.map((row) => {
-  const p = projectPublicStationPricing(row, hi);
+  const p = projectPublicStationPricing(row, hi, todayIst);
   const s = p.pricingSummary;
   const isPrivate = p.priceVisibility === 'ON_REQUEST';
-  const pesoValid = Boolean(row.peso_license_no && row.peso_valid_until && String(row.peso_valid_until) >= todayIst);
+  const pesoValid = licenceCurrent(row, todayIst);
   const canBook =
     row.onboarding_status === 'PARTNER_ACTIVE' &&
-    pesoValid &&
+    pesoValid && Number(row.has_schedule) === 1 &&
     (row.booking_consent || 'LISTED_ONLY') === 'BOOKING_ENABLED';
   const cityGroup = resolveCityGroup(row);
   const areaDistrict = formatAreaDistrictLabel(row.city_or_hub, row.district, row.state);
@@ -115,7 +117,7 @@ const projectedRows = visibleStations.map((row) => {
     cityGroup,
     areaDistrict,
     pesoLicense: row.peso_license_no ? String(row.peso_license_no) : null,
-    canBook,
+    canBook, pesoValid,
     isSponsored: Number(row.is_sponsored ?? 0) === 1,
     visibility: p.priceVisibility,
     badgeLabel: hi ? s.badge.labelHi : s.badge.label,
@@ -124,9 +126,9 @@ const projectedRows = visibleStations.map((row) => {
       fg: s.badge.textColor,
       border: s.badge.borderColor,
     },
-    carCell: formatCompactPrice(s.classes.CAR, p.priceVisibility),
-    truckCell: formatCompactPrice(s.classes.TRUCK, p.priceVisibility),
-    busCell: formatCompactPrice(s.classes.BUS, p.priceVisibility),
+    carCell: formatCompactPrice(s.classes.CAR, p.priceVisibility, Number(row.supports_cars) === 1),
+    truckCell: formatCompactPrice(s.classes.TRUCK, p.priceVisibility, Number(row.supports_heavy_trucks_buses) === 1),
+    busCell: formatCompactPrice(s.classes.BUS, p.priceVisibility, Number(row.supports_heavy_trucks_buses) === 1),
     carSort: resolveNumericSortRate(s.classes.CAR, isPrivate),
     truckSort: resolveNumericSortRate(s.classes.TRUCK, isPrivate),
     busSort: resolveNumericSortRate(s.classes.BUS, isPrivate),
@@ -189,7 +191,7 @@ const extraSchemas = [
           </p>
         </div>
         <div class="pricing-coverage-pill">
-          <span>{hi ? `${totalCount} में से ${pricedCount} केंद्रों के शुल्क उपलब्ध` : `Prices available for ${pricedCount} of ${totalCount} centres`}</span>
+          <span>{hi ? `${totalCount} में से ${pricedCount} केंद्रों के शुल्क या अनुमान उपलब्ध` : `Prices or estimates for ${pricedCount} of ${totalCount} centres`}</span>
           <span>{hi ? 'HSR बुकिंग शुल्क अलग है।' : 'HSR booking fees are separate.'}</span>
         </div>
       </div>
@@ -253,7 +255,7 @@ const extraSchemas = [
         <label class="hsr-online-toggle"><input id="online-only" type="checkbox" /> {hi ? 'ऑनलाइन बुकिंग' : 'Book online only'}</label>
       </div>
       <div class="pricing-legend">
-        <span class="leg-item"><span class="leg-dot is-confirmed"></span> {hi ? 'पक्का शुल्क' : 'Verified Station Price'}</span>
+        <span class="leg-item"><span class="leg-dot is-confirmed"></span> {hi ? 'पक्का शुल्क' : 'Confirmed station price'}</span>
         <span class="leg-item"><span class="leg-dot is-indicative"></span> {hi ? '~ अनुमानित शुल्क (केंद्र से पुष्टि करें)' : '~ Indicative Estimate (Verify at Station)'}</span>
         <span class="leg-item"><span class="leg-dot is-onrequest"></span> {hi ? 'कॉल पर दर पूछें' : 'Confirm Directly on Call'}</span>
         <a href={localeHref('/stations/#station-finder', locale)} class="leg-report-link">
@@ -263,7 +265,7 @@ const extraSchemas = [
 
       {totalCount === 0 ? (
         <div class="pricing-empty">
-          <h2>{hi ? 'अभी कोई केंद्र सूचीबद्ध नहीं है' : 'No verified centres published yet'}</h2>
+          <h2>{hi ? 'अभी कोई केंद्र सूचीबद्ध नहीं है' : 'No listed centres published yet'}</h2>
           <p>Browse our directory to check upcoming PESO-licensed hydrotesting centres near you.</p>
           <a href={localeHref('/stations/', locale)} class="pricing-book-btn">Open Stations Directory</a>
         </div>
@@ -298,15 +300,17 @@ const extraSchemas = [
                     data-state={st.state} data-district={st.district}
                     data-cars={st.cars} data-heavy={st.heavy}
                     data-bookable={st.canBook ? '1' : '0'}
+                    data-confirmed={st.visibility === 'CONFIRMED' && st.pesoValid ? '1' : '0'}
                     data-car={st.carSort}
                     data-truck={st.truckSort}
                     data-bus={st.busSort}
                     data-city={group.slug}
                   >
                     <td class="col-station">
-                      <a href={`/stations/${st.id}/`} class="st-name-link">{st.name}</a>
+                      <a href={localeHref(`/stations/${st.id}/`, locale)} class="st-name-link">{st.name}</a>
                       <div class="st-sub-meta">
                         <span>{st.areaDistrict}</span>
+                        {!st.pesoValid && <span>{hi ? 'नवीनीकरण जाँचें' : 'Verify renewal'}</span>}
                         {st.isSponsored && <span class="st-tag is-sponsored">{hi ? 'प्रायोजित' : 'Sponsored'}</span>}
                         {st.canBook && <span class="st-tag is-partner">{hi ? 'ऑनलाइन स्लॉट' : 'Online Slot'}</span>}
                       </div>
@@ -368,6 +372,7 @@ const extraSchemas = [
 
   <script>
     import { matchesLocation, locationKey } from '../lib/station-location';
+    import { compareRates } from '../lib/stations-shared';
     import { onlineCount, readCount } from '../lib/booking-policy';
 
     function wirePrices(table: HTMLTableElement) {
@@ -426,8 +431,7 @@ const extraSchemas = [
           if (sort.value === 'bookable') return Number(b.dataset.bookable) - Number(a.dataset.bookable);
           const key = vehicle.value === 'ALL' ? 'car' : vehicle.value.toLowerCase();
           const x = Number(a.dataset[key]), y = Number(b.dataset[key]);
-          if (!x || !y) return Number(!x) - Number(!y);
-          return sort.value === 'low' ? x-y : y-x;
+          return compareRates(x, y, a.dataset.confirmed === '1', b.dataset.confirmed === '1', sort.value === 'high');
         });
         for (const row of ordered) {
           const d = row.dataset;

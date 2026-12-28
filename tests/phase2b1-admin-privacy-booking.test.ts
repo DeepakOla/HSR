@@ -461,6 +461,9 @@ describe('Prompt 2B-1: Workspaces, Stacked CRM, Pricing Privacy & Booking Flow',
         )
         .run();
 
+      await db.prepare(`INSERT INTO station_weekday_quotas
+        (station_id, day_of_week, slot_code, slot_start_time, slot_end_time, vehicle_class)
+        VALUES (?, 1, 'AM_0900', '09:00', '10:00', 'ANY')`).bind('stn-solo-active').run();
       const oneRes = await searchCngGet({
         request: new Request('https://hsrcng.app/api/public/search-cng/?bookableOnly=1'),
         url: new URL('https://hsrcng.app/api/public/search-cng/?bookableOnly=1'),
@@ -491,6 +494,9 @@ describe('Prompt 2B-1: Workspaces, Stacked CRM, Pricing Privacy & Booking Flow',
         )
         .run();
 
+      await db.prepare(`INSERT INTO station_weekday_quotas
+        (station_id, day_of_week, slot_code, slot_start_time, slot_end_time, vehicle_class)
+        VALUES (?, 1, 'AM_0900', '09:00', '10:00', 'ANY')`).bind('stn-second-active').run();
       const multiRes = await searchCngGet({
         request: new Request('https://hsrcng.app/api/public/search-cng/?bookableOnly=1'),
         url: new URL('https://hsrcng.app/api/public/search-cng/?bookableOnly=1'),

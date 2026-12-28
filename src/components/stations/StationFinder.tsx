@@ -2,7 +2,7 @@ import { onlineCount, readCount } from '../../lib/booking-policy';
 import { CylinderPicker } from '../booking/CylinderPicker';
 import { locationKey, matchesLocation, ncrTowns, quickCities } from '../../lib/station-location';
 import { StationContact } from './StationContact';
-import { contactRates, licenceLabel, isListedContact, stationRank } from '../../lib/stations-shared';
+import { compareRates, contactRates, licenceLabel, isListedContact, stationRank } from '../../lib/stations-shared';
 import StationDetailsView, { stationRate } from './StationDetailsView';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -369,14 +369,13 @@ export default function StationFinder({
           : selectedVehicle === 'TRUCK' || !st.supportsCars
             ? st.pricingSummary.classes.TRUCK
             : st.pricingSummary.classes.CAR;
-      return cls.exactTotalInr ?? cls.baseInr ?? null;
+      return cls.exactTotalInr ?? cls.shownInr ?? null;
     };
-    if (priceSort === 'low') {
-      mapped.sort(
-        (a, b) => (resolveSortTariff(a.station) ?? 999999) - (resolveSortTariff(b.station) ?? 999999),
-      );
-    } else if (priceSort === 'high') {
-      mapped.sort((a, b) => (resolveSortTariff(b.station) ?? -1) - (resolveSortTariff(a.station) ?? -1));
+    if (priceSort !== 'recommended') {
+      mapped.sort(({station: a}, {station: b}) => compareRates(
+        resolveSortTariff(a), resolveSortTariff(b),
+        a.priceVisibility === 'CONFIRMED', b.priceVisibility === 'CONFIRMED', priceSort === 'high'
+      ));
     } else if (bookableOnly) {
       mapped.sort((a, b) => Number(b.station.canBookOnline) - Number(a.station.canBookOnline));
     }

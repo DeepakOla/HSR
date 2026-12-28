@@ -1,3 +1,4 @@
+import { compareRates, licenceCurrent, publicVerificationBadge } from '../../../lib/stations-shared';
 import { bookingFee } from '../../../lib/booking-fee';
 import {verifiedPin} from '../../../lib/stations-shared';
 import {onlineCount} from '../../../lib/booking-policy';
@@ -140,7 +141,7 @@ function resolveNextAvailability(
   allocMap: Map<string, AllocationItem>,
   todayIst: string,
   nowTime: string,
-  vehicleFilter: string, count:number
+  validUntil: string | null, vehicleFilter: string, count:number
 ): { nextAvailableDate: string | null; nextSlotLabel: string | null } {
   if (!quotas || quotas.length === 0) {
     return { nextAvailableDate: null, nextSlotLabel: null };
@@ -148,6 +149,7 @@ function resolveNextAvailability(
 
   for (let offset = 0; offset < 14; offset++) {
     const dateStr = addDays(todayIst, offset);
+    if (!validUntil || dateStr > validUntil) break;
     const dow = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
     const dayClosed = overrideMap.get(`${stationId}|${dateStr}|__ALL__`);
     if (dayClosed && Number(dayClosed.is_closed) === 1) continue;
@@ -339,15 +341,15 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       }, { state: stateParam, district: districtParam, area: areaParam, query: qParam }))
       .filter((row) => includeTest || !isE2eFixtureStation(row))
       .map((row) => {
-      const pesoValid = Boolean(row.peso_license_no && row.peso_valid_until && String(row.peso_valid_until) >= todayIst);
+      const pesoValid = licenceCurrent(row, todayIst);
       const bookingConsent = row.booking_consent || 'LISTED_ONLY';
       const canBookOnline =
         row.onboarding_status === 'PARTNER_ACTIVE' &&
-        pesoValid &&
+        pesoValid && row.has_schedule !== 0 &&
         row.id !== 'hsr-primary' && bookingConsent === 'BOOKING_ENABLED';
 
       const policy = knownRefundPolicy(row.fee_refund_policy, settings?.fee_refund_policy);
-      const projectedPricing = projectPublicStationPricing(row);
+      const projectedPricing = projectPublicStationPricing(row, false, todayIst);
       const pricingSummary = projectedPricing.pricingSummary;
       const pricingMode = projectedPricing.legacyPricingDisplayMode;
       const carPrice = projectedPricing.carTariffInr;
@@ -369,7 +371,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
             allocMap,
             todayIst,
             nowTime,
-            vehicleFilter, Number(url.searchParams.get('cylinders') ?? url.searchParams.get('cylinderCount') ?? 1)
+            row.peso_valid_until, vehicleFilter, Number(url.searchParams.get('cylinders') ?? url.searchParams.get('cylinderCount') ?? 1)
           )
         : { nextAvailableDate: null, nextSlotLabel: null };
 
@@ -398,7 +400,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         highway_landmark: publicCopy(row.highway_landmark) || null,
         corridor_zone: row.corridor_zone || null,
         trade_aliases: row.trade_aliases || null,
-        verification_badge: row.verification_badge || null,
+        verification_badge: publicVerificationBadge(row.verification_badge, pesoValid),
         partner_booking_mode: row.partner_booking_mode || null,
         office_plant_separated: Number(row.office_plant_separated ?? 0) === 1,
         registered_or_booking_office: null,
@@ -455,8 +457,8 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         review_count: reviewCount,
         booking_mode_summary: canBookOnline ? 'Online slot booking enabled' : 'Listed station · Call or WhatsApp',
         refund_policy_summary: policy === 'FREE_12H_CANCEL' ? 'Cancel at least 12 hours before arrival for a full refund' : policy === 'NON_REFUNDABLE_NO_SHOW' ? 'Late cancellations and no-shows are non-refundable' : 'Policy unavailable',
-        deduplication_and_audit_note: row.peso_valid_until ? `PESO License Valid Until ${row.peso_valid_until}` : 'PESO verification in progress',
-        license_verification_badge: row.onboarding_status,
+        deduplication_and_audit_note: pesoValid ? `PESO License Valid Until ${row.peso_valid_until}` : 'Verify licence renewal before visiting',
+        license_verification_badge: pesoValid ? 'CURRENT' : 'RENEWAL_CHECK_REQUIRED',
       };
     });
   } catch (err) {
@@ -509,9 +511,11 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     }
     if (sortParam === 'price') {
       const kind = rawVehicle === 'BUS' ? 'BUS' : vehicleFilter === 'TRUCK_BUS' ? 'TRUCK' : 'CAR';
-      const pa = a.pricing_summary.classes[kind].exactTotalInr ?? Number.MAX_SAFE_INTEGER;
-      const pb = b.pricing_summary.classes[kind].exactTotalInr ?? Number.MAX_SAFE_INTEGER;
-      if (pa !== pb) return pa - pb;
+      const left = a.pricing_summary.classes[kind];
+      const right = b.pricing_summary.classes[kind];
+      const order = compareRates(left.exactTotalInr ?? left.shownInr, right.exactTotalInr ?? right.shownInr,
+        left.hasConfirmedRate, right.hasConfirmedRate);
+      if (order) return order;
       if (a.can_book_online !== b.can_book_online) return a.can_book_online ? -1 : 1;
     } else if (sortParam === 'next_available') {
       const da = a.next_available_date ?? '9999-12-31';

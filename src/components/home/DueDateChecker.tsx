@@ -447,7 +447,7 @@ export default function DueDateChecker({
           margin-top: 0.9rem;
         }
         .not-found-option-card {
-          background: #ffffff;
+          background: var(--bg-surface);
           border: 1px solid var(--border-default, #cbd5e1);
           border-radius: 12px;
           padding: 1rem;
@@ -535,7 +535,7 @@ export default function DueDateChecker({
           border: 1px solid var(--border-default, #cbd5e1);
           border-radius: 8px;
           font-size: 0.88rem;
-          background: #ffffff;
+          background: var(--bg-surface);
           color: var(--color-navy-900, #0a1128);
         }
         .wa-help-error {

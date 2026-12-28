@@ -1,3 +1,5 @@
+> **Historical reference.** Superseded for operations, launch status and setup. Follow the [current setup](README.md), [product contract](docs/HSR_CONTRACT.md) and [design system](DESIGN.md). Verify the deployed release separately.
+
 # Project: HSR — CNG Cylinder Testing Platform
 
 ## 1. System & Runtime Environment

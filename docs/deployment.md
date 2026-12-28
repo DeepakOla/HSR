@@ -1,3 +1,5 @@
+> **Historical reference.** Superseded for operations, launch status and setup. Follow the [current setup](../README.md), [product contract](../docs/HSR_CONTRACT.md) and [design system](../DESIGN.md). Verify the deployed release separately.
+
 # Cloudflare Workers deployment
 
 This repository uses one Cloudflare Worker named `hsr` with Astro server rendering, static assets, same-origin APIs, production D1, isolated Preview D1, and private production R2 storage. It is not a Cloudflare Pages deployment.

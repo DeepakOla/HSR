@@ -462,7 +462,7 @@ describe('Phase 2B-2: Technical SEO, NCR Hero/Search, Station Cards, First-Party
       const pricingSrc = await fs.readFile('src/pages/pricing.astro', 'utf8');
       expect(pricingSrc).toContain('projectPublicStationPricing');
       expect(pricingSrc).toContain('Compare testing charges per cylinder. GST-inclusive totals are shown where confirmed.');
-      expect(pricingSrc).toContain('Prices available for');
+      expect(pricingSrc).toContain('Prices or estimates for');
       expect(pricingSrc).toContain('/stations/');
       expect(pricingSrc).toContain('track-outbound');
     });

@@ -31,7 +31,7 @@ export function buildOrganizationSchema(input: OrganizationSchemaInput): Record<
     url: `${origin}/`,
     logo: {
       '@type': 'ImageObject',
-      url: `${origin}/images/hydro-test-rig.webp`,
+      url: `${origin}/images/hsr-logo-light.svg`,
     },
     areaServed: ['Delhi NCR', 'Gurugram', 'IMT Manesar', 'Dharuhera', 'Rewari', 'Bhiwadi', 'Faridabad', 'Haryana'],
     contactPoint: {
@@ -118,12 +118,11 @@ export function buildStationSchemas(input: StationSchemaInput): Record<string, u
     '@id': stationId,
     name: st.name,
     url: stationUrl,
-    image: `${origin}/images/hydro-test-rig.webp`,
     address: {
       '@type': 'PostalAddress',
       streetAddress: st.addressLine || undefined,
-      addressLocality: st.district || 'Gurugram',
-      addressRegion: st.state || 'Haryana',
+      addressLocality: st.district || undefined,
+      addressRegion: st.state || undefined,
       postalCode: st.pincode || undefined,
       addressCountry: 'IN',
     },
@@ -165,7 +164,7 @@ export function buildStationSchemas(input: StationSchemaInput): Record<string, u
     name: `${st.name} — CNG Cylinder Hydrostatic Testing`,
     serviceType: 'CNG Cylinder Hydrostatic Testing',
     provider: { '@id': stationId },
-    areaServed: st.district || 'Delhi NCR',
+    areaServed: st.district || undefined,
   };
 
   const breadcrumbs = buildBreadcrumbSchema([
@@ -217,75 +216,4 @@ export function buildWebAppSchema(input: {
       priceCurrency: 'INR',
     },
   };
-}
-
-// Preserved helper for station-level / legacy unit callers where explicit BusinessSettings are supplied
-export interface LocalBusinessSchemaInput {
-  settings: BusinessSettings;
-  locale: Locale;
-  currentUrl: string;
-}
-
-export function buildLocalBusinessSchema(input: LocalBusinessSchemaInput): Record<string, unknown> {
-  const { settings, locale, currentUrl } = input;
-  const businessName = locale === 'hi' ? settings.business_name_hi : settings.business_name_en;
-  const description = locale === 'hi' ? settings.seo_desc_hi : settings.seo_desc_en;
-
-  const isGbpActive =
-    Boolean(settings.google_place_id && settings.google_place_id !== 'SETUP_REQUIRED') ||
-    Boolean(settings.google_maps_url && settings.google_maps_url !== 'SETUP_REQUIRED' && settings.google_maps_url.startsWith('https://')) ||
-    Boolean(settings.map_url && settings.map_url !== 'SETUP_REQUIRED' && settings.map_url.startsWith('https://'));
-
-  const isCityValid = settings.city && settings.city !== 'SETUP_REQUIRED';
-  const street = settings.facility_street || (settings.address_line !== 'SETUP_REQUIRED' ? settings.address_line : undefined);
-  const pincode = settings.facility_pincode || '123401';
-
-  const schema: Record<string, unknown> = {
-    '@context': 'https://schema.org',
-    '@type': 'LocalBusiness',
-    name: businessName || 'HSR — CNG Testing Network',
-    url: currentUrl,
-    image: new URL('/images/hydro-test-rig.webp', currentUrl).toString(),
-    description: description || 'PESO Form GCT CNG Cylinder Hydrostatic Testing Network across Delhi NCR & NH-48',
-    priceRange: '₹₹',
-    currenciesAccepted: 'INR',
-    paymentAccepted: 'UPI, Cash',
-    areaServed: {
-      '@type': 'City',
-      name: isCityValid ? settings.city : 'Delhi NCR',
-    },
-    address: {
-      '@type': 'PostalAddress',
-      addressLocality: isCityValid ? settings.city : 'Rewari',
-      addressRegion: 'Haryana',
-      postalCode: pincode,
-      addressCountry: 'IN',
-      ...(isGbpActive && street ? { streetAddress: street } : {}),
-    },
-  };
-
-  if (settings.contact_phone && settings.contact_phone !== 'SETUP_REQUIRED') {
-    schema.telephone = settings.contact_phone;
-  }
-
-  const effectiveMapUrl =
-    settings.google_maps_url && settings.google_maps_url !== 'SETUP_REQUIRED' && settings.google_maps_url.startsWith('https://')
-      ? settings.google_maps_url
-      : settings.map_url && settings.map_url !== 'SETUP_REQUIRED' && settings.map_url.startsWith('https://')
-        ? settings.map_url
-        : null;
-
-  if (effectiveMapUrl) {
-    schema.hasMap = effectiveMapUrl;
-  }
-
-  if (isGbpActive && settings.geo_latitude != null && settings.geo_longitude != null) {
-    schema.geo = {
-      '@type': 'GeoCoordinates',
-      latitude: roundGeoCoord5(Number(settings.geo_latitude)),
-      longitude: roundGeoCoord5(Number(settings.geo_longitude)),
-    };
-  }
-
-  return schema;
 }

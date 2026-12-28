@@ -18,10 +18,11 @@ describe('⚡ v0.0.3 Verification: Speed, SEO, Theme Unification, Fleet & Status
     expect(homeContent).toContain('id="how-hydrotesting"');
     expect(homeContent).toContain('id="why-3-years"');
     expect(homeContent).toContain('Mandatory 3-Year Rule');
-    expect(homeContent).toContain('Shantipath CNG Station');
+    expect(homeContent).toContain('Match the cylinder serial number');
+    expect(homeContent).not.toContain('Shantipath CNG Station');
 
     // Marketplace station search instead of hardcoded own-station tariffs or permanent demand form
-    expect(homeContent).toContain('Search Verified CNG Hydrotesting Centres');
+    expect(homeContent).toContain('Search CNG Hydrotesting Centres');
     expect(homeContent).not.toContain('id="home-demand-form"');
 
     const stationsPage = await fs.readFile('src/pages/stations/index.astro', 'utf-8');

@@ -1,3 +1,4 @@
+import { licenceCurrent } from '../../../lib/stations-shared';
 import { bookingFee, FEE_BASIS_SQL } from '../../../lib/booking-fee';
 import { alertOps } from '../../../lib/telegram-ops';
 import { normalizeIndianMobileDigits } from '../../../lib/crm-refs';
@@ -388,7 +389,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     );
   }
 
-  if (!station.peso_license_no || !station.peso_valid_until || String(station.peso_valid_until) < todayIst) {
+  if (!licenceCurrent(station, input.slotDate)) {
     return errWithCors(
       'Station PESO Form GCT license is expired or pending verification. Online booking is blocked for safety compliance.',
       403,

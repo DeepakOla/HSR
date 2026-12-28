@@ -1,4 +1,5 @@
 ---
+import DeskActions from '../../components/DeskActions.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ContentPage from '../../components/ContentPage.astro';
 import { getDb, getBusinessSettings } from '../../lib/db';
@@ -14,4 +15,5 @@ const description = 'दिल्ली-NCR और हरियाणा मे�
 
 <BaseLayout locale="hi" title={page.title} description={description} canonicalPath="/hi/services/" businessName={settings.business_name_hi} settings={settings}>
   <ContentPage title={page.title} body={page.body} locale="hi" />
+  <DeskActions locale="hi" settings={settings} />
 </BaseLayout>

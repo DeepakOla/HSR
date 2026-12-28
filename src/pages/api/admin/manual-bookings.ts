@@ -1,3 +1,4 @@
+import { licenceCurrent } from '../../../lib/stations-shared';
 import { bookingFee, FEE_BASIS_SQL } from '../../../lib/booking-fee';
 import { effectiveLimits } from '../../../lib/station-quotas';
 import { checkoutPrice } from '../../../lib/stations-shared';
@@ -109,7 +110,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (station.id === 'hsr-primary' || station.booking_consent !== 'BOOKING_ENABLED' || station.onboarding_status !== 'PARTNER_ACTIVE') {
       return errorResponse('This station is not currently active for bookings.', 403, 'STATION_NOT_ACTIVE');
     }
-    if (!station.peso_license_no || !station.peso_valid_until || String(station.peso_valid_until) < todayIst) {
+    if (!licenceCurrent(station, input.slotDate)) {
       return errorResponse(
         'Station PESO Form GCT license is expired or missing. Booking is blocked for safety compliance.',
         403,

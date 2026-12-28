@@ -1,3 +1,4 @@
+import { licenceCurrent } from './stations-shared';
 import { queryAll } from './db';
 import { todayInIndia, currentTimeInIndiaHHMM } from './expiry';
 import { effectiveLimits } from './station-quotas';
@@ -61,8 +62,7 @@ export async function stationAvailability(
   const today = todayInIndia();
   const slots =
     unsupported || !bookingEnabled || dayClosedOverride || station.booking_consent !== 'BOOKING_ENABLED' || station.id === 'hsr-primary' ||
-    station.onboarding_status !== 'PARTNER_ACTIVE' || !station.peso_license_no ||
-    !station.peso_valid_until || station.peso_valid_until < todayInIndia()
+    station.onboarding_status !== 'PARTNER_ACTIVE' || !licenceCurrent(station, dateParam)
       ? []
       : quotas
         .filter(q => dateParam > today || (dateParam === today && q.slot_start_time > nowIst))

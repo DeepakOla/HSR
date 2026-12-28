@@ -4,10 +4,10 @@ import { getBusinessSettings } from './db';
 export const DEFAULT_NCR_SEO = {
   enTitle: 'CNG Cylinder Hydrotesting in Delhi NCR & NH-48 | HSR Network',
   enDescription:
-    'Compare PESO Form GCT CNG cylinder hydrotesting centres in Delhi NCR and along NH-48 (Gurugram, Manesar, Dharuhera, Rewari, Bhiwadi). View confirmed per-cylinder rates, check 3-year due dates, and book slots.',
+    'Compare PESO Form GCT CNG cylinder hydrotesting centres in Delhi NCR and along NH-48 (Gurugram, Manesar, Dharuhera, Rewari, Bhiwadi). Compare published rates and estimates, check 3-year due dates, and book slots.',
   hiTitle: 'Delhi NCR व NH-48 में CNG Cylinder Hydro Testing | HSR नेटवर्क',
   hiDescription:
-    'दिल्ली-NCR और NH-48 पर PESO Form GCT CNG सिलेंडर टेस्टिंग केंद्र खोजें, प्रति सिलेंडर पक्का रेट तुलना करें और उपलब्ध स्लॉट बुक करें।',
+    'दिल्ली-NCR और NH-48 पर PESO Form GCT CNG सिलेंडर टेस्टिंग केंद्र खोजें, प्रति सिलेंडर दरों की तुलना करें और उपलब्ध स्लॉट बुक करें।',
 } as const;
 
 function isLegacySinglePlantSeoString(value: string | null | undefined): boolean {
@@ -100,7 +100,19 @@ export async function getPageContent(db: D1Database, locale: Locale, key: string
       .bind(locale, key)
       .first<{ title: string; body: string }>();
 
-    if (row) return row;
+    if (row) {
+      // Retire specific legacy seed phrases on read, preserving owner-authored sections and stored records.
+      if (!['about', 'services', 'how-it-works', 'contact'].includes(key)) return row;
+      const current = (text: string) => text
+        .replace(/Mon–Fri testing slots/g, 'published schedules where available')
+        .replaceAll('Mon–Fri स्लॉट', 'उपलब्ध समय')
+        .replaceAll('Standard Testing Turnaround: 2 to 3 Hours', 'Ask the selected centre about turnaround time')
+        .replaceAll('सामान्य समय: 2 से 3 घंटे', 'समय की पुष्टि केंद्र से करें')
+        .replaceAll('Operating Support Hours: Monday to Friday, 09:00 AM – 06:00 PM IST', 'Station hours vary. Confirm before travelling.')
+        .replace(/verified (?=PESO|hydrostatic|centres?|testing|केंद्र|केंद्रों)/gi, '')
+        .replaceAll('प्रमाणित केंद्रों', 'सूचीबद्ध केंद्रों');
+      return { title: current(row.title), body: current(row.body) };
+    }
   } catch {
     // Safe fallback if table or row missing
   }

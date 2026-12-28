@@ -1,6 +1,7 @@
 ---
 title: "Why Was My CNG Vehicle Refused at the Pump? What Should You Do?"
 description: "Has a CNG station in Haryana or NCR refused to refill your vehicle? Learn why fuel stations deny refueling, how to check your test plate, and how to book certified hydro testing."
+updatedDate: 2026-12-28
 pubDate: 2026-11-14
 author: "HSR Technical Team"
 tags: ["CNG Refusal", "Compliance Plate", "Hydro Testing", "Haryana", "Safety"]
@@ -56,14 +57,14 @@ In India, statutory testing is required every **3 years (36 months)** from the l
 
 If your cylinder requires retesting, arrange an appointment with an appropriately authorized testing facility. Do not leave your vehicle with unauthorized roadside mechanics who do not possess certified water-jacket test chambers.
 
-Through **HSR — CNG Testing Network**, drivers across Delhi NCR and Haryana can compare verified PESO Form GCT hydrotesting stations supporting:
+Through **HSR — CNG Testing Network**, drivers across Delhi NCR and Haryana can compare independent testing centres. Check the licence and vehicle classes on each listing before choosing a centre for:
 - Private passenger cars & sedans (1 to 2 cylinders)
 - Commercial taxis, cabs & rideshare fleets
 - Delivery vans, tempos & LCVs (1 to 4 cylinders)
-- Heavy cascade transport trucks & city buses (4 to 6 cylinders)
+- Heavy cascade transport trucks & city buses
 
-Compare transparent per-cylinder station prices and book verified slots online:
-👉 **[Browse Verified Testing Centres & Book Slot](/book/)**
+Compare published rates and estimates. Only participating centres offer online slots for one vehicle with 1–8 cylinders.
+👉 **[Browse Testing Centres & Book a Slot](/book/)**
 
 ---
 
@@ -78,16 +79,6 @@ Certified testing typically takes **2 to 3 hours**. During this procedure:
 
 ---
 
-## Resume Safe, Uninterrupted CNG Refueling
+## Before returning to the pump
 
-Once your testing is completed and the new brass plate is installed, City Gas stations will immediately resume normal refueling without delay.
-
-Need a verified hydrotesting slot in Delhi NCR or along NH-48?
-
-<div style="background: #eff6ff; border: 1.5px solid #2563eb; border-radius: 8px; padding: 1.5rem; text-align: center; margin: 2rem 0;">
-  <h3 style="margin: 0 0 0.5rem; color: #0a1128;">Book a Certified CNG Hydro Testing Appointment</h3>
-  <p style="margin: 0 0 1rem; color: #475569;">Compare PESO Form GCT testing stations across Delhi, Gurugram, Manesar, Dharuhera, Rewari, and Noida for cars, taxis, tempos, and trucks.</p>
-  <a href="/book/" class="btn btn-primary" style="display: inline-block; padding: 0.75rem 1.5rem; background: #ea580c; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 700;">
-    Book Testing Slot Now
-  </a>
-</div>
+Check the certificate, plate and cylinder serial number together. Resolve any mismatch with the issuing centre before refuelling. The pump operator makes the final refuelling decision.

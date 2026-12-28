@@ -113,7 +113,15 @@ describe('public station 0023 metadata', () => {
 
     const stations = await fetchPublicStations(db as unknown as D1Database);
     const station = stations.find((item) => item.id === `badge-${badge}`);
-    expect(station?.verificationBadge).toBe(badge);
+    if (badge === 'VERIFIED_ACTIVE_2027_2028') {
+      // A staff-set badge alone cannot validate an absent licence.
+      expect(station?.verificationBadge).toBe('RENEWAL_CHECK_REQUIRED');
+      await db.prepare("UPDATE stations SET peso_license_no='GCT/QA', peso_valid_until='2099-12-31' WHERE id=?")
+        .bind(`badge-${badge}`).run();
+    }
+    const refreshed = (await fetchPublicStations(db as unknown as D1Database))
+      .find((item) => item.id === `badge-${badge}`);
+    expect(refreshed?.verificationBadge).toBe(badge);
     expect(station?.partnerBookingMode).toBe(partnerMode);
     expect(station?.avgRating).toBeNull();
     expect((station as unknown as Record<string, unknown>)?.publicRatingSummary).toBeUndefined();

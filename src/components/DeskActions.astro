@@ -1,0 +1,22 @@
+---
+import { localeHref } from '../lib/i18n';
+import type { BusinessSettings } from '../lib/types';
+interface Props {locale:'en'|'hi'; settings: Pick<BusinessSettings,'contact_phone'|'whatsapp_number'>}
+const {locale,settings} = Astro.props;
+const hi = locale === 'hi';
+const number = (value?:string|null) => {
+  const digits = value?.replace(/\D/g,'') || '';
+  return /^(91)?[6-9]\d{9}$/.test(digits) ? '91'+digits.slice(-10) : '';
+};
+const phone = number(settings.contact_phone);
+const wa = number(settings.whatsapp_number);
+---
+<section class="container">
+  <p>{hi ? 'उपलब्ध केंद्रों पर ऑनलाइन बुक करें। HSR का शुल्क बुकिंग से पहले दिखता है। जाँच शुल्क केंद्र पर दें।' : 'Book online at participating centres. Check the HSR fee before you reserve and pay the testing charge at the centre.'}</p>
+  <div class="desk-actions">
+    <a class="btn btn-primary" href={localeHref('/book/', locale)}>{hi ? 'स्लॉट बुक करें' : 'Book a slot'}</a>
+    {phone && <a class="btn btn-outline" href={`tel:+${phone}`}>{hi ? 'HSR डेस्क को कॉल करें' : 'Call HSR Desk'}</a>}
+    {wa && <a class="btn btn-outline" href={`https://wa.me/${wa}`}>{hi ? 'WhatsApp पर सहायता' : 'WhatsApp HSR Desk'}</a>}
+  </div>
+</section>
+<style>.desk-actions{display:flex;flex-wrap:wrap;gap:.75rem;margin:1rem 0 2rem}</style>

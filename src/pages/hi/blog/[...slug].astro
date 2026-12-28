@@ -68,13 +68,13 @@ const articleSchema = {
     <div class="container" style="max-width: 820px;">
 
       <div style="margin-bottom: 2rem;">
-        <a href="/hi/blog/" style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; color: var(--color-steel-600); margin-bottom: 1rem; text-decoration: none; font-weight: 600;">
+        <a href="/hi/blog/" style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.9rem; color: var(--text-link); margin-bottom: 1rem; text-decoration: none; font-weight: 600;">
           ← सभी लेखों पर वापस जाएँ
         </a>
         <h1 style="font-size: clamp(1.8rem, 4vw, 2.75rem); line-height: 1.25; margin-bottom: 1rem;">
           {post.data.title}
         </h1>
-        <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; color: var(--color-slate-600); font-size: 0.95rem; border-bottom: 1px solid var(--border-default); padding-bottom: 1rem;">
+        <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; color: var(--text-muted); font-size: 0.95rem; border-bottom: 1px solid var(--border-default); padding-bottom: 1rem;">
           <time datetime={post.data.pubDate.toISOString()}>प्रकाशित: {formattedDate}</time>
           <span>•</span>
           <span>{readingTime}</span>
@@ -92,20 +92,20 @@ const articleSchema = {
         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
           <span style="font-weight: 700; font-size: 0.9rem;">टैग:</span>
           {post.data.tags.map((tag) => (
-            <span class="trust-badge" style="background: var(--color-slate-100); border-color: var(--border-default);">
+            <span class="trust-badge" style="background: var(--bg-surface-subtle); border-color: var(--border-default);">
               #{tag}
             </span>
           ))}
         </div>
 
         <div style="display: flex; gap: 0.5rem; align-items: center;">
-          <span style="font-weight: 600; font-size: 0.85rem; color: var(--color-slate-600);">शेयर करें:</span>
+          <span style="font-weight: 600; font-size: 0.85rem; color: var(--text-muted);">शेयर करें:</span>
           <a
             href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`${post.data.title} - https://hsrcng.app/hi/blog/${slug}/`)}`}
             target="_blank"
             rel="noopener noreferrer"
             class="btn btn-outline"
-            style="padding: 0.35rem 0.75rem; font-size: 0.82rem; min-height: 36px; background: #25D366; color: #ffffff; border-color: #25D366;"
+            style="padding: 0.35rem 0.75rem; font-size: 0.82rem; min-height: 44px; background: var(--color-navy-900); color: #ffffff; border-color: #25D366;"
           >
             WhatsApp
           </a>
@@ -114,7 +114,7 @@ const articleSchema = {
             target="_blank"
             rel="noopener noreferrer"
             class="btn btn-outline"
-            style="padding: 0.35rem 0.75rem; font-size: 0.82rem; min-height: 36px; background: #0f172a; color: #ffffff; border-color: #0f172a;"
+            style="padding: 0.35rem 0.75rem; font-size: 0.82rem; min-height: 44px; background: var(--color-navy-900); color: #ffffff; border-color: #0f172a;"
           >
             X (Twitter)
           </a>
@@ -122,24 +122,24 @@ const articleSchema = {
       </div>
 
       <!-- Author Credential Card -->
-      <div class="card" style="margin-top: 2rem; display: flex; gap: 1.25rem; align-items: center; padding: 1.5rem; background: var(--color-slate-50);">
+      <div class="card" style="margin-top: 2rem; display: flex; gap: 1.25rem; align-items: center; padding: 1.5rem; background: var(--bg-surface-subtle);">
         <div style="width: 48px; height: 48px; border-radius: 50%; background: var(--color-navy-900); color: #ffffff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9rem; flex-shrink: 0;">
           HSR
         </div>
         <div>
-          <strong style="color: var(--color-navy-900); display: block; font-size: 1.05rem;">{post.data.author}</strong>
-          <span style="font-size: 0.85rem; color: var(--color-slate-600); display: block; margin-top: 0.15rem;">
+          <strong style="color: var(--text-brand); display: block; font-size: 1.05rem;">{post.data.author}</strong>
+          <span style="font-size: 0.85rem; color: var(--text-muted); display: block; margin-top: 0.15rem;">
             प्रमाणित हाइड्रोस्टेटिक टेस्टिंग तकनीकी टीम • HSR — CNG Testing Network
           </span>
-          <p style="font-size: 0.85rem; color: var(--color-slate-500); margin: 0.4rem 0 0;">
+          <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0.4rem 0 0;">
             गैस सिलेंडर नियम 2016, 300 बार वाटर जैकेट टेस्टिंग और MoRTH वैधानिक मानकों के विशेषज्ञ।
           </p>
         </div>
       </div>
 
-      <div class="card" style="margin-top: 3rem; background: var(--color-steel-50); border-color: var(--color-steel-100); text-align: center; padding: 2rem;">
-        <h3 style="margin-top: 0; color: var(--color-navy-900);">क्या आपके सीएनजी सिलेंडर का हाइड्रो टेस्ट बाकी है?</h3>
-        <p style="color: var(--color-slate-600); margin-bottom: 1.5rem;">
+      <div class="card" style="margin-top: 3rem; background: var(--bg-surface-subtle); border-color: var(--color-steel-100); text-align: center; padding: 2rem;">
+        <h3 style="margin-top: 0; color: var(--text-brand);">क्या आपके सीएनजी सिलेंडर का हाइड्रो टेस्ट बाकी है?</h3>
+        <p style="color: var(--text-muted); margin-bottom: 1.5rem;">
           सुरक्षा नियमों का पालन करने और गैस रिफिलिंग रुकावट से बचने के लिए अभी स्लॉट बुक करें।
         </p>
         <a href="/book/?lang=hi" class="btn btn-primary">
@@ -159,7 +159,7 @@ const articleSchema = {
     font-size: 1.5rem;
     margin-top: 2rem;
     margin-bottom: 1rem;
-    color: var(--color-navy-900);
+    color: var(--text-brand);
     border-bottom: 1px solid var(--border-subtle);
     padding-bottom: 0.35rem;
   }
@@ -167,7 +167,7 @@ const articleSchema = {
     font-size: 1.25rem;
     margin-top: 1.5rem;
     margin-bottom: 0.75rem;
-    color: var(--color-navy-800);
+    color: var(--text-main);
   }
   .blog-prose :global(p) {
     margin-bottom: 1.25rem;
