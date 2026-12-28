@@ -24,7 +24,7 @@ const gstin = party?.gstin || '';
 
 <CustomerLayout title="Profile | HSR Technical Services" activeNav="profile" breadcrumb="Profile">
   <div style="margin-bottom: 1.5rem;">
-    <h1 style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.8rem; font-weight: 800; color: #0a1128; margin: 0 0 0.25rem;">
+    <h1 style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.8rem; font-weight: 800; color: var(--text-main); margin: 0 0 0.25rem;">
       Profile & Preferences
     </h1>
     <p style="color: #64748b; font-size: 0.92rem; margin: 0;">
@@ -32,35 +32,35 @@ const gstin = party?.gstin || '';
     </p>
   </div>
 
-  <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 2rem; max-width: 600px;">
+  <div style="background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: 12px; padding: 2rem; max-width: 600px;">
     <form id="profile-form">
       <div style="margin-bottom: 1.25rem;">
-        <label for="prof-name" style="display: block; font-weight: 600; font-size: 0.85rem; color: #334155; margin-bottom: 0.4rem;">
+        <label for="prof-name" style="display: block; font-weight: 600; font-size: 0.85rem; color: var(--text-main); margin-bottom: 0.4rem;">
           Full Legal Name (As per RC)
         </label>
-        <input id="prof-name" type="text" required value={fullName} class="text-input" style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.92rem;" />
+        <input id="prof-name" type="text" required value={fullName} class="text-input" style="width: 100%; padding: 0.75rem; border: 1px solid var(--border-default); border-radius: 6px; font-size: 0.92rem;" />
       </div>
 
       <div style="margin-bottom: 1.25rem;">
-        <label style="display: block; font-weight: 600; font-size: 0.85rem; color: #334155; margin-bottom: 0.4rem;">
+        <label style="display: block; font-weight: 600; font-size: 0.85rem; color: var(--text-main); margin-bottom: 0.4rem;">
           Registered Mobile Number (WhatsApp Enabled)
         </label>
-        <input type="text" value={phone} disabled style="width: 100%; padding: 0.75rem; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 0.92rem; background: #f8fafc; color: #64748b;" />
-        <div style="font-size: 0.75rem; color: #64748b; margin-top: 0.25rem;">To change your verified mobile number, please contact reception desk.</div>
+        <input type="text" value={phone} disabled style="width: 100%; padding: 0.75rem; border: 1px solid var(--border-default); border-radius: 6px; font-size: 0.92rem; background: var(--bg-surface-subtle); color: var(--text-muted);" />
+        <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem;">To change your verified mobile number, please contact reception desk.</div>
       </div>
 
       <div style="margin-bottom: 1.25rem;">
-        <label for="prof-email" style="display: block; font-weight: 600; font-size: 0.85rem; color: #334155; margin-bottom: 0.4rem;">
+        <label for="prof-email" style="display: block; font-weight: 600; font-size: 0.85rem; color: var(--text-main); margin-bottom: 0.4rem;">
           Email Address (Optional for GST Invoices)
         </label>
-        <input id="prof-email" type="email" value={email} placeholder="name@example.com" style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.92rem;" />
+        <input id="prof-email" type="email" value={email} placeholder="name@example.com" style="width: 100%; padding: 0.75rem; border: 1px solid var(--border-default); border-radius: 6px; font-size: 0.92rem;" />
       </div>
 
       <div style="margin-bottom: 1.5rem;">
-        <label for="prof-gstin" style="display: block; font-weight: 600; font-size: 0.85rem; color: #334155; margin-bottom: 0.4rem;">
+        <label for="prof-gstin" style="display: block; font-weight: 600; font-size: 0.85rem; color: var(--text-main); margin-bottom: 0.4rem;">
           Business GSTIN (For Fleet / Agency Invoicing)
         </label>
-        <input id="prof-gstin" type="text" value={gstin} placeholder="06AAAAA0000A1Z5" style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.92rem; text-transform: uppercase;" />
+        <input id="prof-gstin" type="text" value={gstin} placeholder="06AAAAA0000A1Z5" style="width: 100%; padding: 0.75rem; border: 1px solid var(--border-default); border-radius: 6px; font-size: 0.92rem; text-transform: uppercase;" />
       </div>
 
       <div id="prof-feedback" role="status" hidden style="margin-bottom: 1rem; padding: 0.7rem 0.9rem; border-radius: 8px; font-size: 0.88rem; font-weight: 600;"></div>

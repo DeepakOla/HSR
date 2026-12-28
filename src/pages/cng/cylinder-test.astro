@@ -23,11 +23,11 @@ const contactPhone = settings.contact_phone && settings.contact_phone !== 'SETUP
 const whatsappNumber = settings.whatsapp_number && settings.whatsapp_number !== 'SETUP_REQUIRED' ? settings.whatsapp_number : '';
 
 const pageTitle = hi
-  ? 'Verified CNG Cylinder Hydro Test सेंटर खोजें | Delhi NCR व Haryana | HSR'
+  ? 'CNG Cylinder Hydro Test सेंटर खोजें | Delhi NCR व Haryana | HSR'
   : 'CNG Cylinder Hydrotesting Centres & Retest Due Checker | Delhi NCR | HSR';
 const pageDescription = hi
-  ? 'दिल्ली-NCR और हरियाणा में PESO Form GCT Verified CNG Cylinder Hydro Test सेंटर तुलना करें, 3-साल Due Date चेक करें और CNG पंप पर गैस बंद होने से बचें।'
-  : 'Compare PESO Form GCT authorized CNG cylinder hydrostatic testing centres across Delhi NCR and Haryana, check your 3-year retest due date, and avoid pump refusals.';
+  ? 'दिल्ली-NCR और हरियाणा में PESO Form GCT CNG Cylinder Hydro Test सेंटर तुलना करें, 3-साल Due Date चेक करें और CNG पंप पर गैस बंद होने से बचें।'
+  : 'Compare PESO Form GCT CNG cylinder hydrostatic testing centres across Delhi NCR and Haryana, check your 3-year retest due date, and avoid pump refusals.';
 
 const siteOrigin = Astro.site ?? new URL('https://hsrcng.app');
 const pageUrl = new URL('/cng/cylinder-test/', siteOrigin).toString();
@@ -78,18 +78,18 @@ const extraSchemas = [
 
       <h1 class="hero-title">
         <span class="hero-title-alert">{hi ? 'CNG Pump पर गैस बंद होने से बचें' : 'Avoid CNG Pump Refusals'}</span>
-        <span class="hero-title-main">{hi ? 'Verified CNG Cylinder Hydro Test सेंटर खोजें' : 'Find a Verified CNG Cylinder Testing Centre'}</span>
+        <span class="hero-title-main">{hi ? 'CNG Cylinder Hydro Test सेंटर खोजें' : 'Find a CNG Cylinder Testing Centre'}</span>
       </h1>
 
       <p class="hero-subtitle">
         {hi
           ? 'हर CNG गाड़ी के लिए 3 साल में Hydro Test जरूरी है। वैलिड Brass Plate न होने पर CNG Pump गैस भरने से मना कर सकते हैं। अपनी गाड़ी, रेट और एरिया के हिसाब से PESO Form GCT सेंटर चुनें।'
-          : 'Every CNG vehicle in India requires mandatory hydrostatic retesting every 3 years. Without an active compliance plate, CNG pumps reject refueling. Compare PESO Form GCT testing stations by vehicle class, confirmed tariff, and location.'}
+          : 'Every CNG vehicle in India requires mandatory hydrostatic retesting every 3 years. Without an active compliance plate, CNG pumps reject refueling. Compare PESO Form GCT testing stations by vehicle class, published rates and estimates, and location.'}
       </p>
 
       <div class="hero-cta-group">
         <a href={localeHref('/stations/', locale)} class="btn btn-primary">
-          {hi ? 'Verified सेंटर देखें' : 'Browse Verified Testing Stations'}
+          {hi ? 'सेंटर देखें' : 'Browse Testing Stations'}
         </a>
 
         <a href="#nearby-stations" class="btn btn-secondary">
@@ -112,7 +112,7 @@ const extraSchemas = [
 
   <section class="page-section" id="nearby-stations">
     <span class="section-eyebrow">{hi ? 'PESO Form GCT डायरेक्टरी' : 'PESO Form GCT Directory'}</span>
-    <h2 class="section-heading">{hi ? 'अपने पास Verified Hydro Test सेंटर खोजें' : 'Find a Verified Testing Centre Near You'}</h2>
+    <h2 class="section-heading">{hi ? 'अपने पास Hydro Test सेंटर खोजें' : 'Find a Testing Centre Near You'}</h2>
     <p class="section-lead">
       {hi
         ? 'दिल्ली-NCR, गुरुग्राम, मानेसर, धारूहेड़ा और रेवाड़ी के PESO Form GCT सेंटर तुलना करें।'
@@ -153,7 +153,7 @@ const extraSchemas = [
           <input type="tel" id="cng-demand-wa" required placeholder="10-digit WhatsApp number" class="demand-input" />
           <button type="submit" class="btn btn-primary">Notify Me on WhatsApp</button>
         </div>
-        <label style="display: flex; gap: 0.45rem; align-items: flex-start; font-size: 0.8rem; color: #475569;">
+        <label style="display: flex; gap: 0.45rem; align-items: flex-start; font-size: 0.8rem; color: var(--text-muted);">
           <input type="checkbox" id="cng-demand-consent" required />
           <span>I consent to HSR CNG Network using my mobile only to call/WhatsApp with station availability (withdraw via contact@hsrcng.app).</span>
         </label>
@@ -164,19 +164,19 @@ const extraSchemas = [
   </section>
 
   <section class="page-section" id="guide-steps">
-    <span class="section-eyebrow">{hi ? '8-स्टेप Hydro Test प्रक्रिया' : '8-Step Testing Workflow'}</span>
+    <span class="section-eyebrow">{hi ? 'बुकिंग और जाँच की तैयारी' : 'Booking and workshop checklist'}</span>
     <h2 class="section-heading">{hi ? 'गाड़ी आने से Certificate मिलने तक की प्रक्रिया' : 'How Testing Works from Arrival to Certificate'}</h2>
     <p class="section-lead">
       {hi
-        ? 'Booking के 4 आसान स्टेप्स और स्टेशन पर Verified 4-स्टेप Hydro Test प्रक्रिया।'
-        : '4 customer booking steps followed by the certified 4-step hydrostatic testing workflow.'}
+        ? 'जहाँ उपलब्ध हो, चार चरणों में बुक करें। जाँच के पाँच चरण प्रक्रिया पेज पर देखें।'
+        : 'Book online in four steps where available. See How it works for the five stages of testing.'}
     </p>
 
     <div class="guide-steps-grid">
       <div class="guide-step-card">
         <div class="step-icon-num"><span class="step-num-badge">Step 01</span></div>
-        <h3>Compare Verified Centres</h3>
-        <p>Filter PESO Form GCT stations by area, vehicle suitability (Car, Eeco, Truck, Bus), and confirmed tariff.</p>
+        <h3>Compare Centres</h3>
+        <p>Filter PESO Form GCT stations by area, vehicle suitability (Car, Eeco, Truck, Bus), and published rates and estimates.</p>
       </div>
       <div class="guide-step-card">
         <div class="step-icon-num"><span class="step-num-badge">Step 02</span></div>
@@ -221,8 +221,8 @@ const extraSchemas = [
     <h2 class="section-heading">{hi ? 'Hydro Test फीस कैसे काम करती है' : 'How Hydrotesting Tariffs Work'}</h2>
     <p class="section-lead">
       {hi
-        ? 'हर PESO Form GCT सेंटर गाड़ी के टाइप और सिलेंडर गिनती के हिसाब से अपना गेट रेट तय करता है। पक्के रेट देखने के लिए रेट चार्ट देखें।'
-        : 'Each PESO Form GCT testing centre sets its own testing rate based on vehicle class and cylinder count. View verified rates on our price comparison chart.'}
+        ? 'हर PESO Form GCT सेंटर गाड़ी के टाइप और सिलेंडर गिनती के हिसाब से अपना गेट रेट तय करता है। दरें और अनुमान देखने के लिए रेट चार्ट देखें।'
+        : 'Each PESO Form GCT testing centre sets its own testing rate based on vehicle class and cylinder count. Compare published rates and estimates on our price comparison chart.'}
     </p>
     <a href={localeHref('/pricing/', locale)} class="btn btn-secondary">{hi ? 'रेट चार्ट देखें' : 'Compare Testing Prices'}</a>
   </section>
@@ -236,7 +236,7 @@ const extraSchemas = [
         return (
           <article class="article-preview-card">
             <div>
-              <span style="font-size: 0.78rem; font-weight: 700; color: var(--hsr-cta-primary, #c2410c);">{hi ? 'गाइड' : 'Technical Guide'}</span>
+              <span style="font-size: 0.78rem; font-weight: 700; color: var(--text-accent);">{hi ? 'गाइड' : 'Technical Guide'}</span>
               <h3>{post.data.title}</h3>
               <p>{post.data.description}</p>
             </div>
@@ -267,7 +267,7 @@ const extraSchemas = [
       </div>
       <div class="cng-faq-card">
         <h3>How do online bookings and phone enquiries work?</h3>
-        <p>Partner stations that enable online booking let you reserve a weekday reporting window with a 12-hour free cancellation window and 100% refund on station-side cancellation per our <a href={localeHref('/refund/', locale)} style="color: var(--hsr-cta-primary, #c2410c); font-weight: 600;">Refund Policy</a>.</p>
+        <p>Choose an available reporting window at a participating centre. Check the fee and cancellation terms shown before booking. Phone enquiries do not reserve a slot. See our <a href={localeHref('/refund/', locale)} style="color: var(--text-accent); font-weight: 600;">Refund Policy</a>.</p>
       </div>
     </div>
   </section>
@@ -356,9 +356,9 @@ const extraSchemas = [
 
   <style>
     .hero-section {
-      background: #ffffff;
+      background: var(--bg-surface);
       border-bottom: 1px solid var(--border-subtle);
-      color: var(--color-navy-900);
+      color: var(--text-brand);
       padding: 3rem 1.25rem 2.75rem;
     }
     .hero-container { max-width: 1080px; margin: 0 auto; }
@@ -366,7 +366,7 @@ const extraSchemas = [
       display: inline-block;
       font-size: 0.84rem;
       font-weight: 700;
-      color: var(--color-steel-600);
+      color: var(--text-link);
       margin-bottom: 0.65rem;
     }
     .hero-title {
@@ -375,20 +375,20 @@ const extraSchemas = [
       font-weight: 800;
       line-height: 1.16;
       letter-spacing: -0.025em;
-      color: var(--color-navy-900);
+      color: var(--text-brand);
       margin-bottom: 0.9rem;
     }
     .hero-title-alert {
       display: block;
-      color: var(--color-action);
+      color: var(--text-accent);
       font-size: clamp(1rem, 2vw, 1.2rem);
       font-weight: 700;
       margin-bottom: 0.35rem;
     }
-    .hero-title-main { display: block; color: var(--color-navy-900); }
+    .hero-title-main { display: block; color: var(--text-brand); }
     .hero-subtitle {
       font-size: 1.05rem;
-      color: var(--color-slate-600);
+      color: var(--text-muted);
       max-width: 68ch;
       margin: 0 0 1.65rem;
       line-height: 1.6;
@@ -404,34 +404,34 @@ const extraSchemas = [
       display: inline-flex;
       align-items: center;
       gap: 0.5rem;
-      background: var(--color-slate-50);
+      background: var(--bg-surface-subtle);
       border: 1px solid var(--border-default);
       padding: 0.5rem 0.95rem;
       border-radius: var(--radius-md);
       font-size: 0.85rem;
-      color: var(--color-slate-700);
+      color: var(--text-main);
       text-decoration: none;
     }
     .page-section { max-width: 1120px; margin: 3.25rem auto; padding: 0 1.25rem; }
-    .section-eyebrow { display: block; font-size: 0.8rem; font-weight: 700; color: var(--color-action); margin-bottom: 0.3rem; }
-    .section-heading { font-family: var(--font-heading); font-size: clamp(1.6rem, 3vw, 2.15rem); font-weight: 800; color: var(--color-navy-900); letter-spacing: -0.02em; margin-bottom: 0.5rem; }
-    .section-lead { color: var(--color-slate-600); font-size: 0.98rem; max-width: 68ch; margin: 0 0 1.75rem; }
-    .demand-box-card { background: #fff; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 1.5rem; max-width: 680px; }
-    .demand-input { padding: 0.65rem 0.8rem; border: 1px solid #cbd5e1; border-radius: 8px; }
+    .section-eyebrow { display: block; font-size: 0.8rem; font-weight: 700; color: var(--text-accent); margin-bottom: 0.3rem; }
+    .section-heading { font-family: var(--font-heading); font-size: clamp(1.6rem, 3vw, 2.15rem); font-weight: 800; color: var(--text-brand); letter-spacing: -0.02em; margin-bottom: 0.5rem; }
+    .section-lead { color: var(--text-muted); font-size: 0.98rem; max-width: 68ch; margin: 0 0 1.75rem; }
+    .demand-box-card { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 1.5rem; max-width: 680px; }
+    .demand-input { padding: 0.65rem 0.8rem; border: 1px solid var(--border-default); border-radius: 8px; }
     .guide-steps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1rem; }
-    .guide-step-card { background: #fff; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 1.25rem; }
-    .guide-step-card h3 { font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.35rem; }
-    .guide-step-card p { font-size: 0.85rem; color: var(--color-slate-600); line-height: 1.5; margin: 0; }
+    .guide-step-card { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 1.25rem; }
+    .guide-step-card h3 { font-size: 1.02rem; font-weight: 700; color: var(--text-brand); margin-bottom: 0.35rem; }
+    .guide-step-card p { font-size: 0.85rem; color: var(--text-muted); line-height: 1.5; margin: 0; }
     .step-icon-num { margin-bottom: 0.65rem; }
-    .step-num-badge { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; color: var(--color-steel-600); background: var(--color-steel-50); padding: 0.2rem 0.55rem; border-radius: var(--radius-sm); }
+    .step-num-badge { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; color: var(--text-link); background: var(--bg-surface-subtle); padding: 0.2rem 0.55rem; border-radius: var(--radius-sm); }
     .articles-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1.25rem; }
-    .article-preview-card { background: #fff; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 1.5rem; display: flex; flex-direction: column; justify-content: space-between; }
-    .article-preview-card h3 { font-size: 1.12rem; font-weight: 800; color: var(--color-navy-900); margin: 0.35rem 0 0.55rem; line-height: 1.35; }
-    .article-preview-card p { font-size: 0.9rem; color: var(--color-slate-600); line-height: 1.55; }
-    .article-link { margin-top: 1rem; font-size: 0.88rem; font-weight: 700; color: var(--color-action); text-decoration: none; }
+    .article-preview-card { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 1.5rem; display: flex; flex-direction: column; justify-content: space-between; }
+    .article-preview-card h3 { font-size: 1.12rem; font-weight: 800; color: var(--text-brand); margin: 0.35rem 0 0.55rem; line-height: 1.35; }
+    .article-preview-card p { font-size: 0.9rem; color: var(--text-muted); line-height: 1.55; }
+    .article-link { margin-top: 1rem; font-size: 0.88rem; font-weight: 700; color: var(--text-accent); text-decoration: none; }
     .cng-faq-stack { display: flex; flex-direction: column; gap: 1rem; max-width: 860px; margin: 0 auto; }
-    .cng-faq-card { background: #fff; border: 1px solid var(--border-default); border-radius: 14px; padding: 1.35rem; }
-    .cng-faq-card h3 { font-size: 1.05rem; font-weight: 800; color: var(--color-navy-900); margin: 0 0 0.4rem; }
-    .cng-faq-card p { font-size: 0.88rem; color: var(--color-slate-600); line-height: 1.55; margin: 0; }
+    .cng-faq-card { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: 14px; padding: 1.35rem; }
+    .cng-faq-card h3 { font-size: 1.05rem; font-weight: 800; color: var(--text-brand); margin: 0 0 0.4rem; }
+    .cng-faq-card p { font-size: 0.88rem; color: var(--text-muted); line-height: 1.55; margin: 0; }
   </style>
 </BaseLayout>

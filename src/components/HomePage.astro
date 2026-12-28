@@ -56,13 +56,13 @@ const blogLinks = locale === 'en'
       {
         tag: 'Digital Checks',
         title: 'Fake Plates Fail Digital Pump Checks',
-        summary: 'In the Oct 21, 2026 IGL and PESO ANPR pilot at Shantipath CNG Station, New Delhi, cameras cross-check VAHAN and PESO records.',
+        summary: 'Match the cylinder serial number on your plate to your test certificate. Ask the issuing centre to resolve discrepancies.',
         href: '/blog/fake-cng-plates-digital-anpr-checks/',
       },
       {
         tag: 'Legal & Claims',
         title: 'Fines & Insurance Risk',
-        summary: 'Expired plates risk MV Act Sec. 190(2) penalties (up to ₹10,000 depending on offence and state enforcement) and insurance claim disputes.',
+        summary: 'An expired plate can complicate refuelling and insurance claims. Check the applicable rules and your policy.',
         href: '/blog/cng-expired-plate-fines-insurance-risk/',
       },
     ]
@@ -82,13 +82,13 @@ const blogLinks = locale === 'en'
       {
         tag: 'Digital Check',
         title: 'Fake Plate पकड़ी जाती हैं',
-        summary: '21 अक्टूबर 2026 से नई दिल्ली के Shantipath IGL पंप पर PESO-IGL ANPR पायलट में RC से टेस्टिंग रिकॉर्ड जांचा जा रहा है।',
+        summary: 'प्लेट पर सिलेंडर नंबर का मिलान टेस्ट प्रमाणपत्र से करें। अंतर हो तो जारी करने वाले केंद्र से पूछें।',
         href: '/hi/blog/nakli-cng-plate-digital-anpr-jaanch/',
       },
       {
         tag: 'Challan & Claim',
         title: 'जुर्माना और Insurance जोखिम',
-        summary: 'एक्सपायर्ड Plate पर MV Act Sec. 190(2) में अपराध व राज्य नियम अनुसार ₹10,000 तक चालान और एक्सीडेंट क्लेम अटकने का खतरा रहता है।',
+        summary: 'समय निकलने पर गैस भरवाने और बीमा दावे में समस्या हो सकती है। स्थानीय नियम और अपनी पॉलिसी जाँचें।',
         href: '/hi/blog/cng-expired-plate-jurmana-insurance-risk/',
       },
     ];
@@ -105,7 +105,7 @@ const blogLinks = locale === 'en'
   </div>
 </section>
 
-<section class="container" id="station-finder" aria-label={locale === 'en' ? 'Search Verified CNG Hydrotesting Centres' : 'सीएनजी जाँच केंद्र खोजें'}>
+<section class="container" id="station-finder" aria-label={locale === 'en' ? 'Search CNG Hydrotesting Centres' : 'सीएनजी जाँच केंद्र खोजें'}>
     <StationFinder
       client:load
       stations={stations}
@@ -221,6 +221,7 @@ const blogLinks = locale === 'en'
           <a href={fleetWaHref} target="_blank" rel="noopener noreferrer" class="service-link">
             {locale === 'en' ? 'WhatsApp Fleet Desk' : 'WhatsApp फ्लीट डेस्क'}
           </a>
+          <a href={localeHref('/book/', locale)} class="service-link">{locale === 'en' ? 'Book one vehicle' : 'एक वाहन बुक करें'}</a>
         </div>
       </div>
 

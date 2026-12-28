@@ -283,7 +283,7 @@ export default function RetestDueModal({
     >
       <div
         style={{
-          background: '#ffffff',
+          background: 'var(--bg-surface)',
           borderRadius: '24px',
           maxWidth: '580px',
           width: '100%',
@@ -302,7 +302,7 @@ export default function RetestDueModal({
             position: 'absolute',
             top: '1.25rem',
             right: '1.25rem',
-            background: '#f1f5f9',
+            background: 'var(--bg-surface-subtle)',
             border: 'none',
             borderRadius: '50%',
             width: '36px',
@@ -312,7 +312,7 @@ export default function RetestDueModal({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: '#475569',
+            color: 'var(--text-muted)',
             fontWeight: 700,
           }}
         >
@@ -342,14 +342,14 @@ export default function RetestDueModal({
               fontFamily: 'Plus Jakarta Sans, sans-serif',
               fontSize: '1.45rem',
               fontWeight: 800,
-              color: '#0a1128',
+              color: 'var(--text-main)',
               margin: '0.25rem 0',
               lineHeight: 1.25,
             }}
           >
             {hindi ? 'CNG Cylinder 3-साल Hydro Test Due Date चेक करें' : 'Check 3-Year CNG Retest Due Date'}
           </h2>
-          <p style={{ fontSize: '0.85rem', color: '#64748b', margin: 0 }}>
+          <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: 0 }}>
             {hindi
               ? 'अधिकांश ग्राहकों को अपनी अंतिम टेस्ट तिथि याद नहीं होती। सहायता चुनें या स्वयं गणना करें:'
               : "Most vehicle owners don't remember their last test date. Choose assistance or calculate below:"}
@@ -362,7 +362,7 @@ export default function RetestDueModal({
             display: 'grid',
             gridTemplateColumns: '1fr 1fr',
             gap: '0.5rem',
-            background: '#f1f5f9',
+            background: 'var(--bg-surface-subtle)',
             padding: '0.35rem',
             borderRadius: '14px',
             marginBottom: '1.5rem',
@@ -372,7 +372,7 @@ export default function RetestDueModal({
             type="button"
             onClick={() => setActiveTab('assist')}
             style={{
-              background: activeTab === 'assist' ? '#ffffff' : 'transparent',
+              background: activeTab === 'assist' ? 'var(--bg-surface)' : 'transparent',
               color: activeTab === 'assist' ? '#0a1128' : '#64748b',
               border: 'none',
               padding: '0.7rem 0.5rem',
@@ -395,7 +395,7 @@ export default function RetestDueModal({
             type="button"
             onClick={() => setActiveTab('calculate')}
             style={{
-              background: activeTab === 'calculate' ? '#ffffff' : 'transparent',
+              background: activeTab === 'calculate' ? 'var(--bg-surface)' : 'transparent',
               color: activeTab === 'calculate' ? '#0a1128' : '#64748b',
               border: 'none',
               padding: '0.7rem 0.5rem',
@@ -420,14 +420,14 @@ export default function RetestDueModal({
           <div>
             {!assistSubmitted && !assistDbMatch && (
               <form onSubmit={handleAssistSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '1rem' }}>
+                <div style={{ background: 'var(--bg-surface-subtle)', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '1rem' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem' }}>
                     <Info size={16} strokeWidth={2} aria-hidden="true" style={{ color: '#0284c7' }} />
-                    <strong style={{ fontSize: '0.85rem', color: '#0a1128' }}>
+                    <strong style={{ fontSize: '0.85rem', color: 'var(--text-main)' }}>
                       {hindi ? 'तारीख नहीं पता? कोई चिंता नहीं!' : "Don't know the exact date? No problem!"}
                     </strong>
                   </div>
-                  <p style={{ fontSize: '0.78rem', color: '#64748b', margin: 0, lineHeight: 1.45 }}>
+                  <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.45 }}>
                     {hindi
                       ? 'अपना गाड़ी नंबर और मोबाइल नंबर दर्ज करें। हम अपने स्टेशन डेटाबेस में जाँच करेंगे, और यदि नया रिकॉर्ड है तो हमारी टीम आरसी व सिलेंडर कॉलर प्लेट पढ़ने में आपकी निःशुल्क मदद करेगी।'
                       : 'Enter your vehicle and phone number. We search our verified database first. If new, our engineers assist you in reading your cylinder collar plate or RC without any charge.'}
@@ -440,7 +440,7 @@ export default function RetestDueModal({
                       display: 'block',
                       fontSize: '0.75rem',
                       fontWeight: 700,
-                      color: '#475569',
+                      color: 'var(--text-muted)',
                       textTransform: 'uppercase',
                       marginBottom: '0.35rem',
                     }}
@@ -473,7 +473,7 @@ export default function RetestDueModal({
                       display: 'block',
                       fontSize: '0.75rem',
                       fontWeight: 700,
-                      color: '#475569',
+                      color: 'var(--text-muted)',
                       textTransform: 'uppercase',
                       marginBottom: '0.35rem',
                     }}
@@ -497,7 +497,7 @@ export default function RetestDueModal({
                       boxSizing: 'border-box',
                     }}
                   />
-                  <span style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '0.25rem', display: 'block' }}>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem', display: 'block' }}>
                     {hindi ? 'इस नंबर पर हम देय तारीख व ₹200 वाउचर कोड भेजेंगे।' : 'We send your verified due date and ₹200 voucher code here.'}
                   </span>
                 </div>
@@ -508,7 +508,7 @@ export default function RetestDueModal({
                       display: 'block',
                       fontSize: '0.75rem',
                       fontWeight: 700,
-                      color: '#475569',
+                      color: 'var(--text-muted)',
                       textTransform: 'uppercase',
                       marginBottom: '0.35rem',
                     }}
@@ -569,10 +569,10 @@ export default function RetestDueModal({
                 <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '48px', height: '48px', borderRadius: '50%', background: '#dcfce7', color: '#15803d', marginBottom: '0.75rem' }}>
                   <CheckCircle2 size={24} strokeWidth={2} aria-hidden="true" />
                 </div>
-                <h3 style={{ fontSize: '1.35rem', color: '#0a1128', fontWeight: 800, marginBottom: '0.5rem' }}>
+                <h3 style={{ fontSize: '1.35rem', color: 'var(--text-main)', fontWeight: 800, marginBottom: '0.5rem' }}>
                   {hindi ? 'अनुरोध सफलतापूर्वक दर्ज हुआ!' : 'Assistance Request Logged!'}
                 </h3>
-                <p style={{ fontSize: '0.88rem', color: '#475569', lineHeight: 1.5, marginBottom: '1.25rem' }}>
+                <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', lineHeight: 1.5, marginBottom: '1.25rem' }}>
                   {assistSuccessMsg}
                 </p>
 
@@ -601,7 +601,7 @@ export default function RetestDueModal({
                   >
                     {assistVoucher}
                   </div>
-                  <strong style={{ display: 'block', fontSize: '0.95rem', color: '#0a1128' }}>
+                  <strong style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-main)' }}>
                     Flat ₹200 OFF on Hydro Testing
                   </strong>
                   <p style={{ fontSize: '0.75rem', color: '#78350f', margin: '0.25rem 0 0' }}>
@@ -630,14 +630,14 @@ export default function RetestDueModal({
                       setAssistDbMatch(null);
                     }}
                     style={{
-                      background: '#f1f5f9',
+                      background: 'var(--bg-surface-subtle)',
                       border: '1px solid #cbd5e1',
                       padding: '0.8rem 1.25rem',
                       borderRadius: '12px',
                       fontSize: '0.85rem',
                       fontWeight: 600,
                       cursor: 'pointer',
-                      color: '#334155',
+                      color: 'var(--text-main)',
                     }}
                   >
                     {hindi ? 'अन्य गाड़ी की जाँच करें' : 'Check Another Vehicle'}
@@ -662,14 +662,14 @@ export default function RetestDueModal({
                     <div
                       key={idx}
                       style={{
-                        background: '#f8fafc',
+                        background: 'var(--bg-surface-subtle)',
                         borderRadius: '16px',
                         border: `2px solid ${isOverdue ? '#fca5a5' : '#e2e8f0'}`,
                         padding: '1.25rem',
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                        <span style={{ fontSize: '1.2rem', fontWeight: 800, fontFamily: 'JetBrains Mono, monospace', color: '#0a1128' }}>
+                        <span style={{ fontSize: '1.2rem', fontWeight: 800, fontFamily: 'JetBrains Mono, monospace', color: 'var(--text-main)' }}>
                           {rec.registration}
                         </span>
                         <span
@@ -689,13 +689,13 @@ export default function RetestDueModal({
 
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', fontSize: '0.82rem' }}>
                         <div>
-                          <span style={{ color: '#64748b', display: 'block', fontSize: '0.72rem' }}>
+                          <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '0.72rem' }}>
                             {hindi ? 'अंतिम टेस्ट' : 'Last Hydro Test'}
                           </span>
                           <strong>{rec.lastTestDate || 'N/A'}</strong>
                         </div>
                         <div>
-                          <span style={{ color: '#64748b', display: 'block', fontSize: '0.72rem' }}>
+                          <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '0.72rem' }}>
                             {hindi ? '3-वर्षीय नियत तारीख' : 'Statutory Retest Due'}
                           </span>
                           <strong style={{ color: isOverdue ? '#dc2626' : '#0f172a' }}>{rec.nextDueDate}</strong>
@@ -737,11 +737,11 @@ export default function RetestDueModal({
           <div>
             <form onSubmit={handleCalculate} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               {/* How to find stamping guide card */}
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '1rem' }}>
-                <strong style={{ fontSize: '0.82rem', color: '#0a1128', display: 'block', marginBottom: '0.35rem' }}>
+              <div style={{ background: 'var(--bg-surface-subtle)', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '1rem' }}>
+                <strong style={{ fontSize: '0.82rem', color: 'var(--text-main)', display: 'block', marginBottom: '0.35rem' }}>
                   {hindi ? 'तारीख कहाँ मिलेगी?' : 'Where to find your test/fitment date:'}
                 </strong>
-                <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.76rem', color: '#475569', lineHeight: 1.5 }}>
+                <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.76rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                   <li><strong>Brass Compliance Plate:</strong> Near the filling valve or boot frame (e.g. 05/2023).</li>
                   <li><strong>Cylinder Neck Ring:</strong> Stamped directly on the metal collar near valve.</li>
                   <li><strong>RC / Invoice:</strong> Date of vehicle CNG endorsement or kit installation.</li>
@@ -749,7 +749,7 @@ export default function RetestDueModal({
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: '0.35rem' }}>
+                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '0.35rem' }}>
                   {hindi ? 'पिछला Hydro Test या CNG फिटमेंट तारीख *' : 'Date of Last Hydro Test or Fitment *'}
                 </label>
                 <input
@@ -771,7 +771,7 @@ export default function RetestDueModal({
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: '0.35rem' }}>
+                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '0.35rem' }}>
                   {hindi ? 'वाहन नंबर (वैकल्पिक)' : 'Vehicle Registration (Optional)'}
                 </label>
                 <input
@@ -817,14 +817,14 @@ export default function RetestDueModal({
               <div
                 style={{
                   marginTop: '1.25rem',
-                  background: '#f8fafc',
+                  background: 'var(--bg-surface-subtle)',
                   border: `2px solid ${calcResult.status === 'OVERDUE' ? '#fca5a5' : '#86efac'}`,
                   borderRadius: '16px',
                   padding: '1.25rem',
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                  <strong style={{ fontSize: '1rem', color: '#0a1128' }}>
+                  <strong style={{ fontSize: '1rem', color: 'var(--text-main)' }}>
                     {hindi ? '3-वर्षीय वैधानिक परिणाम' : '3-Year Statutory Result'}
                   </strong>
                   <span
@@ -844,11 +844,11 @@ export default function RetestDueModal({
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', fontSize: '0.82rem', margin: '0.75rem 0' }}>
                   <div>
-                    <span style={{ color: '#64748b', fontSize: '0.72rem', display: 'block' }}>Tested / Fitted</span>
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem', display: 'block' }}>Tested / Fitted</span>
                     <strong>{calcResult.lastTestDate}</strong>
                   </div>
                   <div>
-                    <span style={{ color: '#64748b', fontSize: '0.72rem', display: 'block' }}>Next Due Date (Rule 35)</span>
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem', display: 'block' }}>Next Due Date (Rule 35)</span>
                     <strong style={{ color: calcResult.status === 'OVERDUE' ? '#dc2626' : '#0f172a' }}>
                       {calcResult.nextDueDate}
                     </strong>
@@ -863,7 +863,7 @@ export default function RetestDueModal({
                 <form
                   onSubmit={(e) => handleSetReminder(e, calcResult.registration, calcResult.nextDueDate)}
                   style={{
-                    background: '#ffffff',
+                    background: 'var(--bg-surface)',
                     border: '1px solid #e2e8f0',
                     borderRadius: '12px',
                     padding: '0.85rem',
@@ -872,7 +872,7 @@ export default function RetestDueModal({
                     gap: '0.5rem',
                   }}
                 >
-                  <strong style={{ fontSize: '0.78rem', color: '#0a1128', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <strong style={{ fontSize: '0.78rem', color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                     <Bell size={14} strokeWidth={2} aria-hidden="true" />
                     <span>{hindi ? 'निशुल्क WhatsApp रिमाइंडर सेट करें (+ ₹200 वाउचर)' : 'Set Free WhatsApp Alert (+ Claim ₹200 Voucher)'}</span>
                   </strong>

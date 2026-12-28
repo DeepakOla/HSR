@@ -47,7 +47,7 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
 
         <div class="coming-cta-row">
           <a href={localeHref('/stations/', locale)} class="btn btn-primary">
-            {hi ? 'पास के Verified केंद्र देखें' : 'Browse Active Verified Centres'}
+            {hi ? 'पास के केंद्र देखें' : 'Browse Active Centres'}
           </a>
           <a href={`tel:${helpline}`} class="btn btn-secondary">
             {hi ? `HSR को कॉल करें (${helpline})` : `Call HSR Desk (${helpline})`}
@@ -193,7 +193,7 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
 
   <style>
     .coming-card {
-      background: #ffffff;
+      background: var(--bg-surface);
       border: 1px solid var(--border-default);
       border-radius: 16px;
       padding: 2rem;
@@ -202,11 +202,11 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
     }
     .coming-title {
       font-size: clamp(1.7rem, 3.4vw, 2.3rem);
-      color: var(--color-navy-900);
+      color: var(--text-brand);
       margin: 0.75rem 0 0.65rem;
     }
     .coming-lead {
-      color: var(--color-slate-600);
+      color: var(--text-muted);
       font-size: 1rem;
       line-height: 1.6;
       max-width: 64ch;
@@ -220,7 +220,7 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
       margin-bottom: 1.75rem;
     }
     .prelaunch-box {
-      background: var(--color-slate-50);
+      background: var(--bg-surface-subtle);
       border: 1px solid var(--border-subtle);
       border-radius: 12px;
       padding: 1.25rem;
@@ -229,7 +229,7 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
     .prelaunch-box h2 {
       margin: 0 0 0.85rem;
       font-size: 1.05rem;
-      color: var(--color-navy-900);
+      color: var(--text-brand);
     }
     .prelaunch-form {
       display: grid;
@@ -241,8 +241,8 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
       padding: 0 0.8rem;
       border: 1px solid var(--border-default);
       border-radius: 8px;
-      background: #ffffff;
-      color: var(--color-navy-900);
+      background: var(--bg-surface);
+      color: var(--text-brand);
       font-size: max(16px, 1rem);
     }
     .prelaunch-consent {
@@ -252,7 +252,7 @@ const cityName = settings.city && settings.city !== 'SETUP_REQUIRED' ? settings.
       gap: 0.5rem;
       font-size: 0.8rem;
       line-height: 1.4;
-      color: var(--color-slate-600);
+      color: var(--text-muted);
       cursor: pointer;
     }
     .prelaunch-consent input[type='checkbox'] {

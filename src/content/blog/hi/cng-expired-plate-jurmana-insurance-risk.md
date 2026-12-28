@@ -1,6 +1,7 @@
 ---
 title: "Expired CNG Plate पर चालान, जुर्माना और Insurance Claim रद्द होने का खतरा"
 description: "Motor Vehicles Act Section 190(2) के तहत जुर्माने, पंप पर गैस न मिलने और बिना वैध PESO Hydro Test Certificate के Insurance Claim जोखिम को समझें।"
+updatedDate: 2026-12-28
 pubDate: 2026-11-26
 author: "HSR Technical Team"
 tags: ["Fines", "Challan", "Insurance", "MV Act 190(2)", "Compliance"]
@@ -14,7 +15,7 @@ draft: false
 ## ट्रैफिक चालान और कानूनी नियम
 
 **Motor Vehicles Act Section 190(2)** और Gas Cylinders Rules 2016 के तहत:
-- अपराध और राज्य प्रवर्तन नियमों के अनुसार **₹10,000 तक का चालान/जुर्माना** हो सकता है।
+- जुर्माना उल्लंघन और स्थानीय नियम पर निर्भर करता है। राशि संबंधित परिवहन विभाग से जाँचें।
 - कमर्शियल टैक्सी, ऑटो, वैन और बस/ट्रक के Fitness Renewal में वैध CNG Plate और Form C Certificate अनिवार्य होता है।
 
 ## Insurance Claim रिजेक्ट होने का जोखिम
@@ -24,4 +25,4 @@ draft: false
 
 ## समय पर Booking से बचें
 
-अपनी RC से Due Date जाँचें, नज़दीकी Verified PESO Centre पर Slot Book करें और वैध Brass Plate व Certificate साथ रखें।
+अपनी RC से Due Date जाँचें, लाइसेंस जाँचकर उपलब्ध केंद्र पर स्लॉट बुक करें और वैध Brass Plate व Certificate साथ रखें।

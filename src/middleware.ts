@@ -124,7 +124,9 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
       const ownerPreview = await getStaffContext(context.request, env);
       if (!ownerPreview || ownerPreview.role !== 'OWNER' || ownerPreview.accountScope === 'PARTNER') {
         const redirectUrl = `/login/?role=customer&redirect=${encodeURIComponent(pathname + context.url.search)}`;
-        return context.redirect(redirectUrl, 302);
+        return new Response(null, {status: 302, headers: {
+          Location: redirectUrl, 'X-Robots-Tag': 'noindex, nofollow, noarchive', 'Cache-Control': 'private, no-store'
+        }});
       }
     }
   }
@@ -137,7 +139,9 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
     const staffSession = await getStaffContext(context.request, env);
     if (!staffSession) {
       const redirectUrl = `/login/?role=staff&redirect=${encodeURIComponent(pathname + context.url.search)}`;
-      return context.redirect(redirectUrl, 302);
+      return new Response(null, {status: 302, headers: {
+          Location: redirectUrl, 'X-Robots-Tag': 'noindex, nofollow, noarchive', 'Cache-Control': 'private, no-store'
+        }});
     }
     if (staffSession.accountScope === 'PARTNER') {
       return new Response('Forbidden: HSR internal staff access only', {
@@ -156,7 +160,9 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
     const staffSession = await getStaffContext(context.request, env);
     if (!staffSession) {
       const redirectUrl = `/login/?role=partner&redirect=${encodeURIComponent(pathname + context.url.search)}`;
-      return context.redirect(redirectUrl, 302);
+      return new Response(null, {status: 302, headers: {
+          Location: redirectUrl, 'X-Robots-Tag': 'noindex, nofollow, noarchive', 'Cache-Control': 'private, no-store'
+        }});
     }
   }
 
@@ -168,7 +174,9 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
     const staffSession = await getStaffContext(context.request, env);
     if (!staffSession) {
       const redirectUrl = `/login/?role=admin&redirect=${encodeURIComponent(pathname + context.url.search)}`;
-      return context.redirect(redirectUrl, 302);
+      return new Response(null, {status: 302, headers: {
+          Location: redirectUrl, 'X-Robots-Tag': 'noindex, nofollow, noarchive', 'Cache-Control': 'private, no-store'
+        }});
     }
     if (staffSession.accountScope === 'PARTNER') {
       return new Response('Forbidden: HSR internal access only', {

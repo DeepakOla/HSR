@@ -235,13 +235,13 @@ a:hover {
 }
 
 .btn-secondary {
-  background-color: #ffffff;
-  color: var(--color-navy-900) !important;
+  background-color: var(--bg-surface);
+  color: var(--text-main);
   border-color: var(--border-default);
 }
 
 .btn-secondary:hover {
-  background-color: var(--color-slate-100);
+  background-color: var(--bg-surface-subtle);
   border-color: var(--border-strong);
   text-decoration: none;
 }
@@ -344,7 +344,7 @@ a:hover {
   align-items: center;
   gap: 0.45rem;
   min-height: 44px;
-  background-color: #ffffff;
+  background-color: var(--bg-surface);
   color: var(--color-navy-900);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-full);
@@ -386,7 +386,7 @@ a:hover {
 }
 
 .feedback-modal-dialog {
-  background-color: #ffffff;
+  background-color: var(--bg-surface);
   border-radius: var(--radius-lg);
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1);
   max-width: 540px;
@@ -522,7 +522,7 @@ a:hover {
   font-family: var(--font-sans);
   font-size: 0.9rem;
   color: var(--text-main);
-  background: #ffffff;
+  background: var(--bg-surface);
 }
 
 .form-textarea:focus, .form-input:focus {
@@ -666,7 +666,7 @@ a:hover {
 }
 
 .checker-input-compact:focus {
-  background: #ffffff;
+  background: var(--bg-surface);
   border-color: var(--color-blue-600);
   outline: none;
   box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
@@ -732,7 +732,7 @@ a:hover {
 }
 
 .mode-tab.active {
-  background: #ffffff;
+  background: var(--bg-surface);
   color: var(--color-navy-900);
   box-shadow: var(--shadow-sm);
 }
@@ -752,7 +752,7 @@ a:hover {
   font-size: 1.05rem;
   font-weight: 600;
   letter-spacing: 0.05em;
-  background: #ffffff;
+  background: var(--bg-surface);
   color: var(--color-navy-900);
 }
 
@@ -841,7 +841,7 @@ a:hover {
   padding: 1.25rem;
   margin-bottom: 1rem;
   border: 2px solid var(--border-default);
-  background: #ffffff;
+  background: var(--bg-surface);
 }
 
 .result-card.result-valid {
@@ -980,7 +980,7 @@ a:hover {
   padding: 0.5rem 0.5rem;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  background: #ffffff;
+  background: var(--bg-surface);
   font-size: 0.85rem;
   cursor: pointer;
 }
@@ -1310,7 +1310,7 @@ html.dark .feedback-floating-btn:hover {
   align-items: center;
   gap: 0.85rem;
   padding: 1.15rem 1rem;
-  background: #ffffff;
+  background: var(--bg-surface);
   border: 2px solid var(--border-default);
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -1384,7 +1384,7 @@ html.dark .feedback-floating-btn:hover {
   justify-content: center;
   width: 48px;
   height: 44px;
-  background: #ffffff;
+  background: var(--bg-surface);
   border: 1.5px solid var(--border-default);
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -1432,7 +1432,7 @@ html.dark .feedback-floating-btn:hover {
   padding: 0 0.75rem;
   font-weight: 600;
   font-size: max(16px, 1rem);
-  background: #ffffff;
+  background: var(--bg-surface);
 }
 
 .date-selection-bar {
@@ -1461,7 +1461,7 @@ html.dark .feedback-floating-btn:hover {
   padding: 0 0.5rem;
   border: 1px solid var(--border-default);
   border-radius: var(--radius-sm);
-  background: #ffffff;
+  background: var(--bg-surface);
 }
 
 /* ==========================================================================
@@ -1583,7 +1583,7 @@ html.dark .feedback-floating-btn:hover {
 
 .lang-pill:hover,
 .theme-pill:hover {
-  background: #ffffff;
+  background: var(--bg-surface);
   border-color: var(--color-steel-600);
   color: var(--color-steel-600);
 }
@@ -1641,7 +1641,7 @@ html.dark .feedback-floating-btn:hover {
 .mobile-nav-panel {
   position: relative;
   width: min(340px, 85vw);
-  background: #ffffff;
+  background: var(--bg-surface);
   height: 100%;
   margin-left: auto;
   display: flex;
@@ -1739,7 +1739,7 @@ html.dark .feedback-floating-btn:hover {
 .mobile-lang-pill {
   text-align: center;
   padding: 0.6rem 1rem;
-  background: #ffffff;
+  background: var(--bg-surface);
   border-color: var(--border-default);
 }
 
@@ -1751,7 +1751,7 @@ html.dark .feedback-floating-btn:hover {
 
 .app-footer {
   border-top: 1px solid var(--border-default);
-  background: #ffffff;
+  background: var(--bg-surface);
   margin-top: 4rem;
   padding: 3.5rem 0 4.75rem;
 }
@@ -1936,6 +1936,8 @@ html.dark {
   --border-color: var(--border-subtle);
   --card-bg: var(--bg-surface);
   --bg-canvas: var(--bg-app);
+  --text-link: #1d4ed8;
+  --text-accent: var(--color-action);
   --focus-ring: var(--color-steel-600);
 }
 html :is(input:not([type=hidden]), select, textarea):not(:disabled) { border-color: var(--border-strong); }
@@ -1944,6 +1946,8 @@ html :lang(hi) :is(p, label, button, summary) { line-height: 1.55; overflow-wrap
 html.dark {
   color-scheme: dark;
   --border-strong: #94a3b8;
+  --text-link: #93c5fd;
+  --text-accent: #fdba74;
   --focus-ring: var(--color-steel-400);
   --color-steel: var(--color-steel-400);
 }

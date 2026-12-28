@@ -28,8 +28,8 @@ test.describe('Milestone A3-B2 StationFinder, Layout Stability, SEO & A11y', () 
 
     expect(homeHtml).toMatch(/href="\/stations\/[a-z0-9-]+\/"/);
     expect(dirHtml).toMatch(/href="\/stations\/[a-z0-9-]+\/"/);
-    expect(homeHtml).toContain('Search Verified CNG Hydrotesting Centres');
-    expect(dirHtml).toContain('Search Verified CNG Hydrotesting Centres');
+    expect(homeHtml).toContain('Search CNG Hydrotesting Centres');
+    expect(dirHtml).toContain('Search CNG Hydrotesting Centres');
     expect(homeHtml).toContain('contact@hsrcng.app');
     expect(grievanceHtml).toContain('contact@hsrcng.app');
     expect(homeHtml).not.toContain('contact@hsrgreenenergy.com');

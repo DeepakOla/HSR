@@ -112,7 +112,7 @@ const schemas = [orgSchema, websiteSchema, ...(Array.isArray(extraSchemas) ? ext
     )}
 
 
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={/^\/(hi\/)?blog\/[^/]+\/$/.test(path) ? 'article' : 'website'} />
     <meta property="og:url" content={canonical.toString()} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -131,8 +131,9 @@ const schemas = [orgSchema, websiteSchema, ...(Array.isArray(extraSchemas) ? ext
     <script is:inline>
       (function () {
         try {
-          var saved = localStorage.getItem('hsr_theme');
-          if (saved === 'dark') {
+          var saved;
+          try { saved = localStorage.getItem('hsr_theme'); } catch {}
+          if (saved === 'dark' || (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
             document.documentElement.setAttribute('data-theme', 'dark');
           } else {

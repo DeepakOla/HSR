@@ -8,8 +8,6 @@ interface ContactDetails {
   whatsappNumber: string;
   desk?: {label: string; message: string} | null;
   email: string;
-  address: string;
-  mapUrl: string;
 }
 
 interface Props {
@@ -25,17 +23,12 @@ const content = parsePageContent(body);
 const phoneReady = contact && contact.phone !== 'SETUP_REQUIRED';
 const whatsappReady = contact && contact.whatsappNumber !== 'SETUP_REQUIRED';
 const emailReady = contact && contact.email !== 'SETUP_REQUIRED';
-const addressReady = contact && contact.address !== 'SETUP_REQUIRED';
-const mapReady = contact && contact.mapUrl !== 'SETUP_REQUIRED' && contact.mapUrl.startsWith('https://');
 const prefill = contact?.desk ? '?text=' + encodeURIComponent(contact.desk.message) : '';
 const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsappNumber.replace(/\D/g, '')}${prefill}` : null;
 ---
 
 <section class="section" style="padding-top: 2.5rem;">
   <div class="container card content-page-card">
-    <div class="content-header-badge">
-      <span class="trust-badge trust-badge-amber">{locale === 'en' ? 'Certified Testing Standard' : 'PESO Certified Hydro Test'}</span>
-    </div>
     <h1 class="page-title">{title}</h1>
 
     {content.isStructured ? (
@@ -65,81 +58,13 @@ const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsap
         ))}
       </div>
     ) : (
-      <div class="default-service-overview">
-        <p class="lead-text">
-          {locale === 'en'
-            ? 'High-precision CNG cylinder hydrostatic stretch testing up to 300 bar pressure. Fully certified under statutory Gas Cylinders Rules 2016 and MoRTH automotive safety directives in Rewari, Haryana.'
-            : '300 Bar प्रेशर पर सटीक CNG Cylinder Hydro Test। PESO और सड़क परिवहन सुरक्षा नियमों के तहत पूरी तरह Verified।'}
-        </p>
-
-        <div class="overview-grid">
-          <div class="overview-box">
-            <h3>{locale === 'en' ? 'Passenger Cars & Taxis' : 'Cars और Taxis'}</h3>
-            <p>
-              {locale === 'en'
-                ? 'Certified hydrostatic testing for 1 and 2 cylinder cars (WagonR, Dzire, Aura, Ertiga, private cars and cabs). Fast 2-hour turnaround.'
-                : '1 और 2 सिलेंडर Cars (WagonR, Dzire, Ertiga, cabs) के लिए Verified Hydro Test। 2 घंटे में तेज सर्विस।'}
-            </p>
-            <a href={localeHref('/book/', locale)} class="btn btn-outline overview-btn">
-              {locale === 'en' ? 'Book Car Testing' : 'Car Slot बुक करें'}
-            </a>
-          </div>
-
-          <div class="overview-box">
-            <h3>{locale === 'en' ? 'Commercial Vans & Tempos' : 'Commercial Vans और Tempo'}</h3>
-            <p>
-              {locale === 'en'
-                ? 'Dedicated testing for delivery tempos, logistics vans, and light commercial vehicles (1 to 4 cylinders). Complete transport compliance certificate.'
-                : 'डिलीवरी Tempo, Eeco Vans और लोडिंग गाड़ियों (1 से 4 सिलेंडर) के लिए आसान Hydro Test और Certificate।'}
-            </p>
-            <a href={localeHref('/book/', locale)} class="btn btn-outline overview-btn">
-              {locale === 'en' ? 'Book Tempo Slot' : 'Tempo Slot बुक करें'}
-            </a>
-          </div>
-
-          <div class="overview-box">
-            <h3>{locale === 'en' ? 'Heavy Commercial Trucks & Buses' : 'Heavy Trucks और Buses'}</h3>
-            <p>
-              {locale === 'en'
-                ? 'Book up to eight cylinders per vehicle online. Ask HSR Desk for nine or more.'
-                : 'एक वाहन के आठ सिलेंडर तक ऑनलाइन बुक करें। नौ या अधिक के लिए HSR डेस्क से संपर्क करें।'}
-            </p>
-            <a href={localeHref('/book/', locale)} class="btn btn-outline overview-btn">
-              {locale === 'en' ? 'Book Truck Slot' : 'Truck Slot बुक करें'}
-            </a>
-          </div>
-
-          <div class="overview-box">
-            <h3>{locale === 'en' ? 'Valve Inspection & Plate Stamping' : 'Valve चेक और Brass Plate फिटिंग'}</h3>
-            <p>
-              {locale === 'en'
-                ? 'High-pressure valve overhaul, burst disc safety inspection, ultrasonic neck thread scan, and official stamped brass compliance plate mounting.'
-                : 'Valve चेक, सुरक्षा जांच, अल्ट्रासोनिक स्कैन और नई स्टैम्प्ड Brass Plate + PESO Certificate।'}
-            </p>
-            <a href={localeHref('/book/', locale)} class="btn btn-outline overview-btn">
-              {locale === 'en' ? 'Book Inspection' : 'Test Slot बुक करें'}
-            </a>
-          </div>
-        </div>
-      </div>
+      <p>{locale === 'en' ? 'HSR helps you compare independent centres. Confirm service details with the centre before travelling.' : 'HSR पर स्वतंत्र केंद्रों की तुलना करें। जाने से पहले केंद्र से सेवा की पुष्टि करें।'}</p>
     )}
 
-    <!-- Direct Quick Conversion Jump Banner -->
-    <div class="content-action-banner">
-      <div class="action-banner-text">
-        <strong>{locale === 'en' ? 'Need an urgent certified testing appointment?' : 'जल्दी Hydro Test Booking करानी है?'}</strong>
-        <span>{locale === 'en' ? 'Book your slot online. Fast 2 to 3 hours express turnaround in Rewari.' : 'ऑनलाइन Slot बुक करें। रेवाड़ी में 2 से 3 घंटे में तेज सर्विस।'}</span>
-      </div>
-      <a href={localeHref('/book/', locale)} class="btn btn-primary">
-        {locale === 'en' ? 'Book Testing Slot' : 'Slot Book करें'}
-      </a>
-    </div>
-
-    {contact && (phoneReady || whatsappReady || emailReady || addressReady || mapReady) && (
+    {contact && (phoneReady || whatsappReady || emailReady) && (
       <section aria-label={locale === 'en' ? 'Business contact details' : 'व्यवसाय संपर्क विवरण'} class="contact-details">
-        <h2>{locale === 'en' ? 'Facility Contact & Support' : 'स्टेशन संपर्क एवं सहायता'}</h2>
+        <h2>{locale === 'en' ? 'HSR Desk & Support' : 'HSR डेस्क और सहायता'}</h2>
         {contact.desk && <p>{contact.desk.label}</p>}
-        {addressReady && <p class="contact-address">{contact.address}</p>}
         <div class="contact-links">
           {phoneReady && (
             <a href={`tel:${contact.phone}`} class="contact-link call-link">
@@ -154,11 +79,6 @@ const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsap
           {emailReady && (
             <a href={`mailto:${contact.email}`} class="contact-link email-link">
               <strong>Email:</strong> {contact.email}
-            </a>
-          )}
-          {mapReady && (
-            <a href={contact.mapUrl} target="_blank" rel="noreferrer" class="contact-link map-link">
-              {locale === 'en' ? 'Get directions' : 'रास्ता देखें'}
             </a>
           )}
         </div>
@@ -179,21 +99,21 @@ const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsap
     font-weight: 800;
     margin-top: 0;
     margin-bottom: 1.25rem;
-    color: var(--color-navy-900);
+    color: var(--text-brand);
     line-height: 1.2;
     letter-spacing: -0.02em;
   }
   .content-summary {
     font-size: 1.15rem;
     line-height: 1.6;
-    color: var(--color-slate-600);
+    color: var(--text-muted);
     margin-bottom: 2rem;
     font-weight: 500;
   }
   .lead-text {
     font-size: 1.1rem;
     line-height: 1.65;
-    color: var(--color-slate-700);
+    color: var(--text-main);
     margin-bottom: 2rem;
   }
   .overview-grid {
@@ -203,20 +123,20 @@ const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsap
     margin-bottom: 2rem;
   }
   .overview-box {
-    background: var(--color-slate-50);
+    background: var(--bg-surface-subtle);
     border: 1px solid var(--border-default);
     border-radius: var(--radius-md);
     padding: 1.5rem;
   }
   .overview-box h3 {
     font-size: 1.15rem;
-    color: var(--color-navy-900);
+    color: var(--text-brand);
     margin-top: 0;
     margin-bottom: 0.5rem;
   }
   .overview-box p {
     font-size: 0.9rem;
-    color: var(--color-slate-600);
+    color: var(--text-muted);
     line-height: 1.55;
     margin-bottom: 1rem;
   }
@@ -227,7 +147,7 @@ const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsap
   .text-link {
     font-size: 0.88rem;
     font-weight: 700;
-    color: var(--color-steel-600);
+    color: var(--text-link);
     text-decoration: underline;
   }
   .content-action-banner {
@@ -248,11 +168,11 @@ const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsap
     gap: 0.25rem;
   }
   .action-banner-text strong {
-    color: var(--color-navy-900);
+    color: var(--text-brand);
     font-size: 1rem;
   }
   .action-banner-text span {
-    color: var(--color-slate-700);
+    color: var(--text-main);
     font-size: 0.88rem;
   }
   .content-section {
@@ -264,7 +184,7 @@ const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsap
     font-weight: 700;
     margin-top: 1.5rem;
     margin-bottom: 0.75rem;
-    color: var(--color-navy-900);
+    color: var(--text-brand);
     border-bottom: 1px solid var(--border-subtle);
     padding-bottom: 0.4rem;
   }
@@ -273,18 +193,18 @@ const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsap
     font-weight: 600;
     margin-top: 1rem;
     margin-bottom: 0.5rem;
-    color: var(--color-slate-600);
+    color: var(--text-muted);
   }
   .content-para {
     line-height: 1.7;
     margin-bottom: 1rem;
-    color: var(--color-slate-800);
+    color: var(--text-main);
   }
   .content-bullets {
     margin: 0.75rem 0 1.25rem 1.5rem;
     padding-left: 0.5rem;
     line-height: 1.7;
-    color: var(--color-slate-800);
+    color: var(--text-main);
   }
   .content-bullets li {
     margin-bottom: 0.35rem;
@@ -298,12 +218,12 @@ const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsap
     font-size: 1.25rem;
     margin-top: 0;
     margin-bottom: 0.75rem;
-    color: var(--color-navy-900);
+    color: var(--text-brand);
   }
   .contact-address {
     margin-bottom: 1rem;
     line-height: 1.5;
-    color: var(--color-slate-700);
+    color: var(--text-main);
   }
   .contact-links {
     display: flex;
@@ -315,7 +235,7 @@ const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsap
     align-items: center;
     gap: 0.35rem;
     text-decoration: none;
-    color: var(--color-steel-600);
+    color: var(--text-link);
     font-size: 0.95rem;
   }
   .contact-link:hover {

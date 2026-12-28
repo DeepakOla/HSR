@@ -88,7 +88,7 @@ const extraSchemas = [
 
       <div class="hero-cta-group">
         <a href={localeHref('/stations/', locale)} class="btn btn-primary">
-          {hi ? 'Verified स्टेशन व रेट देखें' : 'Find Verified Testing Centre'}
+          {hi ? 'स्टेशन व रेट देखें' : 'Find Testing Centre'}
         </a>
         <a href={localeHref('/pricing/', locale)} class="btn btn-secondary">
           {hi ? 'रेट चार्ट तुलना करें' : 'Compare Testing Prices'}
@@ -104,7 +104,7 @@ const extraSchemas = [
     <article class="content-article">
       <div class="highlight-card">
         <strong class="highlight-card-title">Executive Regulatory Summary</strong>
-        Under <strong>Rule 35 of the Gas Cylinders Rules (2016)</strong> and Indian Standard <strong>IS 8451 / IS 15975</strong>, every CNG vehicle cylinder must undergo high-pressure water-jacket hydrostatic testing every <strong>3 years</strong>. Without an active compliance plate stamped by a PESO Form GCT authorized facility, CNG pumps reject refueling.
+        Under <strong>Rule 35 of the Gas Cylinders Rules (2016)</strong> and Indian Standard <strong>IS 8451 / IS 15975</strong>, every CNG vehicle cylinder must undergo high-pressure water-jacket hydrostatic testing every <strong>3 years</strong>. Without an active compliance plate stamped by a PESO Form GCT facility, CNG pumps reject refueling.
       </div>
 
       <h2 id="rules">1. Why CNG Cylinder Hydro Testing is Mandatory Every 3 Years</h2>
@@ -163,7 +163,7 @@ const extraSchemas = [
       <p>
         City Gas Distribution (CGD) operators such as IGL, HCG, Adani Total Gas, and Torrent Gas check the brass compliance plate near the filling inlet — and digital ANPR audits in Delhi NCR cross-verify testing dates — before dispensing fuel.
       </p>
-      <ul style="margin: 0 0 1.5rem 1.5rem; color: #475569; font-size: 1rem; line-height: 1.7;">
+      <ul style="margin: 0 0 1.5rem 1.5rem; color: var(--text-muted); font-size: 1rem; line-height: 1.7;">
         <li><strong>Dispensing Lockout:</strong> Fueling is refused immediately when validity has expired or the plate is missing.</li>
         <li><strong>Traffic Enforcement:</strong> Operating past compliance validity violates MV Act Section 190(2), carrying fines up to ₹10,000 depending on offence and state enforcement.</li>
         <li><strong>Motor Insurance Risk:</strong> Outdated statutory safety records can trigger claim disputes after accidents.</li>
@@ -174,9 +174,9 @@ const extraSchemas = [
         Each PESO Form GCT station on HSR sets its own gate testing charges by vehicle class (Car / Auto, Truck, Bus) and cylinder count, paid directly at the station gate. Compare transparent rates on our <a href={localeHref('/pricing/', locale)}>NCR Price Comparison Chart</a>.
       </p>
 
-      <div style="text-align: center; margin: 2.25rem 0; padding: 1.75rem; background: var(--color-steel-50); border: 1px solid var(--color-steel-100); border-radius: var(--radius-lg);">
-        <h3 style="margin-top: 0; color: var(--color-navy-900);">Ready to Compare Stations or Book a Weekday Slot?</h3>
-        <p style="color: var(--color-slate-600); font-size: 0.95rem; margin: 0 auto 1.25rem;">
+      <div style="text-align: center; margin: 2.25rem 0; padding: 1.75rem; background: var(--bg-surface-subtle); border: 1px solid var(--color-steel-100); border-radius: var(--radius-lg);">
+        <h3 style="margin-top: 0; color: var(--text-brand);">Ready to Compare Stations or Check Available Slots?</h3>
+        <p style="color: var(--text-muted); font-size: 0.95rem; margin: 0 auto 1.25rem;">
           Compare confirmed per-cylinder rates across Delhi NCR &amp; NH-48 testing centres and reserve a 1-hour reporting window.
         </p>
         <a href={localeHref('/book/', locale)} class="btn btn-primary">
@@ -207,29 +207,30 @@ const extraSchemas = [
   </div>
 
   <style>
-    .pillar-hero { background: #ffffff; border-bottom: 1px solid var(--border-subtle); color: var(--color-navy-900); padding: 3rem 1.25rem 2.75rem; }
+    .pillar-hero { background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle); color: var(--text-brand); padding: 3rem 1.25rem 2.75rem; }
     .hero-container { max-width: 1080px; margin: 0 auto; }
-    .hero-kicker { display: inline-block; font-size: 0.82rem; font-weight: 700; color: var(--color-steel-600); margin-bottom: 0.6rem; }
-    .hero-title { font-family: var(--font-heading); font-size: clamp(1.9rem, 3.8vw, 2.65rem); font-weight: 800; line-height: 1.18; letter-spacing: -0.02em; color: var(--color-navy-900); margin-bottom: 0.9rem; max-width: 24ch; }
-    .hero-subtitle { font-size: 1.05rem; color: var(--color-slate-600); max-width: 68ch; margin: 0 0 1.65rem; line-height: 1.6; }
+    .hero-kicker { display: inline-block; font-size: 0.82rem; font-weight: 700; color: var(--text-link); margin-bottom: 0.6rem; }
+    .hero-title { font-family: var(--font-heading); font-size: clamp(1.9rem, 3.8vw, 2.65rem); font-weight: 800; line-height: 1.18; letter-spacing: -0.02em; color: var(--text-brand); margin-bottom: 0.9rem; max-width: 24ch; }
+    .hero-subtitle { font-size: 1.05rem; color: var(--text-muted); max-width: 68ch; margin: 0 0 1.65rem; line-height: 1.6; }
     .hero-cta-group { display: flex; gap: 0.75rem; flex-wrap: wrap; }
     .pillar-layout { max-width: 1080px; margin: 2.5rem auto; padding: 0 1.25rem; display: grid; grid-template-columns: 1fr; gap: 2rem; }
-    .content-article { background: #ffffff; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 2.25rem 2rem; box-shadow: var(--shadow-sm); }
-    .content-article h2 { font-family: var(--font-heading); font-size: 1.55rem; font-weight: 800; color: var(--color-navy-900); margin-top: 2.25rem; margin-bottom: 0.9rem; padding-bottom: 0.45rem; border-bottom: 1px solid var(--border-subtle); }
+    .content-article { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 2.25rem 2rem; box-shadow: var(--shadow-sm); }
+    .content-article h2 { font-family: var(--font-heading); font-size: 1.55rem; font-weight: 800; color: var(--text-brand); margin-top: 2.25rem; margin-bottom: 0.9rem; padding-bottom: 0.45rem; border-bottom: 1px solid var(--border-subtle); }
     .content-article h2:first-of-type { margin-top: 0; }
-    .content-article p { font-size: 1rem; color: var(--color-slate-700); margin-bottom: 1.1rem; line-height: 1.7; }
-    .highlight-card { background: var(--color-success-bg); border-left: 4px solid var(--color-success); padding: 1.15rem 1.35rem; border-radius: 0 var(--radius-md) var(--radius-md) 0; margin: 0 0 1.75rem; font-size: 0.95rem; color: var(--color-slate-800); }
-    .highlight-card strong { color: var(--color-success); }
+    .content-article p { font-size: 1rem; color: var(--text-main); margin-bottom: 1.1rem; line-height: 1.7; }
+    .highlight-card { background: var(--bg-surface-subtle); border-left: 4px solid var(--color-success); padding: 1.15rem 1.35rem; border-radius: 0 var(--radius-md) var(--radius-md) 0; margin: 0 0 1.75rem; font-size: 0.95rem; color: var(--text-main); }
+    .highlight-card strong { color: var(--text-brand); }
+    .content-article p a { color: var(--text-link); text-decoration: underline; }
     .highlight-card-title { display: block; font-size: 1rem; margin-bottom: 0.35rem; }
     .procedure-step-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
-    .step-card { background: var(--color-slate-50); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 1.2rem; }
+    .step-card { background: var(--bg-surface-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 1.2rem; }
     .step-num { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--color-navy-900); color: #ffffff; font-family: var(--font-mono); font-size: 0.8rem; font-weight: 700; margin-bottom: 0.65rem; }
-    .step-card h4 { font-family: var(--font-heading); font-size: 1rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.4rem; }
-    .step-card p { font-size: 0.88rem; color: var(--color-slate-600); margin-bottom: 0; line-height: 1.5; }
+    .step-card h4 { font-family: var(--font-heading); font-size: 1rem; font-weight: 700; color: var(--text-brand); margin-bottom: 0.4rem; }
+    .step-card p { font-size: 0.88rem; color: var(--text-muted); margin-bottom: 0; line-height: 1.5; }
     .articles-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem; margin-top: 1.25rem; }
-    .article-pill-card { background: var(--color-slate-50); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 1.25rem; text-decoration: none; color: inherit; display: flex; flex-direction: column; justify-content: space-between; }
-    .article-pill-title { font-family: var(--font-heading); font-size: 1.02rem; font-weight: 700; color: var(--color-navy-900); margin-bottom: 0.45rem; }
-    .article-pill-desc { font-size: 0.86rem; color: var(--color-slate-600); line-height: 1.5; margin-bottom: 0.85rem; }
-    .article-pill-link { font-size: 0.84rem; font-weight: 700; color: var(--color-action); }
+    .article-pill-card { background: var(--bg-surface-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 1.25rem; text-decoration: none; color: inherit; display: flex; flex-direction: column; justify-content: space-between; }
+    .article-pill-title { font-family: var(--font-heading); font-size: 1.02rem; font-weight: 700; color: var(--text-brand); margin-bottom: 0.45rem; }
+    .article-pill-desc { font-size: 0.86rem; color: var(--text-muted); line-height: 1.5; margin-bottom: 0.85rem; }
+    .article-pill-link { font-size: 0.84rem; font-weight: 700; color: var(--text-accent); }
   </style>
 </BaseLayout>

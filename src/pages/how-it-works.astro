@@ -1,4 +1,5 @@
 ---
+import DeskActions from '../components/DeskActions.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ContentPage from '../components/ContentPage.astro';
 import { getDb, getBusinessSettings } from '../lib/db';
@@ -14,4 +15,5 @@ const description = 'Step-by-step walkthrough of degassing, ultrasonic scanning,
 
 <BaseLayout locale="en" title={page.title} description={description} canonicalPath="/how-it-works/" businessName={settings.business_name_en} settings={settings}>
   <ContentPage title={page.title} body={page.body} locale="en" />
+  <DeskActions locale="en" settings={settings} />
 </BaseLayout>

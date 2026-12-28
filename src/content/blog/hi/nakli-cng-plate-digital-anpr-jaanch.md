@@ -1,6 +1,7 @@
 ---
 title: "नकली CNG Plate और Digital ANPR Pump Check: ड्राइवरों के लिए ज़रूरी जानकारी"
-description: "जानिए नकली Brass Plate क्यों पकड़ी जाती हैं और दिल्ली-NCR में IGL व PESO के digital ANPR pilot में CNG Cylinder रिकॉर्ड कैसे चेक होता है।"
+description: "सीएनजी प्लेट, सिलेंडर नंबर और जाँच प्रमाणपत्र का मिलान कैसे करें।"
+updatedDate: 2026-12-28
 pubDate: 2026-11-22
 author: "HSR Technical Team"
 tags: ["Fake Plate", "ANPR", "IGL", "PESO", "Rule 35"]
@@ -13,7 +14,7 @@ draft: false
 
 ## नकली Plate और फर्जी Certificate कैसे पकड़े जाते हैं?
 
-1. **CNG Pump पर Digital ANPR Pilot:** 21 अक्टूबर 2026 को IGL (Indraprastha Gas Limited) ने PESO और Nawgati / Aaveg सिस्टम के साथ मिलकर नई दिल्ली के Shantipath CNG Station पर Automated Number Plate Recognition (ANPR) पायलट शुरू किया। इसमें कैमरे गाड़ी की RC पढ़कर PESO टेस्टिंग रिकॉर्ड से मिलान करते हैं।
+1. **नंबर प्लेट की जाँच:** कैमरा गाड़ी का नंबर पहचान सकता है। इससे सिलेंडर की जाँच का प्रमाण नहीं मिलता।
 2. **PESO Form GCT और Form C रिकॉर्ड:** असली Hydro Test हमेशा सक्रिय PESO Form GCT सेंटर पर होता है और उसकी रिपोर्ट `online.peso.gov.in` रिकॉर्ड में दर्ज होती है। नकली प्लेट का कोई ऑनलाइन रिकॉर्ड नहीं होता।
 3. **Cylinder Collar और Serial Number मिलान:** पंप कर्मी और ट्रैफिक जांच में सिलेंडर के कॉलर पर छपे सीरियल नंबर और वाल्व सील की जांच की जाती है।
 

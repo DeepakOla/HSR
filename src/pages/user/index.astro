@@ -382,7 +382,7 @@ if (env?.DB && session) {
             <span class={`appt-status-badge ${appt.testingStatus === 'IN_BAY_INTAKE' ? 'status-in-bay' : (appt.testingStatus === 'HYDRO_TESTING' ? 'status-testing' : 'status-confirmed')}`}>
               {appt.testingStatus !== 'NOT_ARRIVED' ? appt.testingStatus : appt.bookingStatus}
             </span>
-            <a href={`/booking-status/${appt.bookingToken}`} style="padding: 0.4rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.8rem; font-weight: 600; color: #334155; text-decoration: none;">
+            <a href={`/booking-status/${appt.bookingToken}`} style="padding: 0.4rem 0.75rem; border: 1px solid var(--border-default); border-radius: 6px; font-size: 0.8rem; font-weight: 600; color: var(--text-main); text-decoration: none;">
               Track Live
             </a>
           </div>

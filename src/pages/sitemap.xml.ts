@@ -4,7 +4,6 @@ import { CITY_CATALOG, filterStationsForCity, isE2eFixtureStation } from '../lib
 import { getDb, queryAll } from '../lib/db';
 import { getRuntimeEnv } from '../lib/runtime-env';
 
-const STATIC_ENTRY_LASTMOD = '2026-12-14';
 
 const staticPaths = [
   '/',
@@ -37,14 +36,13 @@ const staticPaths = [
 
 interface SitemapEntry {
   path: string;
-  lastmod: string;
-  priority: string;
+  lastmod?: string;
 }
 
-function toIsoDate(val?: string | Date | null): string {
-  if (!val) return STATIC_ENTRY_LASTMOD;
+function toIsoDate(val?: string | Date | null): string | undefined {
+  if (!val) return undefined;
   const dt = val instanceof Date ? val : new Date(val);
-  if (Number.isNaN(dt.getTime())) return STATIC_ENTRY_LASTMOD;
+  if (Number.isNaN(dt.getTime())) return undefined;
   return dt.toISOString().slice(0, 10);
 }
 
@@ -53,16 +51,14 @@ export const GET: APIRoute = async ({ locals, site }) => {
   getRuntimeEnv(locals);
 
   const entries = new Map<string, SitemapEntry>();
-  const addEntry = (path: string, lastmod: string, priority: string) => {
+  const addEntry = (path: string, lastmod?: string) => {
     if (!entries.has(path)) {
-      entries.set(path, { path, lastmod, priority });
+      entries.set(path, { path, lastmod });
     }
   };
 
   for (const path of staticPaths) {
-    const isBook = path.includes('/book/') || path.includes('/cng/cylinder-test/') || path === '/stations/';
-    const isHome = path === '/' || path === '/hi/';
-    addEntry(path, STATIC_ENTRY_LASTMOD, isBook ? '1.0' : isHome ? '0.9' : '0.8');
+    addEntry(path);
   }
 
   try {
@@ -71,7 +67,7 @@ export const GET: APIRoute = async ({ locals, site }) => {
       const isHi = post.data.locale === 'hi';
       const slug = post.id.replace(/^(en|hi)\//, '').replace(/\.(md|mdx)$/, '');
       const blogPath = isHi ? `/hi/blog/${slug}/` : `/blog/${slug}/`;
-      addEntry(blogPath, toIsoDate(post.data.updatedDate ?? post.data.pubDate), '0.8');
+      addEntry(blogPath, toIsoDate(post.data.updatedDate ?? post.data.pubDate));
     }
   } catch {
     // Graceful fallback when running outside content bundle
@@ -100,18 +96,18 @@ export const GET: APIRoute = async ({ locals, site }) => {
     const eligibleStations = rows.filter((r) => !isE2eFixtureStation(r));
 
     if (eligibleStations.length > 0) {
-      addEntry('/pricing/', STATIC_ENTRY_LASTMOD, '0.9');
+      addEntry('/pricing/');
     }
 
     for (const [slug, hub] of Object.entries(CITY_CATALOG)) {
       const matching = filterStationsForCity(eligibleStations, hub, false);
       if (matching.length > 0) {
-        addEntry(`/cng-hydrotesting/${slug}/`, STATIC_ENTRY_LASTMOD, '0.85');
+        addEntry(`/cng-hydrotesting/${slug}/`);
       }
     }
 
     for (const st of eligibleStations) {
-      addEntry(`/stations/${st.id}/`, toIsoDate(st.updated_at ?? st.created_at), '0.9');
+      addEntry(`/stations/${st.id}/`, toIsoDate(st.updated_at ?? st.created_at));
     }
   } catch {
     // Graceful fallback without D1 binding
@@ -122,7 +118,7 @@ export const GET: APIRoute = async ({ locals, site }) => {
 ${Array.from(entries.values())
   .map((entry) => {
     const loc = new URL(entry.path, siteOrigin).toString();
-    return `  <url>\n    <loc>${loc}</loc>\n    <lastmod>${entry.lastmod}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>${entry.priority}</priority>\n  </url>`;
+    return `  <url>\n    <loc>${loc}</loc>\n${entry.lastmod ? `    <lastmod>${entry.lastmod}</lastmod>\n` : ''}  </url>`;
   })
   .join('\n')}
 </urlset>`;
