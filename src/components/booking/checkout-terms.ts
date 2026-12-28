@@ -6,6 +6,7 @@ export interface AvailabilityData<T> {
   station?: {
     pricingSummary: StationPricingSummary;
     feeModel: string;
+    feeBasis?: import('../../lib/booking-fee').FeeBasis;
     defaultCarPlatformFeeInr: number | null;
     defaultTruckFlatPlatformFeeInr: number | null;
   };

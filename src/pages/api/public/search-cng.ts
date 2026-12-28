@@ -1,3 +1,4 @@
+import { bookingFee } from '../../../lib/booking-fee';
 import {verifiedPin} from '../../../lib/stations-shared';
 import {onlineCount} from '../../../lib/booking-policy';
 import {workshopDirections, publicCopy} from '../../../lib/stations-shared';
@@ -355,8 +356,9 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       const pin=verifiedPin(row);
   const lat=pin?.lat??null, lng=pin?.lng??null;
       const directionsUrl = workshopDirections(row);
-      const carPlatformFeeInr = row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_car_platform_fee_inr ?? 0);
-      const truckPlatformFeeInr = row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_truck_flat_platform_fee_inr ?? 0);
+      const quantity = Number(url.searchParams.get('cylinders') ?? url.searchParams.get('cylinderCount') ?? 1);
+      const carPlatformFeeInr = row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : bookingFee(Number(row.default_car_platform_fee_inr ?? 0), row.fee_basis, onlineCount(quantity) ? quantity : 1);
+      const truckPlatformFeeInr = row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : bookingFee(Number(row.default_truck_flat_platform_fee_inr ?? 0), row.fee_basis, onlineCount(quantity) ? quantity : 1);
       const platformFeeInr = vehicleFilter === 'TRUCK_BUS' ? truckPlatformFeeInr : carPlatformFeeInr;
 
       const availability = canBookOnline
@@ -434,6 +436,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         pricing_label: pricingSummary.classes.CAR.primaryLabel,
         price_transparency_note: 'Station gate tariff shown separately from any platform booking fee',
         platform_fee_inr: platformFeeInr,
+        fee_basis: row.fee_basis,
         car_platform_fee_inr: carPlatformFeeInr,
         truck_platform_fee_inr: truckPlatformFeeInr,
         accepts_maruti_eeco: Number(row.supports_cars ?? 1),

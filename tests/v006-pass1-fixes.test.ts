@@ -308,6 +308,14 @@ describe('v0.0.6 Pass 1 P1/P2 & Admin Regression Suite', () => {
     expect((await verify()).status).toBe(409);
     expect(await DB.prepare("SELECT status FROM station_bookings WHERE id = 'sb_pay_001'").first()).toEqual({ status: 'PENDING' });
     await DB.prepare("UPDATE booking_platform_fees SET payment_ref = '123456789012' WHERE booking_id = 'sb_pay_001'").run();
+    // Cloudflare reports state/audit trigger writes on the booking update too.
+    // Keep zero matches unchanged to exercise the guarded loser of this race.
+    const batch = DB.batch.bind(DB);
+    vi.spyOn(DB, 'batch').mockImplementation(async statements => {
+      const results = await batch(statements);
+      if (results[0]?.meta.changes === 1) results[0].meta.changes = 3;
+      return results;
+    });
     const [first, second] = await Promise.all([verify(), verify()]);
     expect([first.status, second.status].sort()).toEqual([200, 409]);
     expect(await DB.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE entity_id='sb_pay_001' AND action_name='STATION_PAYMENT_VERIFIED'").first()).toEqual({ n: 1 });

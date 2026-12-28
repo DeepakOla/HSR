@@ -1,0 +1,221 @@
+---
+import { getDb, queryAll } from '../../lib/db';
+import { FEE_BASIS_SQL } from '../../lib/booking-fee';
+const rows = await queryAll<{ id: string; name: string; car: number; heavy: number; fee_basis: string }>(
+  getDb(Astro),
+  `SELECT id,name,default_car_platform_fee_inr AS car,default_truck_flat_platform_fee_inr AS heavy,
+    ${FEE_BASIS_SQL} FROM stations WHERE id <> 'hsr-primary' AND onboarding_status='PARTNER_ACTIVE'
+    AND fee_model='CUSTOMER_PLATFORM_FEE' ORDER BY name`,
+);
+---
+
+<section id="booking-fees">
+  <h1>Pricing &amp; Booking Fees</h1>
+  <p>
+    HSR collects the online fee. Customers pay the workshop separately. <a href="/admin/stations/"
+      >Edit station tariffs</a>
+  </p>
+  {
+    rows.length ? (
+      <form id="fee-editor">
+        <label>
+          Partner station
+          <select id="fee-station" required>
+            {rows.map((row) => (
+              <option value={row.id} data-car={row.car} data-heavy={row.heavy} data-basis={row.fee_basis}>
+                {row.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Charge both vehicle groups
+          <select id="fee-basis">
+            <>
+              <option value="BOOKING">Per booking</option>
+              <option value="CYLINDER">Per cylinder</option>
+            </>
+          </select>
+        </label>
+        {['Car / Auto', 'Truck / Bus'].map((label, i) => (
+          <div>
+            <label>
+              {label} rate (₹)
+              <input
+                id={i ? 'fee-heavy' : 'fee-car'}
+                type="number"
+                min="0"
+                max={i ? 10000 : 5000}
+                required
+                inputmode="numeric"
+              />
+            </label>
+            <div class="presets">
+              {[0, 1, 49, 99].map((rate) => (
+                <button
+                  type="button"
+                  aria-label={label + ' ₹' + rate}
+                  data-input={i ? 'fee-heavy' : 'fee-car'}
+                  data-rate={rate}
+                >
+                  ₹{rate}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+        <label>
+          Preview cylinders
+          <select id="fee-count">
+            {Array.from({ length: 8 }, (_, i) => (
+              <option>{i + 1}</option>
+            ))}
+          </select>
+        </label>
+        <output id="fee-total" aria-live="polite" />
+        <button type="submit" class="save">
+          Save booking fees
+        </button>
+        <p role="status" id="fee-result" />
+      </form>
+    ) : (
+      <p>No active partners use the customer fee model.</p>
+    )
+  }
+  <p>Applies to new bookings only. Platform bands below do not replace these rates.</p>
+</section>
+<script>
+  import { bookingFee, type FeeBasis } from '../../lib/booking-fee';
+  const editor = document.querySelector<HTMLFormElement>('#fee-editor');
+  if (editor) {
+    const station = document.getElementById('fee-station') as unknown as HTMLSelectElement;
+    const basis = document.getElementById('fee-basis') as unknown as HTMLSelectElement;
+    const count = document.getElementById('fee-count') as unknown as HTMLSelectElement;
+    const car = editor.querySelector<HTMLInputElement>('#fee-car')!;
+    const heavy = editor.querySelector<HTMLInputElement>('#fee-heavy')!;
+    const result = editor.querySelector('#fee-result')!;
+    const preview = () => {
+      result.textContent = '';
+      const total = (input: HTMLInputElement) =>
+        bookingFee(input.valueAsNumber, basis.value as FeeBasis, Number(count.value));
+      editor.querySelector('#fee-total')!.textContent =
+        car.validity.valid && heavy.validity.valid
+          ? `Online total · Car / Auto ₹${total(car)} · Truck / Bus ₹${total(heavy)}`
+          : 'Enter whole rupee amounts for both groups.';
+    };
+    const load = () => {
+      const data = station.selectedOptions[0].dataset;
+      car.value = data.car!;
+      heavy.value = data.heavy!;
+      basis.value = data.basis!;
+      preview();
+    };
+    const requested = new URLSearchParams(location.search).get('station');
+    if (requested) station.value = requested;
+    if (station.selectedIndex < 0) {
+      editor.replaceChildren('This station is not an active partner using customer fees.');
+    } else {
+      load();
+    }
+    station.onchange = load;
+    editor.oninput = preview;
+    editor.querySelectorAll<HTMLButtonElement>('[data-rate]').forEach(
+      (button) =>
+        (button.onclick = () => {
+          editor.querySelector<HTMLInputElement>('#' + button.dataset.input)!.value = button.dataset.rate!;
+          preview();
+        }),
+    );
+    editor.onsubmit = async (event) => {
+      event.preventDefault();
+      const option = station.selectedOptions[0];
+      const payload = {
+        stationId: station.value,
+        car: car.valueAsNumber,
+        heavy: heavy.valueAsNumber,
+        basis: basis.value,
+      };
+      const inputs = [
+        ...editor.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input,button'),
+        station,
+        basis,
+        count,
+      ];
+      inputs.forEach((el) => (el.disabled = true));
+      try {
+        const response = await fetch('/api/admin/booking-fees/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (!response.ok || !((await response.json()) as { data?: { updated: boolean } }).data?.updated)
+          throw new Error();
+        Object.assign(option.dataset, { car: payload.car, heavy: payload.heavy, basis: payload.basis });
+        result.textContent = 'Booking fees saved.';
+      } catch {
+        result.textContent = 'Fees could not be confirmed. Reload and check before retrying.';
+      } finally {
+        inputs.forEach((el) => (el.disabled = false));
+      }
+    };
+  }
+</script>
+<style>
+  section {
+    padding-block: 1rem 2rem;
+    color: var(--text-main);
+  }
+  a {
+    color: var(--text-main);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  h1 {
+    font-size: 1.5rem;
+  }
+  p {
+    margin: 0.75rem 0;
+    line-height: 1.5;
+  }
+  form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 1rem;
+    align-items: center;
+  }
+  label {
+    display: grid;
+    gap: 0.35rem;
+    min-width: 0;
+  }
+  input,
+  select,
+  button {
+    min-width: 0;
+    min-height: 44px;
+    font: inherit;
+    padding: 0.5rem;
+    color: inherit;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 0.6rem;
+  }
+  button {
+    cursor: pointer;
+  }
+  .presets {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.4rem;
+    margin-top: 0.4rem;
+  }
+  .save {
+    background: #c2410c;
+    color: white;
+    border: none;
+  }
+  output {
+    font-variant-numeric: tabular-nums;
+    line-height: 1.6;
+  }
+</style>
