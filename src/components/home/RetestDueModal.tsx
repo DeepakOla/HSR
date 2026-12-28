@@ -370,10 +370,11 @@ export default function RetestDueModal({
         >
           <button
             type="button"
+            aria-pressed={activeTab === 'assist'}
             onClick={() => setActiveTab('assist')}
             style={{
               background: activeTab === 'assist' ? 'var(--bg-surface)' : 'transparent',
-              color: activeTab === 'assist' ? '#0a1128' : '#64748b',
+              color: activeTab === 'assist' ? 'var(--text-main)' : 'var(--text-muted)',
               border: 'none',
               padding: '0.7rem 0.5rem',
               borderRadius: '10px',
@@ -393,10 +394,11 @@ export default function RetestDueModal({
 
           <button
             type="button"
+            aria-pressed={activeTab === 'calculate'}
             onClick={() => setActiveTab('calculate')}
             style={{
               background: activeTab === 'calculate' ? 'var(--bg-surface)' : 'transparent',
-              color: activeTab === 'calculate' ? '#0a1128' : '#64748b',
+              color: activeTab === 'calculate' ? 'var(--text-main)' : 'var(--text-muted)',
               border: 'none',
               padding: '0.7rem 0.5rem',
               borderRadius: '10px',
@@ -594,14 +596,14 @@ export default function RetestDueModal({
                       fontFamily: 'JetBrains Mono, monospace',
                       fontSize: '1.75rem',
                       fontWeight: 800,
-                      color: '#ea580c',
+                      color: '#9a3412',
                       letterSpacing: '0.08em',
                       margin: '0.35rem 0',
                     }}
                   >
                     {assistVoucher}
                   </div>
-                  <strong style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-main)' }}>
+                  <strong style={{ display: 'block', fontSize: '0.95rem', color: '#78350f' }}>
                     Flat ₹200 OFF on Hydro Testing
                   </strong>
                   <p style={{ fontSize: '0.75rem', color: '#78350f', margin: '0.25rem 0 0' }}>
@@ -698,11 +700,11 @@ export default function RetestDueModal({
                           <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '0.72rem' }}>
                             {hindi ? '3-वर्षीय नियत तारीख' : 'Statutory Retest Due'}
                           </span>
-                          <strong style={{ color: isOverdue ? '#dc2626' : '#0f172a' }}>{rec.nextDueDate}</strong>
+                          <strong style={{ color: isOverdue ? 'var(--hsr-status-red-fg)' : 'var(--text-main)' }}>{rec.nextDueDate}</strong>
                         </div>
                       </div>
 
-                      <p style={{ fontSize: '0.8rem', color: isOverdue ? '#dc2626' : '#475569', margin: '0.75rem 0' }}>
+                      <p style={{ fontSize: '0.8rem', color: isOverdue ? 'var(--hsr-status-red-fg)' : 'var(--text-muted)', margin: '0.75rem 0' }}>
                         {rec.timeRemainingFormatted}
                       </p>
 
@@ -849,13 +851,13 @@ export default function RetestDueModal({
                   </div>
                   <div>
                     <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem', display: 'block' }}>Next Due Date (Rule 35)</span>
-                    <strong style={{ color: calcResult.status === 'OVERDUE' ? '#dc2626' : '#0f172a' }}>
+                    <strong style={{ color: calcResult.status === 'OVERDUE' ? 'var(--hsr-status-red-fg)' : 'var(--text-main)' }}>
                       {calcResult.nextDueDate}
                     </strong>
                   </div>
                 </div>
 
-                <p style={{ fontSize: '0.82rem', color: calcResult.status === 'OVERDUE' ? '#dc2626' : '#15803d', margin: '0 0 1rem' }}>
+                <p style={{ fontSize: '0.82rem', color: calcResult.status === 'OVERDUE' ? 'var(--hsr-status-red-fg)' : 'var(--hsr-status-green-fg)', margin: '0 0 1rem' }}>
                   {calcResult.timeRemainingFormatted}
                 </p>
 
@@ -895,7 +897,7 @@ export default function RetestDueModal({
                       type="submit"
                       disabled={reminderLoading}
                       style={{
-                        background: '#ea580c',
+                        background: 'var(--color-action)',
                         color: '#fff',
                         border: 'none',
                         borderRadius: '8px',

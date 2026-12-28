@@ -1,3 +1,10 @@
+import {
+  seedCheckedInBayBooking,
+  loginCustomer,
+  openLocalD1,
+  seedMarketplaceFixtures,
+  cleanupMarketplaceFixtures,
+} from './helpers/marketplace-e2e';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -75,5 +82,64 @@ test('Help and information pages expose usable actions in dark mode', async ({
         .map((v) => [v.id, v.nodes.map((n) => n.target)]),
       path,
     ).toEqual([]);
+  }
+});
+
+test('Dark mode keeps the selected retest action and populated customer records readable', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.addInitScript(() => localStorage.setItem('hsr_theme', 'dark'));
+  const contrast = async (area: string) => {
+    const audit = await new AxeBuilder({ page })
+      .include(area)
+      .withRules(['color-contrast'])
+      .analyze();
+    expect
+      .soft(
+        audit.violations.flatMap((v) =>
+          v.nodes.map((n) => [n.target, n.failureSummary]),
+        ),
+        area,
+      )
+      .toEqual([]);
+  };
+  await page.goto('/cng/cylinder-test/?action=check-due-date');
+  for (const name of ['Help me find it', 'I know my date']) {
+    const tab = page.getByRole('button', { name, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-pressed', 'true');
+    await tab.evaluate((el) =>
+      el.parentElement!.setAttribute('data-qa-retest', ''),
+    );
+    await contrast('[data-qa-retest]');
+  }
+  seedMarketplaceFixtures();
+  const db = openLocalD1();
+  try {
+    const { bookingId } = seedCheckedInBayBooking('HR99BA5099');
+    const { partyId } = await loginCustomer(page, '9876501123');
+    expect(partyId).toBeTruthy();
+    db.prepare('UPDATE bookings SET rc_owner_party_id=? WHERE id=?').run(
+      partyId!,
+      bookingId,
+    );
+    db.prepare(
+      `INSERT INTO documents (id,booking_id,doc_type,r2_object_key,file_name,mime_type)
+      VALUES ('qa-doc-v009',?,'TAX_INVOICE_PDF','qa-doc-v009','test-invoice.pdf','application/pdf')`,
+    ).run(String(bookingId));
+    await page.goto('/user/documents/');
+    const file = page.getByText('test-invoice.pdf', { exact: true });
+    await expect(file).toBeVisible();
+    await file.evaluate((el) =>
+      el.parentElement!.setAttribute('data-qa-document', ''),
+    );
+    await contrast('[data-qa-document]');
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(360);
+  } finally {
+    db.close();
+    cleanupMarketplaceFixtures();
   }
 });
