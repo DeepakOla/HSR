@@ -1,3 +1,4 @@
+import { isValidIsoDate } from './expiry';
 export interface StationTileConfig {
   showPrice: boolean;
   showVehicleTag: boolean;
@@ -214,6 +215,20 @@ export function workshopDirections(row: LocationRow) {
   );
 }
 
+/** Compare complete, real calendar dates inclusively against the IST visit day. */
+export function licenceCurrent(row: { peso_license_no?: string | null; peso_valid_until?: string | null }, day: string) {
+  const code = row.peso_license_no?.trim();
+  const expiry = row.peso_valid_until;
+  if (!code || /pending|unverified|unknown|setup_required|^n\/?a$|^-+$/i.test(code) ||
+      !expiry) return false;
+  return isValidIsoDate(expiry) && expiry >= day;
+}
+
+export function publicVerificationBadge<T extends string>(badge: T | null | undefined, current: boolean) {
+  if (!current && badge !== 'AUDIT_ALERT_UNLISTED_SEP2026') return 'RENEWAL_CHECK_REQUIRED' as const;
+  return badge ?? null;
+}
+
 export function licenceLabel(
   st: { pesoLicense: string | null; pesoValid: boolean; pesoValidUntil: string | null },
   hi: boolean,
@@ -256,4 +271,10 @@ export function contactRates(st: {
       st.priceVisibility === 'CONFIRMED' ? st.pricingSummary.classes[k].exactTotalInr : null,
     ]),
   );
+}
+
+// Unknown prices sort last in either direction. Estimated prices stay below confirmed quotes.
+export function compareRates(a: number | null, b: number | null, aConfirmed: boolean, bConfirmed: boolean, descending = false) {
+  if (!a || !b) return Number(!a) - Number(!b);
+  return Number(bConfirmed) - Number(aConfirmed) || (descending ? b - a : a - b);
 }

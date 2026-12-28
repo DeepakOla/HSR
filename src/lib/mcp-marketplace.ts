@@ -7,7 +7,7 @@ import { isE2eFixtureStation } from './city-catalog';
 import { isValidIsoDate, todayInIndia } from './expiry';
 import { stationAvailability } from './slot-availability';
 import { matchesLocation, stationSearchText } from './station-location';
-import { SAFE_PUBLIC_STATION_COLUMNS, knownRefundPolicy } from './station-pricing';
+import { SAFE_PUBLIC_STATION_COLUMNS, SCHEDULE_SQL, knownRefundPolicy } from './station-pricing';
 import { stationSummary, projectStation, comparePublicStations, type StationRow } from './stations-public';
 import { checkoutPrice } from './stations-shared';
 
@@ -34,7 +34,7 @@ async function readDirectory(db: D1Database, stationId?: string) {
     display_address, pincode, trade_aliases, peso_license_no, peso_doc_no, peso_valid_until,
     supports_cars, supports_heavy_trucks_buses, is_sponsored, onboarding_status, booking_consent,
     ${FEE_BASIS_SQL}, fee_model, fee_refund_policy, default_car_platform_fee_inr, default_truck_flat_platform_fee_inr,
-    review_count, avg_rating`;
+    review_count, avg_rating, ${SCHEDULE_SQL}`;
   const sql = `SELECT ${fields} FROM stations
     WHERE onboarding_status IN ('PARTNER_ACTIVE','LISTED_UNCLAIMED')
     AND id <> 'hsr-primary' AND lower(id) NOT LIKE 'e2e-%' AND lower(name) NOT LIKE 'e2e %'`;

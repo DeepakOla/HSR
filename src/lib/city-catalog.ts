@@ -24,7 +24,7 @@ export const CITY_CATALOG: Readonly<Record<string, CityHubEntry>> = {
     summary:
       'PESO Form GCT CNG cylinder hydrotesting stations serving Gurugram, Kherki Daula, Kadipur, and NH-48 passenger cab and fleet routes.',
     summaryHi:
-      'गुरुग्राम, खेड़की दौला, कादीपुर और NH-48 टैक्सी/कार फ्लीट के लिए PESO Form GCT प्रमाणित CNG सिलेंडर हाइड्रोटेस्टिंग केंद्र।',
+      'गुरुग्राम, खेड़की दौला, कादीपुर और NH-48 टैक्सी/कार फ्लीट के लिए PESO Form GCT CNG सिलेंडर हाइड्रोटेस्टिंग केंद्र।',
     localGuidance:
       'Private cars, CNG cabs, and Eeco vans across Gurugram sectors can compare per-cylinder gate tariffs before driving toward NH-48 testing clusters.',
     localGuidanceHi:
@@ -56,7 +56,7 @@ export const CITY_CATALOG: Readonly<Record<string, CityHubEntry>> = {
     corridor: 'NH-48 / Dharuhera – Bhiwadi Belt',
     filterTerms: ['dharuhera', 'banipur', 'kapriwas', 'malpura'],
     summary:
-      'Authorized 300-bar CNG hydrotesting slots for passenger cabs, Maruti Eeco vans, and industrial logistics fleets around Dharuhera.',
+      'Check CNG hydrotesting options for passenger cabs, Maruti Eeco vans, and industrial logistics fleets around Dharuhera.',
     summaryHi:
       'धारूहेड़ा के आसपास कार, टैक्सी, Eeco वैन और कमर्शियल गाड़ियों के लिए 300-बार CNG हाइड्रोटेस्टिंग विकल्प।',
     localGuidance:
@@ -73,7 +73,7 @@ export const CITY_CATALOG: Readonly<Record<string, CityHubEntry>> = {
     corridor: 'NH-48 / Bawal Industrial Estate',
     filterTerms: ['bawal', 'imt bawal'],
     summary:
-      'Book available testing slots for trucks, buses, and fleet cars near IMT Bawal and Rewari industrial sectors.',
+      'Ask about testing availability for trucks, buses, and fleet cars near IMT Bawal and Rewari industrial sectors.',
     summaryHi:
       'IMT बावल और रेवाड़ी इंडस्ट्रियल एस्टेट के पास कार, बस और ट्रक के लिए उपलब्ध CNG टेस्टिंग विकल्प।',
     localGuidance:
@@ -145,7 +145,7 @@ export const CITY_CATALOG: Readonly<Record<string, CityHubEntry>> = {
     summaryHi:
       'फरीदाबाद, बल्लभगढ़ और NH-19 कॉरिडोर के वाहनों के लिए Rule 35 CNG सिलेंडर टेस्टिंग नेटवर्क।',
     localGuidance:
-      'Compare confirmed PESO Form GCT listings serving Faridabad & southern NCR routes and verify weekday slot timings.',
+      'Compare PESO Form GCT listings serving Faridabad & southern NCR routes and confirm available hours.',
     localGuidanceHi:
       'फरीदाबाद व दक्षिणी NCR मार्गों के सक्रिय PESO केंद्रों की उपलब्धता और रेट तुलना करें।',
   },
@@ -209,7 +209,7 @@ export const CITY_CATALOG: Readonly<Record<string, CityHubEntry>> = {
     corridor: 'Sohna Road – Delhi-Mumbai Expressway (NE-4)',
     filterTerms: ['sohna', 'badshahpur', 'bhondsi', 'roz ka meo'],
     summary:
-      'Verified CNG hydrotesting network access near Sohna Road, IMT Sohna, and the Delhi-Mumbai Expressway (NE-4) link.',
+      'CNG hydrotesting network access near Sohna Road, IMT Sohna, and the Delhi-Mumbai Expressway (NE-4) link.',
     summaryHi:
       'सोहना रोड, IMT सोहना और दिल्ली-मुंबई एक्सप्रेसवे लिंक के पास CNG हाइड्रोटेस्टिंग केंद्र जानकारी।',
     localGuidance:

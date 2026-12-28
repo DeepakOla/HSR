@@ -1,5 +1,6 @@
 import { FEE_BASIS_SQL } from './booking-fee';
-import {publicCopy} from './stations-shared';
+import { todayInIndia } from './expiry';
+import {licenceCurrent, publicCopy} from './stations-shared';
 export type VehiclePricingClass = 'CAR' | 'TRUCK' | 'BUS';
 export type PriceVisibility = 'CONFIRMED' | 'INDICATIVE' | 'ON_REQUEST';
 export type PriceDisplayMode = 'ROUNDED_100' | 'EXACT';
@@ -408,6 +409,12 @@ export function resolveStationPricingSummary(
   };
 }
 
+// Indexed by station. A published schedule is not a guarantee of remaining capacity.
+export const SCHEDULE_SQL = `EXISTS (SELECT 1 FROM station_weekday_quotas q
+  WHERE q.station_id = stations.id AND q.is_enabled=1 AND q.max_vehicles>0 AND q.max_cylinders>0
+  AND (q.vehicle_class='ANY' OR (q.vehicle_class='CAR' AND stations.supports_cars=1)
+    OR (q.vehicle_class='TRUCK_BUS' AND stations.supports_heavy_trucks_buses=1))) AS has_schedule`;
+
 export const SAFE_PUBLIC_STATION_COLUMNS = `
   id, name, legal_entity_name, peso_license_no, peso_doc_no, peso_valid_until,
   peso_registry_vintage, gstin, msme_udyam_no, state, district, city_or_hub,
@@ -428,7 +435,7 @@ export const SAFE_PUBLIC_STATION_COLUMNS = `
   highway_landmark, registered_or_booking_office,
   office_plant_separated, car_price_inr_min, car_price_inr_max,
   car_price_basis, commercial_price_note, last_verified_date,
-  partner_booking_mode
+  partner_booking_mode, ${SCHEDULE_SQL}
 `.replace(/\s+/g, ' ').trim();
 
 export interface PublicStationPricingProjection {
@@ -457,6 +464,10 @@ export interface PublicStationPricingProjection {
 }
 
 export interface RawPublicStationPricingRow {
+  peso_license_no?: string | null;
+  peso_valid_until?: string | null;
+  supports_cars?: number | null;
+  supports_heavy_trucks_buses?: number | null;
   price_visibility?: string | null;
   price_display_mode?: string | null;
   pricing_display_mode?: string | null;
@@ -483,11 +494,15 @@ export interface RawPublicStationPricingRow {
  */
 export function projectPublicStationPricing(
   row: RawPublicStationPricingRow,
-  hindi = false
+  hindi = false,
+  day?: string
 ): PublicStationPricingProjection {
+  const renewal = ('peso_license_no' in row || 'peso_valid_until' in row) &&
+    !licenceCurrent(row, day ?? todayInIndia());
   const pricingSummary = resolveStationPricingSummary(
     {
-      priceVisibility: row.price_visibility,
+      priceVisibility: renewal && normalizePriceVisibility(row.price_visibility, row.pricing_display_mode) === 'CONFIRMED'
+        ? 'ON_REQUEST' : row.price_visibility,
       priceDisplayMode: row.price_display_mode,
       carBaseInr: row.car_base_inr != null ? Number(row.car_base_inr) : null,
       carGstMode: row.car_gst_mode,
@@ -505,6 +520,24 @@ export function projectPublicStationPricing(
     },
     hindi
   );
+
+  // Suppress unsupported classes before serialising estimates, contact data or sort keys.
+  for (const vehicleClass of ['CAR', 'TRUCK', 'BUS'] as const) {
+    const flag = vehicleClass === 'CAR' ? row.supports_cars : row.supports_heavy_trucks_buses;
+    if (flag === undefined || Number(flag) === 1) continue;
+    const label = hindi ? 'सेवा नहीं है' : 'Not offered';
+    pricingSummary.classes[vehicleClass] = {
+      ...formatClassPrice({ vehicleClass, priceVisibility: 'ON_REQUEST', priceDisplayMode: 'EXACT',
+        baseInr: null, gstMode: 'UNCONFIRMED', exactTotalInr: null, hindi }),
+      primaryLabel: label, detailLabel: label, noteLabel: '',
+    };
+  }
+
+  if (pricingSummary.priceVisibility === 'CONFIRMED' &&
+      !Object.values(pricingSummary.classes).some(rate => rate.hasConfirmedRate)) {
+    pricingSummary.priceVisibility = 'ON_REQUEST';
+    pricingSummary.badge = getPriceConfidenceBadge('ON_REQUEST');
+  }
 
   if (pricingSummary.priceVisibility === 'ON_REQUEST') {
     return {

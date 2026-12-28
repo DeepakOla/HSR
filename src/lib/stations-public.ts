@@ -1,3 +1,4 @@
+import { licenceCurrent, publicVerificationBadge } from './stations-shared';
 import type { FeeBasis } from './booking-fee';
 import {verifiedPin} from './stations-shared';
 import {workshopAddress,workshopDirections,publicCopy} from './stations-shared';
@@ -105,6 +106,7 @@ export interface PublicStationItem {
 }
 
 export interface StationRow {
+  has_schedule?: number;
   daily_peso_cap_confirmed: number;
   daily_peso_cap_cylinders: number | null;
   id: string;
@@ -253,12 +255,13 @@ function resolveNextSlotLabel(
   overrideMap: Map<string, OverrideRow>,
   allocMap: Map<string, AllocationRow>,
   todayIst: string,
-  nowTime: string
+  nowTime: string, validUntil: string | null
 ): string | null {
   if (!quotas || quotas.length === 0) return null;
 
   for (let offset = 0; offset < 14; offset++) {
     const slotDate = addDays(todayIst, offset);
+    if (!validUntil || slotDate > validUntil) break;
     const targetDow = new Date(`${slotDate}T00:00:00Z`).getUTCDay();
     const allOverride = overrideMap.get(`${stationId}|${slotDate}|__ALL__`);
     if (allOverride && Number(allOverride.is_closed) === 1) continue;
@@ -465,7 +468,7 @@ export async function fetchPublicStations(
     nextSlotLabel: resolveNextSlotLabel(
       row.id,
       quotasByStation.get(row.id)?.filter(q => supportsQuotaClass(row, q.vehicle_class)),
-      overrideMap, allocMap, todayIst, nowTime
+      overrideMap, allocMap, todayIst, nowTime, row.peso_valid_until
     ),
   }));
 
@@ -474,13 +477,11 @@ export async function fetchPublicStations(
 
 // The list projection intentionally avoids map, pricing and address formatting.
 export function stationSummary(row: StationRow, todayIst: string, revAgg?: {reviewCount: number; avgRating: number | null}) {
-  const pesoValid = Boolean(
-    row.peso_license_no && row.peso_valid_until && String(row.peso_valid_until) >= todayIst
-  );
+  const pesoValid = licenceCurrent(row, todayIst);
   const bookingConsent = row.booking_consent || 'LISTED_ONLY';
   const canBookOnline =
     row.onboarding_status === 'PARTNER_ACTIVE' &&
-    pesoValid &&
+    pesoValid && row.has_schedule !== 0 &&
     row.id !== 'hsr-primary' && bookingConsent === 'BOOKING_ENABLED';
 
   const feeRefundPolicy: FeeRefundPolicy | null =
@@ -536,7 +537,7 @@ export function projectStation(
   } = {}
 ): PublicStationItem {
   const summary = stationSummary(row, todayIst, revAgg);
-  const projectedPricing = projectPublicStationPricing(row);
+  const projectedPricing = projectPublicStationPricing(row, false, todayIst);
   const pricingSummary = projectedPricing.pricingSummary;
   const carTariffInr = projectedPricing.carTariffInr;
   const truckTariffPerCylInr = projectedPricing.truckTariffPerCylInr;
@@ -590,7 +591,7 @@ export function projectStation(
     tradeAliases: row.trade_aliases || null,
     pesoDocNo: row.peso_doc_no || null,
     pesoRegistryVintage: row.peso_registry_vintage || null,
-    verificationBadge: row.verification_badge || null,
+    verificationBadge: publicVerificationBadge(row.verification_badge, summary.pesoValid),
     operationalAlert: null,
     highwayLandmark: publicCopy(row.highway_landmark),
     registeredOrBookingOffice: null,

@@ -20,6 +20,9 @@ async function fixture() {
     'PARTNER_ACTIVE','BOOKING_ENABLED','GCT/QA','2099-12-31',1,1,'CONFIRMED',2500,2950,'EXCL_GST')`,
     )
     .run();
+  await db.prepare(`INSERT INTO station_weekday_quotas
+        (station_id, day_of_week, slot_code, slot_start_time, slot_end_time, vehicle_class)
+        VALUES (?, 1, 'AM_0900', '09:00', '10:00', 'ANY')`).bind('dock-centre').run();
   return (await fetchPublicStations(db)).find((st) => st.id === 'dock-centre')!;
 }
 

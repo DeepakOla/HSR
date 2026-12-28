@@ -1,4 +1,5 @@
 ---
+import { licenceCurrent } from '../../lib/stations-shared';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { CITY_CATALOG, filterStationsForCity } from '../../lib/city-catalog';
 import { getBusinessSettings, getDb, queryAll } from '../../lib/db';
@@ -62,7 +63,7 @@ const extraSchemas = [
   title={
     hi
       ? `${hub.nameHi} में CNG Hydro Test (${hub.corridor}) | रेट व स्लॉट देखें`
-      : `CNG Cylinder Hydrotesting in ${hub.name} (${hub.district}) | Compare Rates & Book Slot`
+      : `CNG Cylinder Hydrotesting in and near ${hub.name} | Compare Rates & Book Slot`
   }
   description={hi ? hub.summaryHi : hub.summary}
   canonicalPath={`/cng-hydrotesting/${citySlug}/`}
@@ -80,10 +81,10 @@ const extraSchemas = [
           {hi ? `${hub.nameHi} में CNG Cylinder Hydrotesting` : `CNG Cylinder Hydrotesting in ${hub.name}`}
         </h1>
         <p class="lead">{hi ? hub.summaryHi : hub.summary}</p>
-        <p class="local-note">{hi ? hub.localGuidanceHi : hub.localGuidance}</p>
+        <p class="local-note">{hi ? 'सूची में आस-पास के केंद्र भी हैं। जाने से पहले पता, लाइसेंस, समय और शुल्क की पुष्टि करें।' : 'Includes nearby centres serving this corridor. Confirm the workshop address, licence, hours and fee before travelling.'}</p>
         <div class="cta-row">
           <a href={localeHref('/stations/', locale)} class="btn-primary">
-            {hi ? 'सभी Verified स्टेशन देखें' : 'Browse All Verified Stations'}
+            {hi ? 'सभी केंद्र देखें' : 'Browse all centres'}
           </a>
           <a href={localeHref('/pricing/', locale)} class="btn-outline">
             {hi ? 'रेट चार्ट तुलना करें' : 'Compare Testing Prices'}
@@ -102,7 +103,7 @@ const extraSchemas = [
           <div class="card city-empty-card">
             <p style="margin: 0 0 0.85rem;">
               {hi
-                ? `${hub.nameHi} में अभी कोई सक्रिय Verified स्टेशन सूचीबद्ध नहीं है — हम किसी दूसरे शहर के असंबद्ध स्टेशन यहाँ नहीं दिखाते। नज़दीकी सक्रिय NCR केंद्र देखने के लिए डायरेक्टरी खोलें या HSR डेस्क से स्लॉट सहायता माँगें।`
+                ? `${hub.nameHi} में अभी कोई सक्रिय स्टेशन सूचीबद्ध नहीं है — हम किसी दूसरे शहर के असंबद्ध स्टेशन यहाँ नहीं दिखाते। नज़दीकी सक्रिय NCR केंद्र देखने के लिए डायरेक्टरी खोलें या HSR डेस्क से स्लॉट सहायता माँगें।`
                 : `No PESO Form GCT testing station is listed inside ${hub.name} yet. Rather than showing unrelated distant listings, use our NCR directory or ask the HSR Desk to coordinate a slot nearby.`}
             </p>
             <div class="cta-row">
@@ -117,9 +118,9 @@ const extraSchemas = [
         ) : (
           <div class="grid-cards">
             {displayStations.map((s) => {
-              const pesoOk = Boolean(s.peso_license_no && s.peso_valid_until && String(s.peso_valid_until) >= todayIst);
-              const bookable = s.onboarding_status === 'PARTNER_ACTIVE' && pesoOk && s.booking_consent === 'BOOKING_ENABLED';
-              const pricing = projectPublicStationPricing(s, hi);
+              const pesoOk = licenceCurrent(s, todayIst);
+              const bookable = s.onboarding_status === 'PARTNER_ACTIVE' && pesoOk && s.has_schedule === 1 && s.booking_consent === 'BOOKING_ENABLED';
+              const pricing = projectPublicStationPricing(s, hi, todayIst);
               const locText = formatAreaDistrictLabel(s.city_or_hub, s.district, s.state);
               return (
                 <article class="card">
@@ -127,12 +128,14 @@ const extraSchemas = [
                     {s.is_sponsored === 1 && <span class="sp-badge">Sponsored</span>}
                     <span class="loc-tag">{locText}</span>
                   </div>
-                  <h3><a href={`/stations/${s.id}/`}>{s.name}</a></h3>
-                  <p class="meta">PESO Form GCT: <strong>{s.peso_license_no || 'Pending'}</strong> (Valid until {s.peso_valid_until || 'Pending'})</p>
-                  <p class="meta">Car Tariff: <strong>{pricing.pricingSummary.classes.CAR.detailLabel}</strong> &bull; {s.supports_heavy_trucks_buses ? 'Cars, Trucks & Buses' : 'Cars Only'}</p>
+                  <h3><a href={localeHref(`/stations/${s.id}/`, locale)}>{s.name}</a></h3>
+                  <p class="meta">PESO Form GCT: <strong>{s.peso_license_no || 'Pending'}</strong> · {pesoOk ? (hi ? 'वैधता ' : 'Valid until ') + s.peso_valid_until : (hi ? 'नवीनीकरण जाँचें' : 'Verify renewal')}</p>
+                  <p class="meta">{hi ? 'कार शुल्क' : 'Car tariff'}: <strong>{pricing.pricingSummary.classes.CAR.detailLabel}</strong> &bull; {s.supports_heavy_trucks_buses ? 'Cars, Trucks & Buses' : 'Cars Only'}</p>
                   <div class="actions">
-                    <a href={`/stations/${s.id}/`} class="link">{hi ? 'पूरा विवरण' : 'Station Profile'}</a>
-                    {bookable && <a href={`/book/${s.id}/`} class="btn-sm">{hi ? 'Slot Book करें' : 'Book Slot'}</a>}
+                    <a class="link" href={localeHref(`/stations/${s.id}/`,locale)}>
+                      {bookable ? (hi ? 'पूरा विवरण' : 'Station profile') : (hi ? 'फ़ोन पर पुष्टि के लिए विवरण देखें' : 'Call to confirm · View contact details')}
+                    </a>
+                    {bookable && <a href={localeHref(`/book/${s.id}/`, locale)} class="btn-sm">{hi ? 'Slot Book करें' : 'Book Slot'}</a>}
                   </div>
                 </article>
               );
@@ -156,7 +159,7 @@ const extraSchemas = [
 
   <style>
     .city-shell { max-width: 980px; margin: 0 auto; display: grid; gap: 2rem; }
-    .city-hero { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 2rem; }
+    .city-hero { background: var(--bg-surface); border: 1px solid #e2e8f0; border-radius: 16px; padding: 2rem; }
     .city-hero h1 { margin: 0.6rem 0 0.5rem; font-size: clamp(1.7rem, 3.2vw, 2.25rem); color: #0a1128; }
     .lead { color: #334155; font-size: 1rem; margin: 0 0 0.65rem; }
     .local-note { color: #475569; font-size: 0.92rem; margin: 0 0 1.25rem; line-height: 1.55; }
@@ -165,7 +168,7 @@ const extraSchemas = [
     .btn-outline { border: 1px solid #0a1128; color: #0a1128; padding: 0.65rem 1.15rem; border-radius: 8px; font-weight: 700; text-decoration: none; }
     .city-section h2 { font-size: 1.25rem; color: #0a1128; margin: 0 0 0.85rem; }
     .grid-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; align-items: stretch; }
-    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 1.25rem; display: flex; flex-direction: column; height: 100%; }
+    .card { background: var(--bg-surface); border: 1px solid #e2e8f0; border-radius: 14px; padding: 1.25rem; display: flex; flex-direction: column; height: 100%; }
     .top-tags { display: flex; gap: 0.4rem; margin-bottom: 0.4rem; font-size: 0.74rem; flex-wrap: wrap; }
     .sp-badge { background: #fef3c7; color: #92400e; padding: 0.15rem 0.45rem; border-radius: 5px; font-weight: 800; }
     .loc-tag { background: #f1f5f9; color: #334155; padding: 0.15rem 0.45rem; border-radius: 5px; font-weight: 600; }
@@ -173,15 +176,15 @@ const extraSchemas = [
     .card h3 a { color: #0a1128; text-decoration: none; }
     .meta { margin: 0 0 0.4rem; font-size: 0.85rem; color: #475569; }
     .actions { margin-top: auto; padding-top: 0.75rem; display: flex; justify-content: space-between; align-items: center; }
-    .link { color: #0284c7; font-weight: 700; text-decoration: none; font-size: 0.86rem; }
+    .link { color: var(--text-link); font-weight: 700; text-decoration: none; font-size: 0.86rem; }
     .btn-sm { background: #c2410c; color: #fff; padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.82rem; font-weight: 700; text-decoration: none; }
     .hub-pills { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .hub-pill { background: #eef2f6; border: 1px solid #cbd5e1; color: #0f172a; padding: 0.45rem 0.85rem; border-radius: 999px; font-size: 0.84rem; font-weight: 600; text-decoration: none; }
-    .hub-pill:hover { border-color: #0f172a; background: #fff; }
+    .hub-pill:hover { border-color: #0f172a; background: var(--bg-surface); }
     :global(html.dark) .city-hero, :global(html.dark) .card { background: #131b2e; border-color: #1e293b; }
     :global(html.dark) .city-hero h1, :global(html.dark) .city-section h2, :global(html.dark) .card h3 a { color: #f8fafc; }
     :global(html.dark) .lead, :global(html.dark) .local-note, :global(html.dark) .meta { color: #cbd5e1; }
-    :global(html.dark) .btn-outline { border-color: #64748b; color: #f8fafc; }
+    :global(html.dark) .btn-outline { border-color: var(--text-muted); color: #f8fafc; }
     :global(html.dark) .hub-pill { background: #1e293b; border-color: #334155; color: #f8fafc; }
   </style>
 </BaseLayout>
