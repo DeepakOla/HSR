@@ -993,7 +993,7 @@ html.dark .admin-select,
 html.dark .admin-textarea,
 html.dark .mgmt-content input:not([type="checkbox"]):not([type="radio"]),
 html.dark .mgmt-content select,
-html.dark .mgmt-content textarea { background: #1e293b !important; border-color: #334155 !important; color: #f8fafc !important; }
+html.dark .mgmt-content textarea { background: #1e293b !important; border-color: var(--border-strong) !important; color: #f8fafc !important; }
 html.dark .admin-field,
 html.dark .mgmt-content label { color: #cbd5e1; }
 html.dark .admin-button.secondary,
