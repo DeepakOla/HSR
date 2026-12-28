@@ -604,7 +604,7 @@ html.dark .owner-anchor-link:hover {
   .admin-table tr,
   .mobile-card-table tr {
     display: block;
-    background: #ffffff;
+    background: var(--hsr-surface-card);
     border: 1px solid #e2e8f0;
     border-radius: 10px;
     padding: 0.65rem 0.85rem;

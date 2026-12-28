@@ -29,3 +29,13 @@ for (const width of [360,390,768,1024,1440]) {
     }
   });
 }
+
+test('desk context reaches the public WhatsApp link without sending a message',async ({page})=>{
+  await page.goto('/contact/?vehicle=BUS&cylinders=19&station=axn-motors-garhi-alawalpur-dharuhera');
+  const link=page.locator('.contact-details .whatsapp-link');
+  await expect(link).toBeVisible();
+  const target=new URL((await link.getAttribute('href'))!);
+  expect(target.origin).toBe('https://wa.me');
+  expect(target.searchParams.get('text')).toContain('AXN Motors');
+  expect(target.searchParams.get('text')).toContain('Bus (19 cylinders)');
+});

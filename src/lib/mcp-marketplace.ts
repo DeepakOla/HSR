@@ -66,7 +66,7 @@ function describe(st: ReturnType<typeof stationSummary>, platform: Platform, { v
   const summary = {
     stationId: st.id, name: st.name, district: st.district, city: st.cityOrHub,
     sponsored: st.isSponsored, licenceCurrent: st.pesoValid, route, stationUrl: page,
-    bookingUrl, handoffUrl: bookingUrl ?? (cylinders > ASSISTED_MAX ? site + '/contact/' : page + query),
+    bookingUrl, handoffUrl: bookingUrl ?? (cylinders > ASSISTED_MAX ? site + '/contact/' + query + '&station=' + id : page + query),
   };
   return { summary, supports, policy, fee, online };
 }

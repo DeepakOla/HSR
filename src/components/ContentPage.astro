@@ -6,6 +6,7 @@ import { localeHref } from '../lib/i18n';
 interface ContactDetails {
   phone: string;
   whatsappNumber: string;
+  desk?: {label: string; message: string} | null;
   email: string;
   address: string;
   mapUrl: string;
@@ -26,7 +27,8 @@ const whatsappReady = contact && contact.whatsappNumber !== 'SETUP_REQUIRED';
 const emailReady = contact && contact.email !== 'SETUP_REQUIRED';
 const addressReady = contact && contact.address !== 'SETUP_REQUIRED';
 const mapReady = contact && contact.mapUrl !== 'SETUP_REQUIRED' && contact.mapUrl.startsWith('https://');
-const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsappNumber.replace(/\D/g, '')}` : null;
+const prefill = contact?.desk ? '?text=' + encodeURIComponent(contact.desk.message) : '';
+const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsappNumber.replace(/\D/g, '')}${prefill}` : null;
 ---
 
 <section class="section" style="padding-top: 2.5rem;">
@@ -136,6 +138,7 @@ const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsap
     {contact && (phoneReady || whatsappReady || emailReady || addressReady || mapReady) && (
       <section aria-label={locale === 'en' ? 'Business contact details' : 'व्यवसाय संपर्क विवरण'} class="contact-details">
         <h2>{locale === 'en' ? 'Facility Contact & Support' : 'स्टेशन संपर्क एवं सहायता'}</h2>
+        {contact.desk && <p>{contact.desk.label}</p>}
         {addressReady && <p class="contact-address">{contact.address}</p>}
         <div class="contact-links">
           {phoneReady && (

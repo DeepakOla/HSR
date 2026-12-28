@@ -1,11 +1,13 @@
 ---
+import { deskHandoff } from '../lib/desk-handoff';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ContentPage from '../components/ContentPage.astro';
 import { getDb, getBusinessSettings } from '../lib/db';
 import { getPageContent } from '../lib/content';
 
 const db = getDb(Astro);
-const [settings, page] = await Promise.all([
+const [desk, settings, page] = await Promise.all([
+  deskHandoff(db, Astro.url.searchParams),
   getBusinessSettings(db),
   getPageContent(db, 'en', 'contact'),
 ]);
@@ -13,5 +15,5 @@ const description = 'Contact HSR — CNG Testing Network support and fleet sched
 ---
 
 <BaseLayout locale="en" title={page.title} description={description} canonicalPath="/contact/" businessName={settings.business_name_en} settings={settings}>
-  <ContentPage title={page.title} body={page.body} locale="en" contact={{ phone: settings.contact_phone, whatsappNumber: settings.whatsapp_number, email: settings.contact_email, address: settings.address_line, mapUrl: settings.map_url }} />
+  <ContentPage title={page.title} body={page.body} locale="en" contact={{ desk, phone: settings.contact_phone, whatsappNumber: settings.whatsapp_number, email: settings.contact_email, address: settings.address_line, mapUrl: settings.map_url }} />
 </BaseLayout>

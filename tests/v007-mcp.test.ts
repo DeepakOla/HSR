@@ -95,6 +95,7 @@ it('matches GST-inclusive checkout once and sends only eligible vehicles to book
   for (const [cylinders,route] of [[8,'ONLINE'],[9,'ASSISTED'],[12,'ASSISTED'],[13,'DESK']] as const) {
     const quote = await call('get_price_quote',{stationId:id,cylinders});
     expect(quote.route).toBe(route);
+    if (route === 'DESK') expect(quote.handoffUrl).toBe(origin+'/contact/?vehicle=CAR&cylinders=13&station=sample-mcp');
     expect(quote.stationTotalIncludingGst).toBe(cylinders*3000);
     expect(quote.onlineHsrFee).toBe(cylinders===8?100:null);
     expect(quote.bookingUrl).toBe(cylinders===8?origin+'/book/sample-mcp/?vehicle=CAR&cylinders=8':null);

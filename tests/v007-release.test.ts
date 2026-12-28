@@ -1,5 +1,6 @@
 import {expect, it, vi} from 'vitest';
 import {createMockD1} from './helpers/d1-mock';
+import {deskHandoff} from '../src/lib/desk-handoff';
 import {directoryData} from '../src/lib/stations-public';
 import {GET, POST} from '../src/pages/api/admin/enquiries';
 
@@ -54,4 +55,20 @@ it('refuses manual contact creation when erasure preferences cannot be read',asy
     expect(res.status).toBe(503);
     expect(await DB.prepare('SELECT id FROM enquiries').first()).toBeNull();
   } finally {DB.close();}
+});
+
+it('validates desk quantities and resolves only real public names from D1',async()=>{
+  const db=createMockD1();
+  try {
+    const params=new URLSearchParams({station:axn,vehicle:'TRUCK',cylinders:'17',name:'untrusted'});
+    const desk=await deskHandoff(db,params);
+    expect(desk?.message).toContain('AXN Motors');
+    expect(desk?.message).toContain('Truck (17 cylinders)');
+    expect(desk?.message).not.toContain('untrusted');
+    for(const [key,value] of [['station','hsr-primary'],['station','e2e-fixture'],['vehicle','UNKNOWN'],['cylinders','12'],['cylinders','13.2']]){
+      const bad=new URLSearchParams(params);
+      bad.set(key,value);
+      expect(await deskHandoff(db,bad)).toBeNull();
+    }
+  } finally {db.close();}
 });
