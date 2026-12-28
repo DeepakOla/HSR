@@ -5,7 +5,7 @@ import { generateEnquiryRefCode, hashMobileSha256, normalizeIndianMobileDigits, 
 import { isValidIsoDate } from '../../../lib/expiry';
 import { verifyTurnstileRequest } from '../../../lib/turnstile';
 import type { APIRoute } from 'astro';
-import { getRuntimeEnv } from '../../../lib/runtime-env';
+import { getRuntimeEnv, isIsolatedTestMode } from '../../../lib/runtime-env';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
 import { validateOrigin } from '../../../lib/security';
 import { errorResponse, jsonResponse } from '../../../lib/utils';
@@ -69,7 +69,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   alertOps(env, locals.cfContext, 'enquiry');
   // D1 is authoritative. An optional production export must never turn a saved lead into a failed submission.
   const { HSR_ENVIRONMENT, ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET, ZOHO_REFRESH_TOKEN } = env;
-  if (HSR_ENVIRONMENT === 'production' && ZOHO_CLIENT_ID && ZOHO_CLIENT_SECRET && ZOHO_REFRESH_TOKEN) {
+  if (HSR_ENVIRONMENT === 'production' && !isIsolatedTestMode(env) && ZOHO_CLIENT_ID && ZOHO_CLIENT_SECRET && ZOHO_REFRESH_TOKEN) {
     try {
       locals.cfContext?.waitUntil(syncToZohoCrm(
         { DB: db, HSR_ENVIRONMENT, ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET, ZOHO_REFRESH_TOKEN },

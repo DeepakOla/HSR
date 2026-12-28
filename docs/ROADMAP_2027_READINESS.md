@@ -31,3 +31,13 @@ Alerts for marketplace bookings, enquiries and payment evidence run after accept
 | Tariff range | Migration 0031 currently limits base rates to ₹1,000–₹5,000 and inclusive totals to ₹1,000–₹5,900. These are storage limits, not recommended station prices. If a verified independent quote is blocked, request legal and owner review, then test an append-only change preserving historic snapshots. Migrations remain 0001–0039. |
 | Zoho | Production fleet export is conditional on credentials, asynchronous and timed out per fetch. Check D1 against actual delivery before relying on it. Add consent-aware bounded retry only for measured losses. |
 | Dependency risk | Track the Astro/SVGO css-what advisories and re-audit on a compatible patch. Do not force a framework downgrade. |
+
+## Release follow-up
+
+See [owner-only Telegram activation](TELEGRAM_OPS_SETUP.md). No activation is part of the code release.
+
+Local EXPLAIN QUERY PLAN on the migrated SQLite store covered 371 distinct SQL statements exercised in the final Vitest run. Indexed station/date lookups now cover the Network queue, daily chat counts and directory capacity. The latest approved report uses the station/status/time index. The weekly trend and dated CRM filters narrow UTC candidates before exact IST conversion. The leaderboard aggregates outbound clicks once.
+
+Remaining scans include small station lists, grouped results, lifetime CRM totals and reception substring searches. A SCAN plan alone does not measure rows billed. Monitor actual D1 rows read and request CPU by route. If dated lookups dominate, evaluate date-first indexes on station_bookings(slot_date, station_id, status) and enquiries(created_at). If CRM history dominates, evaluate bounded summaries and a station/channel index. For registration search prefer an indexed exact lookup before adding a substring index. Require representative EXPLAIN plans, measured savings, write-cost assessment and owner approval before any migration.
+
+A local Node 24 CPU comparison used 20 warmups then 100 timed HTTP handler calls per tool with synthetic SQLite data. Search p95 fell from 7.882 to 4.024 ms. This includes Node process work and excludes network/D1 latency. Confirm real Worker CPU from Cloudflare metrics before scaling. A successful HTTP response does not prove 10 ms compliance.

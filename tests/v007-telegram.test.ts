@@ -73,3 +73,16 @@ it('skips plant and fixture alerts and keeps delivery errors out of the write pa
   expect(warn.mock.calls).toEqual([['Ops delivery unavailable']]);
   warn.mockRestore();
 });
+
+it('ignores unrequested update types and private media without a command', async () => {
+  for (const event of [{edited_message:{text:'/today'}},{callback_query:{data:'/admin'}},
+    {message:{chat:{type:'private',id:71},from:{id:71},photo:[]}}]) {
+    const res=await telegramWebhook(new Request('https://hsrcng.app/api/webhooks/telegram',{
+      method:'POST',headers:{'X-Telegram-Bot-Api-Secret-Token':secret},
+      body:JSON.stringify({update_id:50,...event}),
+    }),config,ctx);
+    expect(res.status).toBe(200);
+  }
+  expect(jobs).toHaveLength(0);
+  expect(outbound).not.toHaveBeenCalled();
+});

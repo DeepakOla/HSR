@@ -17,7 +17,8 @@ const vehicle = { vehicleType: 'Bus', cylinderCount: 12 };
 const lead = { consentGiven: true, contactName: 'Test Fleet', contactPhone: '9876543210', vehicles: [vehicle, vehicle] };
 const post = (env: object, body: object = lead, waitUntil = vi.fn()) => POST({
   request: new Request('https://hsr.test/api/public/fleet-enquiry/', {
-    method: 'POST', headers: { origin: 'https://hsr.test', 'content-type': 'application/json' },
+    method: 'POST', headers: { origin: 'https://hsr.test',
+      'cf-connecting-ip': 'E2E_TEST_MODE' in env ? '192.0.2.10' : '192.0.2.11', 'content-type': 'application/json' },
     body: JSON.stringify(body),
   }),
   locals: { runtime: { env }, cfContext: { waitUntil } },
@@ -40,6 +41,7 @@ it('only schedules the optional CRM export in production after D1 accepts the re
   const env = { DB: createMockD1(), ZOHO_CLIENT_ID: 'test', ZOHO_CLIENT_SECRET: 'test', ZOHO_REFRESH_TOKEN: 'test' };
   const wait = vi.fn();
   expect((await post({ ...env, HSR_ENVIRONMENT: 'preview' }, lead, wait)).status).toBe(200);
+  expect((await post({ ...env, HSR_ENVIRONMENT: 'production', E2E_TEST_MODE: '1' }, lead, wait)).status).toBe(200);
   expect(syncToZohoCrm).not.toHaveBeenCalled();
   expect(wait).not.toHaveBeenCalled();
   expect((await post({ ...env, HSR_ENVIRONMENT: 'production' }, lead, wait)).status).toBe(200);

@@ -62,7 +62,10 @@ export const districts: Record<string, string[]> = {
   Chandigarh: ['Chandigarh'],
 };
 
+const hubAliases = Object.values(CITY_CATALOG).map(hub => [hub.nameHi.normalize('NFC'), hub.name.toLowerCase()] as const);
+
 export function locationKey(value: string) {
+  if (!value) return '';
   let key = value
     .normalize('NFC')
     .trim()
@@ -76,8 +79,8 @@ export function locationKey(value: string) {
     .replaceAll('हरियाणा', 'haryana')
     .replaceAll('राजस्थान', 'rajasthan')
     .replaceAll('दिल्ली', 'delhi');
-  for (const hub of Object.values(CITY_CATALOG)) {
-    key = key.replaceAll(hub.nameHi.normalize('NFC'), hub.name.toLowerCase());
+  if (/[\u0900-\u097f]/u.test(key)) {
+    for (const [hi, en] of hubAliases) key = key.replaceAll(hi, en);
   }
   return key;
 }

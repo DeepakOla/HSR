@@ -71,8 +71,9 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   const where = [enquiryScope(plant, includeTest)];
   const binds: unknown[] = [];
   if (date) {
-    where.push("date(e.created_at, '+330 minutes') = ?");
-    binds.push(date);
+    // Narrow on the status/created_at index, then handle mixed ISO and SQLite UTC times exactly.
+    where.push("e.status IN ('NEW','CONTACTED','BOOKED','LOST') AND e.created_at >= date(?, '-1 day') AND e.created_at < date(?, '+1 day') AND date(e.created_at, '+330 minutes') = ?");
+    binds.push(date, date, date);
   }
   if (statusFilter && ['NEW', 'CONTACTED', 'BOOKED', 'LOST'].includes(statusFilter)) {
     where.push('e.status = ?');
@@ -116,24 +117,28 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     ),
     plant ? [] : queryAll<any>(
       db,
-      `SELECT s.id AS station_id,
-              s.name AS station_name,
-              s.city_or_hub,
-              s.district,
-              s.onboarding_status,
-              COALESCE((SELECT COUNT(*) FROM station_outbound_events soe WHERE soe.station_id = s.id AND soe.channel = 'WHATSAPP'), 0) AS whatsapp_clicks,
-              COALESCE((SELECT COUNT(*) FROM station_outbound_events soe WHERE soe.station_id = s.id AND soe.channel = 'CALL'), 0) AS call_clicks,
-              COALESCE((SELECT COUNT(*) FROM station_outbound_events soe WHERE soe.station_id = s.id AND soe.channel = 'DIRECTIONS'), 0) AS directions_clicks,
-              COALESCE((SELECT COUNT(*) FROM enquiries e WHERE e.station_id = s.id AND ${enquiryScope(false, includeTest)}), 0) AS enquiries_count,
-              COALESCE((SELECT COUNT(*) FROM station_bookings sb WHERE sb.station_id = s.id AND sb.status IN ('CHECKED_IN', 'COMPLETED')), 0) AS arrived_checkins
-       FROM stations s
-       WHERE s.onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
-         ${testLeaderboardExclusion}
-       ORDER BY (
-         COALESCE((SELECT COUNT(*) FROM station_outbound_events soe WHERE soe.station_id = s.id), 0) +
-         COALESCE((SELECT COUNT(*) FROM enquiries e WHERE e.station_id = s.id AND ${enquiryScope(false, includeTest)}), 0) * 2 +
-         COALESCE((SELECT COUNT(*) FROM station_bookings sb WHERE sb.station_id = s.id AND sb.status IN ('CHECKED_IN', 'COMPLETED')), 0) * 3
-       ) DESC, s.name ASC
+      `WITH listed AS MATERIALIZED (
+         SELECT s.id, s.name, s.city_or_hub, s.district, s.onboarding_status
+         FROM stations s
+         WHERE s.onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
+           AND s.id <> 'hsr-primary' ${testLeaderboardExclusion}
+       ), clicks AS (
+         SELECT station_id, COUNT(*) AS total,
+           COUNT(CASE WHEN channel='WHATSAPP' THEN 1 END) AS whatsapp_clicks,
+           COUNT(CASE WHEN channel='CALL' THEN 1 END) AS call_clicks,
+           COUNT(CASE WHEN channel='DIRECTIONS' THEN 1 END) AS directions_clicks
+         FROM station_outbound_events WHERE station_id IN (SELECT id FROM listed)
+         GROUP BY station_id
+       ), scores AS MATERIALIZED (
+         SELECT s.id AS station_id, s.name AS station_name, s.city_or_hub, s.district, s.onboarding_status,
+           (SELECT COUNT(*) FROM enquiries e WHERE e.station_id = s.id AND ${enquiryScope(false, includeTest)}) AS enquiries_count,
+           (SELECT COUNT(*) FROM station_bookings sb WHERE sb.station_id = s.id AND sb.status IN ('CHECKED_IN', 'COMPLETED')) AS arrived_checkins
+         FROM listed s
+       )
+       SELECT scores.*, COALESCE(whatsapp_clicks,0) AS whatsapp_clicks, COALESCE(call_clicks,0) AS call_clicks,
+              COALESCE(directions_clicks,0) AS directions_clicks
+       FROM scores LEFT JOIN clicks USING(station_id)
+       ORDER BY (COALESCE(clicks.total,0) + enquiries_count * 2 + arrived_checkins * 3) DESC, station_name ASC
        LIMIT 50`
     ),
   ]).catch(() => null);
@@ -179,11 +184,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     const mobileHash = await hashMobileSha256(mobileE164);
-    const suppressed = await db
-      .prepare('SELECT mobile_sha256 FROM erasure_suppressions WHERE mobile_sha256 = ?')
-      .bind(mobileHash)
-      .first<{ mobile_sha256: string }>()
-      .catch(() => null);
+    let suppressed;
+    try {
+      suppressed = await db.prepare('SELECT 1 FROM erasure_suppressions WHERE mobile_sha256 = ?')
+        .bind(mobileHash).first();
+    } catch {
+      return errorResponse('Could not verify contact preferences. Try again later.', 503, 'CRM_UNAVAILABLE');
+    }
     if (suppressed) {
       return errorResponse(
         'This mobile number is under a DPDP erasure suppression record and cannot be logged without fresh customer consent.',

@@ -27,7 +27,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
   }
 
   const q = (url.searchParams.get('q') || '').trim();
-  if (!q) {
+  if (!/[\p{L}\p{N}]/u.test(q)) {
     return jsonResponse({ vehicles: [], customers: [], cylinders: [] }, 200);
   }
 
@@ -37,16 +37,17 @@ export const GET: APIRoute = async ({ request, locals }) => {
       ? null
       : staff.allowedStationIds;
 
-  const cleanQuery = q.toLowerCase();
+  if (q.length > 100) return errorResponse('Search text is too long', 400, 'INVALID_SEARCH');
+  const cleanQuery = q.toLowerCase().replace(/[!%_]/g, '!$&');
   const normalizedPlate = normalizeVehicleRegistration(q);
 
   try {
-    let vehiclesRes: D1Result<any>;
+    let vehiclesRes: Pick<D1Result<any>, 'results'>;
     let customersRes: D1Result<any>;
     let cylindersRes: D1Result<any>;
 
     if (targetStations === null) {
-      vehiclesRes = await env.DB.prepare(
+      vehiclesRes = !normalizedPlate ? { results: [] } : await env.DB.prepare(
         `SELECT v.id, v.display_reg_no, v.normalized_reg_no, v.vehicle_category, v.default_cylinder_count,
                 v.next_test_due_date, p.full_name as ownerName
          FROM vehicles v
@@ -62,7 +63,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
          FROM parties p
          LEFT JOIN party_phones pp ON pp.party_id = p.id
          LEFT JOIN contact_phones cp ON cp.id = pp.phone_id
-         WHERE lower(p.full_name) LIKE ? OR cp.display_phone LIKE ? OR cp.phone_e164 LIKE ?
+         WHERE lower(p.full_name) LIKE ? ESCAPE '!' OR cp.display_phone LIKE ? ESCAPE '!' OR cp.phone_e164 LIKE ? ESCAPE '!'
          LIMIT 5`
       )
         .bind(`%${cleanQuery}%`, `%${cleanQuery}%`, `%${cleanQuery}%`)
@@ -73,7 +74,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
                 v.display_reg_no
          FROM cylinders c
          LEFT JOIN vehicles v ON v.id = c.vehicle_id
-         WHERE lower(c.serial_number) LIKE ?
+         WHERE lower(c.serial_number) LIKE ? ESCAPE '!'
          LIMIT 5`
       )
         .bind(`%${cleanQuery}%`)
@@ -81,7 +82,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
     } else {
       const ph = targetStations.map(() => '?').join(', ');
 
-      vehiclesRes = await env.DB.prepare(
+      vehiclesRes = !normalizedPlate ? { results: [] } : await env.DB.prepare(
         `SELECT v.id, v.display_reg_no, v.normalized_reg_no, v.vehicle_category, v.default_cylinder_count,
                 v.next_test_due_date, p.full_name as ownerName
          FROM vehicles v
@@ -108,7 +109,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
          FROM parties p
          LEFT JOIN party_phones pp ON pp.party_id = p.id
          LEFT JOIN contact_phones cp ON cp.id = pp.phone_id
-         WHERE (lower(p.full_name) LIKE ? OR cp.display_phone LIKE ? OR cp.phone_e164 LIKE ?)
+         WHERE (lower(p.full_name) LIKE ? ESCAPE '!' OR cp.display_phone LIKE ? ESCAPE '!' OR cp.phone_e164 LIKE ? ESCAPE '!')
            AND (
              EXISTS (
                SELECT 1 FROM bookings b
@@ -132,7 +133,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
                 v.display_reg_no
          FROM cylinders c
          LEFT JOIN vehicles v ON v.id = c.vehicle_id
-         WHERE lower(c.serial_number) LIKE ?
+         WHERE lower(c.serial_number) LIKE ? ESCAPE '!'
            AND (
              EXISTS (
                SELECT 1 FROM cylinder_test_records ctr

@@ -2,7 +2,9 @@ import { isIsolatedTestMode } from './runtime-env';
 
 // SQL fragments use fixed aliases. Scope comes from authenticated routes, never a raw URL value.
 export const networkStation = "b.station_id <> 'hsr-primary' AND lower(b.station_id) NOT LIKE 'e2e-%'";
-export const scheduledBooking = networkStation + " AND b.status NOT IN ('CANCELLED','EXPIRED','NO_SHOW')";
+// Seek by (station_id, slot_date) even on the cross-station day queue.
+// Include historical/inactive stations so a delisting cannot hide existing work.
+export const scheduledBooking = networkStation + " AND b.station_id IN (SELECT id FROM stations) AND b.status NOT IN ('CANCELLED','EXPIRED','NO_SHOW')";
 export const marketplaceFee = `f.station_id <> 'hsr-primary' AND lower(f.station_id) NOT LIKE 'e2e-%'
   AND EXISTS (SELECT 1 FROM station_bookings b WHERE b.id=f.booking_id AND b.station_id=f.station_id)`;
 

@@ -503,6 +503,15 @@ describe('Milestone M1-A: Migration 0018, Auth Hardening & Station Scoping', () 
       } as any);
       expect(await emptySearch.json()).toMatchObject({ data: { vehicles: [], customers: [], cylinders: [] } });
 
+      // Non-plate text must never produce a match-all registration lookup.
+      for (const q of ['रेवाड़ी','%','__','---']) {
+        const response = await staffSearchGet({
+          request: new Request('https://hsr.example/api/staff/search/?q='+encodeURIComponent(q), { headers: staffHeaders }),
+          locals: { runtime: { env } },
+        } as any);
+        expect(await response.json()).toMatchObject({data:{vehicles:[]}});
+      }
+
       // Search: HR26STN returns only stn-a vehicle, NOT stn-b
       const scopedSearch = await staffSearchGet({
         request: new Request('https://hsr.example/api/staff/search/?q=HR26STN', { headers: staffHeaders }),

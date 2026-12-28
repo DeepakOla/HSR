@@ -20,7 +20,7 @@ import {
   type PriceVisibility,
   type StationPricingSummary,
 } from '../../../lib/station-pricing';
-import { formatAreaDistrictLabel, safeQueryAll } from '../../../lib/stations-public';
+import { formatAreaDistrictLabel, directoryData } from '../../../lib/stations-public';
 import { errorResponse, jsonResponse } from '../../../lib/utils';
 
 interface StationRecord {
@@ -257,7 +257,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     } else if (vehicleFilter === 'TRUCK_BUS') {
       whereClauses.push(`supports_heavy_trucks_buses = 1`);
     }
-    const [facetRows, dbRows, quotaRows, overrideRows, allocRows, approvedReportRows, reviewAggRows] = await Promise.all([
+    const [facetRows, dbRows, [quotaRows, overrideRows, allocRows, approvedReportRows, reviewAggRows]] = await Promise.all([
       queryAll<{ state: string | null; district: string | null }>(
         db,
         `SELECT DISTINCT state, district
@@ -276,48 +276,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
                   avg_rating DESC,
                   name ASC`
       ),
-      safeQueryAll<QuotaItem>(
-        db,
-        `SELECT station_id, day_of_week, slot_code, slot_start_time, slot_end_time,
-                vehicle_class, max_vehicles, max_cylinders
-         FROM station_weekday_quotas
-         WHERE is_enabled = 1
-         ORDER BY day_of_week ASC, slot_start_time ASC`
-      ),
-      safeQueryAll<OverrideItem>(
-        db,
-        `SELECT station_id, slot_date, slot_code, is_closed,
-                override_max_vehicles, override_max_cylinders
-         FROM station_date_overrides
-         WHERE slot_date >= ? AND slot_date <= ?`,
-        [todayIst, endDate14]
-      ),
-      safeQueryAll<AllocationItem>(
-        db,
-        `SELECT station_id, slot_date, slot_code, booked_vehicles, booked_cylinders
-         FROM station_slot_allocations
-         WHERE slot_date >= ? AND slot_date <= ?`,
-        [todayIst, endDate14]
-      ),
-      safeQueryAll<{
-        station_id: string;
-        reported_price_inr: number;
-        includes_plate_cert: number | null;
-        created_at: string;
-      }>(
-        db,
-        `SELECT station_id, reported_price_inr, includes_plate_cert, created_at
-         FROM station_price_reports
-         WHERE status = 'APPROVED'
-         ORDER BY created_at DESC`
-      ),
-      safeQueryAll<{ station_id: string; review_count: number; avg_rating: number | null }>(
-        db,
-        `SELECT station_id, COUNT(*) AS review_count, ROUND(AVG(rating), 2) AS avg_rating
-         FROM station_reviews
-         WHERE is_published = 1
-         GROUP BY station_id`
-      ),
+      directoryData(db, todayIst, endDate14, includeTest),
     ]);
 
     const stateSet = new Set<string>();

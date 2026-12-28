@@ -5,9 +5,9 @@ import { ASSISTED_MAX, onlineCount } from './booking-policy';
 import { isE2eFixtureStation } from './city-catalog';
 import { isValidIsoDate, todayInIndia } from './expiry';
 import { stationAvailability } from './slot-availability';
-import { matchesLocation } from './station-location';
+import { matchesLocation, stationSearchText } from './station-location';
 import { SAFE_PUBLIC_STATION_COLUMNS, knownRefundPolicy } from './station-pricing';
-import { projectStation, comparePublicStations, type StationRow } from './stations-public';
+import { stationSummary, projectStation, comparePublicStations, type StationRow } from './stations-public';
 import { checkoutPrice } from './stations-shared';
 
 const notice = 'HSR is a discovery and booking intermediary, not a licensed testing plant. No slot is held. Recheck terms at checkout.';
@@ -29,25 +29,34 @@ type Platform = { booking_enabled: number; fee_refund_policy: string | null };
 const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
 async function readDirectory(db: D1Database, stationId?: string) {
-  const sql = `SELECT ${SAFE_PUBLIC_STATION_COLUMNS} FROM stations
+  const fields = stationId ? SAFE_PUBLIC_STATION_COLUMNS : `id, name, district, city_or_hub, state, address_line,
+    display_address, pincode, trade_aliases, peso_license_no, peso_doc_no, peso_valid_until,
+    supports_cars, supports_heavy_trucks_buses, is_sponsored, onboarding_status, booking_consent,
+    fee_model, fee_refund_policy, default_car_platform_fee_inr, default_truck_flat_platform_fee_inr,
+    review_count, avg_rating`;
+  const sql = `SELECT ${fields} FROM stations
     WHERE onboarding_status IN ('PARTNER_ACTIVE','LISTED_UNCLAIMED')
-    AND id <> 'hsr-primary' AND lower(id) NOT LIKE 'e2e-%'`;
+    AND id <> 'hsr-primary' AND lower(id) NOT LIKE 'e2e-%' AND lower(name) NOT LIKE 'e2e %'`;
   const rows = stationId ? db.prepare(sql + ' AND id = ?').bind(stationId) : db.prepare(sql + ' ORDER BY id LIMIT 101');
   const [directory, platform] = await Promise.all([
     rows.all<StationRow>(),
     db.prepare('SELECT booking_enabled, fee_refund_policy FROM platform_settings WHERE id = 1').first<Platform>(),
   ]);
   if (!platform) throw new Error('Platform unavailable');
-  return { platform, rows: directory.results.filter(row => !isE2eFixtureStation(row)), truncated: directory.results.length > 100 };
+  return { platform, rows: directory.results.slice(0,100).filter(row => !isE2eFixtureStation(row)), truncated: directory.results.length > 100 };
 }
 
-function describe(row: StationRow, platform: Platform, { vehicle, cylinders }: Pick<Selection, 'vehicle' | 'cylinders'>, today = todayInIndia()) {
-  const st = projectStation(row, today);
+function eligibility(st: ReturnType<typeof stationSummary>, platform: Platform, { vehicle, cylinders }: Pick<Selection, 'vehicle' | 'cylinders'>) {
   const supports = vehicle === 'CAR' ? st.supportsCars : st.supportsHeavyTrucks;
   const policy = knownRefundPolicy(st.feeRefundPolicy, platform.fee_refund_policy);
   const fee = vehicle === 'CAR' ? st.carPlatformFeeInr : st.truckPlatformFeeInr;
   const eligible = supports && st.canBookOnline && platform.booking_enabled === 1 && (!fee || policy !== null);
   const online = eligible && onlineCount(cylinders);
+  return { supports, policy, fee, online };
+}
+
+function describe(st: ReturnType<typeof stationSummary>, platform: Platform, { vehicle, cylinders }: Pick<Selection, 'vehicle' | 'cylinders'>) {
+  const { supports, policy, fee, online } = eligibility(st, platform, { vehicle, cylinders });
   const route = !supports ? 'UNSUPPORTED' : cylinders > ASSISTED_MAX ? 'DESK' :
     !onlineCount(cylinders) ? 'ASSISTED' : online ? 'ONLINE' : 'CONTACT';
   const id = encodeURIComponent(st.id);
@@ -59,14 +68,15 @@ function describe(row: StationRow, platform: Platform, { vehicle, cylinders }: P
     sponsored: st.isSponsored, licenceCurrent: st.pesoValid, route, stationUrl: page,
     bookingUrl, handoffUrl: bookingUrl ?? (cylinders > ASSISTED_MAX ? site + '/contact/' : page + query),
   };
-  return { st, summary, supports, policy, fee, online };
+  return { summary, supports, policy, fee, online };
 }
 
 async function lookup(db: D1Database, input: Selection, tool: 'details' | 'quote' | 'slots', date?: string) {
   const { rows, platform } = await readDirectory(db, input.stationId);
   if (!rows.length) return { error: 'Station unavailable' };
   const row = rows[0];
-  const { st, summary, supports, policy, fee, online } = describe(row, platform, input);
+  const st = projectStation(row, todayInIndia());
+  const { summary, supports, policy, fee, online } = describe(st, platform, input);
   const { vehicle, cylinders } = input;
   const common = { ...summary, vehicle, cylinders };
   if (tool === 'details') return {
@@ -103,12 +113,18 @@ export function marketplaceServer(db: D1Database) {
   }, input => result(async () => {
     const { rows, platform, truncated } = await readDirectory(db);
     const today = todayInIndia();
-    const matches = rows.map(row => describe(row, platform, input, today))
-      .filter(({ st, online, supports }) => supports && (!input.onlineOnly || online) &&
-        ((!input.query && !input.district) || matchesLocation(st, { state: '', area: '', district: input.district, query: input.query })))
-      .sort((a, b) => comparePublicStations(a.st, b.st));
+    const location = { state: '', area: '', district: input.district, query: input.query };
+    const matches = rows
+      .filter(row => (!input.query && !input.district) ||
+        matchesLocation({ district: row.district, searchText: stationSearchText(row) }, location))
+      .map(row => stationSummary(row, today))
+      .filter(st => {
+        const { supports, online } = eligibility(st, platform, input);
+        return supports && (!input.onlineOnly || online);
+      })
+      .sort(comparePublicStations);
     return { vehicle: input.vehicle, cylinders: input.cylinders, truncated: truncated || matches.length > input.limit,
-      stations: matches.slice(0, input.limit).map(m => m.summary) };
+      stations: matches.slice(0, input.limit).map(st => describe(st, platform, input).summary) };
   }));
   server.registerTool('get_station_details', {
     description: 'Check public workshop address, location evidence and licence dates.', annotations, inputSchema: single,
