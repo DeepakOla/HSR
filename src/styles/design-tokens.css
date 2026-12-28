@@ -5,6 +5,7 @@
    ========================================================================== */
 
 :root {
+  color-scheme: light;
   /* Industrial Palette — Precision Hydro Test */
   --color-navy-950: #050b18;
   --color-navy-900: #0a1128; /* Primary Deep Navy */
@@ -55,7 +56,7 @@
 
   --border-subtle: var(--color-slate-200);
   --border-default: var(--color-slate-300);
-  --border-strong: var(--color-slate-400);
+  --border-strong: #64748b;
 
   --color-success: #15803d;
   --color-success-bg: #f0fdf4;
@@ -68,8 +69,8 @@
   --type-title: clamp(1.85rem, 3.4vw, 2.65rem);
   --type-section: clamp(1.25rem, 2vw, 1.6rem);
   --hero-sky: #e4effa;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --font-heading: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-heading: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', Menlo, Monaco, Consolas, monospace;
 
   /* HSR Centralized Brand, Surface & Status Tokens (Aligned with SVG Logo Palette) */
@@ -1937,7 +1938,12 @@ html.dark {
   --bg-canvas: var(--bg-app);
   --focus-ring: var(--color-steel-600);
 }
+html :is(input:not([type=hidden]), select, textarea):not(:disabled) { border-color: var(--border-strong); }
+html :is(input[type=checkbox], input[type=radio]) { accent-color: var(--color-action); }
+html :lang(hi) :is(p, label, button, summary) { line-height: 1.55; overflow-wrap: anywhere; }
 html.dark {
+  color-scheme: dark;
+  --border-strong: #94a3b8;
   --focus-ring: var(--color-steel-400);
   --color-steel: var(--color-steel-400);
 }

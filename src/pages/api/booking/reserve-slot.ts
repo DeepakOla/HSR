@@ -1,3 +1,4 @@
+import { bookingFee, FEE_BASIS_SQL } from '../../../lib/booking-fee';
 import { alertOps } from '../../../lib/telegram-ops';
 import { normalizeIndianMobileDigits } from '../../../lib/crm-refs';
 import { ASSISTED_MAX, ONLINE_MAX } from '../../../lib/booking-policy';
@@ -193,7 +194,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   }
 
   const station = await db
-    .prepare('SELECT * FROM stations WHERE id = ?')
+    .prepare(`SELECT *, ${FEE_BASIS_SQL} FROM stations WHERE id = ?`)
     .bind(stationId)
     .first<any>();
   if (!station) return errorResponse('Station not found', 404, 'STATION_NOT_FOUND');
@@ -239,6 +240,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       pricingSummary,
       feeRefundPolicy: effectiveRefundPolicy,
       feeModel: station.fee_model,
+      feeBasis: station.fee_basis,
       defaultCarPlatformFeeInr: station.default_car_platform_fee_inr,
       defaultTruckFlatPlatformFeeInr: station.default_truck_flat_platform_fee_inr,
       onboardingStatus: station.onboarding_status,
@@ -338,7 +340,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   const station = await db
-    .prepare('SELECT * FROM stations WHERE id = ?')
+    .prepare(`SELECT *, ${FEE_BASIS_SQL} FROM stations WHERE id = ?`)
     .bind(input.stationId)
     .first<any>();
 
@@ -510,13 +512,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
       ? `₹${publicStationPayableInr.toLocaleString('en-IN')}`
       : projectedPricing.bookingChargeLabel;
 
-  const platformFeeInr =
+  const feeRate =
     station.fee_model === 'CUSTOMER_PLATFORM_FEE'
       ? effectivePricingClass === 'CAR'
         ? Number(station.default_car_platform_fee_inr ?? 0)
         : Number(station.default_truck_flat_platform_fee_inr ?? 0)
       : 0;
 
+  const platformFeeInr = bookingFee(feeRate, station.fee_basis, input.bookedCylinderCount);
   const gstActive = Boolean(platform?.gst_enabled);
   const gstRateBps = gstActive ? Number(platform?.gst_rate_bps ?? 1800) : 0;
   if (platformFeeInr > 0 && !knownRefundPolicy(station.fee_refund_policy, platform?.fee_refund_policy)) {

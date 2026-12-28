@@ -671,7 +671,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         const persistPayment = async (late: boolean) => {
           const status = late ? workflow.status : nextBookingStatus;
           const paymentState = late ? 'LATE_VERIFIED' : nextPaymentState;
-          const [booking] = await db.batch([
+          const [booking, ledger] = await db.batch([
             db.prepare(`UPDATE station_bookings SET status = ?, payment_state = ?, updated_at = datetime('now')
               WHERE id = ? AND station_id = ? AND status = ? AND payment_state = ?
                 AND partner_commitment_state = ? AND platform_fee_inr = ?
@@ -704,7 +704,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
               ipAddress: extractAuditIp(request),
             }, true),
           ]);
-          return booking.meta.changes === 1;
+          // D1 counts the 0024 state and audit triggers too. The ledger is
+          // gated by SQLite changes() = 1 on the single booking primary key.
+          return booking.meta.changes > 0 && ledger.meta.changes === 1;
         };
 
         let lateVerified = input.markAsVerified && workflow.status === 'CANCELLED';

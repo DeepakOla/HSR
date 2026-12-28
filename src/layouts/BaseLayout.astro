@@ -90,10 +90,6 @@ const websiteSchema = buildWebsiteSchema({
 });
 const schemas = [orgSchema, websiteSchema, ...(Array.isArray(extraSchemas) ? extraSchemas : [])];
 
-const fontsHref =
-  locale === 'hi'
-    ? 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap'
-    : 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap';
 ---
 
 <!doctype html>
@@ -115,10 +111,6 @@ const fontsHref =
       </>
     )}
 
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href={fontsHref} media="print" onload="this.media='all'" />
-    <noscript><link rel="stylesheet" href={fontsHref} /></noscript>
 
     <meta property="og:type" content="website" />
     <meta property="og:url" content={canonical.toString()} />

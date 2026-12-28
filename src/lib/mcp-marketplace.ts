@@ -1,3 +1,4 @@
+import { bookingFee, FEE_BASIS_SQL } from './booking-fee';
 import { McpServer } from '@modelcontextprotocol/server';
 import { createMcpHandler } from 'agents/mcp/server';
 import { z } from 'zod';
@@ -32,7 +33,7 @@ async function readDirectory(db: D1Database, stationId?: string) {
   const fields = stationId ? SAFE_PUBLIC_STATION_COLUMNS : `id, name, district, city_or_hub, state, address_line,
     display_address, pincode, trade_aliases, peso_license_no, peso_doc_no, peso_valid_until,
     supports_cars, supports_heavy_trucks_buses, is_sponsored, onboarding_status, booking_consent,
-    fee_model, fee_refund_policy, default_car_platform_fee_inr, default_truck_flat_platform_fee_inr,
+    ${FEE_BASIS_SQL}, fee_model, fee_refund_policy, default_car_platform_fee_inr, default_truck_flat_platform_fee_inr,
     review_count, avg_rating`;
   const sql = `SELECT ${fields} FROM stations
     WHERE onboarding_status IN ('PARTNER_ACTIVE','LISTED_UNCLAIMED')
@@ -49,7 +50,7 @@ async function readDirectory(db: D1Database, stationId?: string) {
 function eligibility(st: ReturnType<typeof stationSummary>, platform: Platform, { vehicle, cylinders }: Pick<Selection, 'vehicle' | 'cylinders'>) {
   const supports = vehicle === 'CAR' ? st.supportsCars : st.supportsHeavyTrucks;
   const policy = knownRefundPolicy(st.feeRefundPolicy, platform.fee_refund_policy);
-  const fee = vehicle === 'CAR' ? st.carPlatformFeeInr : st.truckPlatformFeeInr;
+  const fee = bookingFee(vehicle === 'CAR' ? st.carPlatformFeeInr : st.truckPlatformFeeInr, st.feeBasis, cylinders);
   const eligible = supports && st.canBookOnline && platform.booking_enabled === 1 && (!fee || policy !== null);
   const online = eligible && onlineCount(cylinders);
   return { supports, policy, fee, online };

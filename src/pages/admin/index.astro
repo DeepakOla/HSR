@@ -35,6 +35,7 @@ let networkMetrics: Record<string, number | string> = {
   listedStations: 'Unavailable',
   todaySlotBookings: 'Unavailable',
   newEnquiries: 'Unavailable',
+  pendingEvidence: 'Unavailable',
   pendingPriceRequests: 'Unavailable',
   platformFeesPaidInr: 'Unavailable',
 };
@@ -92,6 +93,10 @@ if (env?.DB) {
       networkMetrics.newEnquiries = enqStats ? Number(enqStats.newEnq ?? 0) : 'Unavailable';
       networkMetrics.platformFeesPaidInr = feeStats ? Number(feeStats.paidInr ?? 0) : 'Unavailable';
 
+      const evidence = await env.DB.prepare(`SELECT COUNT(*) AS n FROM station_bookings
+        WHERE payment_state='PENDING' AND payment_submitted_at IS NOT NULL AND status='PENDING'
+        AND station_id <> 'hsr-primary' AND lower(station_id) NOT LIKE 'e2e-%'`).first<{n:number}>().catch(()=>null);
+      networkMetrics.pendingEvidence=evidence?.n ?? 'Unavailable';
       const priceReq = await env.DB.prepare(
         `SELECT COUNT(*) AS cnt FROM station_price_change_requests WHERE status = 'PENDING' AND station_id <> 'hsr-primary' AND lower(station_id) NOT LIKE 'e2e-%'`
       ).first<any>().catch(() => null);
@@ -144,14 +149,16 @@ const totalByStatus = (statusLoad ?? []).reduce((sum,row) => sum + row.vehicles,
             </p>
           </div>
           <div class="admin-actions">
-            <a href="/admin/enquiries/" class="admin-button">💬 Enquiries CRM →</a>
-            <a href="/admin/stations/" class="admin-button secondary">🏭 Partner Stations</a>
+            <a href="/admin/controls/#booking-fees" class="admin-button secondary">Pricing &amp; Booking Fees</a>
+            <a href="/admin/enquiries/" class="admin-button">Enquiries CRM</a>
+            <a href="/admin/stations/" class="admin-button secondary">Partner Stations</a>
           </div>
         </div>
 
         <section aria-labelledby="priority-title">
           <h2 id="priority-title" class="admin-section-title">Needs attention</h2>
           <div class="work-queue">
+            <a href="/staff/payments/?evidence=pending">Payment evidence <strong>{networkMetrics.pendingEvidence}</strong></a>
             <a href="/admin/stations/#partner-price-requests-section">Price approvals <strong>{networkMetrics.pendingPriceRequests}</strong></a>
             <a href="/admin/enquiries/?status=NEW">New enquiries <strong>{networkMetrics.newEnquiries}</strong></a>
             <a href={`/admin/bookings/?pending=1&date=${today}`}>Awaiting partner today <strong>{stationLoad?.reduce((sum, row) => sum + row.pending, 0) ?? 'Unavailable'}</strong></a>

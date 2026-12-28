@@ -1,4 +1,5 @@
 ---
+import { FEE_BASIS_SQL } from '../../lib/booking-fee';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { requireRole } from '../../lib/auth';
 import { getDb, queryAll } from '../../lib/db';
@@ -14,7 +15,7 @@ const todayIst = todayInIndia();
 const nowUtcSql = new Date().toISOString().slice(0, 19).replace('T', ' ');
 const stations = await queryAll<any>(
   db,
-  'SELECT * FROM stations ORDER BY is_owned_by_hsr DESC, created_at ASC'
+  `SELECT *, ${FEE_BASIS_SQL} FROM stations ORDER BY is_owned_by_hsr DESC, created_at ASC`
 ).catch(() => []);
 const weekly = await queryAll<any>(db,
   `SELECT station_id, day_of_week AS dayOfWeek, slot_code AS slotCode, slot_start_time AS slotStartTime,
@@ -203,14 +204,15 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
               </select>
             </label>
             <label class="field">
-              <span>Agreed HSR Car Fee (₹)</span>
+              <span>HSR car rate (₹)</span>
               <input id="st-car-fee" type="number" min="0" placeholder="Leave blank if not agreed" class="input" />
             </label>
             <label class="field">
-              <span>Agreed HSR Truck Fee (₹)</span>
+              <span>HSR truck / bus rate (₹)</span>
               <input id="st-truck-fee" type="number" min="0" placeholder="Leave blank if not agreed" class="input" />
             </label>
           </div>
+          <p id="fee-unit-note">New stations default to per booking. <a href="/admin/controls/">Manage booking fees</a></p>
           <div class="schedule-box">
             <div class="schedule-head">
               <strong>Phase B1 Structured Class Pricing, GST &amp; Refund Policy</strong>
@@ -658,7 +660,9 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
                       : `Car: ₹${s.car_station_tariff_inr}${s.truck_station_tariff_per_cyl_inr != null ? ` | Truck: ₹${s.truck_station_tariff_per_cyl_inr}/cyl` : ''}`}
                     <div class="sub">{s.daily_peso_cap_confirmed ? `Cap: ${s.daily_peso_cap_cylinders}/day` : 'Cap unconfirmed'}</div>
                   </td>
-                  <td>Car: &#8377;{s.default_car_platform_fee_inr} | Truck: &#8377;{s.default_truck_flat_platform_fee_inr}</td>
+                  <td>{s.fee_model === 'CUSTOMER_PLATFORM_FEE' ? <a href={'/admin/controls/?station='+encodeURIComponent(s.id)}>
+                    Car ₹{s.default_car_platform_fee_inr} · Truck / Bus ₹{s.default_truck_flat_platform_fee_inr}
+                    {s.fee_basis === 'CYLINDER' ? ' per cylinder' : ' per booking'}</a> : 'No customer fee'}</td>
                   <td>
                     <button type="button" class="link-btn load-station-btn" data-id={s.id} data-station={JSON.stringify({...s, weekly: weekly.filter(q => q.station_id === s.id)})}>Edit</button>
                     <button type="button" class="link-btn clone-btn">Copy/Clone</button>
@@ -811,6 +815,11 @@ const tileShowLandmark = Number(platformSettings?.tile_show_landmark ?? 0) === 1
         setVal('st-truck-gst', s.truck_gst_mode || 'UNCONFIRMED');
         setVal('st-bus-base', s.bus_base_inr);
         setVal('st-bus-gst', s.bus_gst_mode || 'UNCONFIRMED');
+        const unitLink = document.querySelector<HTMLAnchorElement>('#fee-unit-note a');
+        if (unitLink) {
+          unitLink.href='/admin/controls/?station='+encodeURIComponent(s.id);
+          unitLink.textContent=s.fee_basis==='CYLINDER' ? 'Rates are per cylinder · Manage fees' : 'Rates are per booking · Manage fees';
+        }
         setVal('st-car-fee', s.default_car_platform_fee_inr ?? '');
         setVal('st-truck-fee', s.default_truck_flat_platform_fee_inr ?? '');
         setVal('st-cap', s.daily_peso_cap_confirmed ? s.daily_peso_cap_cylinders : '');

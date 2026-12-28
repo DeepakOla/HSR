@@ -64,5 +64,9 @@
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.72.2",
     "vitest": "^4.0.8"
+  },
+  "overrides": {
+    "css-what": "8.1.0",
+    "domutils": "4.1.0"
   }
 }

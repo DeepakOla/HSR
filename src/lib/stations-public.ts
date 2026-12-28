@@ -1,3 +1,4 @@
+import type { FeeBasis } from './booking-fee';
 import {verifiedPin} from './stations-shared';
 import {workshopAddress,workshopDirections,publicCopy} from './stations-shared';
 import { stationSearchText } from './station-location';
@@ -60,6 +61,7 @@ export interface PublicStationItem {
   pricingSummary: StationPricingSummary;
   feeRefundPolicy: FeeRefundPolicy | null;
   directionsUrl: string | null;
+  feeBasis?: FeeBasis;
   carPlatformFeeInr: number;
   truckPlatformFeeInr: number;
   isSponsored: boolean;
@@ -118,6 +120,7 @@ export interface StationRow {
   address_line: string;
   display_address?: string;
   maps_embed_url?: string;
+  fee_basis?: FeeBasis;
   fee_model?: string;
   pincode: string | null;
   latitude: number | null;
@@ -500,6 +503,7 @@ export function stationSummary(row: StationRow, todayIst: string, revAgg?: {revi
     supportsCars: Number(row.supports_cars ?? 1) === 1,
     supportsHeavyTrucks: Number(row.supports_heavy_trucks_buses ?? 0) === 1,
     feeRefundPolicy,
+    ...(row.fee_basis ? { feeBasis: row.fee_basis } : {}),
     carPlatformFeeInr: row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_car_platform_fee_inr ?? 0),
     truckPlatformFeeInr: row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_truck_flat_platform_fee_inr ?? 0),
     isSponsored: Number(row.is_sponsored ?? 0) === 1,

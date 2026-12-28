@@ -452,7 +452,11 @@ export default function StationFinder({
     );
   }, [totalCount, searchQuery, selectedArea, selectedDistrict]);
 
+  const gpsRequest = useRef(0);
+  const statePicker = useRef<HTMLSelectElement>(null);
+  useEffect(() => () => { gpsRequest.current++; }, []);
   const resetFilters = () => {
+    gpsRequest.current++;
     setBookableOnly(false);
     setPriceSort('recommended');
     setPickedCount(false);
@@ -476,6 +480,12 @@ export default function StationFinder({
   ) => {
     setOpenId(null);
     setSearchQuery(nextSearch);
+    if (nextState !== selectedState || nextDist !== selectedDistrict || nextSearch !== searchQuery || nextArea !== selectedArea) {
+      gpsRequest.current++;
+      setGpsStatus('idle');
+      setGpsCoords(null);
+      setGpsNotice('');
+    }
     setSelectedState(nextState);
     setSelectedDistrict(nextDist);
     setSelectedArea(nextArea);
@@ -485,16 +495,25 @@ export default function StationFinder({
   };
 
   const handleUseMyLocation = () => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    const request = ++gpsRequest.current;
+    const fallback = () => {
+      if (request !== gpsRequest.current) return;
+      setGpsStatus('idle');
+      setGpsCoords(null);
+      setMoreFiltersOpen(true);
+      requestAnimationFrame(() => {
+        if (request === gpsRequest.current) statePicker.current?.focus();
+      });
       setGpsNotice(
         hi ? 'लोकेशन बंद है — नीचे राज्य और ज़िला चुनें।' : 'Location off — pick your State & District below.',
       );
-      return;
-    }
+    };
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return fallback();
     setGpsStatus('locating');
     setGpsNotice('');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (request !== gpsRequest.current) return;
         setGpsCoords({
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
@@ -504,12 +523,7 @@ export default function StationFinder({
         setGpsNotice('');
         setShowAllCards(false);
       },
-      () => {
-        setGpsStatus('idle');
-        setGpsNotice(
-          hi ? 'लोकेशन बंद है — नीचे राज्य और ज़िला चुनें।' : 'Location off — pick your State & District below.',
-        );
-      },
+      fallback,
       { enableHighAccuracy: true, timeout: 8000 },
     );
   };
@@ -934,6 +948,7 @@ export default function StationFinder({
         <label className="hsr-rural-control" htmlFor={enableFilterIds ? 'hsr-state-select' : undefined}>
           <span className="hsr-rural-label">{hi ? 'राज्य (State)' : 'State'}</span>
           <select
+            ref={statePicker}
             id={enableFilterIds ? 'hsr-state-select' : undefined}
             className="hsr-select"
             value={selectedState}

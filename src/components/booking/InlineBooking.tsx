@@ -1,3 +1,4 @@
+import { bookingFee } from '../../lib/booking-fee';
 import MobileField from '../common/MobileField';
 import { StationContact } from '../stations/StationContact';
 import { generateEnquiryRefCode, normalizeIndianMobileDigits } from '../../lib/crm-refs';
@@ -134,7 +135,8 @@ export default function InlineBooking({
       : 0
     : vehicleClass === 'CAR' ? station?.carPlatformFeeInr : station?.truckPlatformFeeInr;
   // Availability returns the effective policy, including any station override.
-  const feeAmount = fee ?? 0;
+  const feeBasis = live?.feeBasis ?? station?.feeBasis;
+  const feeAmount = bookingFee(fee ?? 0, feeBasis, Number.isSafeInteger(cylinders) && cylinders > 0 ? cylinders : 1);
   const gstActive = Boolean(current?.data?.platform?.gstEnabled);
   const gstRateBps = gstActive ? Number(current?.data?.platform?.gstRateBps ?? 1800) : 0;
   const gstBreakdown = feeAmount > 0 && gstRateBps > 0 ? splitInclusiveGst(feeAmount * 100, gstRateBps) : null;
@@ -178,7 +180,7 @@ export default function InlineBooking({
           acceptedDisclosures,
           reviewedTerms: {
             stationTotal: quote.total,
-            platformFee: fee,
+            platformFee: feeAmount,
             policy: current?.data?.platform.feeRefundPolicy ?? null,
           },
           emptyTankConfirmed: true,
@@ -208,7 +210,7 @@ export default function InlineBooking({
     if (!/^\d{12}$/.test(cleanUtr)) {
       setEvidenceError(
         hi
-          ? 'कृपया कम से कम 8 अंकों का वैध UTR दर्ज करें।'
+          ? 'कृपया 12 अंकों का वैध UPI UTR दर्ज करें।'
           : 'Please enter a valid 12-digit UPI UTR / transaction reference.',
       );
       return;
@@ -377,6 +379,7 @@ export default function InlineBooking({
                   minLength={12}
                   maxLength={12}
                   placeholder="432198765432"
+                  inputMode="numeric"
                   value={utrInput}
                   onChange={(e) => setUtrInput(e.target.value)}
                   style={{
@@ -637,6 +640,7 @@ export default function InlineBooking({
                 <div className="totals">
                   <div>
                     {hi ? 'स्लॉट पास' : 'HSR Slot Pass'}: <strong>{money(feeAmount)}</strong>
+                    {feeBasis === 'CYLINDER' && feeAmount > 0 && ` (${money(fee ?? 0)} × ${cylinders})`}
                   </div>
                   <div>
                     {hi ? 'स्टेशन पर दें' : 'Pay at Station'}: <strong>{quote.label}</strong>

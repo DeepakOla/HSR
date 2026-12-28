@@ -1,3 +1,4 @@
+import { bookingFee, FEE_BASIS_SQL } from '../../../lib/booking-fee';
 import { effectiveLimits } from '../../../lib/station-quotas';
 import { checkoutPrice } from '../../../lib/stations-shared';
 import { projectPublicStationPricing } from '../../../lib/station-pricing';
@@ -98,7 +99,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     const db = getDb({ locals } as any);
     const station = await db
-      .prepare('SELECT * FROM stations WHERE id = ?')
+      .prepare(`SELECT *, ${FEE_BASIS_SQL} FROM stations WHERE id = ?`)
       .bind(input.stationId)
       .first<any>();
 
@@ -199,13 +200,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const stationPayableInr = checkoutPrice(pricing.priceVisibility === 'CONFIRMED'
       ? pricing.pricingSummary.classes[pricingClass] : null, input.bookedCylinderCount).total ?? 0;
 
-    const platformFeeInr =
+    const feeRate =
       hsrAllocation && station.fee_model === 'CUSTOMER_PLATFORM_FEE'
         ? input.vehicleClass === 'CAR'
           ? Number(station.default_car_platform_fee_inr ?? 0)
           : Number(station.default_truck_flat_platform_fee_inr ?? 0)
         : 0;
 
+    const platformFeeInr = bookingFee(feeRate, station.fee_basis, input.bookedCylinderCount);
     const gstActive = Boolean(platform?.gst_enabled);
     const gstRateBps = gstActive ? Number(platform?.gst_rate_bps ?? 1800) : 0;
     const { taxableValuePaise, cgstPaise, sgstPaise } = splitInclusiveGst(

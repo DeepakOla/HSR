@@ -1,4 +1,5 @@
 ---
+import BookingFees from '../../components/admin/BookingFees.astro';
 import { marketplaceFee } from '../../lib/operations-scope';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { requireRole } from '../../lib/auth';
@@ -21,16 +22,17 @@ const fees = await queryAll<any>(
 
 <AdminLayout title="Platform Governance & Fee Ledger" activeNav="controls">
   <div class="ctrl-wrap">
+    <BookingFees />
     <header class="ctrl-head">
       <div>
         <p class="eyebrow">MARKETPLACE GOVERNANCE / INDIAN LEGAL GUARDRAILS</p>
-        <h1>Platform Fee Bands, GST Toggle &amp; Grievance Controls</h1>
+        <h2>Platform Fee Bands, GST Toggle &amp; Grievance Controls</h2>
         <p class="sub">
           Control HSR's independent online convenience fee, no-show station split, GST registration toggle (0% vs 18%), and E-Commerce Rules 2026 disclosures. Partner station tariffs cannot be price-floored here.
         </p>
       </div>
       <div class="actions">
-        <a href="/api/admin/platform-controls/?export=ledger_csv" class="btn-outline">⬇ Export Fee Ledger CSV</a>
+        <a href="/api/admin/platform-controls/?export=ledger_csv" class="btn-outline">Export Fee Ledger CSV</a>
         <a href="/admin/stations/" class="btn-outline">Manage Partner Stations →</a>
       </div>
     </header>
@@ -145,7 +147,7 @@ const fees = await queryAll<any>(
 
     <section class="card" style="margin-top: 1.5rem;">
       <h2>Separate Platform Fee &amp; Tax Ledger ({fees.length} recent)</h2>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Booking fee ledger">
         <table class="ledger-table">
           <thead>
             <tr>
@@ -225,14 +227,14 @@ const fees = await queryAll<any>(
   <style>
     .ctrl-wrap { max-width: 1160px; margin: 0 auto; }
     .ctrl-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
-    .eyebrow { font-size: 0.72rem; font-weight: 800; color: #0284c7; margin: 0 0 0.25rem; }
-    .ctrl-head h1 { margin: 0; font-size: 1.6rem; color: #0a1128; }
-    .sub { color: #64748b; font-size: 0.85rem; margin: 0.25rem 0 0; }
+    .eyebrow { font-size: 0.72rem; font-weight: 800; color: var(--text-muted); margin: 0 0 0.25rem; }
+    .ctrl-head h2 { margin: 0; font-size: 1.6rem; color: #0a1128; }
+    .sub { color: var(--text-muted); font-size: 0.85rem; margin: 0.25rem 0 0; }
     .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
     .btn-outline { border: 1px solid #0a1128; color: #0a1128; padding: 0.5rem 0.85rem; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 0.84rem; }
-    .banner-law { background: #ecfeff; border: 1px solid #67e8f9; color: #164e63; border-radius: 10px; padding: 0.75rem 1rem; font-size: 0.86rem; margin-bottom: 1rem; }
-    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.25rem; }
-    :global(html.dark) .ctrl-head h1, :global(html.dark) .card h2 { color: #f8fafc; }
+    .banner-law { background: #ecfeff; border: 1px solid #67e8f9; color: #164e63; border-radius: 10px; padding: 0.75rem 1rem; font-size: 1rem; margin-bottom: 1rem; }
+    .card { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 1.25rem; }
+    :global(html.dark) .ctrl-head h2, :global(html.dark) .card h2 { color: #f8fafc; }
     :global(html.dark) .btn-outline { border-color: #475569; color: #e2e8f0; }
     :global(html.dark) .field { color: #cbd5e1; }
     :global(html.dark) .banner-law { background: #0f172a; border-color: #0e7490; color: #bae6fd; }
@@ -241,8 +243,8 @@ const fees = await queryAll<any>(
     .stack { display: flex; flex-direction: column; gap: 0.85rem; }
     .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
     .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.75rem; }
-    .field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.78rem; font-weight: 600; color: #334155; }
-    .input { padding: 0.5rem 0.65rem; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 0.86rem; }
+    .field { min-width:0; display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.78rem; font-weight: 600; color: #334155; }
+    .input { min-width:0; min-height:44px; width:100%; background:var(--bg-surface); color:var(--text-main); padding: 0.5rem 0.65rem; border: 1px solid var(--border-strong); border-radius: 7px; font-size: 1rem; }
     .btn-primary { background: var(--color-action); color: #fff; border: none; padding: 0.65rem 1rem; border-radius: 8px; font-weight: 700; cursor: pointer; max-width: 300px; }
     .msg { padding: 0.55rem 0.75rem; border-radius: 7px; font-size: 0.84rem; }
     .msg.ok { background: #dcfce7; color: #166534; }
@@ -250,8 +252,8 @@ const fees = await queryAll<any>(
     .table-wrap { overflow-x: auto; }
     .ledger-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
     .ledger-table th, .ledger-table td { text-align: left; padding: 0.55rem; border-bottom: 1px solid #e2e8f0; }
-    .ledger-table th { background: #f8fafc; font-weight: 700; }
-    .pill { background: #f1f5f9; padding: 0.2rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
+    .ledger-table th { background: var(--bg-surface-subtle); font-weight: 700; }
+    .pill { background: var(--bg-surface-subtle); padding: 0.2rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
     .mono { font-family: monospace; }
   </style>
 </AdminLayout>

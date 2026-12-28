@@ -1,3 +1,4 @@
+import { FEE_BASIS_SQL } from './booking-fee';
 import {publicCopy} from './stations-shared';
 export type VehiclePricingClass = 'CAR' | 'TRUCK' | 'BUS';
 export type PriceVisibility = 'CONFIRMED' | 'INDICATIVE' | 'ON_REQUEST';
@@ -419,7 +420,7 @@ export const SAFE_PUBLIC_STATION_COLUMNS = `
   car_base_inr, car_gst_mode, car_exact_total_inr,
   truck_base_inr, truck_gst_mode, truck_exact_total_inr,
   bus_base_inr, bus_gst_mode, bus_exact_total_inr,
-  fee_refund_policy, fee_model,
+  fee_refund_policy, fee_model, ${FEE_BASIS_SQL},
   default_car_platform_fee_inr, default_truck_flat_platform_fee_inr,
   is_sponsored, is_owned_by_hsr, onboarding_status, booking_consent,
   google_maps_url, operating_hours_notes, avg_rating, review_count,

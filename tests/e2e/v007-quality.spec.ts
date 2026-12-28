@@ -6,11 +6,11 @@ test.beforeAll(() => { seedMarketplaceFixtures(); });
 test.afterAll(() => { cleanupMarketplaceFixtures(); });
 
 const checkout = '/book/axn-motors-garhi-alawalpur-dharuhera/?vehicle=TRUCK&cylinders=8';
-for (const width of [360,390,768,1024,1440]) {
+for (const width of [320,360,390,768,1024,1440]) {
   for (const theme of ['light','dark']) test('Marketplace handoff and serious WCAG checks at ' + width + ' ' + theme, async ({page}) => {
-    await page.setViewportSize({width,height:850});
+    await page.setViewportSize({width,height:({320:568,360:800,390:844,768:1024,1024:768,1440:900} as Record<number,number>)[width]});
     await page.addInitScript(value => localStorage.setItem('hsr_theme', value), theme);
-    for (const path of ['/', '/pricing/', checkout, '/hi/', '/pricing/?lang=hi', checkout+'&lang=hi', '/admin/', '/admin/enquiries/']) {
+    for (const path of ['/', '/pricing/', checkout, '/hi/', '/pricing/?lang=hi', checkout+'&lang=hi', '/admin/', '/admin/enquiries/', '/admin/controls/']) {
       if (path === '/admin/') await loginStaff(page, { email: OWNER_EMAIL, role: 'OWNER' });
       const res = await page.goto(path, {waitUntil:'networkidle'});
       expect(res?.ok(),path).toBe(true);

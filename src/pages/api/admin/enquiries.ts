@@ -50,6 +50,14 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   }
 
   const db = getDb({ locals } as any);
+  const window = z.enum(['today','7d','30d','all']).safeParse(url.searchParams.get('window') ?? '7d');
+  if (!window.success) return errorResponse('Invalid demand window', 400);
+  const day = 86400000;
+  const offset = 330 * 60000;
+  const tomorrow = (Math.floor((Date.now() + offset) / day) + 1) * day - offset;
+  const days = { today: 1, '7d': 7, '30d': 30, all: 0 }[window.data];
+  const start = days ? new Date(tomorrow - days * day).toISOString().replace('.000Z','Z') : '';
+  const end = new Date(tomorrow).toISOString().replace('.000Z','Z');
   const statusFilter = (url.searchParams.get('status') || '').trim().toUpperCase();
   const stationFilter = (url.searchParams.get('stationId') || '').trim();
   const qFilter = (url.searchParams.get('q') || '').trim();
@@ -123,11 +131,12 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
          WHERE s.onboarding_status IN ('PARTNER_ACTIVE', 'LISTED_UNCLAIMED')
            AND s.id <> 'hsr-primary' ${testLeaderboardExclusion}
        ), clicks AS (
-         SELECT station_id, COUNT(*) AS total,
+         SELECT station_id, COUNT(*) AS total, MAX(created_at) AS last_click,
+           COUNT(CASE WHEN channel='BOOK_NOW' THEN 1 END) AS book_clicks,
            COUNT(CASE WHEN channel='WHATSAPP' THEN 1 END) AS whatsapp_clicks,
            COUNT(CASE WHEN channel='CALL' THEN 1 END) AS call_clicks,
            COUNT(CASE WHEN channel='DIRECTIONS' THEN 1 END) AS directions_clicks
-         FROM station_outbound_events WHERE station_id IN (SELECT id FROM listed)
+         FROM station_outbound_events WHERE station_id IN (SELECT id FROM listed) AND created_at >= ? AND created_at < ?
          GROUP BY station_id
        ), scores AS MATERIALIZED (
          SELECT s.id AS station_id, s.name AS station_name, s.city_or_hub, s.district, s.onboarding_status,
@@ -135,18 +144,18 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
            (SELECT COUNT(*) FROM station_bookings sb WHERE sb.station_id = s.id AND sb.status IN ('CHECKED_IN', 'COMPLETED')) AS arrived_checkins
          FROM listed s
        )
-       SELECT scores.*, COALESCE(whatsapp_clicks,0) AS whatsapp_clicks, COALESCE(call_clicks,0) AS call_clicks,
+       SELECT scores.*, COALESCE(total,0) AS taps, last_click, COALESCE(book_clicks,0) AS book_clicks, COALESCE(whatsapp_clicks,0) AS whatsapp_clicks, COALESCE(call_clicks,0) AS call_clicks,
               COALESCE(directions_clicks,0) AS directions_clicks
        FROM scores LEFT JOIN clicks USING(station_id)
-       ORDER BY (COALESCE(clicks.total,0) + enquiries_count * 2 + arrived_checkins * 3) DESC, station_name ASC
-       LIMIT 50`
+       ORDER BY taps DESC, last_click DESC, station_name ASC
+       LIMIT 50`, [start, end]
     ),
   ]).catch(() => null);
   if (!result?.[0]) return errorResponse('Enquiries unavailable', 503, 'CRM_UNAVAILABLE');
   const [summary, enquiries, stations, leaderboardRows] = result;
   const counts = { ...summary, arrivedCheckinsTotal: leaderboardRows.reduce((sum, r) => sum + Number(r.arrived_checkins || 0), 0) };
 
-  return jsonResponse({ enquiries, stations, leaderboard: leaderboardRows, counts });
+  return jsonResponse({ enquiries, stations, leaderboard: leaderboardRows, demandWindow: window.data, counts });
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
