@@ -58,4 +58,4 @@ jobs:
       - name: Validate Cloudflare Worker bundle
         run: npx cf deploy --prebuilt --dry-run
       - name: Run Playwright browser E2E suite
-        run: npx playwright test --reporter=list
+        run: npx playwright test --reporter=list,github
