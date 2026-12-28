@@ -28,7 +28,10 @@ export async function weeklyActivity(db: D1Database, today: string) {
       GROUP BY b.slot_date
     ), leads_by_day AS (
       SELECT date(e.created_at, '+330 minutes') AS day, COUNT(*) AS enquiries
-      FROM enquiries e WHERE ${enquiryScope()} AND date(e.created_at, '+330 minutes') BETWEEN date(?1, '-6 days') AND ?1
+      FROM enquiries e WHERE ${enquiryScope()}
+        AND e.status IN ('NEW','CONTACTED','BOOKED','LOST')
+        AND e.created_at >= date(?1, '-7 days') AND e.created_at < date(?1, '+1 day')
+        AND date(e.created_at, '+330 minutes') BETWEEN date(?1, '-6 days') AND ?1
       GROUP BY day
     )
     SELECT d.day, coalesce(b.vehicles,0) AS vehicles, coalesce(b.cylinders,0) AS cylinders,

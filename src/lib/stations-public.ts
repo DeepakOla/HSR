@@ -102,7 +102,9 @@ export interface PublicStationItem {
   } | null;
 }
 
-interface StationRow {
+export interface StationRow {
+  daily_peso_cap_confirmed: number;
+  daily_peso_cap_cylinders: number | null;
   id: string;
   name: string;
   legal_entity_name: string | null;
@@ -323,6 +325,55 @@ export async function fetchStationTileConfig(db: D1Database): Promise<StationTil
   }
 }
 
+// Bound history lookups by the leading station_id in the existing composite indexes.
+// Only active booking partners can use capacity. All public listings can have reviews.
+export function directoryData(db: D1Database, todayIst: string, endDate14: string, includeTest: boolean) {
+  const exclude = includeTest ? '' : " AND lower(id) NOT LIKE 'e2e-%' AND lower(name) NOT LIKE 'e2e %'";
+  const directory = "SELECT id FROM stations WHERE onboarding_status IN ('PARTNER_ACTIVE','LISTED_UNCLAIMED') AND id <> 'hsr-primary'" + exclude;
+  const eligible = "SELECT id FROM stations WHERE onboarding_status='PARTNER_ACTIVE' AND booking_consent='BOOKING_ENABLED' AND id <> 'hsr-primary'" + exclude;
+  return Promise.all([
+    safeQueryAll<QuotaRow>(
+      db,
+      `SELECT station_id, day_of_week, slot_code, slot_start_time, slot_end_time, vehicle_class,
+              max_vehicles, max_cylinders
+       FROM station_weekday_quotas
+       WHERE station_id IN (${eligible}) AND is_enabled = 1
+       ORDER BY day_of_week ASC, slot_start_time ASC`
+    ),
+    safeQueryAll<OverrideRow>(
+      db,
+      `SELECT station_id, slot_date, slot_code, is_closed,
+              override_max_vehicles, override_max_cylinders
+       FROM station_date_overrides
+       WHERE station_id IN (${eligible}) AND slot_date >= ? AND slot_date <= ?`,
+      [todayIst, endDate14]
+    ),
+    safeQueryAll<AllocationRow>(
+      db,
+      `SELECT station_id, slot_date, slot_code, booked_vehicles, booked_cylinders
+       FROM station_slot_allocations
+       WHERE station_id IN (${eligible}) AND slot_date >= ? AND slot_date <= ?`,
+      [todayIst, endDate14]
+    ),
+    safeQueryAll<ApprovedPriceReportRow>(
+      db,
+      `SELECT r.station_id, r.reported_price_inr, r.vehicle_class, r.includes_plate_cert, r.created_at
+       FROM stations s JOIN station_price_reports r ON r.rowid = (
+         SELECT pr.rowid FROM station_price_reports pr
+         WHERE pr.station_id = s.id AND pr.status = 'APPROVED'
+         ORDER BY pr.created_at DESC LIMIT 1
+       ) WHERE s.id IN (${directory})`
+    ),
+    safeQueryAll<{ station_id: string; review_count: number; avg_rating: number | null }>(
+      db,
+      `SELECT station_id, COUNT(*) AS review_count, ROUND(AVG(rating), 2) AS avg_rating
+       FROM station_reviews
+       WHERE station_id IN (${directory}) AND is_published = 1
+       GROUP BY station_id`
+    ),
+  ] as const);
+}
+
 export async function fetchPublicStations(
   db: D1Database,
   _settings?: Partial<BusinessSettings> | null,
@@ -373,45 +424,8 @@ export async function fetchPublicStations(
 
   stationRows = stationRows.filter((row) => includeTest || !isE2eFixtureStation(row));
 
-  const [quotaRows, overrideRows, allocRows, approvedPriceRows, reviewAggRows] = await Promise.all([
-    safeQueryAll<QuotaRow>(
-      db,
-      `SELECT station_id, day_of_week, slot_code, slot_start_time, slot_end_time, vehicle_class,
-              max_vehicles, max_cylinders
-       FROM station_weekday_quotas
-       WHERE is_enabled = 1
-       ORDER BY day_of_week ASC, slot_start_time ASC`
-    ),
-    safeQueryAll<OverrideRow>(
-      db,
-      `SELECT station_id, slot_date, slot_code, is_closed,
-              override_max_vehicles, override_max_cylinders
-       FROM station_date_overrides
-       WHERE slot_date >= ? AND slot_date <= ?`,
-      [todayIst, endDate14]
-    ),
-    safeQueryAll<AllocationRow>(
-      db,
-      `SELECT station_id, slot_date, slot_code, booked_vehicles, booked_cylinders
-       FROM station_slot_allocations
-       WHERE slot_date >= ? AND slot_date <= ?`,
-      [todayIst, endDate14]
-    ),
-    safeQueryAll<ApprovedPriceReportRow>(
-      db,
-      `SELECT station_id, reported_price_inr, vehicle_class, includes_plate_cert, created_at
-       FROM station_price_reports
-       WHERE status = 'APPROVED'
-       ORDER BY created_at DESC`
-    ),
-    safeQueryAll<{ station_id: string; review_count: number; avg_rating: number | null }>(
-      db,
-      `SELECT station_id, COUNT(*) AS review_count, ROUND(AVG(rating), 2) AS avg_rating
-       FROM station_reviews
-       WHERE is_published = 1
-       GROUP BY station_id`
-    ),
-  ]);
+  const [quotaRows, overrideRows, allocRows, approvedPriceRows, reviewAggRows] =
+    await directoryData(db, todayIst, endDate14, includeTest);
 
   const quotasByStation = new Map<string, QuotaRow[]>();
   for (const q of quotaRows) {
@@ -452,30 +466,11 @@ export async function fetchPublicStations(
     ),
   }));
 
-  items.sort((a, b) => {
-    const rank = stationRank(a.district) - stationRank(b.district);
-    if (rank) return rank;
-    if (a.canBookOnline !== b.canBookOnline) return Number(b.canBookOnline) - Number(a.canBookOnline);
-    if (a.isSponsored !== b.isSponsored) return Number(b.isSponsored) - Number(a.isSponsored);
-    if (a.pesoValid !== b.pesoValid) return Number(b.pesoValid) - Number(a.pesoValid);
-    const ratingDiff = (b.avgRating ?? 0) - (a.avgRating ?? 0);
-    if (ratingDiff !== 0) return ratingDiff;
-    return a.name.localeCompare(b.name);
-  });
-
-  return items;
+  return items.sort(comparePublicStations);
 }
 
-// The public projection always omits direct contacts. Only the dedicated page passes
-// its additional contact information to the server-rendered station view.
-export function projectStation(
-  row: StationRow, todayIst: string,
-  { revAgg, approvedPriceReport, nextSlotLabel = null }: {
-    revAgg?: { reviewCount: number; avgRating: number | null };
-    approvedPriceReport?: ApprovedPriceReportRow;
-    nextSlotLabel?: string | null;
-  } = {}
-): PublicStationItem {
+// The list projection intentionally avoids map, pricing and address formatting.
+export function stationSummary(row: StationRow, todayIst: string, revAgg?: {reviewCount: number; avgRating: number | null}) {
   const pesoValid = Boolean(
     row.peso_license_no && row.peso_valid_until && String(row.peso_valid_until) >= todayIst
   );
@@ -485,17 +480,7 @@ export function projectStation(
     pesoValid &&
     row.id !== 'hsr-primary' && bookingConsent === 'BOOKING_ENABLED';
 
-  const projectedPricing = projectPublicStationPricing(row);
-  const pricingSummary = projectedPricing.pricingSummary;
-  const carTariffInr = projectedPricing.carTariffInr;
-  const truckTariffPerCylInr = projectedPricing.truckTariffPerCylInr;
-
-  const pin=verifiedPin(row);
-  const lat=pin?.lat??null, lng=pin?.lng??null;
-  const directionsUrl = workshopDirections(row);
-  const googleMapsUrl = directionsUrl;
-
-  const feeRefundPolicy =
+  const feeRefundPolicy: FeeRefundPolicy | null =
     row.fee_refund_policy === 'NON_REFUNDABLE_NO_SHOW' || row.fee_refund_policy === 'FREE_12H_CANCEL'
       ? row.fee_refund_policy
       : null;
@@ -509,15 +494,62 @@ export function projectStation(
   return {
     id: row.id,
     name: row.name,
+    pesoValid,
+    district: row.district,
+    cityOrHub: row.city_or_hub,
+    supportsCars: Number(row.supports_cars ?? 1) === 1,
+    supportsHeavyTrucks: Number(row.supports_heavy_trucks_buses ?? 0) === 1,
+    feeRefundPolicy,
+    carPlatformFeeInr: row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_car_platform_fee_inr ?? 0),
+    truckPlatformFeeInr: row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_truck_flat_platform_fee_inr ?? 0),
+    isSponsored: Number(row.is_sponsored ?? 0) === 1,
+    bookingConsent,
+    canBookOnline,
+    avgRating,
+    reviewCount,
+  };
+}
+
+export function comparePublicStations(a: ReturnType<typeof stationSummary>, b: ReturnType<typeof stationSummary>) {
+    const rank = stationRank(a.district) - stationRank(b.district);
+    if (rank) return rank;
+    if (a.canBookOnline !== b.canBookOnline) return Number(b.canBookOnline) - Number(a.canBookOnline);
+    if (a.isSponsored !== b.isSponsored) return Number(b.isSponsored) - Number(a.isSponsored);
+    if (a.pesoValid !== b.pesoValid) return Number(b.pesoValid) - Number(a.pesoValid);
+    const ratingDiff = (b.avgRating ?? 0) - (a.avgRating ?? 0);
+    if (ratingDiff !== 0) return ratingDiff;
+    return a.name.localeCompare(b.name);
+}
+
+// The public projection always omits direct contacts. Only the dedicated page passes
+// its additional contact information to the server-rendered station view.
+export function projectStation(
+  row: StationRow, todayIst: string,
+  { revAgg, approvedPriceReport, nextSlotLabel = null }: {
+    revAgg?: { reviewCount: number; avgRating: number | null };
+    approvedPriceReport?: ApprovedPriceReportRow;
+    nextSlotLabel?: string | null;
+  } = {}
+): PublicStationItem {
+  const summary = stationSummary(row, todayIst, revAgg);
+  const projectedPricing = projectPublicStationPricing(row);
+  const pricingSummary = projectedPricing.pricingSummary;
+  const carTariffInr = projectedPricing.carTariffInr;
+  const truckTariffPerCylInr = projectedPricing.truckTariffPerCylInr;
+
+  const pin=verifiedPin(row);
+  const lat=pin?.lat??null, lng=pin?.lng??null;
+  const directionsUrl = workshopDirections(row);
+  const googleMapsUrl = directionsUrl;
+
+  return {
+    ...summary,
     legalEntityName: row.legal_entity_name || null,
     pesoLicense: row.peso_license_no || null,
     pesoValidUntil: row.peso_valid_until || null,
-    pesoValid,
     gstin: row.gstin || null,
     msmeUdyamNo: row.msme_udyam_no || null,
     state: row.state || '',
-    district: row.district,
-    cityOrHub: row.city_or_hub,
     addressLine: workshopAddress(row),
     registeredAddress: publicCopy(row.address_line) || '',
     mapsEmbedUrl: mapEmbed(row.maps_embed_url),
@@ -528,8 +560,6 @@ export function projectStation(
     directionsUrl,
     contactPhone: null,
     whatsappPhone: null,
-    supportsCars: Number(row.supports_cars ?? 1) === 1,
-    supportsHeavyTrucks: Number(row.supports_heavy_trucks_buses ?? 0) === 1,
     maxCylinderLengthMm:
       row.max_cylinder_length_mm != null ? Number(row.max_cylinder_length_mm) : null,
     carTariffInr,
@@ -547,18 +577,10 @@ export function projectStation(
     busGstMode: projectedPricing.busGstMode,
     busExactTotalInr: projectedPricing.busExactTotalInr,
     pricingSummary,
-    feeRefundPolicy,
-    carPlatformFeeInr: row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_car_platform_fee_inr ?? 0),
-    truckPlatformFeeInr: row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : Number(row.default_truck_flat_platform_fee_inr ?? 0),
-    isSponsored: Number(row.is_sponsored ?? 0) === 1,
     isOwnedByHsr: Number(row.is_owned_by_hsr ?? 0) === 1,
     onboardingStatus: row.onboarding_status,
-    bookingConsent,
-    canBookOnline,
     operatingHoursNotes: publicCopy(row.operating_hours_notes),
-    nextSlotLabel: canBookOnline ? nextSlotLabel : null,
-    avgRating,
-    reviewCount,
+    nextSlotLabel: summary.canBookOnline ? nextSlotLabel : null,
     directoryRefCode: row.directory_ref_code || null,
     corridorZone: row.corridor_zone || null,
     tradeAliases: row.trade_aliases || null,

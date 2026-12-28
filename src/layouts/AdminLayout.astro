@@ -853,10 +853,14 @@ const derivedBreadcrumb = breadcrumb || (
     min-height: 100dvh;
     display: flex;
     flex-direction: column;
-    transition: margin-left 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   @media (min-width: 1024px) {
+    /* Only the desktop rail occupies layout space. Drop its offset immediately on mobile. */
+    .mgmt-canvas {
+      transition: margin-left 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
     .mgmt-canvas.sidebar-collapsed {
       margin-left: var(--sidebar-collapsed-w);
     }
