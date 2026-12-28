@@ -314,6 +314,9 @@ export default function ReceptionDashboard({ owner = false }: { owner?: boolean 
   };
 
   const actStationBooking = async (bookingId: string, status: 'ARRIVED' | 'NO_SHOW' | 'STATION_FAULT_REFUND') => {
+    if (status !== 'ARRIVED' && !window.confirm(status === 'NO_SHOW'
+      ? (locale === 'hi' ? 'अनुपस्थित दर्ज करें?' : 'Mark this booking as a no-show?')
+      : (locale === 'hi' ? 'स्टेशन की गलती के कारण रिफ़ंड दर्ज करें?' : 'Record a station-fault refund for this booking?'))) return;
     setBusy(true); setMessage(''); setError('');
     try {
       const response = await fetch('/api/admin/concierge/', {
@@ -533,6 +536,12 @@ export default function ReceptionDashboard({ owner = false }: { owner?: boolean 
                                 WhatsApp Driver
                               </a>
                             )}
+                            {['CONFIRMED', 'PENDING'].includes(cb.status) && (
+                              <button type="button" className="admin-button" disabled={busy} onClick={() => void actStationBooking(cb.id, 'ARRIVED')}>Mark Arrived</button>
+                            )}
+                            <details>
+                              <summary className="admin-button secondary">{locale === 'hi' ? 'अन्य विकल्प' : 'More actions'}</summary>
+                              <div className="admin-row-actions">
                             <button type="button" className="admin-button secondary" onClick={() => copyText(cb.driverMessage, 'Driver')}>Copy Driver</button>
                             {cb.ownerWhatsappUrl && (
                               <a href={cb.ownerWhatsappUrl} target="_blank" rel="noopener noreferrer" className="admin-button secondary" style={{ textDecoration: 'none' }}>
@@ -540,9 +549,6 @@ export default function ReceptionDashboard({ owner = false }: { owner?: boolean 
                               </a>
                             )}
                             <button type="button" className="admin-button secondary" onClick={() => copyText(cb.ownerMessage, 'Station')}>Copy Station</button>
-                            {['CONFIRMED', 'PENDING'].includes(cb.status) && (
-                              <button type="button" className="admin-button secondary" disabled={busy} onClick={() => void actStationBooking(cb.id, 'ARRIVED')}>Mark Arrived</button>
-                            )}
                             {['CONFIRMED', 'PENDING', 'CHECKED_IN'].includes(cb.status) && (
                               <button type="button" className="admin-button danger" disabled={busy} onClick={() => void actStationBooking(cb.id, 'NO_SHOW')}>No-Show</button>
                             )}
@@ -552,6 +558,8 @@ export default function ReceptionDashboard({ owner = false }: { owner?: boolean 
                             {Number(cb.platform_fee_inr || 0) > 0 && cb.payment_state && cb.payment_state !== 'NOT_REQUIRED' && cb.payment_state !== 'NOT_REQUESTED' && (
                               <button type="button" className="admin-button secondary" onClick={() => window.open(`/api/admin/evidence/?bookingCode=${encodeURIComponent(cb.id)}`, '_blank', 'noopener,noreferrer')}>Screenshot</button>
                             )}
+                              </div>
+                            </details>
                           </div>
                         </td>
                       </tr>

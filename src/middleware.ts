@@ -6,6 +6,7 @@ import { getRuntimeEnv } from './lib/runtime-env';
 
 export const onRequest: MiddlewareHandler = async (context, next) => {
   const { pathname, hostname } = context.url;
+  if (pathname === '/favicon.ico') return context.redirect('/images/hsr-avatar.svg', 301);
 
   // Single-hop permanent 301 redirects for legacy /en, /Searchcng, /customer, /app/*, /directory/*
   const normalizeLegacyTarget = (rawPath: string): string | null => {

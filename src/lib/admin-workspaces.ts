@@ -52,7 +52,7 @@ export const NETWORK_NAV_ITEMS: WorkspaceNavItem[] = [
   { key: 'finance', label: 'Marketplace Finance', href: '/admin/finance/', icon: '💰', group: 'Network & Money' },
   { key: 'cms', label: 'CMS', href: '/admin/cms/', icon: '✍️', group: 'System' },
   { key: 'seo', label: 'SEO Tracker', href: '/admin/seo/', icon: '📈', group: 'System' },
-  { key: 'controls', label: 'Platform Controls', href: '/admin/controls/', icon: '🛡️', group: 'System' },
+  { key: 'controls', label: 'Pricing & Booking Fees', href: '/admin/controls/', icon: '🛡️', group: 'System' },
   { key: 'owner', label: 'Owner Settings', href: '/admin/owner/', icon: '⚙️', group: 'System' },
 ];
 

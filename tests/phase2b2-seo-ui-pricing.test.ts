@@ -64,8 +64,14 @@ describe('Phase 2B-2: Technical SEO, NCR Hero/Search, Station Cards, First-Party
       expect(baseSrc).toContain('name="twitter:image"');
       expect(baseSrc).not.toContain('property="twitter:');
       expect(baseSrc).toContain('/images/hydro-test-rig.webp');
-      expect(baseSrc).toContain('media="print"');
-      expect(baseSrc).toContain("this.media='all'");
+      // System stacks keep first paint independent of a remote CSS server.
+      for (const path of ['layouts/BaseLayout','layouts/AdminLayout','layouts/CustomerLayout','pages/login/index','pages/partner/invite']) {
+        const source=await fs.readFile('src/'+path+'.astro','utf8');
+        expect(source).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
+        expect(source).not.toMatch(/<link[^>]+href=["']https?:[^>]+rel=["']stylesheet/);
+      }
+      const tokens=await fs.readFile('src/styles/design-tokens.css','utf8');
+      expect(tokens).toMatch(/--font-sans:[^;]+Noto Sans Devanagari[^;]+system-ui/);
       expect(baseSrc).toContain('buildOrganizationSchema');
       expect(baseSrc).toContain('buildWebsiteSchema');
       expect(baseSrc).toContain('extraSchemas');
