@@ -2122,6 +2122,10 @@ test.describe('Tier 3 — Pairwise Combinations', () => {
     await expect(page.locator('main')).toContainText('टेस्टिंग स्लॉट बुक करें');
 
     await page.goto(`/book/${E2E_STATIONS.ZERO_FEE}/`);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(checkout(page).form).toContainText('Pay at Station');
+    await page.goto(`/book/${E2E_STATIONS.ZERO_FEE}/?lang=hi`);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
     await expect(checkout(page).form).toContainText('स्टेशन पर दें');
     await expect(checkout(page).price).toHaveText('Confirm directly with station');
     await expect(checkout(page).fee).toHaveText('₹0');

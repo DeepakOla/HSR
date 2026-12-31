@@ -138,7 +138,8 @@ const extraSchemas = buildStationSchemas({
           )}
         </section>
 
-        {(totalReviewCount > 0 || Astro.url.searchParams.has("review")) && <section class="profile-section" id="reviews">
+        <div class="profile-section">
+          {totalReviewCount > 0 && <section id="reviews">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;">
             <div>
               <h2 style="margin:0;">{hi ? `सत्यापित ग्राहक समीक्षाएँ (${totalReviewCount})` : `Verified Visit Reviews (${totalReviewCount})`}</h2>
@@ -150,13 +151,6 @@ const extraSchemas = buildStationSchemas({
             </div>
           </div>
 
-          {reviews.length === 0 ? (
-            <p class="sub">
-              {hi
-                ? 'अभी कोई सत्यापित समीक्षा नहीं है। केवल पूर्ण की गई ऑनलाइन बुकिंग के बाद ही समीक्षा जोड़ी जा सकती है।'
-                : 'No verified customer reviews yet. Customers with a completed online booking can rate their visit below.'}
-            </p>
-          ) : (
             <ul class="rev-list">
               {reviews.map((r) => (
                 <li>
@@ -168,41 +162,41 @@ const extraSchemas = buildStationSchemas({
                 </li>
               ))}
             </ul>
-          )}
+          </section>}
 
-          <details class="rate-visit-box" style="margin-top:1rem;border-top:1px solid #e2e8f0;padding-top:0.85rem;">
+          <details open={Astro.url.searchParams.has("review")} class="rate-visit-box" style="margin-top:1rem;border-top:1px solid #e2e8f0;padding-top:0.85rem;">
             <summary style="cursor:pointer;font-weight:700;font-size:0.9rem;color:var(--text-main);">
-              {hi ? 'अपनी टेस्टिंग विज़िट को रेट करें (Rate Your Visit)' : 'Rate Your Visit (Verified Completed Bookings)'}
+              {hi ? 'पूरी हुई बुकिंग पर अपनी राय दें' : 'Rate Your Visit (Verified Completed Bookings)'}
             </summary>
             <form id="station-review-form" data-station-id={station.id} style="display:grid;gap:0.6rem;margin-top:0.75rem;">
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.55rem;">
-                <input name="bookingId" type="text" required placeholder="Booking ID (e.g. sb_...)" class="rev-input" />
-                <input name="cancelToken" type="text" required placeholder="Booking verification token" class="rev-input" />
+                <input name="bookingId" type="text" required placeholder={hi ? "बुकिंग आईडी" : "Booking ID (e.g. sb_...)"} class="rev-input" />
+                <input name="cancelToken" type="password" autocomplete="off" required placeholder={hi ? "बुकिंग सत्यापन कोड" : "Booking verification token"} class="rev-input" />
               </div>
               <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
                 <label style="font-size:0.84rem;font-weight:700;display:flex;align-items:center;gap:0.35rem;">
-                  Rating:
+                  {hi ? 'अंक' : 'Rating'}
                   <select name="rating" class="rev-input" style="min-height:38px;">
-                    <option value="5">5 ★ Excellent</option>
-                    <option value="4">4 ★ Good</option>
-                    <option value="3">3 ★ Average</option>
-                    <option value="2">2 ★ Subpar</option>
-                    <option value="1">1 ★ Poor</option>
+                    <option value="5">5 ★ {hi ? 'बहुत अच्छा' : 'Excellent'}</option>
+                    <option value="4">4 ★ {hi ? 'अच्छा' : 'Good'}</option>
+                    <option value="3">3 ★ {hi ? 'सामान्य' : 'Average'}</option>
+                    <option value="2">2 ★ {hi ? 'असंतोषजनक' : 'Subpar'}</option>
+                    <option value="1">1 ★ {hi ? 'खराब' : 'Poor'}</option>
                   </select>
                 </label>
                 <label style="font-size:0.84rem;display:flex;align-items:center;gap:0.35rem;">
                   <input name="priceMatchedQuote" type="checkbox" checked />
-                  <span>Gate tariff matched quote</span>
+                  <span>{hi ? 'केंद्र पर बताया शुल्क ही लिया गया' : 'Gate tariff matched quote'}</span>
                 </label>
               </div>
-              <textarea name="reviewText" rows={2} required minlength={5} maxlength={800} placeholder="Share queue wait time, staff conduct, and testing speed..." class="rev-input"></textarea>
+              <textarea name="reviewText" rows={2} required minlength={5} maxlength={800} placeholder={hi ? "प्रतीक्षा समय, व्यवहार और जाँच का अनुभव लिखें" : "Share queue wait time, staff conduct, and testing speed..."} class="rev-input"></textarea>
               <button type="submit" class="btn-primary" style="justify-self:start;border:none;cursor:pointer;">
                 {hi ? 'समीक्षा सबमिट करें' : 'Submit Verified Review'}
               </button>
               <p id="station-review-msg" role="status" style="margin:0;font-size:0.84rem;font-weight:600;"></p>
             </form>
           </details>
-        </section>}
+        </div>
       </div>
     </div>
   </section>

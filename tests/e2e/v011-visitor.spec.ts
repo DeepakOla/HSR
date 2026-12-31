@@ -32,6 +32,9 @@ test('Hindi station directory, closure and supported tariff evidence',async ({pa
   }
   await page.goto('/stations/sai-cylinder-testing-station-jakhoda-bahadurgarh/');
   await expect(page.locator('#reviews')).toHaveCount(0);
+  await expect(page.locator('#station-review-form')).toBeHidden();
+  await page.locator('.rate-visit-box summary').click();
+  await expect(page.locator('#station-review-form')).toBeVisible();
   await expect(page.getByText('Contact the centre to confirm testing hours before travelling.')).toBeVisible();
   await expect(page.locator('meta[name="description"]')).not.toHaveAttribute('content',/customer reviews/i);
 });
