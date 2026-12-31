@@ -208,7 +208,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
 
   const bookingConsent = station.booking_consent || 'LISTED_ONLY';
   const { slots, dayOfWeek, dayClosedOverride } = await stationAvailability(
-    db, station, platform?.booking_enabled !== 0, dateParam,
+    db, station, platform?.booking_enabled === 1, dateParam,
     url.searchParams.get('vehicleClass')?.toUpperCase(), requestedCylinders
   );
 
@@ -249,7 +249,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       isSponsored: Boolean(station.is_sponsored),
     },
     platform: {
-      bookingEnabled: platform?.booking_enabled !== 0,
+      bookingEnabled: platform?.booking_enabled === 1,
       r2UploadAvailable: Boolean(env?.EVIDENCE_BUCKET),
       pendingSlotExpiryMinutes: Number(platform?.pending_slot_expiry_minutes ?? 15),
       truckNoshowStationShareInr: Number(platform?.truck_noshow_station_share_inr ?? 0),
@@ -377,7 +377,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     .catch(() => null);
   const biz = await getBusinessSettings(db).catch(() => null);
 
-  if (platform && platform.booking_enabled === 0) {
+  if (platform?.booking_enabled !== 1) {
     return errWithCors('Online multi-station bookings are temporarily paused by administrator.', 503, 'BOOKINGS_DISABLED');
   }
 
@@ -657,6 +657,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
   }
 
+  const eligibleStationSql = `SELECT id FROM stations WHERE id=? AND onboarding_status='PARTNER_ACTIVE'
+    AND booking_consent='BOOKING_ENABLED' AND peso_valid_until >= ? AND peso_license_no=?
+    AND (SELECT booking_enabled FROM platform_settings WHERE id=1)=1`;
   try {
     await db.batch([
       db
@@ -668,11 +671,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
             fleet_party_id, empty_tank_confirmed_at, platform_fee_label_snapshot, fee_refund_policy_snapshot,
             partner_status, capacity_mode_snapshot, partner_commitment_state, payment_state,
             hold_expires_at, uses_hsr_allocation, idempotency_key_hash, request_fingerprint
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, (${eligibleStationSql}),
+              ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           bookingId,
           input.stationId,
+          input.slotDate,
+          station.peso_license_no,
           input.slotDate,
           input.slotCode,
           resolvedReportingSlotTime,
@@ -724,6 +730,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
         ),
     ]);
   } catch (err: any) {
+    // A changed eligibility check yields NULL for the required station FK, rolling back the entire batch.
+    // Capacity triggers may reject the missing station before SQLite checks NOT NULL.
+    const stillEnabled = await db.prepare(eligibleStationSql).bind(input.stationId, input.slotDate, station.peso_license_no).first().catch(() => null);
+    if (!stillEnabled) {
+      return errWithCors('Booking availability changed. Refresh the station before retrying.', 503, 'BOOKINGS_DISABLED');
+    }
     if (String(err?.message || '').includes('SLOT_CAPACITY_EXCEEDED')) {
       return errWithCors('Selected appointment slot quota is already full.', 409, 'SLOT_FULL');
     }

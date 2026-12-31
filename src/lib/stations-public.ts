@@ -107,6 +107,7 @@ export interface PublicStationItem {
 
 export interface StationRow {
   has_schedule?: number;
+  platform_enabled?: number;
   daily_peso_cap_confirmed: number;
   daily_peso_cap_cylinders: number | null;
   id: string;
@@ -410,7 +411,7 @@ export async function fetchPublicStations(
     if (!isMissingTableError(err)) throw err;
     stationRows = await safeQueryAll<StationRow>(
       db,
-      `SELECT id, name, legal_entity_name, peso_license_no, peso_valid_until,
+      `SELECT 0 AS platform_enabled, id, name, legal_entity_name, peso_license_no, peso_valid_until,
               gstin, msme_udyam_no, state, district, city_or_hub, address_line, pincode,
               latitude, longitude, contact_phone_e164, whatsapp_phone_e164,
               supports_cars, supports_heavy_trucks_buses, max_cylinder_length_mm,
@@ -481,7 +482,7 @@ export function stationSummary(row: StationRow, todayIst: string, revAgg?: {revi
   const bookingConsent = row.booking_consent || 'LISTED_ONLY';
   const canBookOnline =
     row.onboarding_status === 'PARTNER_ACTIVE' &&
-    pesoValid && row.has_schedule !== 0 &&
+    pesoValid && row.platform_enabled !== 0 && row.has_schedule !== 0 &&
     row.id !== 'hsr-primary' && bookingConsent === 'BOOKING_ENABLED';
 
   const feeRefundPolicy: FeeRefundPolicy | null =
@@ -588,7 +589,7 @@ export function projectStation(
     nextSlotLabel: summary.canBookOnline ? nextSlotLabel : null,
     directoryRefCode: row.directory_ref_code || null,
     corridorZone: row.corridor_zone || null,
-    tradeAliases: row.trade_aliases || null,
+    tradeAliases: publicCopy(row.trade_aliases),
     pesoDocNo: row.peso_doc_no || null,
     pesoRegistryVintage: row.peso_registry_vintage || null,
     verificationBadge: publicVerificationBadge(row.verification_badge, summary.pesoValid),

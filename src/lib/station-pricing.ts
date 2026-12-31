@@ -435,7 +435,7 @@ export const SAFE_PUBLIC_STATION_COLUMNS = `
   highway_landmark, registered_or_booking_office,
   office_plant_separated, car_price_inr_min, car_price_inr_max,
   car_price_basis, commercial_price_note, last_verified_date,
-  partner_booking_mode, ${SCHEDULE_SQL}
+  partner_booking_mode, COALESCE((SELECT booking_enabled FROM platform_settings WHERE id=1),0) AS platform_enabled, ${SCHEDULE_SQL}
 `.replace(/\s+/g, ' ').trim();
 
 export interface PublicStationPricingProjection {
