@@ -1,7 +1,7 @@
 import { compareRates, licenceCurrent, publicVerificationBadge } from '../../../lib/stations-shared';
 import { bookingFee } from '../../../lib/booking-fee';
 import {verifiedPin} from '../../../lib/stations-shared';
-import {onlineCount} from '../../../lib/booking-policy';
+import {ASSISTED_MAX, onlineCount} from '../../../lib/booking-policy';
 import {workshopDirections, publicCopy} from '../../../lib/stations-shared';
 import { effectiveLimits, supportsQuotaClass } from '../../../lib/station-quotas';
 import { matchesLocation, stationSearchText } from '../../../lib/station-location';
@@ -69,9 +69,9 @@ interface StationRecord {
   area_district_label: string;
   pricing_label: string;
   price_transparency_note: string;
-  platform_fee_inr: number;
-  car_platform_fee_inr: number;
-  truck_platform_fee_inr: number;
+  platform_fee_inr: number | null;
+  car_platform_fee_inr: number | null;
+  truck_platform_fee_inr: number | null;
   accepts_maruti_eeco: number;
   supports_heavy_trucks: number;
   max_cylinder_length_mm: number | null;
@@ -190,12 +190,12 @@ const FEEDER_WARNINGS = [
   {
     business_name: 'Unregistered Roadside Retrofit Garages',
     claimed_location: 'Highway Bypasses & Unlisted Workshops',
-    consumer_risk_explanation: 'Garages without an active PESO Form GCT hydrotesting plant often outsource cylinder transport for a markup and add 24–48 hours of vehicle downtime.',
+    consumer_risk_explanation: 'Ask which centre will test the cylinder and confirm transport costs and collection time before handing over your vehicle.',
   },
   {
     business_name: 'Unverified Compliance Plates Without Form C',
     claimed_location: 'Verify Always via online.peso.gov.in',
-    consumer_risk_explanation: 'Ensure every tested cylinder receives an official PESO Form C / digital endorsement traceable to an active Form GCT plant license.',
+    consumer_risk_explanation: 'Check the testing centre licence and ask for the test record and next due date.',
   },
 ];
 
@@ -234,6 +234,10 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
 
   const latParam = url.searchParams.get('lat');
   const lngParam = url.searchParams.get('lng');
+  const quantity = Number(url.searchParams.get('cylinders') ?? url.searchParams.get('cylinderCount') ?? 1);
+  if (!Number.isSafeInteger(quantity) || quantity < 1) {
+    return errorResponse('Enter an exact positive cylinder count', 400, 'INVALID_QUANTITY');
+  }
   const todayIst = todayInIndia();
   const endDate14 = addDays(todayIst, 13);
   const nowTime = currentTimeInIndiaHHMM();
@@ -285,7 +289,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     const stateSet = new Set<string>();
     const districtMap = new Map<string, Set<string>>();
     for (const f of facetRows) {
-      const stName = (f.state || 'Haryana').trim();
+      const stName = (f.state || '').trim();
       const distName = (f.district || '').trim();
       if (!stName) continue;
       stateSet.add(stName);
@@ -343,9 +347,9 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       .map((row) => {
       const pesoValid = licenceCurrent(row, todayIst);
       const bookingConsent = row.booking_consent || 'LISTED_ONLY';
-      const canBookOnline =
+      const stationEnabled =
         row.onboarding_status === 'PARTNER_ACTIVE' &&
-        pesoValid && row.has_schedule !== 0 &&
+        pesoValid && row.platform_enabled !== 0 && row.has_schedule !== 0 &&
         row.id !== 'hsr-primary' && bookingConsent === 'BOOKING_ENABLED';
 
       const policy = knownRefundPolicy(row.fee_refund_policy, settings?.fee_refund_policy);
@@ -358,11 +362,11 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       const pin=verifiedPin(row);
   const lat=pin?.lat??null, lng=pin?.lng??null;
       const directionsUrl = workshopDirections(row);
-      const quantity = Number(url.searchParams.get('cylinders') ?? url.searchParams.get('cylinderCount') ?? 1);
-      const carPlatformFeeInr = row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : bookingFee(Number(row.default_car_platform_fee_inr ?? 0), row.fee_basis, onlineCount(quantity) ? quantity : 1);
-      const truckPlatformFeeInr = row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : bookingFee(Number(row.default_truck_flat_platform_fee_inr ?? 0), row.fee_basis, onlineCount(quantity) ? quantity : 1);
+      const carPlatformFeeInr = !onlineCount(quantity) ? null : row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : bookingFee(Number(row.default_car_platform_fee_inr ?? 0), row.fee_basis, quantity);
+      const truckPlatformFeeInr = !onlineCount(quantity) ? null : row.fee_model !== 'CUSTOMER_PLATFORM_FEE' ? 0 : bookingFee(Number(row.default_truck_flat_platform_fee_inr ?? 0), row.fee_basis, quantity);
       const platformFeeInr = vehicleFilter === 'TRUCK_BUS' ? truckPlatformFeeInr : carPlatformFeeInr;
 
+      const canBookOnline = stationEnabled && onlineCount(quantity) && (!platformFeeInr || policy !== null);
       const availability = canBookOnline
         ? resolveNextAvailability(
             row.id,
@@ -371,7 +375,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
             allocMap,
             todayIst,
             nowTime,
-            row.peso_valid_until, vehicleFilter, Number(url.searchParams.get('cylinders') ?? url.searchParams.get('cylinderCount') ?? 1)
+            row.peso_valid_until, vehicleFilter, quantity
           )
         : { nextAvailableDate: null, nextSlotLabel: null };
 
@@ -392,14 +396,14 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         peso_valid: pesoValid,
         gstin: row.gstin || null,
         msme_udyam_no: row.msme_udyam_no || null,
-        state: row.state || 'Haryana',
+        state: row.state?.trim() || '',
         district: row.district,
         city_or_hub: row.city_or_hub,
         address_line: workshopAddress(row),
         landmark: publicCopy(row.highway_landmark) || `${row.city_or_hub}, ${row.district}`,
         highway_landmark: publicCopy(row.highway_landmark) || null,
         corridor_zone: row.corridor_zone || null,
-        trade_aliases: row.trade_aliases || null,
+        trade_aliases: publicCopy(row.trade_aliases),
         verification_badge: publicVerificationBadge(row.verification_badge, pesoValid),
         partner_booking_mode: row.partner_booking_mode || null,
         office_plant_separated: Number(row.office_plant_separated ?? 0) === 1,
@@ -435,7 +439,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         fee_refund_policy: policy,
         directions_url: directionsUrl,
         area_district_label: formatAreaDistrictLabel(row.city_or_hub, row.district, row.state),
-        pricing_label: pricingSummary.classes.CAR.primaryLabel,
+        pricing_label: pricingSummary.classes[rawVehicle === 'BUS' ? 'BUS' : vehicleFilter === 'TRUCK_BUS' ? 'TRUCK' : 'CAR'].primaryLabel,
         price_transparency_note: 'Station gate tariff shown separately from any platform booking fee',
         platform_fee_inr: platformFeeInr,
         fee_basis: row.fee_basis,
@@ -455,7 +459,8 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         operating_hours_notes: publicCopy(row.operating_hours_notes),
         avg_rating: avgRating,
         review_count: reviewCount,
-        booking_mode_summary: canBookOnline ? 'Online slot booking enabled' : 'Listed station · Call or WhatsApp',
+        booking_mode_summary: quantity > ASSISTED_MAX ? 'Contact HSR Desk' :
+          !onlineCount(quantity) ? 'Assisted enquiry' : canBookOnline ? 'Online slot booking enabled' : 'Listed station · Call or WhatsApp',
         refund_policy_summary: policy === 'FREE_12H_CANCEL' ? 'Cancel at least 12 hours before arrival for a full refund' : policy === 'NON_REFUNDABLE_NO_SHOW' ? 'Late cancellations and no-shows are non-refundable' : 'Policy unavailable',
         deduplication_and_audit_note: pesoValid ? `PESO License Valid Until ${row.peso_valid_until}` : 'Verify licence renewal before visiting',
         license_verification_badge: pesoValid ? 'CURRENT' : 'RENEWAL_CHECK_REQUIRED',
@@ -475,7 +480,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
   let originLng: number;
   let originLabel: string;
 
-  if (latParam && lngParam && !isNaN(Number(latParam)) && !isNaN(Number(lngParam))) {
+  if (latParam?.trim() && lngParam?.trim() && Math.abs(Number(latParam)) <= 90 && Math.abs(Number(lngParam)) <= 180) {
     originLat = Number(latParam);
     originLng = Number(lngParam);
     originLabel = 'Your Current GPS Location';
@@ -580,7 +585,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       feederWarnings: FEEDER_WARNINGS,
     },
     200,
-    !request || request.method === 'GET'
+    latParam === null && lngParam === null && !qParam && (!request || request.method === 'GET')
       ? { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=300' }
       : { 'Cache-Control': 'no-store' }
   );

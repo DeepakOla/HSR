@@ -986,6 +986,26 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
     expect(allocAfter).toEqual({ booked_vehicles: 1, booked_cylinders: 2 });
   });
 
+  it.each(['pause', 'missing', 'race'])('rejects a platform %s before committing inventory', async mode => {
+    const pause = () => db.prepare(mode === 'missing' ? 'DELETE FROM platform_settings' :
+      'UPDATE platform_settings SET booking_enabled=0').run();
+    const batch = db.batch.bind(db);
+    if (mode === 'race') {
+      db.batch = async statements => {
+        await pause();
+        return batch(statements);
+      };
+    } else await pause();
+    try {
+      const response = await postPublicReservation(env, {
+        stationId:'stn-alpha', slotDate:futureWeekdayIso(2), slotCode:'AM_1100_CAR',
+        vehicleRegistration:'HR26PA1001', bookedCylinderCount:1, vehicleClass:'CAR', acceptedDisclosures:true
+      }, '10.91.0.7');
+      expect(response.status).toBe(503);
+      expect(await db.prepare("SELECT id FROM station_bookings WHERE vehicle_registration='HR26PA1001'").first()).toBeNull();
+    } finally { db.batch = batch; }
+  });
+
   it.each(['CAR', 'TRUCK', 'BUS'])('snapshots %s exact rates per cylinder and optional driver details', async vehicleClass => {
     const slotDate = futureWeekdayIso(2);
     await db.exec(`UPDATE stations SET supports_heavy_trucks_buses=1, price_visibility='CONFIRMED',

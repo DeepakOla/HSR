@@ -268,6 +268,42 @@ describe('StationFinder & fetchPublicStations', () => {
     await expect(fetchPublicStations(faultDb)).rejects.toThrow(/D1_ERROR: transient D1 internal error/);
   });
 
+  it('keeps GPS queries private and quotes online booking only for exact eligible counts', async () => {
+    const db = createMockD1();
+    try {
+      await seedActivePartnerWithQuota(db);
+      const {GET} = await import('../src/pages/api/public/search-cng');
+      const get = (count:string) => GET({url:new URL('https://hsr.example/api/public/search-cng/?lat=28&lng=77&cylinders='+count),
+        locals:{runtime:{env:{DB:db}}}} as any);
+      expect((await get('0')).status).toBe(400);
+      for (const count of [8,9,12,13]) {
+        const response = await get(String(count));
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        const station = (await response.json() as any).data.stations[0];
+        expect(station.can_book_online).toBe(count === 8);
+        if (count > 8) expect(station).toMatchObject({platform_fee_inr:null, next_slot_label:null,
+          booking_mode_summary:count > 12 ? 'Contact HSR Desk' : 'Assisted enquiry'});
+      }
+    } finally { db.close(); }
+  });
+
+  it('applies platform pause and filters internal aliases in both directory projections', async () => {
+    const db = createMockD1();
+    try {
+      await seedActivePartnerWithQuota(db);
+      await db.exec(`UPDATE platform_settings SET booking_enabled=0;
+        UPDATE stations SET trade_aliases='Internal: private workshop research' WHERE id='st-probe-active';`);
+      const list = await fetchPublicStations(db as unknown as D1Database, {contact_phone:'', whatsapp_number:''});
+      expect(list[0]).toMatchObject({canBookOnline:false, nextSlotLabel:null, tradeAliases:null});
+      const {GET} = await import('../src/pages/api/public/search-cng');
+      const response = await GET({url:new URL('https://hsr.example/api/public/search-cng/'),
+        locals:{runtime:{env:{DB:db}}}} as any);
+      const payload = await response.json() as any;
+      expect(payload.data.stations[0]).toMatchObject({can_book_online:false, trade_aliases:null});
+      expect(JSON.stringify(payload)).not.toContain('private workshop');
+    } finally {db.close();}
+  });
+
   it('resolves fetchPublicStations cleanly when optional override/allocation tables throw no such table', async () => {
     const baseDb = createMockD1();
     await seedActivePartnerWithQuota(baseDb);

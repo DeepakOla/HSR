@@ -86,11 +86,11 @@ function formatCompactPrice(
 ): { main: string; sub: string } {
   if (!offered) return { main: hi ? 'सेवा नहीं है' : 'Not offered', sub: '' };
   if (visibility === 'ON_REQUEST') {
-    return { main: hi ? 'फ़ोन पर दर पूछें' : 'Price on call', sub: '' };
+    return { main: hi ? 'दर पूछें' : 'Price on call', sub: '' };
   }
   const quote = checkoutPrice(cls, 1);
   const total = visibility === 'CONFIRMED' ? quote.total : cls.exactTotalInr ?? cls.shownInr;
-  if (!total || total <= 0) return { main: hi ? 'फ़ोन पर दर पूछें' : 'Price on call', sub: '' };
+  if (!total || total <= 0) return { main: hi ? 'दर पूछें' : 'Price on call', sub: '' };
   return visibility === 'CONFIRMED'
     ? {main: quote.compactLabel!, sub: hi ? 'GST सहित' : 'incl. GST'}
     : {main: '~₹' + total.toLocaleString('en-IN'), sub: hi ? 'अनुमानित' : 'Estimate'};
@@ -104,7 +104,7 @@ const projectedRows = visibleStations.map((row) => {
   const pesoValid = licenceCurrent(row, todayIst);
   const canBook =
     row.onboarding_status === 'PARTNER_ACTIVE' &&
-    pesoValid && Number(row.has_schedule) === 1 &&
+    pesoValid && row.platform_enabled === 1 && Number(row.has_schedule) === 1 &&
     (row.booking_consent || 'LISTED_ONLY') === 'BOOKING_ENABLED';
   const cityGroup = resolveCityGroup(row);
   const areaDistrict = formatAreaDistrictLabel(row.city_or_hub, row.district, row.state);
@@ -409,12 +409,18 @@ const extraSchemas = [
       count.value = onlineCount(initial) ? String(initial) : 'more';
       if (initial && !onlineCount(initial)) exact.value = String(initial);
       const quantity = () => Number(count.value === 'more' ? exact.value : count.value);
+      const rowVehicle = (element: Element) => vehicle.value !== 'ALL' ? vehicle.value :
+        element.closest<HTMLElement>('[data-station-id]')?.dataset.cars === '0' ? 'TRUCK' : 'CAR';
       const syncCheckout = () => {
         exactLabel.hidden = count.value !== 'more';
+        for (const badge of table.querySelectorAll<HTMLElement>('.st-tag.is-partner')) {
+          badge.textContent = onlineCount(quantity()) ? (hi ? 'ऑनलाइन स्लॉट' : 'Online Slot')
+            : (hi ? 'HSR सहायता' : 'HSR Desk');
+        }
         for (const link of table.querySelectorAll<HTMLAnchorElement>('.st-name-link,.pricing-book-btn')) {
           if (link.classList.contains('pricing-book-btn')) link.hidden = !onlineCount(quantity());
           const target = new URL(link.href);
-          target.searchParams.set('vehicle',vehicle.value === 'ALL' ? 'CAR' : vehicle.value);
+          target.searchParams.set('vehicle',rowVehicle(link));
           target.searchParams.set('cylinders',String(quantity() || 'more'));
           if (hi) target.searchParams.set('lang','hi');
           link.href = target.href;
@@ -486,7 +492,7 @@ const extraSchemas = [
         const trigger = event.target instanceof Element && event.target.closest('.pricing-contact-btn');
         if (!(trigger instanceof HTMLButtonElement)) return;
         window.dispatchEvent(new CustomEvent('hsr:open-contact',{detail:{
-          trigger, vehicle:vehicle.value === 'ALL' ? 'CAR' : vehicle.value,
+          trigger, vehicle:rowVehicle(trigger),
           count:quantity(), prefillContext:vehicle.value !== 'ALL' || picked
         }}));
       });

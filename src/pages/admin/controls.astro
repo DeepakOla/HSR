@@ -42,12 +42,14 @@ const fees = await queryAll<any>(
     </div>
 
     <section class="card">
+      {settings?.booking_enabled !== 0 && settings?.booking_enabled !== 1 ?
+        <p role="alert">Booking settings unavailable. <a href="/admin/controls/">Retry</a></p> :
       <form id="controls-form" class="stack">
         <div class="grid-4">
           <label class="field">
             <span>Global Marketplace Booking Switch</span>
             <select id="pc-enabled" class="input">
-              <option value="1" selected={settings?.booking_enabled !== 0}>ENABLED (Live)</option>
+              <option value="1" selected={settings?.booking_enabled === 1}>ENABLED (Live)</option>
               <option value="0" selected={settings?.booking_enabled === 0}>PAUSED (Maintenance)</option>
             </select>
           </label>
@@ -142,7 +144,7 @@ const fees = await queryAll<any>(
 
         <button type="submit" class="btn-primary">Save Governance &amp; Tax Settings</button>
         <div id="pc-msg" class="msg" hidden></div>
-      </form>
+      </form>}
     </section>
 
     <section class="card" style="margin-top: 1.5rem;">
@@ -191,8 +193,13 @@ const fees = await queryAll<any>(
       msg.className = 'msg';
       msg.textContent = 'Updating governance controls...';
 
+      const bookingSwitch = document.getElementById('pc-enabled');
+      if (!(bookingSwitch instanceof HTMLSelectElement) || !['0','1'].includes(bookingSwitch.value)) {
+        msg.textContent = 'Booking settings unavailable. Reload before saving.';
+        return;
+      }
       const payload = {
-        booking_enabled: Number((document.getElementById('pc-enabled') as unknown as HTMLSelectElement | null)?.value ?? 1),
+        booking_enabled: Number(bookingSwitch.value),
         gst_enabled: Number((document.getElementById('pc-gst') as unknown as HTMLSelectElement | null)?.value ?? 0),
         pending_slot_expiry_minutes: Number((document.getElementById('pc-expiry') as HTMLInputElement).value),
         partner_approval_timeout_minutes: Number((document.getElementById('pc-partner-timeout') as HTMLInputElement).value),
