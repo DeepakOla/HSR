@@ -1,3 +1,4 @@
+import { nextReportingDate } from '../../lib/next-reporting';
 import { bookingFee } from '../../lib/booking-fee';
 import MobileField from '../common/MobileField';
 import { StationContact } from '../stations/StationContact';
@@ -119,6 +120,37 @@ export default function InlineBooking({
       });
     return () => controller.abort();
   }, [key, vehicleClass, revision]);
+
+  const stationSelect = React.useRef<HTMLSelectElement>(null);
+  const [scan, setScan] = useState<'idle'|'busy'|'none'|'failed'>('idle');
+  const scanController = React.useRef<AbortController | null>(null);
+  useEffect(() => {
+    setScan('idle');
+    return () => scanController.current?.abort();
+  }, [key, revision]);
+  async function findNext() {
+    if (!station || !key) return;
+    scanController.current?.abort();
+    const controller = new AbortController();
+    scanController.current = controller;
+    const {signal} = controller;
+    setScan('busy');
+    try {
+      const day = await nextReportingDate(date, station.pesoValidUntil, async candidate => {
+        const params = new URLSearchParams(key);
+        params.set('date', candidate);
+        const response = await fetch('/api/booking/reserve-slot/?' + params, {signal, cache:'no-store'});
+        if (!response.ok) throw Error();
+        const {data} = await response.json() as {data: AvailabilityData<Slot>};
+        return data.slots.some(s => s.isAvailable && s.remainingCylinders >= cylinders && s.reportingHours?.length);
+      }, signal);
+      if (signal.aborted) return;
+      if (day) { setDate(day); setScan('idle'); }
+      else setScan('none');
+    } catch {
+      if (!signal.aborted) setScan('failed');
+    }
+  }
 
   const current = availability?.key === key ? availability : null;
   const availableSlots = (current?.data?.slots ?? []).filter(s =>
@@ -485,6 +517,10 @@ export default function InlineBooking({
   const prefix = hi ? '/hi' : '';
   return (
     <form className="hsr-checkout" onSubmit={submit}>
+      {!station && !assisted && eligible.length > 0 && <button type="button" onClick={() => {
+        stationSelect.current?.scrollIntoView({block:'center'});
+        stationSelect.current?.focus({preventScroll:true});
+      }}>{hi ? 'पहले केंद्र चुनकर समय देखें' : 'Choose a centre first to see times'}</button>}
       <fieldset>
         <legend>1 · {hi ? 'वाहन और सिलेंडर' : 'Vehicle & Cylinders'}</legend>
         <div className="vehicle-choice">
@@ -610,7 +646,7 @@ export default function InlineBooking({
             <legend>4 · {hi ? 'स्टेशन चुनें और पुष्टि करें' : 'Choose Testing Station & Confirm'}</legend>
             <label>
               {hi ? 'टेस्टिंग स्टेशन' : 'Testing Station'}
-              <select required value={station?.id || ''} onChange={(e) => setStationId(e.target.value)}>
+              <select ref={stationSelect} required value={station?.id || ''} onChange={(e) => setStationId(e.target.value)}>
                 <option value="">{hi ? 'स्टेशन चुनें' : 'Select an eligible station'}</option>
                 {eligible.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -674,6 +710,15 @@ export default function InlineBooking({
                           : 'No slot available. Choose another date, time or station.'}
                   </p>
                 )}
+                {current && !times.length && <div>
+                  {current.data && <button type="button" disabled={scan === 'busy'} onClick={findNext}>
+                    {scan === 'busy' ? (hi ? 'समय जाँच रहे हैं…' : 'Checking dates…') :
+                      (hi ? 'अगली उपलब्ध तारीख खोजें' : 'Find next available date')}
+                  </button>}
+                  {scan === 'none' && <p role="status">{hi ? 'अगले 14 दिनों में कोई पात्र समय नहीं मिला।' : 'No eligible time found within the next 14 days.'}</p>}
+                  {scan === 'failed' && <p role="alert">{hi ? 'तारीख जाँची नहीं जा सकी।' : 'Could not check later dates.'}</p>}
+                  <a href={'tel:' + desk}>{hi ? 'एचएसआर डेस्क से सहायता लें' : 'Call HSR Desk for help'}</a>
+                </div>}
                 {current?.data && terms === null && <p role="status">{hi ? 'रिफंड की शर्तें उपलब्ध नहीं हैं। भुगतान वाली बुकिंग रुकी है।' : 'Refund terms unavailable. Paid booking paused.'}</p>}
                 {terms && <p id="booking-cancellation-terms">{terms}</p>}
                 <label className="check">

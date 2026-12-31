@@ -1,4 +1,5 @@
 ---
+import { closureReported } from '../lib/stations-shared';
 import { licenceCurrent } from '../lib/stations-shared';
 import { quickCities, stationSearchText } from '../lib/station-location';
 import { PricingContact } from '../components/stations/StationContact';
@@ -104,7 +105,7 @@ const projectedRows = visibleStations.map((row) => {
   const pesoValid = licenceCurrent(row, todayIst);
   const canBook =
     row.onboarding_status === 'PARTNER_ACTIVE' &&
-    pesoValid && row.platform_enabled === 1 && Number(row.has_schedule) === 1 &&
+    pesoValid && !closureReported(row) && row.platform_enabled === 1 && Number(row.has_schedule) === 1 &&
     (row.booking_consent || 'LISTED_ONLY') === 'BOOKING_ENABLED';
   const cityGroup = resolveCityGroup(row);
   const areaDistrict = formatAreaDistrictLabel(row.city_or_hub, row.district, row.state);
@@ -117,7 +118,7 @@ const projectedRows = visibleStations.map((row) => {
     cityGroup,
     areaDistrict,
     pesoLicense: row.peso_license_no ? String(row.peso_license_no) : null,
-    canBook, pesoValid,
+    canBook, pesoValid, closed:closureReported(row),
     isSponsored: Number(row.is_sponsored ?? 0) === 1,
     visibility: p.priceVisibility,
     badgeLabel: hi ? s.badge.labelHi : s.badge.label,
@@ -171,8 +172,8 @@ const extraSchemas = [
 
 <BaseLayout
   locale={locale}
-  title={hi ? 'CNG Cylinder Hydrotesting रेट चार्ट — दिल्ली NCR | HSR' : 'CNG Hydrotesting Price Chart (Delhi NCR) | HSR Network'}
-  description="Compare transparent per-cylinder CNG hydrostatic testing charges for Car, Auto, Truck, and Bus across Delhi NCR PESO Form GCT stations."
+  title={hi ? 'सीएनजी सिलेंडर जाँच शुल्क — दिल्ली एनसीआर | HSR' : 'CNG Hydrotesting Price Chart (Delhi NCR) | HSR Network'}
+  description={hi ? 'वाहन और सिलेंडर के अनुसार स्वतंत्र जाँच केंद्रों के शुल्क और अनुमान देखें।' : "Compare transparent per-cylinder CNG hydrostatic testing charges for Car, Auto, Truck, and Bus across Delhi NCR PESO Form GCT stations."}
   canonicalPath="/pricing/"
   businessName={hi ? settings.business_name_hi : settings.business_name_en}
   settings={settings}
@@ -184,7 +185,7 @@ const extraSchemas = [
       <div class="pricing-header-top">
         <div>
           <h1 class="pricing-title">
-            {hi ? 'CNG सिलेंडर हाइड्रोटेस्टिंग रेट चार्ट' : 'CNG Cylinder Hydrotesting Price Chart'}
+            {hi ? 'सीएनजी सिलेंडर जाँच शुल्क' : 'CNG Cylinder Hydrotesting Price Chart'}
           </h1>
           <p class="pricing-lead">
             {hi ? 'प्रति सिलेंडर शुल्क देखें। पक्के शुल्क में GST शामिल है।' : 'Compare testing charges per cylinder. GST-inclusive totals are shown where confirmed.'}
@@ -226,7 +227,7 @@ const extraSchemas = [
           <span class="control-label">{hi ? 'सिलेंडर' : 'Cylinders'}</span>
           <select data-max={ONLINE_MAX} data-limit={ASSISTED_MAX} id="pricing-count" class="pricing-select">
             {Array.from({length:ONLINE_MAX},(_,i)=><option value={i+1}>{i+1}</option>)}
-            <option value="more">{hi?'8+ (9 या अधिक)':'8+ (9 or more)'}</option>
+            <option value="more">{hi?'9–12 सहायता · 13+ एचएसआर डेस्क':'9–12 assisted · 13+ HSR Desk'}</option>
           </select>
         </label>
         <label class="pricing-control-col" id="pricing-exact" hidden>
@@ -310,6 +311,7 @@ const extraSchemas = [
                       <a href={localeHref(`/stations/${st.id}/`, locale)} class="st-name-link">{st.name}</a>
                       <div class="st-sub-meta">
                         <span>{st.areaDistrict}</span>
+                        {st.closed && <span>{hi ? 'अस्थायी बंद की सूचना' : 'Temporary closure reported'}</span>}
                         {!st.pesoValid && <span>{hi ? 'नवीनीकरण जाँचें' : 'Verify renewal'}</span>}
                         {st.isSponsored && <span class="st-tag is-sponsored">{hi ? 'प्रायोजित' : 'Sponsored'}</span>}
                         {st.canBook && <span class="st-tag is-partner">{hi ? 'ऑनलाइन स्लॉट' : 'Online Slot'}</span>}
@@ -371,6 +373,7 @@ const extraSchemas = [
     desk={deskWa} deskPhone={deskPhone} hi={hi} siteKey={getRuntimeEnv(Astro.locals)?.PUBLIC_TURNSTILE_SITE_KEY} />
 
   <script>
+    import {rememberFilters} from '../lib/journey-context';
     import { matchesLocation, locationKey } from '../lib/station-location';
     import { compareRates } from '../lib/stations-shared';
     import { onlineCount, readCount } from '../lib/booking-policy';
@@ -412,6 +415,14 @@ const extraSchemas = [
       const rowVehicle = (element: Element) => vehicle.value !== 'ALL' ? vehicle.value :
         element.closest<HTMLElement>('[data-station-id]')?.dataset.cars === '0' ? 'TRUCK' : 'CAR';
       const syncCheckout = () => {
+        const saved = new URLSearchParams();
+        if (vehicle.value !== 'ALL') saved.set('vehicle',vehicle.value);
+        if (picked || quantity() !== 1) saved.set('cylinders',String(quantity() || 'more'));
+        if (area) saved.set('town',area);
+        if (district) saved.set('district',district);
+        if (state) saved.set('state',state);
+        if (online.checked) saved.set('bookableOnly','1');
+        rememberFilters(saved);
         exactLabel.hidden = count.value !== 'more';
         for (const badge of table.querySelectorAll<HTMLElement>('.st-tag.is-partner')) {
           badge.textContent = onlineCount(quantity()) ? (hi ? 'ऑनलाइन स्लॉट' : 'Online Slot')
@@ -476,7 +487,7 @@ const extraSchemas = [
         syncCheckout(); filter(); search.focus();
       };
       search.oninput = filter;
-      sort.onchange = online.onchange = filter;
+      sort.onchange = filter; online.onchange = () => {syncCheckout(); filter();};
       vehicle.onchange = () => {
         if (!picked) count.value = String(defaultCount());
         syncCheckout(); filter();

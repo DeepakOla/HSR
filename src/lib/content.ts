@@ -104,6 +104,21 @@ export async function getPageContent(db: D1Database, locale: Locale, key: string
       // Retire specific legacy seed phrases on read, preserving owner-authored sections and stored records.
       if (!['about', 'services', 'how-it-works', 'contact'].includes(key)) return row;
       const current = (text: string) => text
+        .replaceAll('Verified PESO Form GCT Network', 'Independent testing centres')
+        .replaceAll('Verified PESO Form GCT नेटवर्क', 'स्वतंत्र जाँच केंद्र')
+        .replaceAll('Verified PESO Form GCT हाइड्रोटेस्टिंग केंद्रों', 'स्वतंत्र सीएनजी जाँच केंद्रों')
+        .replaceAll('Rewari Flagship Hub & NH-48 Corridor', 'Testing near Rewari')
+        .replaceAll('Expanding verified capacity across NCR highways', 'Confirm the testing address before travel')
+        .replaceAll('Alongside partner testing stations in Gurugram, Manesar, Dharuhera, Bhiwadi, Delhi, and Bawal, HSR is setting up its upcoming Rewari Flagship Hub on NH-48 (opening soon).', 'HSR helps you compare independent centres. The selected centre tests your cylinder and issues the certificate. HSR does not currently operate a testing plant.')
+        .replaceAll('रेवाड़ी फ्लैगशिप हब (जल्द आ रहा है)', 'रेवाड़ी के पास जाँच')
+        .replaceAll('NH-48 कॉरिडोर पर बेहतर टेस्टिंग सुविधा', 'जाने से पहले जाँच स्थल की पुष्टि करें')
+        .replaceAll('गुरुग्राम, मानेसर, धारूहेड़ा, भिवाड़ी, दिल्ली और बावल के पार्टनर केंद्रों के साथ रेवाड़ी NH-48 पर HSR का अपना फ्लैगशिप हब जल्द शुरू होने जा रहा है।', 'एचएसआर स्वतंत्र केंद्रों की तुलना करने में मदद करता है। चुना गया केंद्र जाँच करता है और प्रमाणपत्र जारी करता है। एचएसआर का अपना संयंत्र अभी चालू नहीं है।')
+        .replaceAll('Coverage: Gurugram, Manesar, Dharuhera, Bhiwadi, Delhi, Rewari & Bawal', 'Check the directory for current listings near you.')
+        .replaceAll('कवरेज क्षेत्र: गुरुग्राम, मानेसर, धारूहेड़ा, भिवाड़ी, दिल्ली, रेवाड़ी और बावल', 'अपने पास के जाँच केंद्र सूची में देखें।')
+        .replaceAll('संपर्क समय: सोमवार से शुक्रवार, सुबह 09:00 से शाम 06:00 बजे','जाने से पहले केंद्र का समय पूछें।')
+        .replaceAll('Book a verified centre or verify your PESO record', 'Ask the selected centre about your test record')
+        .replaceAll('Due Date जांच, नज़दीकी Verified केंद्र बुकिंग या फ्लीट सहायता के लिए संपर्क करें।', 'अगली जाँच की तारीख, बुकिंग या कई वाहनों की जाँच के लिए सहायता लें।')
+        .replaceAll('तुरंत Verified टेस्टिंग केंद्र खोजें','नज़दीकी जाँच केंद्र खोजें')
         .replace(/Mon–Fri testing slots/g, 'published schedules where available')
         .replaceAll('Mon–Fri स्लॉट', 'उपलब्ध समय')
         .replaceAll('Standard Testing Turnaround: 2 to 3 Hours', 'Ask the selected centre about turnaround time')

@@ -39,7 +39,7 @@ const [quotas, reviews, reviewAgg] = await Promise.all([
   queryAll<any>(
     db,
     `SELECT day_of_week, slot_code, slot_start_time, slot_end_time, vehicle_class, max_vehicles, max_cylinders
-     FROM station_weekday_quotas WHERE station_id = ? AND is_enabled = 1 ORDER BY day_of_week, slot_start_time`,
+     FROM station_weekday_quotas WHERE station_id = ? AND is_enabled = 1 AND max_vehicles > 0 AND max_cylinders > 0 ORDER BY day_of_week, slot_start_time`,
     [station.id]
   ).catch(() => []),
   queryAll<any>(
@@ -99,11 +99,11 @@ const extraSchemas = buildStationSchemas({
 
 <BaseLayout
   locale={locale}
-  title={`${station.name} | ${hi ? 'PESO CNG Hydro Test स्टेशन' : 'PESO CNG Hydrotesting Station'}`}
+  title={`${station.name} | ${hi ? 'सीएनजी सिलेंडर जाँच केंद्र' : 'CNG cylinder testing listing'}`}
   description={
     hi
-      ? `${station.district} में ${station.name} की PESO Form GCT डिटेल, ${publicPricing.seoTariffPhrase} और Slot टाइम देखें।`
-      : `Station listing, PESO Form GCT licence ${item.pesoValid ? item.pesoLicense : 'renewal to be verified'}, ${publicPricing.seoTariffPhrase}, and customer reviews for ${station.name} in ${station.district}.`
+      ? `${station.district} में ${station.name} की लाइसेंस की जानकारी, ${publicPricing.seoTariffPhrase} और संपर्क विकल्प देखें।`
+      : `Station listing, PESO Form GCT licence ${item.pesoValid ? item.pesoLicense : 'renewal to be verified'}, ${publicPricing.seoTariffPhrase}, and contact options for ${station.name} in ${station.district}.`
   }
   canonicalPath={`/stations/${station.id}/`}
   businessName={hi ? settings.business_name_hi : settings.business_name_en}
@@ -125,8 +125,8 @@ const extraSchemas = buildStationSchemas({
       <div class="two-col">
         <section class="profile-section">
           <h2>{hi ? 'साप्ताहिक स्लॉट और क्षमता' : 'Weekly slots and capacity'}</h2>
-          {quotas.length === 0 ? (
-            <p class="sub">{hi ? 'साप्ताहिक समय अभी उपलब्ध नहीं है।' : 'No active weekly schedule published yet.'}</p>
+          {!item.canBookOnline || quotas.length === 0 ? (
+            <p class="sub">{hi ? 'जाने से पहले केंद्र से जाँच के समय की पुष्टि करें।' : 'Contact the centre to confirm testing hours before travelling.'}</p>
           ) : (
             [1,2,3,4,5,6,0].map(day => {
               const slots = quotas.filter(q => q.day_of_week === day);
@@ -138,7 +138,7 @@ const extraSchemas = buildStationSchemas({
           )}
         </section>
 
-        <section class="profile-section" id="reviews">
+        {(totalReviewCount > 0 || Astro.url.searchParams.has("review")) && <section class="profile-section" id="reviews">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem;">
             <div>
               <h2 style="margin:0;">{hi ? `सत्यापित ग्राहक समीक्षाएँ (${totalReviewCount})` : `Verified Visit Reviews (${totalReviewCount})`}</h2>
@@ -202,7 +202,7 @@ const extraSchemas = buildStationSchemas({
               <p id="station-review-msg" role="status" style="margin:0;font-size:0.84rem;font-weight:600;"></p>
             </form>
           </details>
-        </section>
+        </section>}
       </div>
     </div>
   </section>

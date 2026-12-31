@@ -19,3 +19,12 @@ export function bookingContext(params: URLSearchParams) {
 export function cylinderLabel(count: number, locale: 'en' | 'hi' = 'en') {
   return `${count} ${locale === 'hi' ? 'सिलेंडर' : count === 1 ? 'Cylinder' : 'Cylinders'}`;
 }
+
+// Large single-vehicle deep links must not fall back to an empty online picker.
+export function deskRedirect(params: URLSearchParams, locale: 'hi' | 'en', station = params.get('station')) {
+  const raw = params.get('cylinders') || '';
+  if (!/^[1-9]\d{0,3}$/.test(raw) || Number(raw) <= ASSISTED_MAX) return null;
+  const query = new URLSearchParams({ vehicle: bookingContext(params).initialVehicleClass, cylinders: raw });
+  if (station && /^[\w-]{1,100}$/.test(station)) query.set('station', station);
+  return (locale === 'hi' ? '/hi/contact/?' : '/contact/?') + query;
+}

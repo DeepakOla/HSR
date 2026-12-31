@@ -1,3 +1,4 @@
+import { rememberFilters } from '../../lib/journey-context';
 import { onlineCount, readCount } from '../../lib/booking-policy';
 import { CylinderPicker } from '../booking/CylinderPicker';
 import { locationKey, matchesLocation, ncrTowns, quickCities } from '../../lib/station-location';
@@ -629,6 +630,7 @@ export default function StationFinder({
   const waDeskDigits = deskWhatsapp ? deskWhatsapp.replace(/\D/g, '') : '919910055355';
   const helplinePhone = deskPhone || '+919910055355';
   const contextFilterParams = new URLSearchParams();
+  if (openId) contextFilterParams.set("station", openId);
   if (selectedVehicle === 'CAR' || selectedVehicle === 'TRUCK' || selectedVehicle === 'BUS') {
     contextFilterParams.set('vehicle', selectedVehicle);
   }
@@ -641,7 +643,11 @@ export default function StationFinder({
   if (selectedDistrict) contextFilterParams.set('district', selectedDistrict);
   if (bookableOnly) contextFilterParams.set('bookableOnly', '1');
   if (hi) contextFilterParams.set('lang', 'hi');
+  if (selectedCorridor) contextFilterParams.set('corridor', selectedCorridor);
   const pricingContextQs = contextFilterParams.toString();
+  useEffect(() => {
+    if (hydrated) rememberFilters(new URLSearchParams(pricingContextQs));
+  }, [hydrated, pricingContextQs]);
   const bookContextParams = new URLSearchParams(contextFilterParams);
   if (hi) bookContextParams.set('lang', 'hi');
   const bookContextQs = bookContextParams.toString();
@@ -1017,6 +1023,8 @@ export default function StationFinder({
           {totalCount + (hi ? ' केंद्र' : totalCount === 1 ? ' centre' : ' centres')}
           {gpsCoords && (hi ? ' · दूरी के अनुसार' : ' · nearest first')}
         </span>
+        {' '}
+        {hasMoreCards && <span>{hi ? `${visibleRows.length} दिखाए गए` : `Showing ${visibleRows.length} of ${totalCount}`}</span>}
         <label className="hsr-online-toggle">
           <input type="checkbox" checked={bookableOnly} onChange={(e) => { setOpenId(null); setBookableOnly(e.target.checked); }} />
           {hi ? 'ऑनलाइन बुकिंग' : 'Book online only'}
@@ -1131,7 +1139,7 @@ export default function StationFinder({
                       <span className="sr-only">{'PESO ' + full.code + ' · ' + full.status}</span>
                       <span className="full-licence" aria-hidden="true">
                         PESO · {full.code}
-                        <small>{full.status}</small>
+                        <small>{st.closureReported ? (hi ? 'अस्थायी बंद की सूचना' : 'Closure reported') : full.status}</small>
                       </span>
                       <span className="compact-licence" aria-hidden="true" title={full.code + ' · ' + full.status}>
                         {short.code} · {short.status}

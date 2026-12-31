@@ -33,7 +33,7 @@ export const PUBLIC_CYLINDER_OPTIONS: readonly CylinderOption[] = [
   { value: '6', count: 6, labelEn: '6 cylinders', labelHi: '6 सिलेंडर' },
   { value: '7', count: 7, labelEn: '7 cylinders', labelHi: '7 सिलेंडर' },
   { value: '8', count: 8, labelEn: '8 cylinders', labelHi: '8 सिलेंडर' },
-  { value: 'more', count: null, labelEn: '8+ (9 or more)', labelHi: '8+ (9 या अधिक)' },
+  { value: 'more', count: null, labelEn: '9–12 assisted · 13+ HSR Desk', labelHi: '9–12 सहायता · 13+ एचएसआर डेस्क' },
 ] as const;
 
 export const DEFAULT_CONTACT_PHONE = '+919910055355';

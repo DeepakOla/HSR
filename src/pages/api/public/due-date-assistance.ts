@@ -3,7 +3,7 @@ import { getDb } from '../../../lib/db';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
 import { validateOrigin } from '../../../lib/security';
 import { errorResponse, jsonResponse } from '../../../lib/utils';
-import { validateVehicleRegistration } from '../../../lib/vehicle-registration';
+import { validateLookupRegistration } from '../../../lib/vehicle-registration';
 
 export const POST: APIRoute = async ({ request, locals }) => {
   const originError = validateOrigin(request);
@@ -35,7 +35,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   // Validate registration
-  const regCheck = validateVehicleRegistration(vehicleRegistration, hindi ? 'hi' : 'en');
+  const regCheck = validateLookupRegistration(vehicleRegistration, hindi ? 'hi' : 'en');
   if (!regCheck.valid) {
     return errorResponse(
       regCheck.error || (hindi ? 'अमान्य वाहन रजिस्ट्रेशन संख्या' : 'Invalid vehicle registration number'),
@@ -114,8 +114,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       voucherDiscountPaise: 20000,
       voucherDiscountFormatted: '₹200',
       voucherTerms: hindi
-        ? 'एचएसआर रेवाड़ी स्टेशन पर सीएनजी सिलेंडर हाइड्रो टेस्ट पर ₹200 की विशेष छूट।'
-        : 'Flat ₹200 discount voucher redeemable on certified CNG cylinder hydro testing at HSR Rewari plant.',
+        ? 'बुकिंग से पहले एचएसआर डेस्क से छूट की पात्रता की पुष्टि करें।'
+        : 'Confirm voucher eligibility with HSR Desk before booking.',
     }, 201);
   } catch {
     return errorResponse('Could not process assistance request', 500);

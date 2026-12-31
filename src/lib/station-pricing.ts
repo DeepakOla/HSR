@@ -1,6 +1,6 @@
 import { FEE_BASIS_SQL } from './booking-fee';
 import { todayInIndia } from './expiry';
-import {licenceCurrent, publicCopy} from './stations-shared';
+import {closureReported, licenceCurrent, publicCopy} from './stations-shared';
 export type VehiclePricingClass = 'CAR' | 'TRUCK' | 'BUS';
 export type PriceVisibility = 'CONFIRMED' | 'INDICATIVE' | 'ON_REQUEST';
 export type PriceDisplayMode = 'ROUNDED_100' | 'EXACT';
@@ -198,7 +198,7 @@ export function getPriceConfidenceBadge(visibility: PriceVisibility): Confidence
   return {
     visibility: 'ON_REQUEST',
     label: 'Confirm on Call',
-    labelHi: 'Call par confirm',
+    labelHi: 'दर पूछें',
     bgColor: '#f1f5f9',
     textColor: '#334155',
     borderColor: '#cbd5e1',
@@ -239,7 +239,7 @@ export function formatClassPrice(params: {
     if (gstMode === 'EXCL_GST' && baseInr != null) {
       const detailLabel = `${prefix}₹${formatInr(shownInr)}/cyl (₹${formatInr(baseInr)} + 18% GST)`;
       const noteLabel = hindi
-        ? `₹${formatInr(baseInr)} + 18% GST (kul ₹${formatInr(exactTotalInr)})`
+        ? `₹${formatInr(baseInr)} + 18% GST (कुल ₹${formatInr(exactTotalInr)})`
         : `₹${formatInr(baseInr)} + 18% GST (₹${formatInr(exactTotalInr)} exact)`;
       return {
         vehicleClass,
@@ -261,10 +261,10 @@ export function formatClassPrice(params: {
     const noteLabel =
       priceVisibility === 'INDICATIVE'
         ? hindi
-          ? 'Anumaan · station par confirm karein'
+          ? 'अनुमान · केंद्र से पुष्टि करें'
           : 'Estimate · confirm at station'
         : hindi
-          ? '18% GST shamil'
+          ? 'जीएसटी सहित'
           : 'incl. GST';
 
     return {
@@ -286,7 +286,7 @@ export function formatClassPrice(params: {
   if (priceVisibility === 'INDICATIVE') {
     const fallbackEstimate = INDICATIVE_NCR_RATE_INR[vehicleClass];
     const primaryLabel = `~₹${formatInr(fallbackEstimate)}/cyl`;
-    const noteLabel = hindi ? 'Estimate · station par confirm karein' : 'Estimate · confirm at station';
+    const noteLabel = hindi ? 'अनुमान · केंद्र से पुष्टि करें' : 'Estimate · confirm at station';
     return {
       vehicleClass,
       hasConfirmedRate: false,
@@ -303,8 +303,8 @@ export function formatClassPrice(params: {
     };
   }
 
-  const callLabel = hindi ? 'Call par confirm' : 'Confirm on Call';
-  const callNote = hindi ? 'Rate ke liye station ko call karein' : 'Call or WhatsApp station for exact tariff';
+  const callLabel = hindi ? 'दर पूछें' : 'Confirm on Call';
+  const callNote = hindi ? 'शुल्क के लिए केंद्र को फ़ोन करें' : 'Call or WhatsApp station for exact tariff';
   return {
     vehicleClass,
     hasConfirmedRate: false,
@@ -464,6 +464,7 @@ export interface PublicStationPricingProjection {
 }
 
 export interface RawPublicStationPricingRow {
+  operating_hours_notes?: string | null;
   peso_license_no?: string | null;
   peso_valid_until?: string | null;
   supports_cars?: number | null;
@@ -501,7 +502,7 @@ export function projectPublicStationPricing(
     !licenceCurrent(row, day ?? todayInIndia());
   const pricingSummary = resolveStationPricingSummary(
     {
-      priceVisibility: renewal && normalizePriceVisibility(row.price_visibility, row.pricing_display_mode) === 'CONFIRMED'
+      priceVisibility: closureReported(row) || (renewal && normalizePriceVisibility(row.price_visibility, row.pricing_display_mode) === 'CONFIRMED')
         ? 'ON_REQUEST' : row.price_visibility,
       priceDisplayMode: row.price_display_mode,
       carBaseInr: row.car_base_inr != null ? Number(row.car_base_inr) : null,

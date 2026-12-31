@@ -4,8 +4,10 @@ import ContentPage from '../../components/ContentPage.astro';
 import { getDb, getBusinessSettings } from '../../lib/db';
 import { getPageContent } from '../../lib/content';
 
+import { deskHandoff } from '../../lib/desk-handoff';
 const db = getDb(Astro);
-const [settings, page] = await Promise.all([
+const [desk, settings, page] = await Promise.all([
+  deskHandoff(db, Astro.url.searchParams, 'hi'),
   getBusinessSettings(db),
   getPageContent(db, 'hi', 'contact'),
 ]);
@@ -13,5 +15,5 @@ const description = 'दिल्ली-NCR CNG सिलेंडर हाइ�
 ---
 
 <BaseLayout locale="hi" title={page.title} description={description} canonicalPath="/hi/contact/" businessName={settings.business_name_hi} settings={settings}>
-  <ContentPage title={page.title} body={page.body} locale="hi" contact={{ phone: settings.contact_phone, whatsappNumber: settings.whatsapp_number, email: settings.contact_email }} />
+  <ContentPage title={page.title} body={page.body} locale="hi" contact={{ desk, phone: settings.contact_phone, whatsappNumber: settings.whatsapp_number, email: settings.contact_email }} />
 </BaseLayout>

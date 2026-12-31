@@ -1,0 +1,14 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { resolveRequestLocale, localeHref } from '../lib/i18n';
+const locale = resolveRequestLocale(Astro.url, Astro.cookies);
+const hi = locale === 'hi';
+Astro.response.status = 404;
+const title = hi ? 'यह पृष्ठ नहीं मिला' : 'Page not found';
+---
+<BaseLayout locale={locale} title={title} description={title} noindex canonicalPath="/404/" businessName="HSR CNG Network">
+  <section class="section container">
+    <h1>{title}</h1>
+    <a class="btn btn-primary" href={localeHref('/stations/',locale)}>{hi ? 'जाँच केंद्र खोजें' : 'Find testing centres'}</a>
+  </section>
+</BaseLayout>

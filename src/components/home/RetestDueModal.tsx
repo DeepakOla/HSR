@@ -1,8 +1,8 @@
+import { validateLookupRegistration } from '../../lib/vehicle-registration';
 import React, { useEffect, useState } from 'react';
-import { Bell, Calendar, CheckCircle2, Info, Search, Tag } from 'lucide-react';
+import { Bell, Calendar, CheckCircle2, Info, Search } from 'lucide-react';
 import type { Locale } from '../../lib/constants';
 import { localeHref } from '../../lib/i18n';
-import { inr } from '../../lib/booking-wizard-helpers';
 
 interface DueDateRecord {
   registration: string;
@@ -28,9 +28,8 @@ export default function RetestDueModal({
   locale,
   isOpen,
   onClose,
-  bookUrl = localeHref('/#booking-form', locale),
+  bookUrl = localeHref('/book/', locale),
   initialPath = 'assist',
-  initialFlatAdvancePaise,
 }: RetestDueModalProps) {
   const hindi = locale === 'hi';
   const [activeTab, setActiveTab] = useState<'assist' | 'calculate'>(initialPath);
@@ -57,31 +56,6 @@ export default function RetestDueModal({
   const [reminderMobile, setReminderMobile] = useState<string>('');
   const [reminderLoading, setReminderLoading] = useState<boolean>(false);
   const [reminderSuccess, setReminderSuccess] = useState<string>('');
-  const [flatAdvancePaise, setFlatAdvancePaise] = useState<number | null>(initialFlatAdvancePaise ?? null);
-  const [stationDisplay, setStationDisplay] = useState<string>('HSR Flagship Station');
-  const [feeLabelCar, setFeeLabelCar] = useState<string>(hindi ? 'एक्सप्रेस स्लॉट पास' : 'Express Slot Pass');
-
-  useEffect(() => {
-    fetch('/api/public/config/')
-      .then((r) => r.json())
-      .then((d: any) => {
-        if (d?.data) {
-          if ('flatAdvancePaise' in d.data) {
-            setFlatAdvancePaise(d.data.flatAdvancePaise ?? null);
-          }
-          const biz = hindi ? d.data.businessNameHi : d.data.businessNameEn;
-          const city = d.data.city && d.data.city !== 'SETUP_REQUIRED' ? d.data.city : '';
-          if (biz || city) {
-            setStationDisplay([biz || 'HSR Station', city].filter(Boolean).join(', '));
-          }
-          if (d.data.feeLabels) {
-            setFeeLabelCar(hindi ? (d.data.feeLabels.carHi || 'एक्सप्रेस स्लॉट पास') : (d.data.feeLabels.carEn || 'Express Slot Pass'));
-          }
-        }
-      })
-      .catch(() => {});
-  }, [hindi]);
-
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialPath);
@@ -99,6 +73,7 @@ export default function RetestDueModal({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
+  const validPlate = (value: string) => validateLookupRegistration(value, locale).valid;
 
   // Handler for Path A: Calculate Yourself
   const handleCalculate = async (e: React.SyntheticEvent<HTMLFormElement>) => {
@@ -115,6 +90,10 @@ export default function RetestDueModal({
       return;
     }
 
+    if (calcReg.trim() && !validPlate(calcReg)) {
+      setCalcError(hindi ? 'सही वाहन नंबर डालें या इसे खाली छोड़ें।' : 'Enter a valid registration or leave it blank.');
+      return;
+    }
     setCalcLoading(true);
     try {
       const res = await fetch(`/api/public/due-date-lookup/?lastTestDate=${encodeURIComponent(calcDate)}&locale=${locale}`);
@@ -147,7 +126,7 @@ export default function RetestDueModal({
     const cleanReg = assistReg.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     const cleanContact = assistContact.trim();
 
-    if (!cleanReg || cleanReg.length < 5) {
+    if (!validPlate(cleanReg)) {
       setAssistError(
         hindi
           ? 'कृपया सही गाड़ी नंबर (RC) डालें (जैसे HR26AB1234)।'
@@ -173,7 +152,10 @@ export default function RetestDueModal({
       const lookupRaw: any = await lookupRes.json();
       const lookupData = lookupRaw?.data ?? lookupRaw;
 
-      if (lookupRes.ok && lookupData.found && Array.isArray(lookupData.records) && lookupData.records.length > 0) {
+      if (!lookupRes.ok || typeof lookupData?.found !== 'boolean' || (lookupData.found && !lookupData.records?.length)) {
+        throw new Error(hindi ? 'रिकॉर्ड नहीं जाँच सके। अनुरोध नहीं भेजा गया।' : 'Lookup unavailable. No request was sent. Please retry.');
+      }
+      if (lookupData.found && Array.isArray(lookupData.records) && lookupData.records.length > 0) {
         setAssistDbMatch(lookupData.records);
         setAssistLoading(false);
         return;
@@ -205,7 +187,7 @@ export default function RetestDueModal({
       }
 
       setAssistSubmitted(true);
-      setAssistVoucher(assistData.voucherCode || 'HSR200-SAVE');
+      setAssistVoucher(assistData.voucherCode || '');
       setAssistSuccessMsg(
         assistData.message ||
           (hindi
@@ -252,11 +234,7 @@ export default function RetestDueModal({
       const data: any = await res.json();
       if (!res.ok) throw new Error(data?.error?.message || 'Failed to subscribe');
 
-      setReminderSuccess(
-        hindi
-          ? 'रीटेस्ट रिमाइंडर सफलतापूर्वक सक्रिय! नियत तिथि से 30 दिन पहले आपको WhatsApp अलर्ट मिलेगा। ₹200 वाउचर कोड: HSR200-ALERT'
-          : 'Free 3-year statutory reminder activated! You will receive a WhatsApp alert before due date. ₹200 Voucher Code: HSR200-ALERT'
-      );
+      setReminderSuccess(hindi ? 'रिमाइंडर अनुरोध सहेजा गया।' : 'Reminder request saved.');
     } catch (err: any) {
       setCalcError(err.message || 'Error subscribing to reminder');
     } finally {
@@ -431,8 +409,8 @@ export default function RetestDueModal({
                   </div>
                   <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.45 }}>
                     {hindi
-                      ? 'अपना गाड़ी नंबर और मोबाइल नंबर दर्ज करें। हम अपने स्टेशन डेटाबेस में जाँच करेंगे, और यदि नया रिकॉर्ड है तो हमारी टीम आरसी व सिलेंडर कॉलर प्लेट पढ़ने में आपकी निःशुल्क मदद करेगी।'
-                      : 'Enter your vehicle and phone number. We search our verified database first. If new, our engineers assist you in reading your cylinder collar plate or RC without any charge.'}
+                      ? 'केवल एचएसआर के रिकॉर्ड देखे जाते हैं, सरकारी वाहन डेटाबेस के नहीं। रिकॉर्ड न मिलने पर सहायता का अनुरोध भेजा जाएगा।'
+                      : 'We check HSR records only. This is not a VAHAN or government lookup. If no record matches, we send your request to HSR Desk for help.'}
                   </p>
                 </div>
 
@@ -447,12 +425,12 @@ export default function RetestDueModal({
                       marginBottom: '0.35rem',
                     }}
                   >
-                    {hindi ? 'गाड़ी नंबर (RC Number) *' : 'Vehicle Registration Number *'}
+                    {hindi ? 'गाड़ी नंबर (आरसी) *' : 'Vehicle Registration Number *'}
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. HR26 DK 1234 or DL01 AB 5555"
+                    placeholder={hindi ? 'जैसे HR26 DK 1234' : 'e.g. HR26 DK 1234 or DL01 AB 5555'}
                     value={assistReg}
                     onChange={(e) => setAssistReg(e.target.value.toUpperCase())}
                     style={{
@@ -462,7 +440,7 @@ export default function RetestDueModal({
                       fontWeight: 700,
                       borderRadius: '12px',
                       border: '1.5px solid #cbd5e1',
-                      outline: 'none',
+                      outlineOffset: '3px',
                       textTransform: 'uppercase',
                       boxSizing: 'border-box',
                     }}
@@ -485,7 +463,7 @@ export default function RetestDueModal({
                   <input
                     type="text"
                     required
-                    placeholder="e.g. 9812345678 or owner@example.com"
+                    placeholder={hindi ? 'मोबाइल या ईमेल' : 'e.g. 9812345678 or owner@example.com'}
                     value={assistContact}
                     onChange={(e) => setAssistContact(e.target.value)}
                     style={{
@@ -495,12 +473,12 @@ export default function RetestDueModal({
                       fontWeight: 600,
                       borderRadius: '12px',
                       border: '1.5px solid #cbd5e1',
-                      outline: 'none',
+                      outlineOffset: '3px',
                       boxSizing: 'border-box',
                     }}
                   />
                   <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem', display: 'block' }}>
-                    {hindi ? 'इस नंबर पर हम देय तारीख व ₹200 वाउचर कोड भेजेंगे।' : 'We send your verified due date and ₹200 voucher code here.'}
+                    {hindi ? 'सहायता के लिए संपर्क विवरण।' : 'Used to respond to your assistance request.'}
                   </span>
                 </div>
 
@@ -528,26 +506,10 @@ export default function RetestDueModal({
                       fontSize: '0.88rem',
                       borderRadius: '12px',
                       border: '1px solid #cbd5e1',
-                      outline: 'none',
+                      outlineOffset: '3px',
                       boxSizing: 'border-box',
                     }}
                   />
-                </div>
-
-                <div style={{ background: '#fef3c7', border: '1px solid #fde68a', borderRadius: '12px', padding: '0.75rem 1rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                    <Tag size={18} strokeWidth={2} aria-hidden="true" style={{ color: '#92400e', flexShrink: 0 }} />
-                    <div>
-                      <strong style={{ fontSize: '0.82rem', color: '#92400e' }}>
-                        {hindi ? '₹200 एचएसआर वाउचर गारंटी' : 'Guaranteed ₹200 HSR Discount Voucher'}
-                      </strong>
-                      <p style={{ fontSize: '0.74rem', color: '#b45309', margin: 0 }}>
-                        {hindi
-                          ? `अनुरोध सबमिट करने पर ${stationDisplay} या पार्टनर केंद्र पर टेस्ट के लिए तत्काल ₹200 वाउचर प्राप्त करें।`
-                          : `Get an instant ₹200 voucher redeemable on certified hydro testing across authorized HSR partner stations.`}
-                      </p>
-                    </div>
-                  </div>
                 </div>
 
                 <button
@@ -559,7 +521,7 @@ export default function RetestDueModal({
                   {assistLoading ? (
                     <span>{hindi ? 'जाँच एवं सबमिट हो रहा है...' : 'Searching & Processing...'}</span>
                   ) : (
-                    <span>{hindi ? 'तारीख खोजें व ₹200 वाउचर पाएँ' : 'Find My Due Date & Claim ₹200 Voucher'}</span>
+                    <span>{hindi ? 'रिकॉर्ड जाँचें और सहायता लें' : 'Check records and request help'}</span>
                   )}
                 </button>
               </form>
@@ -578,40 +540,10 @@ export default function RetestDueModal({
                   {assistSuccessMsg}
                 </p>
 
-                {/* Voucher Box */}
-                <div
-                  style={{
-                    background: 'linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%)',
-                    border: '2px dashed #ea580c',
-                    borderRadius: '16px',
-                    padding: '1.25rem',
-                    margin: '1.25rem 0',
-                  }}
-                >
-                  <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#9a3412', textTransform: 'uppercase' }}>
-                    {hindi ? 'आपका विशिष्ट छूट वाउचर' : 'Your Exclusive Hydro Test Voucher'}
-                  </span>
-                  <div
-                    style={{
-                      fontFamily: 'JetBrains Mono, monospace',
-                      fontSize: '1.75rem',
-                      fontWeight: 800,
-                      color: '#9a3412',
-                      letterSpacing: '0.08em',
-                      margin: '0.35rem 0',
-                    }}
-                  >
-                    {assistVoucher}
-                  </div>
-                  <strong style={{ display: 'block', fontSize: '0.95rem', color: '#78350f' }}>
-                    Flat ₹200 OFF on Hydro Testing
-                  </strong>
-                  <p style={{ fontSize: '0.75rem', color: '#78350f', margin: '0.25rem 0 0' }}>
-                    {hindi
-                      ? 'यह वाउचर HSR के PESO पार्टनर सेंटर पर वैलिड है। Slot बुक करते समय इसे लगाएं।'
-                      : `Redeemable across authorized HSR testing stations. Valid for 90 days.`}
-                  </p>
-                </div>
+                {assistVoucher && <p>
+                  {hindi ? 'वाउचर' : 'Voucher'} · <strong>{assistVoucher}</strong><br />
+                  {hindi ? 'छूट की पात्रता की पुष्टि एचएसआर डेस्क से करें।' : 'Confirm discount eligibility with HSR Desk before booking.'}
+                </p>}
 
                 <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
                   <a
@@ -619,11 +551,7 @@ export default function RetestDueModal({
                     onClick={onClose}
                     className="btn btn-primary"
                   >
-                    {flatAdvancePaise === null
-                      ? (hindi ? 'फ़ोन/WhatsApp द्वारा स्लॉट बुक करें' : 'Contact Station to Book Slot')
-                      : flatAdvancePaise === 0
-                        ? (hindi ? 'मुफ़्त स्लॉट बुक करें (केंद्र पर भुगतान)' : 'Book Free Slot (Pay at Station)')
-                        : (hindi ? `अभी ${inr(flatAdvancePaise)} (${feeLabelCar}) पर स्लॉट बुक करें` : `Book Testing Slot (${inr(flatAdvancePaise)} ${feeLabelCar})`)}
+                    {hindi ? 'केंद्र और शुल्क देखें' : 'Choose a centre and check fees'}
                   </a>
                   <button
                     type="button"
@@ -714,11 +642,7 @@ export default function RetestDueModal({
                         className="btn btn-primary"
                         style={{ width: '100%' }}
                       >
-                        {flatAdvancePaise === null
-                          ? (hindi ? 'फ़ोन/WhatsApp द्वारा स्लॉट बुक करें' : 'Contact Station to Book Slot')
-                          : flatAdvancePaise === 0
-                            ? (hindi ? 'मुफ़्त रीटेस्ट स्लॉट बुक करें' : 'Book Free Retest Slot')
-                            : (hindi ? `स्लॉट बुक करें (${inr(flatAdvancePaise)} ${feeLabelCar})` : `Book Retest Slot (${inr(flatAdvancePaise)} ${feeLabelCar})`)}
+                        {hindi ? 'केंद्र और शुल्क देखें' : 'Choose a centre and check fees'}
                       </a>
                     </div>
                   );
@@ -744,9 +668,8 @@ export default function RetestDueModal({
                   {hindi ? 'तारीख कहाँ मिलेगी?' : 'Where to find your test/fitment date:'}
                 </strong>
                 <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.76rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
-                  <li><strong>Brass Compliance Plate:</strong> Near the filling valve or boot frame (e.g. 05/2023).</li>
-                  <li><strong>Cylinder Neck Ring:</strong> Stamped directly on the metal collar near valve.</li>
-                  <li><strong>RC / Invoice:</strong> Date of vehicle CNG endorsement or kit installation.</li>
+                  <li>{hindi ? 'सिलेंडर की जाँच की तारीख प्रमाणपत्र या प्लेट पर देखें।' : 'Use the test date on the certificate or cylinder plate.'}</li>
+                  <li>{hindi ? 'यह अनुमान है। सरकारी रिकॉर्ड की जाँच नहीं होती।' : 'This is an estimate, not a government records check.'}</li>
                 </ul>
               </div>
 
@@ -766,7 +689,7 @@ export default function RetestDueModal({
                     fontWeight: 600,
                     borderRadius: '12px',
                     border: '1.5px solid #cbd5e1',
-                    outline: 'none',
+                    outlineOffset: '3px',
                     boxSizing: 'border-box',
                   }}
                 />
@@ -787,7 +710,7 @@ export default function RetestDueModal({
                     fontSize: '0.9rem',
                     borderRadius: '12px',
                     border: '1px solid #cbd5e1',
-                    outline: 'none',
+                    outlineOffset: '3px',
                     textTransform: 'uppercase',
                     boxSizing: 'border-box',
                   }}
@@ -876,12 +799,12 @@ export default function RetestDueModal({
                 >
                   <strong style={{ fontSize: '0.78rem', color: 'var(--text-main)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                     <Bell size={14} strokeWidth={2} aria-hidden="true" />
-                    <span>{hindi ? 'निशुल्क WhatsApp रिमाइंडर सेट करें (+ ₹200 वाउचर)' : 'Set Free WhatsApp Alert (+ Claim ₹200 Voucher)'}</span>
+                    <span>{hindi ? 'व्हाट्सऐप रिमाइंडर का अनुरोध करें' : 'Request a WhatsApp reminder'}</span>
                   </strong>
                   <div style={{ display: 'flex', gap: '0.4rem' }}>
                     <input
                       type="tel"
-                      placeholder="10-digit mobile number"
+                      placeholder={hindi ? '10 अंकों का मोबाइल नंबर' : '10-digit mobile number'}
                       maxLength={10}
                       value={reminderMobile}
                       onChange={(e) => setReminderMobile(e.target.value)}

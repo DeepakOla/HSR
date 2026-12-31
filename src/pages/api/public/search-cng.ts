@@ -1,3 +1,4 @@
+import { closureReported } from '../../../lib/stations-shared';
 import { compareRates, licenceCurrent, publicVerificationBadge } from '../../../lib/stations-shared';
 import { bookingFee } from '../../../lib/booking-fee';
 import {verifiedPin} from '../../../lib/stations-shared';
@@ -349,7 +350,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
       const bookingConsent = row.booking_consent || 'LISTED_ONLY';
       const stationEnabled =
         row.onboarding_status === 'PARTNER_ACTIVE' &&
-        pesoValid && row.platform_enabled !== 0 && row.has_schedule !== 0 &&
+        pesoValid && !closureReported(row) && row.platform_enabled !== 0 && row.has_schedule !== 0 &&
         row.id !== 'hsr-primary' && bookingConsent === 'BOOKING_ENABLED';
 
       const policy = knownRefundPolicy(row.fee_refund_policy, settings?.fee_refund_policy);
@@ -412,7 +413,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
         car_price_inr_min: projectedPricing.carPriceInrMin,
         car_price_inr_max: projectedPricing.carPriceInrMax,
         last_verified_date: row.last_verified_date || null,
-        approved_price_report: approvedReportMap.get(row.id) ?? null,
+        approved_price_report: closureReported(row) ? null : approvedReportMap.get(row.id) ?? null,
         pincode: row.pincode || '',
         lat,
         lng,

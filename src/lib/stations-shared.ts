@@ -1,4 +1,9 @@
 import { isValidIsoDate } from './expiry';
+// Migration 0037 records an operator warning, independent of licence validity.
+export function closureReported(row: { operating_hours_notes?: string | null }) {
+  return /^(temporary closure reported|temporarily closed)\b/i.test(row.operating_hours_notes?.trim() ?? '');
+}
+
 export interface StationTileConfig {
   showPrice: boolean;
   showVehicleTag: boolean;

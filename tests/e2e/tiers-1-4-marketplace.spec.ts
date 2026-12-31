@@ -2677,7 +2677,7 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     }
   });
 
-  test('T4-09 Cookie-Backed Hinglish SSR (?lang=hi persistence across reload, ?lang=en reset, and no conflicting hreflang)', async ({
+  test('T4-09 Hindi SSR (?lang=hi persistence across reload, ?lang=en reset, and no conflicting hreflang)', async ({
     page,
   }) => {
     const shuddhHindiTerms = ['अधिकृत', 'हाइड्रोस्टेटिक स्ट्रेच', 'अनुपालन', 'प्रमाणीकरण', 'पंजीकरण संख्या', 'प्रकटीकरण'];
@@ -2692,18 +2692,20 @@ test.describe('Tier 4 — Real-World Application Scenarios', () => {
     await expect(page.locator('link[hreflang]')).toHaveCount(0);
 
     const guideText = await page.locator('main').innerText();
-    expect(guideText).toContain('CNG Cylinder Hydro Test');
+    expect(guideText).toContain('सीएनजी सिलेंडर जाँच केंद्र खोजें');
     for (const bad of shuddhHindiTerms) {
       expect(guideText).not.toContain(bad);
     }
 
-    // 2. /stations/?lang=hi renders Hinglish without conflicting hreflang and marks noindex
+    // 2. /stations/?lang=hi is a maintained Hindi page with reciprocal alternates
     const stationsRes = await page.goto('/stations/?lang=hi');
     expect(stationsRes?.status()).toBe(200);
     await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/stations\/$/);
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
-    await expect(page.locator('link[hreflang]')).toHaveCount(0);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://hsrcng.app/stations/?lang=hi');
+    await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
+    await expect(page.locator('link[hreflang]')).toHaveCount(3);
+    await expect(page.locator('link[hreflang="en-IN"]')).toHaveAttribute('href','https://hsrcng.app/stations/');
+    await expect(page.locator('link[hreflang="hi-IN"]')).toHaveAttribute('href','https://hsrcng.app/stations/?lang=hi');
 
     // 3. Reloading EN-only canonical URL WITHOUT ?lang=hi keeps SEO language stable at 'en'
     await page.goto('/cng/cylinder-test/');

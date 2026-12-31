@@ -1,5 +1,5 @@
 ---
-import { bookingContext } from '../../lib/booking-policy';
+import { bookingContext, deskRedirect } from '../../lib/booking-policy';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import InlineBooking from '../../components/booking/InlineBooking';
 import { getDb, getBusinessSettings } from '../../lib/db';
@@ -13,6 +13,8 @@ const settings = await getBusinessSettings(db);
 const stations = (await fetchPublicStations(db, settings, { includeTest: isIsolatedTestMode(getRuntimeEnv(Astro.locals)) })).filter(s => s.canBookOnline);
 const station = stations.find(s => s.id === Astro.params.station);
 if (!station) return new Response('Station unavailable', { status: 404 });
+const desk = deskRedirect(Astro.url.searchParams, locale, station.id);
+if (desk) return Astro.redirect(desk, 302);
 ---
 <BaseLayout locale={locale} settings={settings} title={station.name} description={station.addressLine}
   canonicalPath={`/book/${station.id}/`} businessName={settings.business_name_en}>

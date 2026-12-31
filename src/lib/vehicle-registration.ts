@@ -65,3 +65,10 @@ export function validateVehicleRegistration(
         : 'Please enter a valid Indian vehicle registration number (e.g., DL01AB1234 or 22BH1234AA)',
   };
 }
+
+/** Reject common placeholders before searching records or requesting assistance. */
+export function validateLookupRegistration(value: string, locale: 'hi'|'en'='en'): VehicleRegistrationResult {
+  const rc = validateVehicleRegistration(value, locale);
+  if (!rc.valid || !/^(?:XX|ZZ)|0000$|^\d{2}BH0000/.test(rc.normalized)) return rc;
+  return {valid:false,normalized:'',error:locale==='hi'?'अपना वास्तविक वाहन नंबर डालें।':'Enter the actual vehicle registration.'};
+}

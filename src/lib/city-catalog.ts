@@ -196,7 +196,7 @@ export const CITY_CATALOG: Readonly<Record<string, CityHubEntry>> = {
     summaryHi:
       'दिल्ली की कार, ऑटो, कैब और कमर्शियल गाड़ियों के लिए Rule 35 CNG सिलेंडर हाइड्रोटेस्टिंग केंद्र व नेटवर्क।',
     localGuidance:
-      'With digital ANPR pump audits expanding in Delhi NCR, verify your RC hydrotest due date and stamped brass plate well before expiry.',
+      'Check your RC hydrotest due date and stamped brass plate well before expiry.',
     localGuidanceHi:
       'दिल्ली-NCR में डिजिटल पंप जाँच के बीच एक्सपायरी से पहले ही अपना Hydro Test और ब्रास प्लेट अपडेट कराएं।',
   },

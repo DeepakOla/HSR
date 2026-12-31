@@ -45,9 +45,11 @@ const {
 const siteOrigin = Astro.site ?? new URL('https://hsrcng.app');
 const path = canonicalPath === '/' ? '/' : canonicalPath.endsWith('/') ? canonicalPath : `${canonicalPath}/`;
 const canonical = new URL(path, siteOrigin);
-const isPaired = Boolean(alternatePaths) || isStaticPairedPath(path);
-const enAltPath = alternatePaths ? alternatePaths.en : localizePath(path, 'en');
-const hiAltPath = alternatePaths ? alternatePaths.hi : localizePath(path, 'hi');
+const publicJourney = /^\/(?:pricing|book|stations)\/(?:[\w-]+\/)?$/.test(path);
+if (publicJourney && locale === 'hi') canonical.searchParams.set('lang','hi');
+const isPaired = publicJourney || Boolean(alternatePaths) || isStaticPairedPath(path);
+const enAltPath = publicJourney ? path : alternatePaths ? alternatePaths.en : localizePath(path, 'en');
+const hiAltPath = publicJourney ? path + '?lang=hi' : alternatePaths ? alternatePaths.hi : localizePath(path, 'hi');
 const enAlternateHref = isPaired ? new URL(enAltPath, siteOrigin) : null;
 const hiAlternateHref = isPaired ? new URL(hiAltPath, siteOrigin) : null;
 
@@ -185,6 +187,21 @@ const schemas = [orgSchema, websiteSchema, ...(Array.isArray(extraSchemas) ? ext
 
     <MobileDock locale={locale} settings={effectiveSettings} />
     <MobileViewport />
+    <script>
+      import {carryJourney} from '../lib/journey-context';
+      document.addEventListener('click', event => {
+        if (!(event.target instanceof Element)) return;
+        const link = event.target.closest('a[href]');
+        if (!(link instanceof HTMLAnchorElement)) return;
+        const original = link.href;
+        const target = new URL(original);
+        carryJourney(new URL(location.href),target);
+        if (target.href !== original) {
+          link.href = target.href;
+          setTimeout(() => { if (link.href === target.href) link.href = original; },0);
+        }
+      }, true);
+    </script>
   </body>
 </html>
 

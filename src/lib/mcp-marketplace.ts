@@ -31,7 +31,7 @@ const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint
 
 async function readDirectory(db: D1Database, stationId?: string) {
   const fields = stationId ? SAFE_PUBLIC_STATION_COLUMNS : `id, name, district, city_or_hub, state, address_line,
-    display_address, pincode, trade_aliases, peso_license_no, peso_doc_no, peso_valid_until,
+    display_address, operating_hours_notes, pincode, trade_aliases, peso_license_no, peso_doc_no, peso_valid_until,
     supports_cars, supports_heavy_trucks_buses, is_sponsored, onboarding_status, booking_consent,
     ${FEE_BASIS_SQL}, fee_model, fee_refund_policy, default_car_platform_fee_inr, default_truck_flat_platform_fee_inr,
     review_count, avg_rating, ${SCHEDULE_SQL}`;
@@ -66,7 +66,7 @@ function describe(st: ReturnType<typeof stationSummary>, platform: Platform, { v
   const bookingUrl = online ? site + '/book/' + id + '/' + query : null;
   const summary = {
     stationId: st.id, name: st.name, district: st.district, city: st.cityOrHub,
-    sponsored: st.isSponsored, licenceCurrent: st.pesoValid, route, stationUrl: page,
+    closureReported: st.closureReported, sponsored: st.isSponsored, licenceCurrent: st.pesoValid, route, stationUrl: page,
     bookingUrl, handoffUrl: bookingUrl ?? (cylinders > ASSISTED_MAX ? site + '/contact/' + query + '&station=' + id : page + query),
   };
   return { summary, supports, policy, fee, online };
