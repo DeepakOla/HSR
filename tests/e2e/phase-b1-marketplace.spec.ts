@@ -120,7 +120,7 @@ test.describe('Phase B1 Marketplace, Rural UX, 1-Hr Slots, CRM & Codex Fixes', (
     await expect(time).toHaveAttribute('required', '');
     await checkout(page).date.fill(weekday);
     await expect(time.locator('option')).toHaveText([
-      'Select', '9:00 AM', '10:00 AM', '11:00 AM',
+      'Choose time', '9:00 AM', '10:00 AM', '11:00 AM',
     ]);
     await chooseTime(page, weekday);
     await expect(time).toHaveValue('09:00 AM');
