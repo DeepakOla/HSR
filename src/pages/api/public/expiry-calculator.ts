@@ -1,3 +1,6 @@
+import { validateLookupRegistration } from '../../../lib/vehicle-registration';
+import { calculateNextRetestDate, isValidIsoDate, todayInIndia } from '../../../lib/expiry';
+import { normalizeIndianMobileDigits } from '../../../lib/crm-refs';
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { getDb, getBusinessSettings } from '../../../lib/db';
@@ -39,20 +42,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const db = getDb({ locals } as any);
   const settings = await getBusinessSettings(db);
 
-  // Clean vehicle reg
-  const cleanReg = vehicleReg.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const cleanPhone = mobile.replace(/[^0-9]/g, '').slice(-10);
-  const phoneE164 = `+91${cleanPhone}`;
-
-  // Statutory calculation: Exactly 3 years from last test date
-  const lastDate = new Date(lastTestDate);
-  const expiryDate = new Date(lastDate);
-  expiryDate.setFullYear(expiryDate.getFullYear() + 3);
-
-  const now = new Date();
-  const diffMs = expiryDate.getTime() - now.getTime();
-  const daysUntilExpiry = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-  const calculatedExpiryDateStr = expiryDate.toISOString().slice(0, 10);
+  const registration = validateLookupRegistration(vehicleReg);
+  const cleanPhone = normalizeIndianMobileDigits(mobile);
+  const today = todayInIndia();
+  if (!registration.valid || !/^[6-9]\d{9}$/.test(cleanPhone) || /^(\d)\1+$/.test(cleanPhone) ||
+      !isValidIsoDate(lastTestDate) || lastTestDate > today) {
+    return errorResponse('Check the vehicle number, mobile and past test date.', 400, 'INVALID_INPUT');
+  }
+  const cleanReg = registration.normalized;
+  const phoneE164 = '+91' + cleanPhone;
+  const calculatedExpiryDateStr = calculateNextRetestDate(lastTestDate);
+  const daysUntilExpiry = (Date.parse(calculatedExpiryDateStr) - Date.parse(today)) / 86400000;
 
   // Generate unique 8-character voucher code e.g. HSR200-7B3A
   const voucherSuffix = generateVoucherSuffix();
@@ -85,7 +85,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   // Generate WhatsApp reminder link
-  const waMessage = `Hello HSR Green Energy, my CNG vehicle ${vehicleReg.toUpperCase()} hydro test is due on ${calculatedExpiryDateStr}. My ₹200 voucher code is ${voucherCode}. Please book my test slot.`;
+  const waMessage = `Hello HSR Desk, please help confirm my CNG cylinder test date and voucher eligibility.`;
   const waLink = generateDirectWaMeLink(settings.whatsapp_number || '+919910055355', waMessage);
 
   return jsonResponse({

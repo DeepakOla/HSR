@@ -61,8 +61,8 @@ describe('Booking Wizard Helpers & Options', () => {
         expect(opt.labelHi).toBeTruthy();
       }
       const more = PUBLIC_CYLINDER_OPTIONS.find((opt) => opt.value === 'more');
-      expect(more?.labelEn).toContain('9 or more');
-      expect(more?.labelHi).toContain('9 या अधिक');
+      expect(more?.labelEn).toBe('9–12 assisted · 13+ HSR Desk');
+      expect(more?.labelHi).toBe('9–12 सहायता · 13+ एचएसआर डेस्क');
     });
   });
 

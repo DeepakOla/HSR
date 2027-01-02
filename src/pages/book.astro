@@ -1,6 +1,6 @@
 ---
 import { getCustomerSessionFromCookie } from '../lib/customer-auth';
-import { bookingContext } from '../lib/booking-policy';
+import { bookingContext, deskRedirect } from '../lib/booking-policy';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import InlineBooking from '../components/booking/InlineBooking';
 import { getDb, getBusinessSettings } from '../lib/db';
@@ -19,6 +19,8 @@ const [settings, seo] = await Promise.all([
 
 const savedId = Astro.url.searchParams.get('savedVehicle');
 const selection = bookingContext(Astro.url.searchParams);
+const desk = deskRedirect(Astro.url.searchParams, locale);
+if (desk) return Astro.redirect(desk, 302);
 let registration = '';
 if (savedId) {
   Astro.response.headers.set('Cache-Control', 'private, no-store');
@@ -49,7 +51,7 @@ const stations = (await fetchPublicStations(db, settings, { includeTest: isIsola
 
 <BaseLayout
   locale={locale}
-  title={locale === 'hi' ? 'Slot Book Karein' : 'Book Appointment'}
+  title={locale === 'hi' ? 'जाँच का समय बुक करें' : 'Book Appointment'}
   description={seo.description}
   canonicalPath="/book/"
   businessName={businessName}

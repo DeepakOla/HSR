@@ -1,4 +1,5 @@
 ---
+import { closureReported } from '../../lib/stations-shared';
 import { licenceCurrent } from '../../lib/stations-shared';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { CITY_CATALOG, filterStationsForCity } from '../../lib/city-catalog';
@@ -119,7 +120,7 @@ const extraSchemas = [
           <div class="grid-cards">
             {displayStations.map((s) => {
               const pesoOk = licenceCurrent(s, todayIst);
-              const bookable = s.onboarding_status === 'PARTNER_ACTIVE' && pesoOk && s.platform_enabled === 1 && s.has_schedule === 1 && s.booking_consent === 'BOOKING_ENABLED';
+              const bookable = s.onboarding_status === 'PARTNER_ACTIVE' && pesoOk && !closureReported(s) && s.platform_enabled === 1 && s.has_schedule === 1 && s.booking_consent === 'BOOKING_ENABLED';
               const pricing = projectPublicStationPricing(s, hi, todayIst);
               const locText = formatAreaDistrictLabel(s.city_or_hub, s.district, s.state);
               return (
@@ -129,13 +130,13 @@ const extraSchemas = [
                     <span class="loc-tag">{locText}</span>
                   </div>
                   <h3><a href={localeHref(`/stations/${s.id}/`, locale)}>{s.name}</a></h3>
-                  <p class="meta">PESO Form GCT: <strong>{s.peso_license_no || 'Pending'}</strong> · {pesoOk ? (hi ? 'वैधता ' : 'Valid until ') + s.peso_valid_until : (hi ? 'नवीनीकरण जाँचें' : 'Verify renewal')}</p>
+                  <p class="meta">{closureReported(s) && (hi ? 'अस्थायी बंद की सूचना · ' : 'Temporary closure reported · ')}PESO Form GCT: <strong>{s.peso_license_no || 'Pending'}</strong> · {pesoOk ? (hi ? 'वैधता ' : 'Valid until ') + s.peso_valid_until : (hi ? 'नवीनीकरण जाँचें' : 'Verify renewal')}</p>
                   <p class="meta">{hi ? 'कार शुल्क' : 'Car tariff'}: <strong>{pricing.pricingSummary.classes.CAR.detailLabel}</strong> &bull; {s.supports_heavy_trucks_buses ? 'Cars, Trucks & Buses' : 'Cars Only'}</p>
                   <div class="actions">
                     <a class="link" href={localeHref(`/stations/${s.id}/`,locale)}>
                       {bookable ? (hi ? 'पूरा विवरण' : 'Station profile') : (hi ? 'फ़ोन पर पुष्टि के लिए विवरण देखें' : 'Call to confirm · View contact details')}
                     </a>
-                    {bookable && <a href={localeHref(`/book/${s.id}/`, locale)} class="btn-sm">{hi ? 'Slot Book करें' : 'Book Slot'}</a>}
+                    {bookable && <a href={localeHref(`/book/${s.id}/`, locale)} class="btn-sm">{hi ? 'स्लॉट बुक करें' : 'Book Slot'}</a>}
                   </div>
                 </article>
               );

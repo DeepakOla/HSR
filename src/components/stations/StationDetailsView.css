@@ -147,3 +147,10 @@
 .station-view .address-heading {
   margin-top: 0.45rem;
 }
+
+.station-map-disclosure summary {
+  min-height: 44px;
+  padding-block: .75rem;
+  cursor: pointer;
+  color: var(--text-main);
+}

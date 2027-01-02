@@ -1,3 +1,4 @@
+import { closureReported } from './stations-shared';
 import { licenceCurrent } from './stations-shared';
 import { queryAll } from './db';
 import { todayInIndia, currentTimeInIndiaHHMM } from './expiry';
@@ -61,7 +62,7 @@ export async function stationAvailability(
   const nowIst = currentTimeInIndiaHHMM();
   const today = todayInIndia();
   const slots =
-    unsupported || !bookingEnabled || dayClosedOverride || station.booking_consent !== 'BOOKING_ENABLED' || station.id === 'hsr-primary' ||
+    unsupported || closureReported(station) || !bookingEnabled || dayClosedOverride || station.booking_consent !== 'BOOKING_ENABLED' || station.id === 'hsr-primary' ||
     station.onboarding_status !== 'PARTNER_ACTIVE' || !licenceCurrent(station, dateParam)
       ? []
       : quotas

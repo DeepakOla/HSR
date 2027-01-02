@@ -22,7 +22,8 @@ export default defineConfig(({ isPreview }) => ({
     placement: { mode: 'smart' },
     observability: {
       enabled: true,
-      headSamplingRate: 1,
+      headSamplingRate: 0.1,
+      redactQueryString: true,
       logs: {
         enabled: true,
         invocationLogs: false,

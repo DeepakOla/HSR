@@ -98,7 +98,6 @@ export function isStaticPairedPath(pathname: string): boolean {
 }
 
 const INTERACTIVE_COOKIE_LOCALE_PREFIXES = [
-  '/book',
   '/status',
   '/hsr-plant',
   '/user',

@@ -126,7 +126,7 @@ describe('StationFinder & fetchPublicStations', () => {
 
     // DRAFT ('hsr-primary') and PAUSED ('st-paused-hidden') are excluded
     const ids = list.map((s) => s.id);
-    expect(ids).toEqual(['st-active-bookable', 'st-expired-peso', 'st-listed-only']);
+    expect(ids).toEqual(['st-active-bookable', 'st-listed-only', 'st-expired-peso']);
 
     const active = list[0];
     expect(active.canBookOnline).toBe(true);

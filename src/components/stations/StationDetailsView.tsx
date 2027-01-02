@@ -102,21 +102,24 @@ export default function StationDetailsView({
       )}
       <p>
         {hi ? 'समय' : 'Hours'} ·{' '}
-        {schedule === 'Temporary closure reported. Call before travel.'
+        {st.closureReported
           ? hi
             ? 'अस्थायी बंद की सूचना · पहले कॉल करें'
             : 'Temporary closure reported · call before travel'
           : !st.canBookOnline
             ? (hi ? 'फ़ोन पर पुष्टि करें' : 'Call to confirm')
-            : schedule || (hi ? 'बुकिंग में समय देखें' : 'Check available slots')}
+            : hi ? 'बुकिंग में उपलब्ध समय देखें' : schedule || 'Check available slots'}
       </p>
       {map && (
+        <details className="station-map-disclosure">
+          <summary>{hi ? 'नक्शा देखें' : 'Show map'}</summary>
         <iframe
           loading="lazy"
           referrerPolicy="strict-origin-when-cross-origin"
           title={st.name + (hi ? ' मानचित्र' : ' map')}
           src={map}
         />
+        </details>
       )}
       <div className="station-links">
         {!page && (
@@ -125,11 +128,11 @@ export default function StationDetailsView({
               '/stations/' + st.id + '/?vehicle=' + vehicle + '&cylinders=' + count + (hi ? '&lang=hi' : '')
             }
           >
-            {hi ? 'समय और समीक्षाएँ' : 'Schedule & reviews'} →
+            {hi ? 'केंद्र का पूरा विवरण' : 'Full station details'} →
           </a>
         )}
       </div>
-      <SellerDetails station={st} hi={hi} hoursNote={note?.[1]} />
+      <SellerDetails station={st} hi={hi} hoursNote={/^PESO daylight testing applies\.?$/i.test(note?.[1] ?? '') ? (hi ? 'दिन के उजाले में जाँच का नियम लागू है' : 'PESO daylight testing applies') : undefined} />
     </div>
   );
 }

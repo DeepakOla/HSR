@@ -22,7 +22,7 @@ export function CylinderPicker({
               {i + 1}
             </option>
           ))}
-          <option value="more">{hi ? '8+ (9 या अधिक)' : '8+ (9 or more)'}</option>
+          <option value="more">{hi ? '9–12 सहायता · 13+ एचएसआर डेस्क' : '9–12 assisted · 13+ HSR Desk'}</option>
         </select>
       </label>
       {!onlineCount(value) && (

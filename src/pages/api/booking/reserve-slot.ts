@@ -1,3 +1,4 @@
+import { closureReported } from '../../../lib/stations-shared';
 import { licenceCurrent } from '../../../lib/stations-shared';
 import { bookingFee, FEE_BASIS_SQL } from '../../../lib/booking-fee';
 import { alertOps } from '../../../lib/telegram-ops';
@@ -198,7 +199,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
     .prepare(`SELECT *, ${FEE_BASIS_SQL} FROM stations WHERE id = ?`)
     .bind(stationId)
     .first<any>();
-  if (!station) return errorResponse('Station not found', 404, 'STATION_NOT_FOUND');
+  if (!station || station.id === 'hsr-primary' || !['PARTNER_ACTIVE','LISTED_UNCLAIMED'].includes(station.onboarding_status)) return errorResponse('Station not found', 404, 'STATION_NOT_FOUND');
 
   const platform = await db
     .prepare('SELECT * FROM platform_settings WHERE id = 1')
@@ -381,7 +382,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return errWithCors('Online multi-station bookings are temporarily paused by administrator.', 503, 'BOOKINGS_DISABLED');
   }
 
-  if (station.onboarding_status !== 'PARTNER_ACTIVE') {
+  if (closureReported(station) || station.onboarding_status !== 'PARTNER_ACTIVE') {
     return errWithCors(
       'This station is not currently active for online booking.',
       403,
@@ -658,7 +659,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   const eligibleStationSql = `SELECT id FROM stations WHERE id=? AND onboarding_status='PARTNER_ACTIVE'
-    AND booking_consent='BOOKING_ENABLED' AND peso_valid_until >= ? AND peso_license_no=?
+    AND booking_consent='BOOKING_ENABLED' AND operating_hours_notes IS ? AND peso_valid_until >= ? AND peso_license_no=?
     AND (SELECT booking_enabled FROM platform_settings WHERE id=1)=1`;
   try {
     await db.batch([
@@ -677,6 +678,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         .bind(
           bookingId,
           input.stationId,
+          station.operating_hours_notes ?? null,
           input.slotDate,
           station.peso_license_no,
           input.slotDate,
@@ -732,7 +734,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   } catch (err: any) {
     // A changed eligibility check yields NULL for the required station FK, rolling back the entire batch.
     // Capacity triggers may reject the missing station before SQLite checks NOT NULL.
-    const stillEnabled = await db.prepare(eligibleStationSql).bind(input.stationId, input.slotDate, station.peso_license_no).first().catch(() => null);
+    const stillEnabled = await db.prepare(eligibleStationSql).bind(input.stationId, station.operating_hours_notes ?? null, input.slotDate, station.peso_license_no).first().catch(() => null);
     if (!stillEnabled) {
       return errWithCors('Booking availability changed. Refresh the station before retrying.', 503, 'BOOKINGS_DISABLED');
     }

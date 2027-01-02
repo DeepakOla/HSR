@@ -31,3 +31,7 @@ it('never publishes draft or test stations in the production sitemap',async()=>{
     expect(body).not.toMatch(/e2e-hidden|hsr-primary/);
   } finally {DB.close();}
 });
+it('preserves Hindi selection and query strings for stations and www',async()=>{
+  expect((await run('/hi/stations/?vehicle=BUS')).headers.get('location')).toBe('https://hsrcng.app/stations/?vehicle=BUS&lang=hi');
+  expect((await run('/pricing/?lang=hi','https://www.hsrcng.app')).headers.get('location')).toBe('https://hsrcng.app/pricing/?lang=hi');
+});

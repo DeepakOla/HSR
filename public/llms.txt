@@ -10,7 +10,7 @@
 ## Public Discovery & Booking
 
 - [Testing Stations Directory](https://hsrcng.app/stations/): Compare independent testing centres across Delhi, Gurugram, IMT Manesar, Dharuhera, IMT Bawal, Rewari, Bhiwadi, Behror, Faridabad, Bahadurgarh, Dwarka, Sohna, and Palwal.
-- [Per-Cylinder Price Comparison](https://hsrcng.app/pricing/): Transparent per-cylinder station gate tariffs separated by Car, Truck, and Bus where confirmed; centres marked Confirm Directly on Call never expose private rates.
+- [Per-Cylinder Price Comparison](https://hsrcng.app/pricing/): Per-cylinder gate tariffs are separate from the HSR booking fee. Indicative prices are estimates only. Never infer a quote from a missing rate, an expired licence, a closure report or an unsupported vehicle class. Check the current station listing before travel.
 - [Online Slot Booking](https://hsrcng.app/book/): Book available reporting windows at active partner stations (1–8 cylinders online, 9–12 assisted, >12 via HSR Desk).
 - [Retest Due Date Lookup & Rule 35 Tool](https://hsrcng.app/cng/cylinder-test/): Check CNG cylinder hydrostatic retest validity and statutory 3-year schedules.
 - [Complete Statutory Testing Guide](https://hsrcng.app/cng/): Overview of hydrostatic testing requirements under Gas Cylinders Rules, 2016 (Rule 35) and IS 15975 / IS 8451.

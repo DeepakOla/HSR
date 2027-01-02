@@ -2,7 +2,7 @@ import { ASSISTED_MAX } from './booking-policy';
 import { isE2eFixtureStation } from './city-catalog';
 import { buildStationWhatsAppEnquiryMessage } from './crm-refs';
 
-export async function deskHandoff(db: D1Database, params: URLSearchParams) {
+export async function deskHandoff(db: D1Database, params: URLSearchParams, locale: 'hi'|'en' = 'en') {
   const id = params.get('station') || '';
   const vehicle = params.get('vehicle');
   const raw = params.get('cylinders') || '';
@@ -15,7 +15,7 @@ export async function deskHandoff(db: D1Database, params: URLSearchParams) {
     .bind(id).first<{id:string;name:string}>();
   if (!row || isE2eFixtureStation(row)) return null;
   return {
-    label: row.name + ' · ' + vehicle + ' · ' + raw + ' cylinders',
+    label: row.name + ' · ' + vehicle + ' · ' + raw + (locale === 'hi' ? ' सिलेंडर' : ' cylinders'),
     message: buildStationWhatsAppEnquiryMessage({
       stationName: row.name, vehicleLabel: vehicle, cylinderCount: Number(raw),
       mode: 'PARTNER', refCode: 'MCP-DESK',

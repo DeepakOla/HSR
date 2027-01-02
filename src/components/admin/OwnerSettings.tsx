@@ -387,7 +387,7 @@ export default function OwnerSettings(){
           ],
           bullets: [
             contentLang === 'en' ? 'Calibrated 300-bar hydrostatic testing equipment' : '300-बार कैलिब्रेटेड हाइड्रोस्टेटिक टेस्टिंग उपकरण',
-            contentLang === 'en' ? 'Fast 2-hour express turnaround' : '2 घंटे में एक्सप्रेस सर्विस',
+            contentLang === 'en' ? 'Confirm timing with the selected centre' : 'चुने गए केंद्र से समय की पुष्टि करें',
             contentLang === 'en' ? 'Digital WhatsApp certificate on spot' : 'व्हाट्सएप पर तुरंत डिजिटल प्रमाणपत्र'
           ]
         }

@@ -4,7 +4,7 @@ import { getDb, queryAll, querySingle } from '../../../lib/db';
 import { calculateNextRetestDate, calculateRemainingValidity, isValidIsoDate, todayInIndia } from '../../../lib/expiry';
 import { checkRateLimit, limitKey } from '../../../lib/rate-limit';
 import { maskVehicleRegistration } from '../../../lib/audit';
-import { validateVehicleRegistration } from '../../../lib/vehicle-registration';
+import { validateLookupRegistration } from '../../../lib/vehicle-registration';
 import { errorResponse, jsonResponse, normalizePhoneIndian } from '../../../lib/utils';
 
 const querySchema = z.object({
@@ -47,9 +47,9 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
 
   // Mode 1: Manual date calculation directly requested
   if (!regNumber && !mobile && lastTestDate) {
-    if (!isValidIsoDate(lastTestDate)) {
+    if (!isValidIsoDate(lastTestDate) || lastTestDate > today) {
       return errorResponse(
-        locale === 'hi' ? 'अमान्य तारीख प्रारूप (YYYY-MM-DD)' : 'Invalid date format (YYYY-MM-DD)',
+        locale === 'hi' ? 'जाँच की सही तारीख डालें।' : 'Use a real test date no later than today',
         400
       );
     }
@@ -76,7 +76,7 @@ export const GET: APIRoute = async ({ request, url, locals }) => {
 
   // Mode 2: Vehicle Registration Lookup
   if (regNumber) {
-    const regResult = validateVehicleRegistration(regNumber, locale);
+    const regResult = validateLookupRegistration(regNumber, locale);
     if (!regResult.valid) {
       return errorResponse(
         regResult.error || (locale === 'hi' ? 'अमान्य वाहन पंजीकरण संख्या' : 'Invalid vehicle registration number'),

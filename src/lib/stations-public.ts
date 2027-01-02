@@ -1,3 +1,4 @@
+import { closureReported } from './stations-shared';
 import { licenceCurrent, publicVerificationBadge } from './stations-shared';
 import type { FeeBasis } from './booking-fee';
 import {verifiedPin} from './stations-shared';
@@ -28,6 +29,7 @@ export interface PublicStationItem {
   pesoLicense: string | null;
   pesoValidUntil: string | null;
   pesoValid: boolean;
+  closureReported: boolean;
   gstin: string | null;
   msmeUdyamNo: string | null;
   state: string;
@@ -482,7 +484,7 @@ export function stationSummary(row: StationRow, todayIst: string, revAgg?: {revi
   const bookingConsent = row.booking_consent || 'LISTED_ONLY';
   const canBookOnline =
     row.onboarding_status === 'PARTNER_ACTIVE' &&
-    pesoValid && row.platform_enabled !== 0 && row.has_schedule !== 0 &&
+    pesoValid && !closureReported(row) && row.platform_enabled !== 0 && row.has_schedule !== 0 &&
     row.id !== 'hsr-primary' && bookingConsent === 'BOOKING_ENABLED';
 
   const feeRefundPolicy: FeeRefundPolicy | null =
@@ -500,6 +502,7 @@ export function stationSummary(row: StationRow, todayIst: string, revAgg?: {revi
     id: row.id,
     name: row.name,
     pesoValid,
+    closureReported: closureReported(row),
     district: row.district,
     cityOrHub: row.city_or_hub,
     supportsCars: Number(row.supports_cars ?? 1) === 1,
@@ -517,11 +520,16 @@ export function stationSummary(row: StationRow, todayIst: string, revAgg?: {revi
 }
 
 export function comparePublicStations(a: ReturnType<typeof stationSummary>, b: ReturnType<typeof stationSummary>) {
+    if (a.closureReported !== b.closureReported) return Number(a.closureReported) - Number(b.closureReported);
+    if (a.pesoValid !== b.pesoValid) return Number(b.pesoValid) - Number(a.pesoValid);
     const rank = stationRank(a.district) - stationRank(b.district);
     if (rank) return rank;
     if (a.canBookOnline !== b.canBookOnline) return Number(b.canBookOnline) - Number(a.canBookOnline);
+    if ('priceVisibility' in a && 'priceVisibility' in b) {
+      const priority = Number(b.priceVisibility === 'CONFIRMED') - Number(a.priceVisibility === 'CONFIRMED');
+      if (priority) return priority;
+    }
     if (a.isSponsored !== b.isSponsored) return Number(b.isSponsored) - Number(a.isSponsored);
-    if (a.pesoValid !== b.pesoValid) return Number(b.pesoValid) - Number(a.pesoValid);
     const ratingDiff = (b.avgRating ?? 0) - (a.avgRating ?? 0);
     if (ratingDiff !== 0) return ratingDiff;
     return a.name.localeCompare(b.name);
@@ -609,7 +617,7 @@ export function projectStation(
     bookingWorkflowNote: null,
     lastVerifiedDate: row.last_verified_date || null,
     partnerBookingMode: row.partner_booking_mode || 'NONE',
-    approvedPriceReport: approvedPriceReport
+    approvedPriceReport: !closureReported(row) && approvedPriceReport
       ? {
           reportedPriceInr: Number(approvedPriceReport.reported_price_inr),
           vehicleClass: approvedPriceReport.vehicle_class,

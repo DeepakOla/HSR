@@ -6,6 +6,12 @@ import { getRuntimeEnv } from './lib/runtime-env';
 
 export const onRequest: MiddlewareHandler = async (context, next) => {
   const { pathname, hostname } = context.url;
+  if (hostname === 'www.hsrcng.app' && ['GET','HEAD'].includes(context.request.method)) {
+    const canonical = new URL(context.url);
+    canonical.host = 'hsrcng.app';
+    canonical.protocol = 'https:';
+    return context.redirect(canonical.href,301);
+  }
   if (pathname === '/favicon.ico') return context.redirect('/images/hsr-avatar.svg', 301);
 
   // Single-hop permanent 301 redirects for legacy /en, /Searchcng, /customer, /app/*, /directory/*
@@ -73,6 +79,7 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
     return context.redirect('/rss.xml', 301);
   }
   if (
+    /^\/hi\/(?:stations|book)(?:\/[a-z0-9_-]+)?\/?$/i.test(pathname) ||
     pathname === '/hi/pricing' ||
     pathname === '/hi/pricing/' ||
     pathname === '/hi/book' ||
