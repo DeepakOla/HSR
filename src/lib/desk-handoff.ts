@@ -18,7 +18,7 @@ export async function deskHandoff(db: D1Database, params: URLSearchParams, local
     label: row.name + ' · ' + vehicle + ' · ' + raw + (locale === 'hi' ? ' सिलेंडर' : ' cylinders'),
     message: buildStationWhatsAppEnquiryMessage({
       stationName: row.name, vehicleLabel: vehicle, cylinderCount: Number(raw),
-      mode: 'PARTNER', refCode: 'MCP-DESK',
+      mode: 'PARTNER', hindi: locale === 'hi', refCode: 'MCP-DESK',
     }),
   };
 }

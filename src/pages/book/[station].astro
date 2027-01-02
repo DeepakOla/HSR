@@ -12,7 +12,11 @@ const db = getDb(Astro);
 const settings = await getBusinessSettings(db);
 const stations = (await fetchPublicStations(db, settings, { includeTest: isIsolatedTestMode(getRuntimeEnv(Astro.locals)) })).filter(s => s.canBookOnline);
 const station = stations.find(s => s.id === Astro.params.station);
-if (!station) return new Response('Station unavailable', { status: 404 });
+if (!station) {
+  const enabled = await db.prepare('SELECT booking_enabled FROM platform_settings WHERE id=1').first<number>('booking_enabled');
+  if (enabled !== 1) return Astro.redirect(locale === 'hi' ? '/book/?lang=hi' : '/book/', 302);
+  return new Response('Station unavailable', { status: 404 });
+}
 const desk = deskRedirect(Astro.url.searchParams, locale, station.id);
 if (desk) return Astro.redirect(desk, 302);
 ---

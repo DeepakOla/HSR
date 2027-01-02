@@ -2167,7 +2167,10 @@ describe('Phase 4: Partner Login, Invite Claim, HSR_PHONE Intake & Security Scop
     expect(sheetSource).not.toContain('if (!payload?.station)');
     expect(sheetSource).not.toContain('setConfirmation(payload)');
     expect(sheetSource).not.toContain('clampWebCylinders(cylinders');
-    expect(sheetSource).toContain('remainingCylinders >= cylinders');
+    expect(sheetSource.match(/selectableSlots\(/g)).toHaveLength(2);
+    const eligibility = await fs.readFile('src/components/booking/checkout-terms.ts','utf8');
+    expect(eligibility).toContain('remainingCylinders >= cylinders');
+    expect(eligibility).toContain('remainingVehicles > 0');
   });
 
   it('enforces 1-8 public vs 1-12 FLEET_DESK cylinder contract, AM_0800_TRUCK=12 seed, GET availability & concurrency', async () => {

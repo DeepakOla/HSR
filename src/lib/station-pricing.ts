@@ -498,8 +498,8 @@ export function projectPublicStationPricing(
   hindi = false,
   day?: string
 ): PublicStationPricingProjection {
-  const renewal = ('peso_license_no' in row || 'peso_valid_until' in row) &&
-    !licenceCurrent(row, day ?? todayInIndia());
+  // A partial projection is not evidence of a current licence.
+  const renewal = !licenceCurrent(row, day ?? todayInIndia());
   const pricingSummary = resolveStationPricingSummary(
     {
       priceVisibility: closureReported(row) || (renewal && normalizePriceVisibility(row.price_visibility, row.pricing_display_mode) === 'CONFIRMED')

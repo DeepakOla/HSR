@@ -279,6 +279,8 @@ describe('Prompt 2B-1: Workspaces, Stacked CRM, Pricing Privacy & Booking Flow',
 
       // 2. GST accuracy check preserved
       const exclProj = projectPublicStationPricing({
+        peso_license_no: 'GCT/TEST',
+        peso_valid_until: '2099-12-31',
         price_visibility: 'CONFIRMED',
         price_display_mode: 'ROUNDED_100',
         car_base_inr: 1600,

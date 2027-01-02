@@ -437,6 +437,12 @@ function ContactDialog({
 export function StationContact(props: Props) {
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const { hi, row } = props;
+  if (props.count > 12) {
+    const params = new URLSearchParams({station:props.id,vehicle:props.vehicle,cylinders:String(props.count)});
+    return <a className="hsr-btn-contact" href={(hi ? '/hi/contact/?' : '/contact/?') + params}>
+      {hi ? 'एचएसआर डेस्क' : 'HSR Desk'}
+    </a>;
+  }
   return (
     <div className={row ? 'contact-links is-row' : 'contact-links'}>
       <button

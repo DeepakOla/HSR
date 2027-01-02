@@ -76,6 +76,11 @@ const whatsappLink = contact && whatsappReady ? `https://wa.me/${contact.whatsap
               <strong>WhatsApp:</strong> {contact.whatsappNumber}
             </a>
           )}
+          {whatsappLink && contact.desk && (
+            <a class="contact-link" href={whatsappLink + encodeURIComponent(locale === 'hi' ? ' कृपया मुझे कॉल करें।' : ' Please call me back.')}>
+              {locale === 'hi' ? 'व्हाट्सऐप से कॉल का अनुरोध करें' : 'Request a callback via WhatsApp'}
+            </a>
+          )}
           {emailReady && (
             <a href={`mailto:${contact.email}`} class="contact-link email-link">
               <strong>Email:</strong> {contact.email}

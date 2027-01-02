@@ -1,6 +1,6 @@
 ---
 import { closureReported } from '../lib/stations-shared';
-import { licenceCurrent } from '../lib/stations-shared';
+import { licenceLabel, licenceCurrent } from '../lib/stations-shared';
 import { quickCities, stationSearchText } from '../lib/station-location';
 import { PricingContact } from '../components/stations/StationContact';
 import {ONLINE_MAX,ASSISTED_MAX} from '../lib/booking-policy';
@@ -118,7 +118,7 @@ const projectedRows = visibleStations.map((row) => {
     cityGroup,
     areaDistrict,
     pesoLicense: row.peso_license_no ? String(row.peso_license_no) : null,
-    canBook, pesoValid, closed:closureReported(row),
+    pesoValidUntil: row.peso_valid_until ?? null, canBook, pesoValid, closed:closureReported(row),
     isSponsored: Number(row.is_sponsored ?? 0) === 1,
     visibility: p.priceVisibility,
     badgeLabel: hi ? s.badge.labelHi : s.badge.label,
@@ -234,7 +234,9 @@ const extraSchemas = [
           <span class="control-label">{hi?'सही संख्या':'Exact count'}</span>
           <select class="pricing-select"><option value="">{hi?'चुनें':'Choose'}</option>
           {Array.from({length:ASSISTED_MAX-ONLINE_MAX},(_,i)=><option value={ONLINE_MAX+i+1}>{ONLINE_MAX+i+1}</option>)}
+          <option value="13">13+</option>
           </select>
+          <input hidden class="pricing-select" type="number" inputmode="numeric" min="13" max="9999" value="13" aria-label={hi?'कुल सिलेंडर':'Total cylinders'} />
         </label>
         <label class="pricing-control-col">
           <span class="control-label">{hi ? 'क्रम' : 'Sort By'}</span>
@@ -312,7 +314,7 @@ const extraSchemas = [
                       <div class="st-sub-meta">
                         <span>{st.areaDistrict}</span>
                         {st.closed && <span>{hi ? 'अस्थायी बंद की सूचना' : 'Temporary closure reported'}</span>}
-                        {!st.pesoValid && <span>{hi ? 'नवीनीकरण जाँचें' : 'Verify renewal'}</span>}
+                        <span>{st.pesoLicense} · {licenceLabel(st,hi).status}</span>
                         {st.isSponsored && <span class="st-tag is-sponsored">{hi ? 'प्रायोजित' : 'Sponsored'}</span>}
                         {st.canBook && <span class="st-tag is-partner">{hi ? 'ऑनलाइन स्लॉट' : 'Online Slot'}</span>}
                       </div>
@@ -376,7 +378,7 @@ const extraSchemas = [
     import {rememberFilters} from '../lib/journey-context';
     import { matchesLocation, locationKey } from '../lib/station-location';
     import { compareRates } from '../lib/stations-shared';
-    import { onlineCount, readCount } from '../lib/booking-policy';
+    import { onlineCount, discoveryCount, deskCount } from '../lib/booking-policy';
 
     function wirePrices(table: HTMLTableElement) {
       const search = document.querySelector<HTMLInputElement>('#pricing-search')!;
@@ -408,10 +410,13 @@ const extraSchemas = [
       if (['CAR','TRUCK','BUS','TRUCK_BUS'].includes(selected)) vehicle.value = selected === 'TRUCK_BUS' ? 'TRUCK' : selected;
       online.checked = selected === 'BOOKABLE' || ['1','true'].includes(params.get('bookableOnly') || '');
       const defaultCount = () => ['TRUCK','BUS'].includes(vehicle.value) ? 4 : 1;
-      const initial = readCount(params.get('cylinders'), defaultCount());
+      const initial = discoveryCount(params.get('cylinders'), defaultCount());
       count.value = onlineCount(initial) ? String(initial) : 'more';
-      if (initial && !onlineCount(initial)) exact.value = String(initial);
-      const quantity = () => Number(count.value === 'more' ? exact.value : count.value);
+      const large = exactLabel.querySelector('input')!;
+      if (initial && !onlineCount(initial)) exact.value = deskCount(initial) ? '13' : String(initial);
+      if (deskCount(initial)) large.value = String(initial);
+      const quantity = () => count.value !== 'more' ? Number(count.value) : exact.value !== '13' ? Number(exact.value) :
+        deskCount(large.valueAsNumber) ? large.valueAsNumber : 0;
       const rowVehicle = (element: Element) => vehicle.value !== 'ALL' ? vehicle.value :
         element.closest<HTMLElement>('[data-station-id]')?.dataset.cars === '0' ? 'TRUCK' : 'CAR';
       const syncCheckout = () => {
@@ -423,6 +428,7 @@ const extraSchemas = [
         if (state) saved.set('state',state);
         if (online.checked) saved.set('bookableOnly','1');
         rememberFilters(saved);
+        large.hidden = exact.value !== '13';
         exactLabel.hidden = count.value !== 'more';
         for (const badge of table.querySelectorAll<HTMLElement>('.st-tag.is-partner')) {
           badge.textContent = onlineCount(quantity()) ? (hi ? 'ऑनलाइन स्लॉट' : 'Online Slot')
@@ -492,7 +498,7 @@ const extraSchemas = [
         if (!picked) count.value = String(defaultCount());
         syncCheckout(); filter();
       };
-      count.onchange = exact.onchange = () => { picked = true; syncCheckout(); };
+      large.oninput = count.onchange = exact.onchange = () => { picked = true; syncCheckout(); };
       const mobile = matchMedia('(max-width:479px)');
       const resize = () => table.querySelectorAll<HTMLTableCellElement>('tr.city-banner-row th')
         .forEach(th => th.colSpan = mobile.matches ? 5 : 6);
@@ -502,6 +508,11 @@ const extraSchemas = [
       table.addEventListener('click',event => {
         const trigger = event.target instanceof Element && event.target.closest('.pricing-contact-btn');
         if (!(trigger instanceof HTMLButtonElement)) return;
+        if (deskCount(quantity())) {
+          const query = new URLSearchParams({station:trigger.dataset.stId || '',vehicle:rowVehicle(trigger),cylinders:String(quantity())});
+          location.assign((hi ? '/hi/contact/?' : '/contact/?') + query);
+          return;
+        }
         window.dispatchEvent(new CustomEvent('hsr:open-contact',{detail:{
           trigger, vehicle:rowVehicle(trigger),
           count:quantity(), prefillContext:vehicle.value !== 'ALL' || picked

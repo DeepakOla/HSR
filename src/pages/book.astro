@@ -76,6 +76,10 @@ const stations = (await fetchPublicStations(db, settings, { includeTest: isIsola
               : 'Saved vehicle unavailable. Enter your details below.'}
         </p>
       )}
+      {!stations.length && <p role="status">
+        {locale === 'hi' ? 'ऑनलाइन बुकिंग अभी उपलब्ध नहीं है।' : 'Online booking is currently unavailable.'}
+        {' '}<a href={locale === 'hi' ? '/hi/contact/' : '/contact/'}>{locale === 'hi' ? 'एचएसआर डेस्क से संपर्क करें' : 'Contact HSR Desk'}</a>
+      </p>}
       <InlineBooking
         {...selection}
         initialRegistration={registration}
