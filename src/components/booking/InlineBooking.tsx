@@ -1,9 +1,7 @@
 import { nextReportingDate } from '../../lib/next-reporting';
 import { bookingFee } from '../../lib/booking-fee';
 import MobileField from '../common/MobileField';
-import { StationContact } from '../stations/StationContact';
-import { generateEnquiryRefCode, normalizeIndianMobileDigits } from '../../lib/crm-refs';
-import {contactRates} from '../../lib/stations-shared';
+import { buildPublicWhatsAppUrl, buildStationWhatsAppEnquiryMessage, generateEnquiryRefCode, normalizeIndianMobileDigits } from '../../lib/crm-refs';
 import {onlineCount} from '../../lib/booking-policy';
 import {CylinderPicker} from '../booking/CylinderPicker';
 import { validateVehicleRegistration } from '../../lib/vehicle-registration';
@@ -13,7 +11,7 @@ import { splitInclusiveGst } from '../../lib/pricing';
 import { checkoutPrice } from '../../lib/stations-shared';
 import type { PublicStationItem } from '../../lib/stations-public';
 import SellerDetails from './SellerDetails';
-import { checkoutTerms, type AvailabilityData } from './checkout-terms';
+import { selectableSlots, checkoutTerms, type AvailabilityData } from './checkout-terms';
 import './booking.css';
 
 type Vehicle = 'CAR' | 'TRUCK' | 'BUS';
@@ -49,12 +47,13 @@ export default function InlineBooking({
   locale,
   stationPhone,deskWhatsapp,
 }: Props) {
+  const [ready, setReady] = useState(false);
   const [refCode,setRefCode]=useState('');
-  useEffect(()=>setRefCode(generateEnquiryRefCode()),[]);
+  useEffect(() => { setRefCode(generateEnquiryRefCode()); setReady(true); }, []);
   const hi = locale === 'hi';
   const desk = stationPhone && stationPhone !== 'SETUP_REQUIRED' ? stationPhone : '+919910055355';
   const [vehicleClass, setVehicleClass] = useState<Vehicle>(initialVehicleClass);
-  const [pickedCount,setPickedCount]=useState(Boolean(initialRegistration));
+  const [pickedCount,setPickedCount]=useState(Boolean(initialRegistration) || (initialCylinders ?? 0) > 8);
   const [cylinders, setCylinders] = useState(initialCylinders ?? (vehicleClass === 'CAR' ? 1 : 4));
   const [date, setDate] = useState(() => nextWeekdayInIndia());
   const [revision, setRevision] = useState(0);
@@ -102,11 +101,18 @@ export default function InlineBooking({
           cylinderCount: String(cylinders),
         }).toString()
       : '';
+  const found = React.useRef<typeof availability>(null);
   useEffect(() => {
     setAcceptedDisclosures(false);
     setError('');
-    setAvailability(null);
     setTime('');
+    const match = found.current;
+    found.current = null;
+    if (match && match.key === key) {
+      setAvailability(match);
+      return;
+    }
+    setAvailability(null);
     if (!key) return;
     const controller = new AbortController();
     fetch('/api/booking/reserve-slot/?' + key, { signal: controller.signal, cache: 'no-store' })
@@ -142,7 +148,14 @@ export default function InlineBooking({
         const response = await fetch('/api/booking/reserve-slot/?' + params, {signal, cache:'no-store'});
         if (!response.ok) throw Error();
         const {data} = await response.json() as {data: AvailabilityData<Slot>};
-        return data.slots.some(s => s.isAvailable && s.remainingCylinders >= cylinders && s.reportingHours?.length);
+        signal.throwIfAborted();
+        if (data.platform.bookingEnabled !== true) {
+          setAvailability({ key, data });
+          throw Error('paused');
+        }
+        if (!selectableSlots(data, vehicleClass, cylinders).length) return false;
+        found.current = { key: params.toString(), data };
+        return true;
       }, signal);
       if (signal.aborted) return;
       if (day) { setDate(day); setScan('idle'); }
@@ -153,9 +166,8 @@ export default function InlineBooking({
   }
 
   const current = availability?.key === key ? availability : null;
-  const availableSlots = (current?.data?.slots ?? []).filter(s =>
-    s.isAvailable && s.remainingCylinders >= cylinders &&
-    (s.vehicleClass === 'ANY' || s.vehicleClass === (vehicleClass === 'CAR' ? 'CAR' : 'TRUCK_BUS')));
+  const paused = current?.data && current.data.platform.bookingEnabled !== true;
+  const availableSlots = selectableSlots(current?.data, vehicleClass, cylinders);
   const times = Array.from(new Set(availableSlots.flatMap(s => s.reportingHours ?? [])));
   const slot = availableSlots.find(s => s.reportingHours?.includes(time));
   const live = current?.data?.station;
@@ -514,6 +526,11 @@ export default function InlineBooking({
     );
 
   const assisted = !onlineCount(cylinders);
+  const deskNumber = deskWhatsapp?.replace(/\D/g,'') || desk.replace(/\D/g,'');
+  const message = assisted && cylinders > 0 ? buildStationWhatsAppEnquiryMessage({
+    stationName: station?.name || (hi ? 'नज़दीकी केंद्र' : 'a nearby centre'),
+    vehicleLabel: vehicleClass, cylinderCount: cylinders, hindi: hi, mode: 'PARTNER', refCode
+  }) : '';
   const prefix = hi ? '/hi' : '';
   return (
     <form className="hsr-checkout" onSubmit={submit}>
@@ -541,11 +558,17 @@ export default function InlineBooking({
         <CylinderPicker value={cylinders} hi={hi} onChange={n=>{setPickedCount(true);setCylinders(n)}}/>
         {assisted ? (
           <>
-          <p role="status">{cylinders ? cylinders+(hi?' सिलेंडर · एक वाहन के लिए सहायता':' cylinders · Single vehicle assistance') : hi?'सही संख्या चुनें':'Choose the exact quantity'}</p>
-          {station && cylinders>0 && refCode && <StationContact key={station.id+vehicleClass+cylinders} id={station.id} name={station.name}
-            listed={false} canBook={false} prefillContext={true} vehicle={vehicleClass} count={cylinders} hi={hi} refCode={refCode} rates={contactRates(station)}
-            desk={deskWhatsapp?.replace(/\D/g,'')||'919910055355'} deskPhone={desk} />}
-          <p>{hi?'12 से अधिक या बिना केंद्र चुने':'Over 12 or no station selected'} · <a href={'tel:' + desk}>{hi?'HSR डेस्क को कॉल करें':'Call HSR Desk'} · {desk}</a></p>
+          <p role="status">{!cylinders ? (hi ? 'सही संख्या चुनें' : 'Choose the exact quantity') :
+            cylinders > 12 ? (hi ? '13 या अधिक सिलेंडर के लिए एचएसआर डेस्क से संपर्क करें।' : '13 or more cylinders — contact HSR Desk.') :
+            (hi ? 'एक वाहन के लिए बुकिंग सहायता' : 'Assisted booking for one vehicle')}</p>
+          {station && <strong>{station.name}</strong>}
+          <a href={'tel:' + desk}>{hi ? 'एचएसआर डेस्क को कॉल करें' : 'Call HSR Desk'} · {desk}</a>
+          {message && <>
+            <a href={buildPublicWhatsAppUrl(deskNumber, message)}>{hi ? 'व्हाट्सऐप पर एचएसआर डेस्क' : 'WhatsApp HSR Desk'}</a>
+            <a href={buildPublicWhatsAppUrl(deskNumber, message + (hi ? ' कृपया मुझे कॉल करें।' : ' Please call me back.'))}>
+              {hi ? 'व्हाट्सऐप से कॉल का अनुरोध करें' : 'Request a callback via WhatsApp'}
+            </a>
+          </>}
           </>
         ) : (
           <label>
@@ -617,6 +640,7 @@ export default function InlineBooking({
                 <input
                   type="date"
                   required
+                  disabled={!ready}
                   min={todayInIndia()}
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
@@ -632,7 +656,7 @@ export default function InlineBooking({
                     setAcceptedDisclosures(false);
                   }}
                 >
-                  <option value="">{hi ? 'चुनें' : 'Select'}</option>
+                  <option value="">{times.length ? (hi ? 'समय चुनें' : 'Choose time') : (hi ? 'समय नहीं' : 'No times')}</option>
                   {times.map((t) => (
                     <option key={t} value={t}>
                       {t.replace(/^0/, '')}
@@ -641,6 +665,9 @@ export default function InlineBooking({
                 </select>
               </label>
             </div>
+            {times.length > 0 && !time && <p role="status">
+              {hi ? `${times.length} समय उपलब्ध हैं। ऊपर समय चुनें।` : `${times.length} available. Choose a reporting time above.`}
+            </p>}
           </fieldset>
           <fieldset>
             <legend>4 · {hi ? 'स्टेशन चुनें और पुष्टि करें' : 'Choose Testing Station & Confirm'}</legend>
@@ -703,6 +730,7 @@ export default function InlineBooking({
                   <p role="status">
                     {!current
                       ? hi ? 'उपलब्धता जाँच रहे हैं…' : 'Checking availability…'
+                    : paused ? (hi ? 'ऑनलाइन बुकिंग अभी बंद है। एचएसआर डेस्क से संपर्क करें।' : 'Online booking is paused. Contact HSR Desk.')
                     : !current.data
                         ? hi ? 'उपलब्धता जाँची नहीं जा सकी। दूसरी तारीख या स्टेशन चुनें।' : 'Could not check availability. Try another date or station.'
                         : hi
@@ -711,12 +739,12 @@ export default function InlineBooking({
                   </p>
                 )}
                 {current && !times.length && <div>
-                  {current.data && <button type="button" disabled={scan === 'busy'} onClick={findNext}>
+                  {current.data && !paused && terms !== null && <button type="button" disabled={scan === 'busy'} onClick={findNext}>
                     {scan === 'busy' ? (hi ? 'समय जाँच रहे हैं…' : 'Checking dates…') :
                       (hi ? 'अगली उपलब्ध तारीख खोजें' : 'Find next available date')}
                   </button>}
                   {scan === 'none' && <p role="status">{hi ? 'अगले 14 दिनों में कोई पात्र समय नहीं मिला।' : 'No eligible time found within the next 14 days.'}</p>}
-                  {scan === 'failed' && <p role="alert">{hi ? 'तारीख जाँची नहीं जा सकी।' : 'Could not check later dates.'}</p>}
+                  {!paused && scan === 'failed' && <p role="alert">{hi ? 'तारीख जाँची नहीं जा सकी।' : 'Could not check later dates.'}</p>}
                   <a href={'tel:' + desk}>{hi ? 'एचएसआर डेस्क से सहायता लें' : 'Call HSR Desk for help'}</a>
                 </div>}
                 {current?.data && terms === null && <p role="status">{hi ? 'रिफंड की शर्तें उपलब्ध नहीं हैं। भुगतान वाली बुकिंग रुकी है।' : 'Refund terms unavailable. Paid booking paused.'}</p>}

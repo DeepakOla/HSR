@@ -1,5 +1,5 @@
 import { rememberFilters } from '../../lib/journey-context';
-import { onlineCount, readCount } from '../../lib/booking-policy';
+import { onlineCount, discoveryCount } from '../../lib/booking-policy';
 import { CylinderPicker } from '../booking/CylinderPicker';
 import { locationKey, matchesLocation, ncrTowns, quickCities } from '../../lib/station-location';
 import { StationContact } from './StationContact';
@@ -309,7 +309,7 @@ export default function StationFinder({
 
     setSelectedCylinders(
       params.has('cylinders')
-        ? readCount(params.get('cylinders'), 1)
+        ? discoveryCount(params.get('cylinders'), 1)
         : mappedV === 'TRUCK' || mappedV === 'BUS'
           ? 4
           : 1,

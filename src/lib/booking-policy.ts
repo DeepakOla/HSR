@@ -28,3 +28,9 @@ export function deskRedirect(params: URLSearchParams, locale: 'hi' | 'en', stati
   if (station && /^[\w-]{1,100}$/.test(station)) query.set('station', station);
   return (locale === 'hi' ? '/hi/contact/?' : '/contact/?') + query;
 }
+
+// A Desk quantity is message context only. Never pass it to reservations or D1 enquiries.
+export const deskCount = (n: number) => Number.isInteger(n) && n > ASSISTED_MAX && n <= 9999;
+export function discoveryCount(raw: string | null, fallback: number) {
+  return raw && /^[1-9]\d{0,3}$/.test(raw) && deskCount(Number(raw)) ? Number(raw) : readCount(raw, fallback);
+}
